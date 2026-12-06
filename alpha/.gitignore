@@ -1,0 +1,3 @@
+# Our own environment and caches. Their root .gitignore already covers .venv/ and __pycache__/.
+.ruff_cache/
+.pytest_cache/
