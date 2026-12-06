@@ -1,0 +1,50 @@
+name: CI
+
+# The checks a change must pass before it reaches main. `ci-ok` is the one check branch protection
+# requires; add each new job to its `needs`, and repository settings never change again.
+
+on:
+  pull_request:
+  merge_group:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ours:
+    # Our code: ruff, our tests, and the proof that their files still equal the upstream release.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          # Full history: the upstream guard needs the base release commit.
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v8.2.0
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: alpha/uv.lock
+      - name: Install our environment (locked)
+        run: uv sync --project alpha --locked
+      - name: The one check
+        run: uv run --project alpha python alpha/scripts/gate.py check
+
+  ci-ok:
+    if: always()
+    needs: [ours]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success") | .key] | join(" ")')
+          if [ -n "$failed" ]; then
+            echo "ci-ok: FAILED, these jobs did not succeed: $failed"
+            exit 1
+          fi
+          echo "ci-ok: every job succeeded"

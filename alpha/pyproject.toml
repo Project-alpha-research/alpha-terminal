@@ -1,0 +1,34 @@
+# Our environment: their terminal (the repository root, installed in place) plus our own packages.
+# Their pyproject.toml at the root stays as upstream wrote it; this file is the project we lock and test.
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "alpha-terminal"
+version = "0.0.1"
+description = "ALPHA Terminal: our additions to LSE Terminal (launcher, plug-ins, research tools)."
+requires-python = ">=3.12,<3.13"
+dependencies = ["lse-terminal"]
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.9"]
+
+[tool.uv.sources]
+lse-terminal = { path = "..", editable = true }
+
+[tool.hatch.build.targets.wheel]
+# Import packages are named alpha_*: their editable install puts the repository root on sys.path, so a
+# package named `alpha`, `tests` or `scripts` would clash with a folder there.
+packages = ["terminal/alpha_terminal"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib -p no:cacheprovider"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "BLE"]

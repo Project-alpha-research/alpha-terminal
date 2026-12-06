@@ -1,0 +1,33 @@
+# ALPHA Terminal: our additions
+
+This repository is LSE Terminal (MIT, by London Strategic Edge) plus our additions. Their code is
+everything outside this folder, and it stays as upstream wrote it. Our code is this folder.
+
+| Path | What it holds |
+|---|---|
+| `pyproject.toml`, `uv.lock` | Our environment: their terminal (installed in place) plus our packages. Python 3.12. |
+| `terminal/alpha_terminal/` | The glue package: launcher, plug-ins, daily jobs, our routes. |
+| `packages/` | Parts carried from Project-ALPHA, byte for byte, with their tests. |
+| `widgets/` | The Home board and its dashboard widgets. |
+| `workers/` | Heavy engines in their own environments. |
+| `tests/` | Our tests: unit tests, oracles, look-ahead guards. |
+| `scripts/gate.py` | The one check. |
+| `UPSTREAM_BASE` | The commit of their last merged release. |
+| `upstream.patch` | The exact difference we allow in their files. Empty means none. |
+| `docs/` | The feature map and the measured facts the design rests on. |
+
+## Commands
+
+```sh
+uv sync --project alpha                                   # make the environment
+uv run --project alpha python alpha/scripts/gate.py check    # ruff, our tests, the upstream guard
+uv run --project alpha python alpha/scripts/gate.py upstream # the upstream guard alone
+uv run --project alpha lset --no-browser                  # start their terminal from this checkout
+```
+
+## How their releases arrive
+
+`git remote add upstream https://github.com/londonstrategicedge/lse-terminal.git`, then a merge
+commit of their release (never a squash). The merge updates `UPSTREAM_BASE`, and `upstream.patch`
+when we hold a marked line in one of their files. The guard then proves that each of their files
+equals their release, except the patch file.
