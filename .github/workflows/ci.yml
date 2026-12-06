@@ -6,6 +6,11 @@ name: CI
 on:
   pull_request:
   merge_group:
+  # By hand, and once a week: their suite is proven against the baseline even when nobody changes
+  # their files, so a new release of one of their libraries shows up within a week.
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -31,9 +36,93 @@ jobs:
       - name: The one check
         run: uv run --project alpha python alpha/scripts/gate.py check
 
+  theirs:
+    # Their own test suite, in their own environment: their package only, none of ours. A test
+    # listed in alpha/upstream-baseline/known-failures.txt may fail; any other failure fails the
+    # job. Measured on Linux: Python suite about 42 min on 3 workers, Node tests under 1 min.
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v6.0.3
+        with:
+          # Full history: the scope step compares this change with its base.
+          fetch-depth: 0
+      - name: Decide whether their suite must run
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+        run: |
+          # Their suite takes most of an hour, so it runs only when their files or the baseline
+          # change. A change that stays inside our own files cannot change their results.
+          if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then
+            echo "needed: the event is $EVENT"
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only --no-renames "$BASE" HEAD)
+          theirs=$(printf '%s\n' "$changed" | grep -Ev '^(alpha/|\.github/|CLAUDE\.md$)' || true)
+          baseline=$(printf '%s\n' "$changed" \
+            | grep -E '^alpha/(UPSTREAM_BASE$|upstream\.patch$|upstream-baseline/)' || true)
+          if [ -n "$theirs$baseline" ]; then
+            echo "needed: these files change their code or the baseline:"
+            printf '%s\n' "$theirs" "$baseline" | grep . | head -20
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "not needed: every changed file is ours and none is the upstream base or baseline"
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: astral-sh/setup-uv@v8.2.0
+        if: steps.scope.outputs.needed == 'true'
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v5
+        if: steps.scope.outputs.needed == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install their environment (their package only)
+        if: steps.scope.outputs.needed == 'true'
+        run: |
+          uv venv --python 3.12 .venv-upstream
+          uv pip install --python .venv-upstream/bin/python -e ".[dev]" pytest-xdist
+          uv pip freeze --python .venv-upstream/bin/python
+          npm ci --prefix frontend
+          # The indicator parity test compares against this file; it skips when it is absent.
+          node tests/gen_ts_truth.mjs
+      - name: Their Python tests
+        if: steps.scope.outputs.needed == 'true'
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          # Each listed Python test becomes one --deselect. Node test files are skipped below.
+          deselect=()
+          while IFS= read -r test; do
+            deselect+=(--deselect "$test")
+          done < <(grep -Ev '^[[:space:]]*(#|$)' alpha/upstream-baseline/known-failures.txt | grep '::' || true)
+          echo "known failures deselected: $(( ${#deselect[@]} / 2 ))"
+          # A fresh home: their tests must never see a real home folder.
+          export HOME="$RUNNER_TEMP/home-python" && mkdir -p "$HOME"
+          .venv-upstream/bin/python -m pytest tests/ -q -n 4 -p no:cacheprovider -rfs "${deselect[@]}"
+      - name: Their Node tests
+        if: steps.scope.outputs.needed == 'true'
+        run: |
+          known=$(grep -Ev '^[[:space:]]*(#|$)' alpha/upstream-baseline/known-failures.txt | grep -v '::' || true)
+          files=()
+          for file in tests/test_*.mjs tests/test_*.cjs; do
+            if printf '%s\n' "$known" | grep -qxF "$file"; then
+              echo "known failure, not run: $file"
+            else
+              files+=("$file")
+            fi
+          done
+          export HOME="$RUNNER_TEMP/home-node" && mkdir -p "$HOME"
+          node --test --test-concurrency=2 "${files[@]}"
+
   ci-ok:
     if: always()
-    needs: [ours]
+    needs: [ours, theirs]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
