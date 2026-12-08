@@ -34,7 +34,8 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 DEFAULT_CHECKS = 8
-# A run of 17 scripts of this length would pass the assistant tool's 150 s wait.
+# The check runs the script 17 times: a first run near this length would take 85 s, and one twice
+# as long would pass the assistant tool's 150 s wait.
 SKIP_AFTER_SECONDS = 5.0
 
 PLAIN_ONLY_NOTE = "Look-ahead is checked in plain runs only."
@@ -114,7 +115,10 @@ def _moved_by_b(base: Sequence[Trade], rerun: Sequence[Trade], bar: int) -> bool
 
 def _hide(df: pd.DataFrame, bar: int) -> pd.DataFrame:
     # By position: the labels of a frame are the script's business, not ours.
+    # The prices become float64 first: a whole-number or float32 column cannot hold a float open.
     hidden = df.copy()
+    for column in ("open", "high", "low", "close"):
+        hidden[column] = hidden[column].astype("float64")
     opened = hidden.iloc[bar, hidden.columns.get_loc("open")]
     for column in ("high", "low", "close"):
         hidden.iloc[bar, hidden.columns.get_loc(column)] = opened
@@ -166,9 +170,11 @@ def check(
             try:
                 raw, _ = runner._execute(script, frame, params, datasets, timeout)
                 rerun = PythonRunner._normalize(runner, raw, frame)
-            # ValueError, TypeError and KeyError: their reader of trades raises them on a
-            # rerun that returns a bar or a price it cannot read.
-            except (BacktestError, ValueError, TypeError, KeyError):
+            # ValueError, TypeError, KeyError and OverflowError: their reader of trades raises
+            # them on a rerun that returns a bar or a price it cannot read. SystemExit: a guard
+            # such as `if len(df) < 100: sys.exit()` fires on the cut history, and their runner
+            # catches only Exception.
+            except (BacktestError, ValueError, TypeError, KeyError, OverflowError, SystemExit):
                 errors += 1
                 continue
             if moved(base, rerun, bar):

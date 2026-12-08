@@ -208,3 +208,48 @@ def test_a_rerun_that_cannot_read_its_trades_is_an_error_not_a_crash(
     stats = run(script, walk400)
     assert stats["alphaLookaheadErrors"] >= 1
     assert stats["alphaLookaheadFlags"] == 0
+
+
+def test_a_clean_script_on_whole_number_prices_still_returns(
+    walk400, lookahead_scripts, state
+) -> None:
+    # Hiding a bar writes its float open into high, low and close; whole-number columns must not
+    # make that raise and lose the result.
+    frame = walk400.copy()
+    for column in ("high", "low", "close"):
+        frame[column] = frame[column].round().astype("int64")
+    stats = run(lookahead_scripts["CLEAN"], frame)
+    assert stats["alphaLookaheadChecked"] >= 1
+    assert stats["alphaLookaheadErrors"] == 0
+
+
+def test_a_rerun_that_float32_prices_cannot_hold_still_returns(
+    walk400, lookahead_scripts, state
+) -> None:
+    frame = walk400.copy()
+    frame["close"] = frame["close"].astype("float32")
+    stats = run(lookahead_scripts["CLEAN"], frame)
+    assert stats["alphaLookaheadChecked"] >= 1
+    assert stats["alphaLookaheadErrors"] == 0
+
+
+@pytest.mark.parametrize("guard", ["raise SystemExit('too short')", "import sys; sys.exit(1)"])
+def test_a_minimum_history_guard_that_exits_is_an_error_not_a_crash(
+    walk400, lookahead_scripts, state, guard: str
+) -> None:
+    script = f"if len(df) < 300:\n    {guard}\n" + lookahead_scripts["CLEAN"]
+    stats = run(script, walk400)
+    assert stats["alphaLookaheadErrors"] >= 1
+    assert stats["alphaLookaheadFlags"] == 0
+
+
+def test_an_infinite_bar_number_on_a_rerun_is_an_error_not_a_crash(
+    walk400, lookahead_scripts, state
+) -> None:
+    script = (
+        lookahead_scripts["CLEAN"]
+        + "\nif len(df) < 300:\n    trades = [{'entry_i': 1, 'exit_i': float('inf')}]\n"
+    )
+    stats = run(script, walk400)
+    assert stats["alphaLookaheadErrors"] >= 1
+    assert stats["alphaLookaheadFlags"] == 0
