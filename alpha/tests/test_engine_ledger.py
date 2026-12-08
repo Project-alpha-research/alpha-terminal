@@ -210,6 +210,43 @@ def test_a_side_dataset_without_time_has_no_first_or_last(tmp_path: Path, f10, s
     )
 
 
+def test_a_side_dataset_the_script_edits_is_recorded_as_it_was_read(
+    tmp_path: Path, f10, state: Path
+) -> None:
+    times = [1577836800 + i * 86400 for i in range(3)]
+    files = side_file(tmp_path, {"ts": times, "value": [1.0, 2.0, 3.0]})
+    plain = 'x = data["SIDE"]\n' + S
+    edit = 'import pandas as pd\nx = data["SIDE"]\nx["ts"] = pd.to_datetime(x["ts"], unit="s")\n'
+    edited = edit + S
+    engine = AlphaEngine()
+    engine.run(plain, f10(), "T", "1d", data_files=files)
+    result = engine.run(edited, f10(), "T", "1d", data_files=files)
+    first, second = (r["data"][1] for r in read_rows())
+    assert result.stats["alphaRunId"] == 2
+    assert second["sha256"] == first["sha256"]
+    assert (second["first_ts"], second["last_ts"]) == (times[0], times[-1])
+
+
+@pytest.mark.parametrize(
+    ("ts", "last"),
+    [(["2020-01-01", "2020-01-02"], None), (["", "1577923200"], 1577923200)],
+    ids=["dates-as-text", "empty-first"],
+)
+def test_a_side_dataset_with_an_unreadable_time_is_still_recorded(
+    tmp_path: Path, f10, state: Path, ts: list, last: int | None
+) -> None:
+    files = side_file(tmp_path, {"ts": ts, "value": [1.0, 2.0]})
+    result = AlphaEngine().run('x = data["SIDE"]\n' + S, f10(), "T", "1d", data_files=files)
+    side = read_rows()[0]["data"][1]
+    assert result.stats["alphaRunId"] == 1
+    assert (side["name"], side["rows"], side["first_ts"], side["last_ts"]) == (
+        "SIDE",
+        2,
+        None,
+        last,
+    )
+
+
 def test_a_side_dataset_the_script_does_not_read_is_not_recorded(
     tmp_path: Path, f10, state: Path
 ) -> None:

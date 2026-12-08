@@ -15,6 +15,7 @@ from collections.abc import Iterator, Mapping
 from hashlib import sha256
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.state import current
@@ -37,9 +38,17 @@ def store_frame(name: str, df: pd.DataFrame) -> dict:
         "name": name,
         "sha256": digest,
         "rows": len(df),
-        "first_ts": int(df["ts"].iloc[0]) if has_ts else None,
-        "last_ts": int(df["ts"].iloc[-1]) if has_ts else None,
+        "first_ts": _whole_number(df["ts"].iloc[0]) if has_ts else None,
+        "last_ts": _whole_number(df["ts"].iloc[-1]) if has_ts else None,
     }
+
+
+def _whole_number(value: object) -> int | None:
+    # A side file's `ts` is whatever its author wrote (dates as text, a gap); the row says `None`
+    # for that rather than lose the run.
+    if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+        return None
+    return int(value) if float(value).is_integer() else None
 
 
 def _write_atomically(folder: Path, target: Path, payload: bytes) -> None:
@@ -66,7 +75,9 @@ class RecordedDatasets(Mapping):
 
     def __getitem__(self, name: str) -> pd.DataFrame:
         frame = self._inner[name]
-        current().fed_datasets[name] = frame
+        # A copy of the first read: the script gets the frame itself and may change it, and the
+        # row must hash what it was given.
+        current().fed_datasets.setdefault(name, frame.copy())
         return frame
 
     def __iter__(self) -> Iterator[str]:
