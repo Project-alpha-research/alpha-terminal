@@ -15,10 +15,10 @@ import numpy as np
 from lse_terminal.backtest.contract import Trade
 
 from alpha_core import DataError
+from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_validation.metrics import cagr, max_drawdown, sharpe_ratio, to_returns
 
 MIN_BARS = 30
-YEAR_SECONDS = 365.25 * 86400  # their year, so bars per year match their own Sharpe
 
 SPLIT_KEYS: tuple[str, ...] = (
     "alphaSplitDate",
@@ -79,7 +79,7 @@ def split_reading(
     equity = np.array([p[1] for p in equity_curve], dtype=np.float64)
     cut = first + (last - first) * 2 / 3
     first_recent = max(1, int(np.searchsorted(ts, cut, side="left")))
-    per_year = max(1, round((n - 1) * YEAR_SECONDS / (last - first)))
+    per_year = max(1, round(measured_bars_per_year(ts) or 1))
     paths = {"Earlier": equity[:first_recent], "Recent": equity[first_recent - 1 :]}
     closed = [_closed_at(t) for t in trades]
     counts = {

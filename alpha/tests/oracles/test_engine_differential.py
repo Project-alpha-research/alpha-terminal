@@ -106,3 +106,47 @@ def test_final_equity_curve_and_trades_equal_theirs() -> None:
 def test_a_run_without_commission_equals_theirs() -> None:
     theirs, ours = both(NO_COMMISSION)
     assert_same_run(theirs, ours)
+
+
+def _weekday_run():
+    candles = daily_3y()
+    weekday = pd.to_datetime(candles["ts"], unit="s", utc=True).dt.day_of_week
+    candles = candles[weekday < 5].reset_index(drop=True)
+    options = {k: v for k, v in DIFF_OPTIONS.items() if k not in ("from", "to")}
+    theirs = PythonRunner().run(DIFF_SCRIPT, candles, "T", "1d", options=options)
+    ours = AlphaEngine().run(DIFF_SCRIPT, candles, "T", "1d", options=options)
+    ts = candles["ts"].to_numpy(dtype=float)
+    b = (len(ts) - 1) * 365.25 * 86400 / (ts[-1] - ts[0])
+    return theirs, ours, b, math.sqrt(b / 365.25)
+
+
+def test_with_weekend_gaps_the_annual_figures_follow_the_measured_bars_per_year() -> None:
+    theirs, ours, b, f = _weekday_run()
+    ext_t, ext_o = theirs.stats["extended"], ours.stats["extended"]
+    same(ours.stats["sharpeRatio"], theirs.stats["sharpeRatio"] * f, "sharpeRatio")
+    same(ext_o["sortino"], ext_t["sortino"] * f, "sortino")
+    same(ext_o["annualizedVol"], ext_t["annualizedVol"] * f, "annualizedVol")
+    ann = ((ours.final_equity / ours.initial_capital) ** (b / len(ours.equity_curve)) - 1) * 100
+    same(ext_o["annualizedReturn"], ann, "annualizedReturn")
+    same(ext_o["calmar"], ann / ours.stats["maxDrawdownPct"], "calmar")
+    moved = {"sharpeRatio", "sortino", "annualizedVol", "annualizedReturn", "calmar"}
+    same(
+        {
+            k: v
+            for k, v in ours.stats.items()
+            if k in theirs.stats and k != "extended" and k not in moved
+        },
+        {k: v for k, v in theirs.stats.items() if k != "extended" and k not in moved},
+        "stats",
+    )
+    same(
+        {k: v for k, v in ext_o.items() if k not in moved},
+        {k: v for k, v in ext_t.items() if k not in moved},
+        "extended",
+    )
+
+
+def test_the_weekend_gap_matters_and_the_measured_figure_is_near_252() -> None:
+    _, _, b, f = _weekday_run()
+    assert f < 1
+    assert 250 < b < 265
