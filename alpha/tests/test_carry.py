@@ -14,7 +14,6 @@ from __future__ import annotations
 import importlib
 import importlib.metadata
 import pkgutil
-from datetime import UTC, datetime
 
 import pytest
 
@@ -57,12 +56,6 @@ def test_a_module_of_the_extra_full_imports_or_misses_only_that_extra(name: str)
         importlib.import_module(name)
     except ModuleNotFoundError as error:
         assert error.name in EXTRA_FULL_PACKAGES
-
-
-def test_the_reserved_period_starts_on_2024_01_01() -> None:
-    from alpha_core.reserve import RESERVED_INSTANT
-
-    assert datetime(2024, 1, 1, tzinfo=UTC) == RESERVED_INSTANT
 
 
 @pytest.mark.parametrize("distribution", ["alpha-core", "alpha-validation"])

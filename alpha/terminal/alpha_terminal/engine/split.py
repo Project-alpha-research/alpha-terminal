@@ -1,0 +1,125 @@
+"""The split reading: one run's earlier part beside its most recent part.
+
+The cut is the last third of the run's own time, read after the run from its bar times, so it
+rolls with the data window and cannot change a trade. It is a reading, not a test: nothing
+compares the two parts, no figure decides anything, and a part that is too short only gets a
+plain sentence. The figures come from the carried metrics, so the maths is the project's own.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+
+import numpy as np
+from lse_terminal.backtest.contract import Trade
+
+from alpha_core import DataError
+from alpha_validation.metrics import cagr, max_drawdown, sharpe_ratio, to_returns
+
+MIN_BARS = 30
+YEAR_SECONDS = 365.25 * 86400  # their year, so bars per year match their own Sharpe
+
+SPLIT_KEYS: tuple[str, ...] = (
+    "alphaSplitDate",
+    "alphaEarlierBars",
+    "alphaRecentBars",
+    "alphaEarlierReturnPerYearPct",
+    "alphaRecentReturnPerYearPct",
+    "alphaEarlierSharpe",
+    "alphaRecentSharpe",
+    "alphaEarlierTrades",
+    "alphaRecentTrades",
+    "alphaEarlierMaxDrawdownPct",
+    "alphaRecentMaxDrawdownPct",
+)
+NOT_COMPUTED = "Split reading not computed: it needs at least 2 bars with time between them."
+UNDEFINED = (
+    "Some split figures are not defined (too few bars, returns that do not vary, or equity at "
+    "or below zero); they are shown as 0."
+)
+
+
+def _day(ts: float) -> str:
+    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
+
+
+def _figures(path: np.ndarray, per_year: int) -> tuple[float, float, float, bool]:
+    """Return per year (%), Sharpe, worst fall (%), and whether a figure was undefined."""
+    undefined = False
+
+    def one(compute: Callable[[], float]) -> float:
+        nonlocal undefined
+        try:
+            return compute()
+        except DataError:
+            undefined = True
+            return 0.0
+
+    growth = one(lambda: cagr(path, periods_per_year=per_year) * 100)
+    sharpe = one(lambda: sharpe_ratio(to_returns(path), periods_per_year=per_year))
+    drop = one(lambda: abs(max_drawdown(path)) * 100)
+    return growth, sharpe, drop, undefined
+
+
+def _closed_at(trade: Trade) -> float:
+    return trade.exit_ts if trade.exit_ts is not None else trade.entry_ts
+
+
+def split_reading(
+    equity_curve: Sequence[Sequence[float]], trades: Sequence[Trade]
+) -> tuple[dict, list[str]]:
+    n = len(equity_curve)
+    first, last = (equity_curve[0][0], equity_curve[-1][0]) if n else (0.0, 0.0)
+    if n < 2 or last <= first:
+        empty = {k: "" if k == "alphaSplitDate" else 0 for k in SPLIT_KEYS}
+        return empty, [NOT_COMPUTED]
+
+    ts = np.array([p[0] for p in equity_curve], dtype=np.float64)
+    equity = np.array([p[1] for p in equity_curve], dtype=np.float64)
+    cut = first + (last - first) * 2 / 3
+    first_recent = max(1, int(np.searchsorted(ts, cut, side="left")))
+    per_year = max(1, round((n - 1) * YEAR_SECONDS / (last - first)))
+    paths = {"Earlier": equity[:first_recent], "Recent": equity[first_recent - 1 :]}
+    closed = [_closed_at(t) for t in trades]
+    counts = {
+        "Earlier": sum(c < cut for c in closed),
+        "Recent": sum(c >= cut for c in closed),
+    }
+
+    out: dict = {"alphaSplitDate": _day(ts[first_recent])}
+    notes: list[str] = []
+    shown: dict[str, tuple[float, float, float, int]] = {}
+    flag = False
+    for side, path in paths.items():
+        growth, sharpe, drop, undefined = _figures(path, per_year)
+        flag = flag or undefined
+        bars = len(path) - 1
+        out.update(
+            {
+                f"alpha{side}Bars": bars,
+                f"alpha{side}ReturnPerYearPct": growth,
+                f"alpha{side}Sharpe": sharpe,
+                f"alpha{side}Trades": counts[side],
+                f"alpha{side}MaxDrawdownPct": drop,
+            }
+        )
+        shown[side] = (growth, sharpe, drop, counts[side])
+        if bars < MIN_BARS or counts[side] == 0:
+            notes.append(
+                f"The {side.lower()} part has {bars} bars and {counts[side]} trades, "
+                "so its numbers say little."
+            )
+
+    (eg, es, ed, et), (rg, rs, rd, rt) = shown["Earlier"], shown["Recent"]
+    split = out["alphaSplitDate"]
+    reading = (
+        f"Split reading, earlier part ({_day(first)} to {split}) beside recent part "
+        f"({split} to {_day(last)}, the last third of the bars by time): "
+        f"return a year {eg:.1f}% beside {rg:.1f}%; Sharpe {es:.2f} beside {rs:.2f}; "
+        f"trades {et} beside {rt}; worst fall {ed:.1f}% beside {rd:.1f}%."
+    )
+    notes.insert(0, reading)
+    if flag:
+        notes.append(UNDEFINED)
+    return {k: out[k] for k in SPLIT_KEYS}, notes

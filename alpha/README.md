@@ -16,6 +16,8 @@ everything outside this folder, and it stays as upstream wrote it. Our code is t
 | `upstream.patch` | The exact difference we allow in their files. Empty means none. |
 | `docs/` | The feature map and the measured facts the design rests on. |
 
+`packages/alpha-core/src/alpha_core/reserve.py` is carried byte for byte. It holds a date from the old product's reserved period. Nothing here uses it: the owner removed the reserved period on 2026-12-08.
+
 ## Commands
 
 ```sh

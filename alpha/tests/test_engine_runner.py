@@ -31,7 +31,7 @@ def test_the_readings_name_the_engine_and_the_bars_it_used() -> None:
     assert stats["alphaBarsFrom"] == "2020-01-01 00:00"
     assert stats["alphaBarsTo"] == "2022-12-31 00:00"
     assert stats["alphaBarCount"] == 1096
-    assert stats["alphaNotes"] == ""
+    assert "Split reading," in stats["alphaNotes"]
 
 
 def test_every_alpha_reading_is_a_flat_scalar() -> None:
