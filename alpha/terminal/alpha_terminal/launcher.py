@@ -40,13 +40,17 @@ class EngineState:
 
 
 def engine_state(app: FastAPI) -> EngineState:
-    # Imported here so that importing this module stays light.
-    from alpha_terminal.engine.runner import AlphaEngine
-
     registry = app.state.registry
     engine = registry.engine("python")
     found = f"{type(engine).__module__}.{type(engine).__qualname__}"
-    ours = isinstance(engine, AlphaEngine)
+    # Imported here so that importing this module stays light. If our engine cannot even be
+    # imported (say, after an upstream rename), it cannot be the one running: say so, don't stop.
+    try:
+        from alpha_terminal.engine.runner import AlphaEngine
+    except ImportError:
+        ours = False
+    else:
+        ours = isinstance(engine, AlphaEngine)
     errors = tuple(registry.plugin_errors)
     reasons = []
     if not ours:

@@ -64,7 +64,8 @@ def _scan(args: argparse.Namespace) -> int:
 
 def _say_engine_state(state: EngineState) -> None:
     """Print the engine line, or the warnings, before the server starts."""
-    if state.ours:
+    # The message is empty only when all is well, so the two kinds of line never both appear.
+    if not state.message:
         from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 
         print(f"Honest engine: {ENGINE_NAME}, version {ENGINE_VERSION}.")

@@ -179,6 +179,39 @@ def test_main_starts_and_says_so_when_our_engine_is_missing(
     assert any("Honest engine is OFF" in r.getMessage() for r in caplog.records)
 
 
+def test_main_starts_and_says_so_when_our_engine_cannot_be_imported(
+    serve_calls: list[dict],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A None entry makes every import of the module fail, as an upstream rename would.
+    monkeypatch.setitem(sys.modules, "alpha_terminal.engine.runner", None)
+    assert main(["--no-browser"]) == 0
+    assert len(serve_calls) == 1
+    captured = capsys.readouterr()
+    assert "WARNING: Honest engine is OFF" in captured.err
+    assert "Honest engine: " not in captured.out
+
+
+def test_main_does_not_say_all_is_well_when_only_a_plugin_failed(
+    serve_calls: list[dict],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Our engine is active here (the broken plug-in is another one), yet the start is not well.
+    real_load = lse_terminal.engine.server.load_plugins
+
+    def load_ours_and_fail(reg) -> None:
+        real_load(reg)
+        reg.plugin_errors.append(BROKEN)
+
+    monkeypatch.setattr("lse_terminal.engine.server.load_plugins", load_ours_and_fail)
+    assert main(["--no-browser"]) == 0
+    captured = capsys.readouterr()
+    assert "WARNING: Honest engine is OFF" in captured.err
+    assert "Honest engine: " not in captured.out
+
+
 def _engine_row(app) -> dict:
     res = TestClient(app, base_url="http://127.0.0.1").get("/api/data/alpha_engine/rows")
     assert res.status_code == 200
