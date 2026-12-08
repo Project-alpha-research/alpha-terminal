@@ -7,8 +7,10 @@ on data with no gaps it equals theirs exactly, and with weekends, holidays or se
 
 The keys and their order are theirs (`PythonRunner._stats`), because the page reads them. The
 differences are the bars per year, the readings that stop at the first bar with equity at or below
-zero, and a plain note instead of a silent 0, an exception or a non-finite value. A note is a
-flag on the result; nothing here refuses or withholds a number.
+zero, a trade of exactly zero profit (flat: neither a win nor a loss), a profit factor of 999 where
+theirs is an infinity marker that breaks the page, and a plain note instead of a silent 0, an
+exception or a non-finite value. A note is a flag on the result; nothing here refuses or withholds
+a number.
 """
 
 from __future__ import annotations
@@ -23,6 +25,8 @@ from alpha_terminal.engine.state import note
 
 YEAR_SECONDS = 365.25 * 86400  # their year, so the two engines agree on data with no gaps
 
+PROFIT_FACTOR_CAP = 999.0
+NO_LOSS = "No losing trade: the profit factor has no finite value; it is shown as 999."
 NEEDS_TWO_BARS = (
     "Sharpe and annual figures need at least two bars with time between them; they are shown as 0."
 )
@@ -81,21 +85,28 @@ def _drawdown(eq: np.ndarray) -> tuple[float, float]:
     return float((peak - eq).max()), float(pct.max() * 100.0)
 
 
+def _profit_factor(gross_profit: float, gross_loss: float) -> tuple[float, int]:
+    """The factor, and 1 when it is the cap: their infinity marker breaks the page's `toFixed`."""
+    if gross_loss < 0:
+        return gross_profit / abs(gross_loss), 0
+    if gross_profit > 0:
+        note(NO_LOSS)
+        return PROFIT_FACTOR_CAP, 1
+    return 0.0, 0
+
+
 def _trade_stats(trades: list[Trade], dd_abs: float, dd_pct: float, sharpe: float) -> dict:
     pnls = [t.pnl for t in trades]
     wins = [p for p in pnls if p > 0]
-    losses = [p for p in pnls if p <= 0]
+    losses = [p for p in pnls if p < 0]
+    flat = [p for p in pnls if p == 0.0]  # a trade of zero is neither a win nor a loss
     gross_profit, gross_loss = float(sum(wins)), float(sum(losses))
     most_wins = most_losses = run_w = run_l = 0
     for p in pnls:
-        run_w, run_l = (run_w + 1, 0) if p > 0 else (0, run_l + 1)
+        run_w = run_w + 1 if p > 0 else 0
+        run_l = run_l + 1 if p < 0 else 0
         most_wins, most_losses = max(most_wins, run_w), max(most_losses, run_l)
-    if gross_loss < 0:
-        profit_factor = gross_profit / abs(gross_loss)
-    elif gross_profit > 0:
-        profit_factor = "__+Inf__"  # JSON-safe infinity marker; order engine-trades replaces it
-    else:
-        profit_factor = 0.0
+    profit_factor, capped = _profit_factor(gross_profit, gross_loss)
     return {
         "grossProfit": gross_profit,
         "grossLoss": gross_loss,
@@ -114,6 +125,8 @@ def _trade_stats(trades: list[Trade], dd_abs: float, dd_pct: float, sharpe: floa
         "largestLoss": min(losses) if losses else 0.0,
         "maxConsecWins": most_wins,
         "maxConsecLosses": most_losses,
+        "alphaFlatTrades": len(flat),
+        "alphaProfitFactorCapped": capped,
     }
 
 

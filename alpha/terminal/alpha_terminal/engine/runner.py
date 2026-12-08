@@ -1,11 +1,12 @@
 """Our backtest engine, put in the place of their `python` engine.
 
-It owns the flow of `run` (a copy of their steps, because the later orders replace `_normalize`
-and `_account` inside that flow and only a copy reaches them), takes the statistics from
-`engine.stats` (bars per year measured from the run's own bars) and adds plain readings to
-`stats`. The differential test (oracles/test_engine_differential.py) states what moved.
-We still subclass their runner and reuse its parts, because a copy of its accounting would drift
-from theirs at every upstream release.
+It owns the flow of `run` (a copy of their steps, because our accounting replaces their
+`_account` inside that flow and only a copy reaches it), takes the accounting from
+`engine.accounting` (same-bar trades booked, leverage and fills reported, a flat cost by default),
+the statistics from `engine.stats` (bars per year measured from the run's own bars) and adds plain
+readings to `stats`. The differential test (oracles/test_engine_differential.py) states what moved.
+We still subclass their runner and reuse its other parts (script execution, trade reading, Monte
+Carlo, walk-forward), because a copy of them would drift from theirs at every upstream release.
 
 One instance serves every request from the server's thread pool, so the engine keeps no per-run
 state on `self`: per-call values live in `engine.state`, a context variable.
@@ -17,10 +18,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 import pandas as pd
-from lse_terminal.backtest.contract import BacktestError, BacktestResult
+from lse_terminal.backtest.contract import BacktestError, BacktestResult, Trade
 from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
+from alpha_terminal.engine.accounting import account, account_readings, check_fills
+from alpha_terminal.engine.costs import cost_note, cost_pct, cost_readings, detail_line
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.state import CallState, call, current, note
 from alpha_terminal.engine.stats import bars_readings, honest_stats
@@ -41,15 +44,28 @@ def _utc_minute(ts: float) -> str:
 
 
 def _readings(state: CallState) -> dict:
-    return {
+    bars_from = _utc_minute(state.bars_from) if state.bars_from is not None else ""
+    bars_to = _utc_minute(state.bars_to) if state.bars_to is not None else ""
+    readings = {
         "alphaEngine": ENGINE_NAME,
         "alphaEngineVersion": ENGINE_VERSION,
-        "alphaBarsFrom": _utc_minute(state.bars_from) if state.bars_from is not None else "",
-        "alphaBarsTo": _utc_minute(state.bars_to) if state.bars_to is not None else "",
+        "alphaBarsFrom": bars_from,
+        "alphaBarsTo": bars_to,
         "alphaBarCount": state.bar_count,
         "alphaNotes": "; ".join(state.notes),
         **state.split,
+        **state.cost,
     }
+    if state.cost:
+        readings["alphaDetail"] = detail_line(
+            ENGINE_VERSION,
+            bars_from,
+            bars_to,
+            state.bar_count,
+            state.cost["alphaCostPct"],
+            state.cost["alphaCostFrom"],
+        )
+    return readings
 
 
 class AlphaEngine(PythonRunner):
@@ -64,6 +80,12 @@ class AlphaEngine(PythonRunner):
             state.bars_from, state.bars_to = int(df["ts"].iloc[0]), int(df["ts"].iloc[-1])
             state.bar_count = len(df)
         return df
+
+    def _normalize(self, raw: list, df: pd.DataFrame) -> list[Trade]:
+        trades = super()._normalize(raw, df)
+        # `run` reads the count right after this call, in the same call state (never on `self`).
+        current().fills_outside = check_fills(trades, df)
+        return trades
 
     def run(
         self,
@@ -83,24 +105,28 @@ class AlphaEngine(PythonRunner):
                 raise BacktestError("the from/to window leaves no candles")
 
             capital = float(options.get("capital", options.get("initial_capital", 100_000)))
-            commission_pct = float(options.get("commission_pct", 0) or 0)
+            pct, source = cost_pct(options)
+            note(cost_note(pct, source))
             # Per-run deadline: walk-forward bounds each fold, not the whole sweep.
             timeout = float(options.get("timeout") or _DEFAULT_TIMEOUT)
             raw, plots = self._execute(
                 script, df, options.get("params") or {}, self._load_datasets(data_files), timeout
             )
             trades = self._normalize(raw, df)
-            equity_curve, final_equity, in_market = self._account(
-                trades, df, capital, commission_pct / 100.0
-            )
+            acct = account(trades, df, capital, pct / 100.0)
+            equity_curve, final_equity = acct.equity_curve, acct.final_equity
             stats = honest_stats(
                 trades,
                 equity_curve,
                 capital,
                 final_equity,
-                in_market,
+                acct.bars_in_market,
                 bool(options.get("extended_stats")),
             )
+            stats.update(account_readings(acct, state.fills_outside))
+            readings = cost_readings(pct, source, acct.cost_total)
+            # Monte Carlo and walk-forward report the cost of their first run at their top level.
+            state.cost = state.cost or readings
             # A walk-forward's folds are already a train window then a test window.
             if state.kind != "walkforward" and not state.split:
                 state.split, sentences = split_reading(equity_curve, trades)
@@ -113,7 +139,7 @@ class AlphaEngine(PythonRunner):
                 initial_capital=capital,
                 final_equity=final_equity,
                 net_profit=final_equity - capital,
-                stats={**stats, **bars_readings(equity_curve), **_readings(state)},
+                stats={**stats, **bars_readings(equity_curve), **_readings(state), **readings},
                 trades=trades,
                 equity_curve=equity_curve,
                 plots=plots,
