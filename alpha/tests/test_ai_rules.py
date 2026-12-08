@@ -1,0 +1,140 @@
+"""The USER.md rules block, tested over HTTP against the real terminal and through `main`."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import alpha_terminal.ai_rules as ai_rules
+import pytest
+from alpha_terminal.ai_rules import (
+    RULES_END,
+    RULES_START,
+    RulesError,
+    merge_rules,
+    rules_block,
+    seed_rules,
+)
+from alpha_terminal.cli import main
+from alpha_terminal.launcher import build_app
+from alpha_terminal.terminal_api import TerminalApi
+from fastapi.testclient import TestClient
+
+B = rules_block()
+
+
+@pytest.fixture(autouse=True)
+def _own_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LSE_TERMINAL_CONFIG_DIR", str(tmp_path / "config"))
+    monkeypatch.setenv("BRUE_CONNECT_HOME", str(tmp_path / "brue-connect"))
+    monkeypatch.delenv("LSE_API_KEY", raising=False)
+
+
+@pytest.fixture()
+def api() -> TerminalApi:
+    return TerminalApi(client=TestClient(build_app(), base_url="http://127.0.0.1"))
+
+
+def user_md(api: TerminalApi) -> str:
+    files = api.get("/api/ai/instructions")["files"]
+    return next(f["content"] for f in files if f["name"] == "USER.md")
+
+
+def test_merge_into_blank_text_gives_the_block() -> None:
+    assert merge_rules("", B) == B + "\n"
+
+
+def test_merge_keeps_the_owners_text_above_the_block() -> None:
+    assert merge_rules("My style: swing.\n", B) == "My style: swing.\n\n" + B + "\n"
+
+
+def test_merge_replaces_only_the_marked_block() -> None:
+    old = "Top\n" + RULES_START + "\nold\n" + RULES_END + "\nBottom\n"
+    assert merge_rules(old, B) == "Top\n" + B + "\nBottom\n"
+
+
+def test_merge_twice_changes_nothing() -> None:
+    once = merge_rules("Top\n" + RULES_START + "\nold\n" + RULES_END + "\nBottom\n", B)
+    assert merge_rules(once, B) == once
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "a\n" + RULES_START + "\nb\n",
+        "a\n" + RULES_END + "\nb\n" + RULES_START + "\n",
+        RULES_START + "\n" + RULES_START + "\n" + RULES_END + "\n",
+    ],
+)
+def test_merge_refuses_a_broken_block(text: str) -> None:
+    with pytest.raises(RulesError, match="broken ALPHA rules block"):
+        merge_rules(text, B)
+
+
+def test_seed_on_a_fresh_terminal_adds_the_block(api: TerminalApi) -> None:
+    result = seed_rules(api)
+    assert result.action == "added"
+    assert B in user_md(api)
+
+
+def test_seed_again_keeps_the_owners_line(api: TerminalApi) -> None:
+    seed_rules(api)
+    api.post(
+        "/api/ai/instructions", {"name": "USER.md", "content": user_md(api) + "\nMy own line\n"}
+    )
+    assert seed_rules(api).action == "unchanged"
+    assert "My own line" in user_md(api)
+
+
+def test_seed_replaces_the_block_when_the_rules_change(
+    api: TerminalApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_rules(api)
+    api.post(
+        "/api/ai/instructions", {"name": "USER.md", "content": user_md(api) + "\nMy own line\n"}
+    )
+    monkeypatch.setattr(ai_rules, "rules_block", lambda: B.replace("Follow", "Obey"))
+    assert seed_rules(api).action == "replaced"
+    content = user_md(api)
+    assert "Obey them on every test" in content
+    assert "Follow them on every test" not in content
+    assert "My own line" in content
+    assert content.count(RULES_START) == 1
+
+
+def test_an_unchanged_seed_posts_nothing(api: TerminalApi, monkeypatch: pytest.MonkeyPatch) -> None:
+    seed_rules(api)
+    posts: list[str] = []
+    real = api.post
+    monkeypatch.setattr(api, "post", lambda *a, **k: posts.append(a[0]) or real(*a, **k))
+    assert seed_rules(api).action == "unchanged"
+    assert posts == []
+
+
+def test_cli_says_when_the_terminal_does_not_answer(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["seed-rules", "--url", "http://127.0.0.1:9"]) == 1
+    assert "does not answer" in capsys.readouterr().err
+
+
+def test_the_rules_text_holds_the_agreed_words() -> None:
+    text = (Path(ai_rules.__file__).parent / "ai_rules.md").read_text(encoding="utf-8")
+    for word in (
+        "# run:",
+        "alphaDetail",
+        "alphaRecentSharpe",
+        "Machine Learning tab",
+        "not checked for leaks",
+        "leak found",
+        "alphaTrialCount",
+        "alphaNotes",
+        "commission_pct",
+        "not after costs",
+        "the last 2000 bars",
+        "LSE market data",
+        "BTC/USD",
+        "a few cut points",
+        "Never refuse or hide a result because it is poor",
+        "Lost money after costs",
+    ):
+        assert word in text
+    for word in ("never send 0", "2024", "reserved"):
+        assert word not in text
