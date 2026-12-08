@@ -5,7 +5,10 @@ This folder holds the Home board for their Dashboards: one `.js` file per widget
 width `w`, height `h` and refresh `every`). `alpha/terminal/alpha_terminal/home/board.py` turns
 these files into the stored board, and `alpha-terminal seed-home` puts it on their dashboard.
 
-A widget only draws: it reads through `lse.*`, draws through `ui.*`, and does no maths.
+A widget only draws: it reads through `lse.*`, draws through `ui.*`, and does no maths. The one
+exception is the screener: `lse.screener()` drops its options in this release (their `widget.js`
+line 70), so a widget reads the screener through `alphaScreener` in `_common.js`, which asks the page
+directly. Do not use `lse.screener()` for sorted or limited rows: it gives 200 unsorted rows.
 
 ## Tokens
 
