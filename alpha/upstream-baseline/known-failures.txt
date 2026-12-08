@@ -1,0 +1,7 @@
+# Tests of theirs that failed in the clean baseline. One pytest node id, or one Node test file, per
+# line, with the reason on the comment line above it. CI deselects each Python test listed here and
+# does not run each Node file listed here. Any other failure is a regression.
+
+# Timing: the test waits at most 4 seconds of wall-clock time for a background import job. Under a
+# full parallel run the job did not finish in time. The file alone passes, the test in about 2 s.
+tests/test_personal_import.py::test_databento_paid_quote_requires_human_review_and_is_single_use
