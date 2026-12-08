@@ -57,7 +57,7 @@ def _scan(args: argparse.Namespace) -> int:
             f"Wrote {table.name}: {table.rows} rows, {len(table.columns)} columns, "
             f"last UTC day {table.last}."
         )
-    for sentence in report.skipped:
+    for sentence in [*report.skipped, *report.unwritten]:
         print(sentence)
     return 0
 

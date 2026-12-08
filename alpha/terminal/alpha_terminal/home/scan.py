@@ -11,7 +11,7 @@ and only the last `TABLE_ROWS` rows of each are written, so a table stays small 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -25,6 +25,7 @@ from alpha_terminal.home.bars import (
     clean_daily_bars,
     fetch_daily_bars,
 )
+from alpha_terminal.home.momentum import momentum_tables
 from alpha_terminal.home.seed import SeedResult, seed_home
 from alpha_terminal.home.tables import TableReceipt, write_table
 from alpha_terminal.home.trend import trend_tables
@@ -33,7 +34,7 @@ from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # A reading gets the panel and the full-history tables the readings before it returned.
 Reading = Callable[[Panel, Mapping[str, pd.DataFrame]], dict[str, pd.DataFrame]]
-READINGS: list[Reading] = [trend_tables]
+READINGS: list[Reading] = [trend_tables, momentum_tables]
 # The board draws recent rows; readings compute on the full history before they are cut.
 TABLE_ROWS = 500
 
@@ -49,6 +50,7 @@ class ScanReport:
     tables: dict[str, TableReceipt]
     skipped: list[str]
     findings: dict[str, int]
+    unwritten: list[str] = field(default_factory=list)
 
 
 def last_completed_day(now: datetime) -> pd.Timestamp:
@@ -111,15 +113,22 @@ def scan(
     tables[receipt.name] = receipt
     panel = build_panel(cleaned)
     done: dict[str, pd.DataFrame] = {}
+    notes: list[str] = []
     for reading in READINGS:
         made = reading(panel, done)
         done.update(made)
         for name, frame in made.items():
-            tables[name] = write_table(api, name, frame.tail(TABLE_ROWS))
+            recent = frame.tail(TABLE_ROWS)
+            if not recent.notna().any().any():
+                # A short history gives no ranks or flags yet; a table of nothing cannot be stored.
+                notes.append(f"{name}: no market has enough history yet; table not written.")
+                continue
+            tables[name] = write_table(api, name, recent)
     return ScanReport(
         seed=seed,
         markets=len(universe.markets),
         tables=tables,
         skipped=[*universe.skipped, *skipped],
         findings={m.symbol: c.findings for m, c in cleaned.items() if c.findings},
+        unwritten=notes,
     )

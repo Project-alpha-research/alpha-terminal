@@ -42,6 +42,15 @@ const rows = [
     next_earnings_date: '2026-12-10', days_to_earnings: 3 }),
 ];
 
+// A table answer with a time field and one number field per market.
+export function tableOf(rows) {
+  const names = Object.keys(rows[0]).filter((k) => k !== 'time');
+  return {
+    ok: true, nrows: rows.length, truncated: false, rows,
+    fields: [{ name: 'time', type: 'date' }, ...names.map((name) => ({ name, type: 'number' }))],
+  };
+}
+
 export const answers = {
   '/api/data': [
     { symbol: 'alpha_universe', name: 'alpha_universe', kind: 'series', rows: 1,
@@ -75,6 +84,17 @@ export const answers = {
     fields: [{ name: 'time', type: 'date' }, { name: 'all', type: 'number' },
       { name: 'stock', type: 'number' }, { name: 'crypto', type: 'number' }],
   },
+  // The momentum tables (the momentum widget). One crypto market is too few to rank: null.
+  '/api/data/alpha_mom_rank/rows': tableOf([
+    { time: '2026-12-03', aapl: 100, msft: 0, btc_usd: null },
+    { time: '2026-12-04', aapl: 100, msft: 0, btc_usd: null },
+  ]),
+  '/api/data/alpha_rev_rank/rows': tableOf([
+    { time: '2026-12-04', aapl: 0, msft: 100, btc_usd: null },
+  ]),
+  '/api/data/alpha_crash/rows': tableOf([
+    { time: '2026-12-04', aapl: 0, msft: 1, btc_usd: 0 },
+  ]),
   '/api/screener': screenerAnswer(rows),
   '/api/news/feed': {
     events: [

@@ -39,7 +39,8 @@ from alpha_terminal.terminal_api import TerminalApi
 # The plan allows 60 calls a minute for the owner's key, and the terminal itself (the chart, the
 # widgets) uses the same key. The scan keeps to 40 so the owner's screen still loads.
 CALLS_PER_MINUTE = 40
-# The longest reading needs 256 bars to warm up.
+# Shorter than this, no reading is made. The crash flag needs more (504 bars, 730 for crypto) and
+# stays empty until it has them.
 MIN_BARS = 300
 GAP_DAYS = 7
 JUMP = 0.5
