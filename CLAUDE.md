@@ -51,3 +51,14 @@ inside `alpha/`, change nothing and say why in one paragraph.
 - No real results, account data, keys or owner material in this repository. It is public.
 - Tests never touch the real home folder. They use the temporary folders the check provides.
 - In a comment on a marked line inside one of their files, never name a broker or an exchange.
+
+## Data rules
+
+Facts and evidence: `alpha/docs/data-facts.md`.
+
+- Drop the newest bar (still forming) and, for stocks, weekend stub bars.
+- A daily bar is a UTC calendar day with extended hours. Say so beside any daily reading.
+- Label every stock universe "survivors only": delisted names are absent.
+- Never use current-only screener fields (earnings and the like) in a test.
+- History starts at the plan's 120-month window. Tests stop at 2023-12-31.
+- After a plan upgrade, measure the data facts again.
