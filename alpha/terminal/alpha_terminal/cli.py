@@ -44,7 +44,7 @@ def _seed_home(args: argparse.Namespace) -> int:
 def _scan(args: argparse.Namespace) -> int:
     api = TerminalApi(args.url)
     try:
-        report = scan(api)
+        report = scan(api, brief=not args.no_brief)
     except (TerminalApiError, TableError, SeedError, BoardError, ScanError) as err:
         print(err, file=sys.stderr)
         return 1
@@ -59,6 +59,8 @@ def _scan(args: argparse.Namespace) -> int:
         )
     for sentence in [*report.skipped, *report.unwritten]:
         print(sentence)
+    if report.brief_id:
+        print(f"Wrote the daily brief: Home brief {report.tables['alpha_universe'].last}.")
     return 0
 
 
@@ -116,6 +118,9 @@ def main(argv: list[str] | None = None) -> int:
     seed.add_argument("--force", action="store_true", help="replace a Home board you changed")
     scan_cmd = commands.add_parser("scan", help="read the markets and write the Home tables")
     scan_cmd.add_argument("--url", default=default_url(), help="where the terminal answers")
+    scan_cmd.add_argument(
+        "--no-brief", action="store_true", help="do not write the day's page in your Notebooks"
+    )
     args = ap.parse_args(argv)
     if args.command == "seed-home":
         return _seed_home(args)
