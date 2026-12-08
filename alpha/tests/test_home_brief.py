@@ -88,6 +88,22 @@ def test_a_stocks_friday_value_still_counts_on_a_crypto_only_sunday() -> None:
     assert "Strongest trend: AAPL (12.5), BTC_USD (2.0)." in lines
 
 
+def test_a_market_is_named_by_its_stored_column_name() -> None:
+    # A scan's tables still hold the raw symbol; the board and the stored table say BTC_USD.
+    done = {
+        "alpha_things": one_row(**{"BTC/USD": 16.0}),
+        "alpha_trend": one_row(**{"BTC/USD": 4.3, "BRK.B": 1.0}),
+        "alpha_vol_state": one_row(**{"BTC/USD": 4.0}),
+        "alpha_crash": one_row(**{"BTC/USD": 1.0}),
+    }
+    lines = brief_lines(done, {"BRK.B": 32}, DAY)
+    assert "Strongest trend: BTC_USD (4.3), BRK_B (1.0)." in lines
+    assert "Volatility high or extreme: BTC_USD." in lines
+    assert "Crash flag on: BTC_USD." in lines
+    assert "BRK_B: a one-day move above 50 percent." in " ".join(lines)
+    assert not [line for line in lines if "/" in line.split(":")[0]]
+
+
 def test_a_value_older_than_four_rows_does_not_count() -> None:
     index = pd.date_range("2026-12-01", periods=6)
     trend = pd.DataFrame({"aapl": [9.0, *[float("nan")] * 5], "btc_usd": [1.0] * 6}, index=index)

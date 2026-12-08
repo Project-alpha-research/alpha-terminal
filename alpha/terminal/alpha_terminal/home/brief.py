@@ -19,6 +19,7 @@ from collections.abc import Mapping
 import pandas as pd
 
 from alpha_terminal.home.bars import DAY_DEFINITION, FINDING_SENTENCES
+from alpha_terminal.home.tables import column_name
 from alpha_terminal.home.things import CRASH_NEW, CRASH_ON, THING_SENTENCES
 from alpha_terminal.terminal_api import TerminalApi
 
@@ -48,13 +49,18 @@ def _sentences(code: int, table: Mapping[int, str], symbol: str, *, things: bool
     return [table[b].format(symbol=symbol) for b in bits if not (drop_on and b == CRASH_ON)]
 
 
+def _symbol(name: object) -> str:
+    # The stored column name, as the board shows it: a scan's tables still hold the raw symbol.
+    return column_name(name).upper()
+
+
 def _names(values: pd.Series) -> str:
-    return ", ".join(values.index.str.upper()) if len(values) else "None"
+    return ", ".join(_symbol(name) for name in values.index) if len(values) else "None"
 
 
 def _ranked(trend: pd.Series, label: str, *, strongest: bool) -> str:
     ordered = trend.sort_values(ascending=not strongest, kind="stable").head(TOP)
-    listed = ", ".join(f"{name.upper()} ({value:.1f})" for name, value in ordered.items())
+    listed = ", ".join(f"{_symbol(name)} ({value:.1f})" for name, value in ordered.items())
     return f"{label}: {listed}."
 
 
@@ -65,9 +71,9 @@ def _thing_lines(
     lines: list[str] = []
     if codes is not None:
         for name, code in codes.items():
-            lines += _sentences(int(code), THING_SENTENCES, str(name).upper(), things=True)
+            lines += _sentences(int(code), THING_SENTENCES, _symbol(name), things=True)
     for symbol, code in findings.items():
-        lines += _sentences(code, FINDING_SENTENCES, symbol, things=False)
+        lines += _sentences(code, FINDING_SENTENCES, _symbol(symbol), things=False)
     return lines
 
 
