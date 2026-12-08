@@ -5,10 +5,20 @@ This folder holds the Home board for their Dashboards: one `.js` file per widget
 width `w`, height `h` and refresh `every`). `alpha/terminal/alpha_terminal/home/board.py` turns
 these files into the stored board, and `alpha-terminal seed-home` puts it on their dashboard.
 
-A widget only draws: it reads through `lse.*`, draws through `ui.*`, and does no maths. The one
-exception is the screener: `lse.screener()` drops its options in this release (their `widget.js`
-line 70), so a widget reads the screener through `alphaScreener` in `_common.js`, which asks the page
-directly. Do not use `lse.screener()` for sorted or limited rows: it gives 200 unsorted rows.
+A widget only draws: it reads through `lse.*`, draws through `ui.*`, and does no maths. There are
+two exceptions. First, the screener: `lse.screener()` drops its options in this release (their
+`widget.js` line 70), so a widget reads the screener through `alphaScreener` in `_common.js`, which
+asks the page directly. Do not use `lse.screener()` for sorted or limited rows: it gives 200
+unsorted rows. Second, Movers' row filter (scope and floor in `movers.js`): it compares screener
+fields with constants and shows no number it made. Do not copy it for anything that shows a
+computed number.
+
+## Numbers and times
+
+Every number Movers and News show goes through `alphaNum(v, kind)` and every time through
+`alphaTime(t)`, both in `_common.js`. `movers.js` and `news.js` never call `toFixed` or
+`toLocaleString` (a test checks it). Widgets that pass `decimals` to `ui.number` or `ui.table` may
+move to `alphaNum` in their own order.
 
 ## Tokens
 
