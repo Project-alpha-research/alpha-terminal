@@ -4,7 +4,7 @@
 
 const FIELDS = ['symbol', 'name', 'asset_class', 'price', 'change_24h_pct', 'gap_pct', 'rel_volume',
   'avg_volume_20d', 'dollar_volume', 'week52_high_dist_pct', 'latest_headline', 'news_count_24h',
-  'next_earnings_date', 'days_to_earnings'];
+  'next_earnings_date', 'days_to_earnings', 'exchange', 'latest_headline_at'];
 
 // One screener row with every field null but the ones given. Their sort drops a row whose sort
 // field is null, so a row that belongs to one case leaves the other cases' sort fields null.
@@ -18,15 +18,25 @@ export function screenerAnswer(rows) {
   return { as_of: '2026-12-08T14:30:00+00:00', count: rows.length, columns: FIELDS, data: rows };
 }
 
-const LIQUID = { avg_volume_20d: 2e6 };
+// Price 10 by default: $20m a day is above the Movers floor.
+const LIQUID = { avg_volume_20d: 2e6, exchange: 'NASDAQ' };
 
 // Movers, gainers and losers (case 2): sorted by `change_24h_pct` only these rows count.
 export const moverRows = [
   screenerRow('NVDA', 'stock', { ...LIQUID, change_24h_pct: 5.0 }),
-  screenerRow('TINY', 'stock', { avg_volume_20d: 1e3, change_24h_pct: 40.0 }),
+  screenerRow('TINY', 'stock', { exchange: 'NASDAQ', avg_volume_20d: 1e3, change_24h_pct: 40.0 }),
   screenerRow('SPY', 'etf', { ...LIQUID, change_24h_pct: 1.0 }),
   screenerRow('BTC/USD', 'crypto', { change_24h_pct: 9.0, news_count_24h: 0 }),
   screenerRow('XOM', 'stock', { ...LIQUID, change_24h_pct: -4.0 }),
+];
+
+// Rows the floor hides or skips (case 20). Not in `rows`, so no other case sees them.
+export const floorRows = [
+  screenerRow('PENNY', 'stock', { exchange: 'NASDAQ', price: 0.5, avg_volume_20d: 5e7, change_24h_pct: 900.0 }),
+  screenerRow('NOVOL', 'stock', { exchange: 'NASDAQ', price: 20, change_24h_pct: 7.0 }),
+  screenerRow('ZERO', 'stock', { exchange: 'NYSE', price: 20, avg_volume_20d: 0, change_24h_pct: 6.0 }),
+  screenerRow('NOPRICE', 'stock', { exchange: 'NYSE', price: null, avg_volume_20d: 5e7, change_24h_pct: 3.0 }),
+  screenerRow('LONG.UK', 'stock', { price: 500, avg_volume_20d: 1e6, change_24h_pct: 8.0 }),
 ];
 
 const rows = [
@@ -36,9 +46,10 @@ const rows = [
   screenerRow('INTC', 'stock', { ...LIQUID, gap_pct: 1.0, rel_volume: 5.0 }),
   // Near 52-week highs (case 4), and news and earnings (cases 6 and 10).
   screenerRow('MSFT', 'stock', { ...LIQUID, week52_high_dist_pct: -0.5, latest_headline: 'H2',
-    news_count_24h: 3, next_earnings_date: '2026-12-09', days_to_earnings: 2 }),
+    latest_headline_at: '2026-12-08T08:00:00+00:00', news_count_24h: 3, next_earnings_date: '2026-12-09', days_to_earnings: 2 }),
   screenerRow('META', 'stock', { ...LIQUID, week52_high_dist_pct: -2.0 }),
-  screenerRow('AAPL', 'stock', { latest_headline: 'H1', news_count_24h: 2,
+  screenerRow('AAPL', 'stock', { latest_headline: 'H1',
+    latest_headline_at: '2026-12-08T09:30:00+00:00', news_count_24h: 2,
     next_earnings_date: '2026-12-10', days_to_earnings: 3 }),
 ];
 
@@ -115,9 +126,10 @@ export const answers = {
   '/api/screener': screenerAnswer(rows),
   '/api/news/feed': {
     events: [
-      { seendate: '20261207T0800', source: 'Wire A', headline: 'Early story' },
-      { seendate: '20261207T1000', source: 'Wire B', headline: 'Late story' },
-      { seendate: '20261206T2300', source: 'Wire C', headline: 'Old story' },
+      { seendate: '20261207T080000Z', source: 'Wire A', headline: 'Early story' },
+      { seendate: '20261207T114500Z', source: 'Wire B', headline: 'Late story' },
+      { seendate: '20261206T230000Z', source: 'Wire C', headline: 'Old story' },
+      { seendate: '20261207T114500Z', source: 'Wire D', headline: 'Same batch story' },
     ],
   },
   '/api/economic-calendar': [

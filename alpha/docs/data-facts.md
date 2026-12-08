@@ -48,6 +48,17 @@ Counts of instruments per asset class:
 - Stocks have weekend stub bars (some Saturdays carry a bar).
 - The newest bar is still forming: its day has not ended.
 
+## Screener
+
+- `rel_volume` is `volume_today / avg_volume_20d`, a ratio (1.0 is a normal day). `volume_today` and
+  `dollar_volume` (about `price * volume_today`) count the current UTC day so far. They are null on
+  London and Toronto rows.
+- There is no currency field. London rows (`.UK`) are priced in pence; Toronto rows (`.CA`) in
+  their local currency. US listings carry `exchange` `NASDAQ`, `NYSE`, `AMEX` or `CBOE`. `country`
+  is the company's home, not its listing.
+- The news wire's `seendate` (`YYYYMMDDTHHMMSSZ`) is the crawl's 15-minute batch time, shared by
+  many stories. The screener's `latest_headline_at` is a per-story ISO time with an offset.
+
 ## Gaps
 
 - Indices have no long history: their first bars are from 2026. Use ETFs for index history.

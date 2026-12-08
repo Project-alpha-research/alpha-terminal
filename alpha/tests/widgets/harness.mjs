@@ -81,7 +81,7 @@ function makeUi(draws) {
 // Why: our widgets ask the page's screener handler directly (see `alphaScreener`), so the shim
 // must meet the same sender check, allowlist and limits as widget.js does: `parent.postMessage`
 // is their `dashOnMessage`, and their reply comes back through the frame window's `postMessage`.
-function makeFrame(dash, rec, calls) {
+function makeFrame(dash, rec, calls, asked) {
   const listeners = [];
   const frameWindow = {
     postMessage: (reply) => {
@@ -90,7 +90,10 @@ function makeFrame(dash, rec, calls) {
   };
   const parent = {
     postMessage: (msg) => {
-      if (msg && typeof msg.method === 'string') calls.push(msg.method);
+      if (msg && typeof msg.method === 'string') {
+        calls.push(msg.method);
+        asked.push({ method: msg.method, args: msg.args });
+      }
       dash.dashOnMessage({ data: msg, origin: 'null', source: frameWindow });
     },
   };
@@ -113,15 +116,15 @@ export async function runWidget(dash, code) {
       throw new Error(`Their bridge has no data call named ${method}.`);
     }
   }
-  const draws = [], calls = [];
+  const draws = [], calls = [], asked = [];
   const rec = { key: 'alpha-widget', widget: { code }, onStatus() {}, calls: [] };
   const lse = makeLse(dash, rec, calls);
-  const { parent, window } = makeFrame(dash, rec, calls);
+  const { parent, window } = makeFrame(dash, rec, calls, asked);
   dash.dash.recs.set(rec.key, rec);
   const sandbox = vm.createContext({ parent, window });
   const body = vm.runInContext(`(async function (lse, ui, el) {\n${code}\n})`, sandbox);
   let error = null;
   try { await body(lse, makeUi(draws), {}); }
   catch (e) { error = String((e && e.message) || e); }
-  return { draws, calls, error, rec };
+  return { draws, calls, asked, error, rec };
 }
