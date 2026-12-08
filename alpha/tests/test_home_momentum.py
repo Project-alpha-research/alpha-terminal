@@ -21,6 +21,7 @@ from alpha_terminal.home.momentum import (
     momentum,
     momentum_tables,
     reversal,
+    scaled,
     vol,
 )
 
@@ -184,23 +185,71 @@ def test_9_the_flag_is_nan_where_the_two_year_return_or_the_volatility_is_missin
 
 # --- case 11: no look-ahead --------------------------------------------------------------------
 
+# A different later change per market, so ranks move; the falling market `F` is flagged before the
+# change and its last 15 closes tripled put its two-year return above zero, so its flag turns off.
+LATER_CHANGE = {"S0": 1.02, "S1": 1.05, "S2": 1.1, "S3": 2.5, "F": 3.0, "G": 3.0}
+LATER_BARS = 15
 
-def test_11_a_later_change_does_not_move_an_earlier_row() -> None:
-    markets = four_stocks()
+
+def wild_in_the_middle(i: int) -> float:
+    return 0.03 if 520 <= i < 620 else 0.005
+
+
+def look_ahead_panels() -> tuple[Panel, Panel, pd.Timestamp]:
+    markets = {
+        **four_stocks(700),
+        "F": ("stock", crash_prices(-0.002, calm_then_wild)),
+        "G": ("stock", crash_prices(-0.002, wild_in_the_middle)),
+    }
     changed = {}
     for symbol, (kind, close) in markets.items():
         later = close.copy()
-        later.iloc[-15:] = later.iloc[-15:] * 1.3
+        later.iloc[-LATER_BARS:] = later.iloc[-LATER_BARS:] * LATER_CHANGE[symbol]
         changed[symbol] = (kind, later)
-    cut = markets["S0"][1].index[-15]
-    before = momentum_tables(panel_of(markets), {})
-    after = momentum_tables(panel_of(changed), {})
+    cut = markets["S0"][1].index[-LATER_BARS]
+    return panel_of(markets), panel_of(changed), cut
+
+
+def test_11_a_later_change_does_not_move_an_earlier_row() -> None:
+    before_panel, after_panel, cut = look_ahead_panels()
+    before = momentum_tables(before_panel, {})
+    after = momentum_tables(after_panel, {})
     assert list(before) == ["alpha_mom_rank", "alpha_rev_rank", "alpha_crash"]
     for name in before:
         pd.testing.assert_frame_equal(
             before[name].loc[: cut - pd.Timedelta(days=1)],
             after[name].loc[: cut - pd.Timedelta(days=1)],
         )
-    # The change is real: it moves the last month's return, so the cut above tests something.
-    close = markets["S0"][1]
-    assert reversal(changed["S0"][1]).iloc[-1] != reversal(close).iloc[-1]
+        # The change is real: every table moves from the cut on, so the check above can fail.
+        assert not before[name].loc[cut:].equals(after[name].loc[cut:]), name
+    # Earlier rows of `G` hold both answers, and its calm last bars tell a full-sample quantile
+    # from a trailing one once the later change makes those bars wild.
+    flags = before["alpha_crash"]["G"].loc[: cut - pd.Timedelta(days=1)].dropna()
+    assert set(flags) == {0.0, 1.0}
+    assert before["alpha_crash"]["F"].iloc[-1] == 1.0
+    assert after["alpha_crash"]["F"].iloc[-1] == 0.0
+
+
+# --- scaling: volatility divides the value, so unequal volatilities change the order ----------
+
+
+def test_scaled_is_nan_where_the_volatility_is_zero_or_missing() -> None:
+    value = pd.Series([1.0, 1.0, 1.0, 1.0])
+    volatility = pd.Series([0.0, np.nan, 0.5, 2.0])
+    got = scaled(value, volatility)
+    assert got.isna().tolist() == [True, True, False, False]
+    assert got.iloc[2:].to_numpy() == pytest.approx([2.0, 0.5])
+
+
+def test_unequal_volatilities_change_the_order_of_the_ranks() -> None:
+    gas = {"A": (0.002, 0.02), "B": (0.001, 0.002), "C": (0.0005, 0.01)}
+    markets = {s: ("stock", s_prices(g, a, 600)) for s, (g, a) in gas.items()}
+    raw = {s: c.to_numpy()[-1 - 21] / c.to_numpy()[-1 - 252] - 1 for s, (_, c) in markets.items()}
+    sd = {
+        s: np.std(np.diff(np.log(c.to_numpy()))[-63:], ddof=1) * math.sqrt(252)
+        for s, (_, c) in markets.items()
+    }
+    assert sorted(raw, key=raw.get) == ["C", "B", "A"]  # raw momentum: A is highest
+    assert sorted(raw, key=lambda s: raw[s] / sd[s]) == ["C", "A", "B"]  # scaled: B is highest
+    ranks = momentum_tables(panel_of(markets), {})["alpha_mom_rank"].iloc[-1]
+    assert ranks[["C", "A", "B"]].to_numpy() == pytest.approx([0, 50, 100])
