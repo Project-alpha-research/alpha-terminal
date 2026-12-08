@@ -68,3 +68,20 @@ export const answers = {
     { datetime: '2026-12-12T19:00:00', event: 'FOMC Minutes', consensus: null, previous: null },
   ],
 };
+
+// The `alpha_engine` table the launcher writes at start (one row), added to the shipped answers.
+export function withEngine(row) {
+  return {
+    ...answers,
+    '/api/data': [
+      ...answers['/api/data'],
+      { symbol: 'alpha_engine', name: 'Honest engine', kind: 'series', rows: 1,
+        first_ts: 1796688000, last_ts: 1796688000, folder: 'ALPHA Home' },
+    ],
+    '/api/data/alpha_engine/rows': {
+      ok: true, nrows: 1, truncated: false, rows: [{ time: '2026-12-08', ...row }],
+      fields: [{ name: 'time', type: 'date' }, { name: 'engine_ours', type: 'number' },
+        { name: 'engine_version', type: 'number' }, { name: 'plugin_errors', type: 'number' }],
+    },
+  };
+}

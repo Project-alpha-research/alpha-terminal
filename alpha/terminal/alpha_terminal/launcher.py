@@ -5,11 +5,16 @@ may not edit it. So we take the app it returns and put three routes in front of 
 static mount matches every path and their own update route would answer first, so our routes are
 moved to the front of the router instead of appended. No middleware is added: their local-only
 guard wraps the whole router and already covers ours.
+
+A failed plug-in or a missing engine never stops the start: the owner's rule is that a problem is
+made plain, not turned into a refusal. `engine_state` is the one place that says whether our engine
+is the one running, and the log, the health answer and the Home table all read it.
 """
 
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
@@ -24,6 +29,38 @@ from starlette.types import Receive, Scope, Send
 import alpha_terminal
 
 DEFAULT_HOME_VIEW = "workspace/sub-ws-dash"
+
+
+@dataclass(frozen=True)
+class EngineState:
+    ours: bool
+    found: str
+    errors: tuple[str, ...]
+    message: str
+
+
+def engine_state(app: FastAPI) -> EngineState:
+    # Imported here so that importing this module stays light.
+    from alpha_terminal.engine.runner import AlphaEngine
+
+    registry = app.state.registry
+    engine = registry.engine("python")
+    found = f"{type(engine).__module__}.{type(engine).__qualname__}"
+    ours = isinstance(engine, AlphaEngine)
+    errors = tuple(registry.plugin_errors)
+    reasons = []
+    if not ours:
+        reasons.append(f"LSE's own engine is active (found {found})")
+    if errors:
+        reasons.append(f"{len(errors)} plug-in(s) failed to load")
+    message = ""
+    if reasons:
+        message = (
+            f"Honest engine is OFF: {'; '.join(reasons)}. "
+            "The numbers on the backtest screen are LSE's own, not ALPHA's. "
+            'Run "uv sync --project alpha", then start again.'
+        )
+    return EngineState(ours=ours, found=found, errors=errors, message=message)
 
 
 class _Root:
@@ -64,17 +101,23 @@ def _ui_app(app: FastAPI):
 
 def build_app() -> FastAPI:
     app = server.create_app()
-    errors = app.state.registry.plugin_errors
-    if errors:
-        raise RuntimeError(
-            "ALPHA Terminal did not start: a plug-in failed to load. " + "; ".join(errors)
-        )
+    app.state.alpha_engine = state = engine_state(app)
     upstream_base = _read_upstream_base()
     home_view = os.environ.get("ALPHA_TERMINAL_HOME_VIEW") or DEFAULT_HOME_VIEW
     root = Route("/", endpoint=_Root(_ui_app(app), home_view), methods=["GET"])
 
-    def health() -> dict[str, str]:
-        return {"alpha_terminal": alpha_terminal.__version__, "upstream_base": upstream_base}
+    def health() -> dict[str, object]:
+        from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
+
+        return {
+            "alpha_terminal": alpha_terminal.__version__,
+            "upstream_base": upstream_base,
+            "engine_ours": state.ours,
+            "engine": ENGINE_NAME if state.ours else f"LSE's own ({state.found})",
+            "engine_version": ENGINE_VERSION if state.ours else 0,
+            "engine_message": state.message,
+            "plugin_errors": list(state.errors),
+        }
 
     # Their route asks the vendor's release feed; ours has the same four keys and no network.
     def update_status() -> dict[str, object]:

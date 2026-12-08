@@ -1,25 +1,31 @@
 """`alpha-terminal`: start their terminal with our defaults, or put the Home board on it.
 
 Why it is built this way: it takes the same three options as their `lset`, so a habit carries
-over. A failed start prints one plain sentence and returns 1, because the user can act on a
-sentence and not on a traceback.
+over. A broken checkout prints one plain sentence and returns 1, because the user can act on a
+sentence and not on a traceback. A weak result never stops the start: when the honest engine is
+off or a plug-in failed, the start log says so loudly and the terminal serves anyway.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
+import logging
 import sys
 import threading
 import webbrowser
 
+import pandas as pd
 import uvicorn
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from lse_terminal.cli import _enable_user_packages
 
 from alpha_terminal.home.board import BoardError
 from alpha_terminal.home.scan import ScanError, scan
 from alpha_terminal.home.seed import SeedError, seed_home
-from alpha_terminal.home.tables import TableError
-from alpha_terminal.launcher import build_app
+from alpha_terminal.home.tables import TableError, write_table
+from alpha_terminal.launcher import EngineState, build_app
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError, default_url
 
 
@@ -56,6 +62,42 @@ def _scan(args: argparse.Namespace) -> int:
     return 0
 
 
+def _say_engine_state(state: EngineState) -> None:
+    """Print the engine line, or the warnings, before the server starts."""
+    if state.ours:
+        from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
+
+        print(f"Honest engine: {ENGINE_NAME}, version {ENGINE_VERSION}.")
+    lines = [f"WARNING: {state.message}"] if state.message else []
+    lines += [f"WARNING: plug-in failed to load: {text}" for text in state.errors]
+    log = logging.getLogger("alpha_terminal")
+    for line in lines:
+        print(line, file=sys.stderr)
+        log.warning(line)
+
+
+def _write_engine_row(app: FastAPI, state: EngineState) -> None:
+    """Leave the engine state in the data library, which is all a Home widget can read."""
+    from alpha_terminal.engine import ENGINE_VERSION
+
+    today = pd.Timestamp(dt.datetime.now(dt.UTC).date())
+    frame = pd.DataFrame(
+        {
+            "engine_ours": [1.0 if state.ours else 0.0],
+            "engine_version": [float(ENGINE_VERSION if state.ours else 0)],
+            "plugin_errors": [float(len(state.errors))],
+        },
+        index=pd.DatetimeIndex([today]),
+    )
+    api = TerminalApi(client=TestClient(app, base_url="http://127.0.0.1"))
+    try:
+        write_table(api, "alpha_engine", frame, title="Honest engine")
+    except (TableError, TerminalApiError) as err:
+        print(f"WARNING: the Home status table could not be written: {err}", file=sys.stderr)
+    finally:
+        api.close()
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="alpha-terminal", description="ALPHA Terminal: LSE Terminal with our defaults."
@@ -83,6 +125,10 @@ def main(argv: list[str] | None = None) -> int:
     except RuntimeError as err:
         print(err, file=sys.stderr)
         return 1
+
+    state = app.state.alpha_engine
+    _say_engine_state(state)
+    _write_engine_row(app, state)
 
     url = f"http://{args.host}:{args.port}"
     if not args.no_browser:
