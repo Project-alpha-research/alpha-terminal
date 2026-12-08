@@ -24,6 +24,7 @@ uv run --project alpha python alpha/scripts/gate.py check    # ruff, our tests, 
 uv run --project alpha python alpha/scripts/gate.py upstream # the upstream guard alone
 uv run --project alpha lset --no-browser                  # start their terminal from this checkout
 uv run --project alpha alpha-terminal --no-browser   # start the terminal with our defaults
+uv run --project alpha alpha-terminal seed-home   # put the Home board on the running terminal
 ```
 
 ## How their releases arrive
