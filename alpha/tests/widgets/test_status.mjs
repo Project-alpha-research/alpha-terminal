@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadDash, runWidget } from './harness.mjs';
-import { answers } from './fixtures.mjs';
+import { answers, withEngine } from './fixtures.mjs';
 
 const board = JSON.parse(fs.readFileSync(process.env.ALPHA_BOARD_JSON, 'utf8'));
 const code = board.widgets.find((w) => w.id === 'alpha-home-status').code;
@@ -24,4 +24,35 @@ test('with no Home table it says how to make one', async () => {
   assert.equal(draws.filter((d) => d.kind === 'table').length, 0);
   assert.equal(draws[0].kind, 'text');
   assert.equal(draws[0].args[0], 'No Home tables yet. Run: alpha-terminal scan');
+});
+
+test('with the honest engine off it says so first, and the tables still follow', async () => {
+  const data = withEngine({ engine_ours: 0, engine_version: 0, plugin_errors: 1 });
+  const { draws, error } = await runWidget(loadDash(data), code);
+  assert.equal(error, null);
+  assert.equal(draws[0].kind, 'text');
+  assert.match(draws[0].args[0], /^Honest engine is OFF/);
+  assert.match(draws[0].args[0], /\/api\/alpha\/health/);
+  const firstTable = draws.findIndex((d) => d.kind === 'table');
+  assert.ok(firstTable > 0);
+});
+
+test('a plug-in error alone also says so, even with our engine on', async () => {
+  const data = withEngine({ engine_ours: 1, engine_version: 1, plugin_errors: 2 });
+  const { draws } = await runWidget(loadDash(data), code);
+  assert.match(draws[0].args[0], /^Honest engine is OFF/);
+});
+
+test('with the honest engine on it draws no warning', async () => {
+  const data = withEngine({ engine_ours: 1, engine_version: 1, plugin_errors: 0 });
+  const { draws, error } = await runWidget(loadDash(data), code);
+  assert.equal(error, null);
+  assert.equal(draws.filter((d) => /Honest engine is OFF/.test(String(d.args[0]))).length, 0);
+  assert.equal(draws.filter((d) => d.kind === 'table').length, 1);
+});
+
+test('with no alpha_engine table it draws nothing extra and raises nothing', async () => {
+  const { draws, error } = await runWidget(loadDash(answers), code);
+  assert.equal(error, null);
+  assert.equal(draws.filter((d) => /Honest engine is OFF/.test(String(d.args[0]))).length, 0);
 });
