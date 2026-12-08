@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 import numpy as np
 from lse_terminal.backtest.contract import Trade
 
-from alpha_terminal.engine.state import note
+from alpha_terminal.engine.state import current, note
 
 YEAR_SECONDS = 365.25 * 86400  # their year, so the two engines agree on data with no gaps
 
@@ -130,12 +130,19 @@ def _trade_stats(trades: list[Trade], dd_abs: float, dd_pct: float, sharpe: floa
     }
 
 
-def _sharpe(rets: np.ndarray, per_year: float | None) -> float:
+def _per_bar_sharpe(rets: np.ndarray) -> float | None:
+    """Mean over sample standard deviation of the per-bar returns; None when not defined."""
+    if len(rets) < 2:
+        return None
+    spread = rets.std(ddof=1)
+    return float(rets.mean() / spread) if spread > 0 else None
+
+
+def _sharpe(rets: np.ndarray, per_year: float | None, per_bar: float | None) -> float:
     if per_year is None or len(rets) < 2:
         return 0.0
-    spread = rets.std(ddof=1)
-    if spread > 0:
-        return float(rets.mean() / spread * math.sqrt(per_year))
+    if per_bar is not None:
+        return per_bar * math.sqrt(per_year)
     note(SHARPE_FLAT)
     return 0.0
 
@@ -216,7 +223,10 @@ def honest_stats(
         note(NEEDS_TWO_BARS)
     rets = _returns(eq, _times(equity_curve))
     dd_abs, dd_pct = _drawdown(eq)
-    stats = _trade_stats(trades, dd_abs, dd_pct, _sharpe(rets, per_year))
+    # The ledger records this per-bar figure for the trial count, so it is kept beside the Sharpe.
+    per_bar = _per_bar_sharpe(rets)
+    current().per_bar_sharpe = per_bar
+    stats = _trade_stats(trades, dd_abs, dd_pct, _sharpe(rets, per_year, per_bar))
     if extended:
         ann = _annual_return(capital, final_equity, len(eq), per_year)
         stats["extended"] = _extended(trades, eq, rets, per_year, dd_pct, ann, bars_in_market)

@@ -2,7 +2,8 @@
 
 It lives in a context variable because one engine instance serves every request from the server's
 thread pool. Each request runs in its own context, so two calls never see each other's state, and
-nothing is kept on `self`. Walk-forward and Monte Carlo call `run` inside: an inner call joins the
+nothing is kept on `self`. The frames and the Sharpe it keeps are what the ledger row of the
+outside call records. Walk-forward and Monte Carlo call `run` inside: an inner call joins the
 state of the outside call, so the whole call collects its notes and bar range in one place.
 """
 
@@ -12,6 +13,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+
+import pandas as pd
 
 
 @dataclass
@@ -25,6 +28,14 @@ class CallState:
     split: dict = field(default_factory=dict)  # the split readings of the call's base run
     cost: dict = field(default_factory=dict)  # the cost readings of the call's first run
     fills_outside: int = 0  # fills outside their bar, counted by the latest `_normalize`
+    fills_flagged: bool = False  # any run of the call had a fill outside its bar
+    fed_candles: pd.DataFrame | None = (
+        None  # the first windowed frame of the call, as the script saw it
+    )
+    fed_datasets: dict[str, pd.DataFrame] = field(default_factory=dict)  # each side frame read
+    per_bar_sharpe: float | None = None  # of the latest run's per-bar returns, not annualised
+    variants: int = 0  # parameter combinations tried; 0 until the call has succeeded
+    variant_sharpes: list[float] = field(default_factory=list)
 
 
 _CALL: ContextVar[CallState | None] = ContextVar("alpha_engine_call", default=None)

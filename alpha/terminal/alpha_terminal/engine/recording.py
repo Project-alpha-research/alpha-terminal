@@ -1,0 +1,185 @@
+"""The ledger row of one outside call, and the rule that a ledger failure never stops a result.
+
+Kept apart from the runner because it is a different job: the runner runs the script and does the
+sums; this builds the row from the call's state and the answer, stores the data copies, and either
+numbers the answer (`alphaRunId`) or says loudly that it was not recorded. The row of an error
+call has no answer to mark, so a ledger failure there is dropped and the caller raises its
+own error.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from lse_terminal.backtest.contract import (
+    BacktestError,
+    BacktestResult,
+    parse_run_pin,
+    run_pin_hash,
+)
+
+from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
+from alpha_terminal.engine.datastore import store_frame
+from alpha_terminal.engine.ledger import LedgerError, append_row
+from alpha_terminal.engine.state import CallState
+from alpha_terminal.engine.stats import measured_bars_per_year
+from alpha_terminal.paths import state_dir
+
+# The options that change a number; the row keeps these and no others.
+ROW_OPTIONS = (
+    "from",
+    "to",
+    "params",
+    "commission_pct",
+    "capital",
+    "runs",
+    "seed",
+    "folds",
+    "train",
+    "metric",
+    "permutations",
+)
+ROW_RESULT_KEYS = ("sharpeRatio", "totalTrades", "maxDrawdownPct", "profitFactor")
+
+
+def flat(answer: BacktestResult | dict) -> dict:
+    """The flat readings of an answer, as the dict that holds them."""
+    return answer.stats if not isinstance(answer, dict) else answer
+
+
+def _row_readings(answer: BacktestResult | dict) -> dict:
+    shown = flat(answer)
+    keys = [k for k in shown if k.startswith("alpha")] + list(ROW_RESULT_KEYS)
+    found = {k: shown[k] for k in keys if k in shown}
+    if not isinstance(answer, dict):
+        found["netProfit"] = answer.net_profit
+    elif "netProfit" in answer:
+        found["netProfit"] = answer["netProfit"]
+    return {k: v for k, v in found.items() if v is None or isinstance(v, str | int | float)}
+
+
+def _market(pin: dict | None, symbol: str, timeframe: str) -> str:
+    pin = pin or {}
+    name = pin.get("symbol") or symbol or "UNKNOWN"
+    return f"{name.upper()}|{pin.get('timeframe') or timeframe or ''}"
+
+
+def _row_options(options: Mapping) -> dict:
+    kept = {k: options[k] for k in ROW_OPTIONS if options.get(k) is not None}
+    if "capital" not in kept and options.get("initial_capital") is not None:
+        kept["capital"] = options["initial_capital"]
+    return kept
+
+
+def _stored_data(state: CallState) -> list[dict]:
+    frames = [] if state.fed_candles is None else [("candles", state.fed_candles)]
+    frames += sorted(state.fed_datasets.items())
+    try:
+        return [store_frame(name, frame) for name, frame in frames]
+    except OSError as error:
+        raise LedgerError(
+            f"The copy of the run's data cannot be stored in {state_dir() / 'data'}: {error}. "
+            "No run is recorded until it can."
+        ) from None
+
+
+def _labels(state: CallState, error: BacktestError | None) -> list[str]:
+    on = state.cost.get("alphaCostsOn")
+    labels = ["costs-off"] if on == 0 else []
+    if state.fills_flagged:
+        labels.append("fills-outside-bar")
+    return labels + (["error"] if error else [])
+
+
+def _row(
+    state: CallState,
+    *,
+    kind: str,
+    script: str,
+    symbol: str,
+    timeframe: str,
+    options: Mapping,
+    answer: BacktestResult | dict | None,
+    error: BacktestError | None,
+) -> dict[str, Any]:
+    data = _stored_data(state)
+    pin = parse_run_pin(script)
+    readings: dict = {}
+    if answer is not None:
+        shown = flat(answer)
+        shown["alphaScriptHash"] = run_pin_hash(script)
+        shown["alphaDataHash"] = data[0]["sha256"][:16] if data else ""
+        readings = _row_readings(answer)
+    cost = state.cost
+    candles = state.fed_candles
+    per_year = measured_bars_per_year(candles["ts"].to_numpy()) if candles is not None else None
+    return {
+        "source": "engine",
+        "kind": kind,
+        "engine": ENGINE_NAME,
+        "engine_version": ENGINE_VERSION,
+        "script_hash": run_pin_hash(script),
+        "pin": pin,
+        "symbol": symbol,
+        "timeframe": timeframe,
+        "market": _market(pin, symbol, timeframe),
+        "bars_from": state.bars_from,
+        "bars_to": state.bars_to,
+        "bar_count": state.bar_count,
+        "bars_per_year": per_year,
+        "data": data,
+        "options": _row_options(options),
+        "costs": {
+            "on": bool(cost["alphaCostsOn"]) if cost else None,
+            "pct": cost.get("alphaCostPct"),
+            "from": cost.get("alphaCostFrom"),
+            "total": cost.get("alphaCostTotal"),
+        },
+        "variants": 0 if error else state.variants,
+        "variant_sharpes": [] if error else state.variant_sharpes,
+        "readings": readings,
+        "labels": _labels(state, error),
+        "error": str(error) if error else None,
+        "family": None,
+    }
+
+
+def record(
+    state: CallState,
+    *,
+    kind: str,
+    script: str,
+    symbol: str,
+    timeframe: str,
+    options: Mapping,
+    answer: BacktestResult | dict | None,
+    error: BacktestError | None,
+) -> None:
+    """Write the call's one row. A ledger that fails never stops the call or its result."""
+    try:
+        row = append_row(
+            _row(
+                state,
+                kind=kind,
+                script=script,
+                symbol=symbol,
+                timeframe=timeframe,
+                options=options,
+                answer=answer,
+                error=error,
+            )
+        )
+    except LedgerError as problem:
+        if answer is not None:
+            state.notes.insert(
+                0,
+                f"Not recorded; not in the try count. "
+                f"The run ledger could not be written: {problem}",
+            )
+            shown = flat(answer)
+            shown["alphaNotes"] = "; ".join(state.notes)
+            shown["alphaRunId"] = 0
+        return
+    if answer is not None:
+        flat(answer)["alphaRunId"] = row["run_index"]
