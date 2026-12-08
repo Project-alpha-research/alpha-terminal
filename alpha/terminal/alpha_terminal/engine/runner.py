@@ -1,10 +1,11 @@
 """Our backtest engine, put in the place of their `python` engine.
 
-This version changes no number. It owns the flow of `run` (a copy of their steps, because the
-later orders replace `_normalize`, `_account` and `_stats` inside that flow and only a copy reaches
-them) and adds plain readings to `stats`, so the proof that nothing moved
-(oracles/test_engine_differential.py) stays simple. We still subclass their runner and reuse its
-parts, because a copy of its accounting would drift from theirs at every upstream release.
+It owns the flow of `run` (a copy of their steps, because the later orders replace `_normalize`
+and `_account` inside that flow and only a copy reaches them), takes the statistics from
+`engine.stats` (bars per year measured from the run's own bars) and adds plain readings to
+`stats`. The differential test (oracles/test_engine_differential.py) states what moved.
+We still subclass their runner and reuse its parts, because a copy of its accounting would drift
+from theirs at every upstream release.
 
 One instance serves every request from the server's thread pool, so the engine keeps no per-run
 state on `self`: per-call values live in `engine.state`, a context variable.
@@ -22,6 +23,7 @@ from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.state import CallState, call, current, note
+from alpha_terminal.engine.stats import bars_readings, honest_stats
 
 
 @dataclass
@@ -91,7 +93,7 @@ class AlphaEngine(PythonRunner):
             equity_curve, final_equity, in_market = self._account(
                 trades, df, capital, commission_pct / 100.0
             )
-            stats = self._stats(
+            stats = honest_stats(
                 trades,
                 equity_curve,
                 capital,
@@ -111,7 +113,7 @@ class AlphaEngine(PythonRunner):
                 initial_capital=capital,
                 final_equity=final_equity,
                 net_profit=final_equity - capital,
-                stats={**stats, **_readings(state)},
+                stats={**stats, **bars_readings(equity_curve), **_readings(state)},
                 trades=trades,
                 equity_curve=equity_curve,
                 plots=plots,
