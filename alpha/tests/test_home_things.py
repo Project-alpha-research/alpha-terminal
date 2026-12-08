@@ -83,13 +83,22 @@ def test_6_an_open_below_one_average_range_under_the_last_close_sets_bit_32() ->
 # --- case 7: the trend flip --------------------------------------------------------------------
 
 
-def test_7_a_trend_forecast_changing_sign_sets_bit_64() -> None:
-    flip = things_codes(stock_panel(), {"alpha_trend": flat((5.0, -1.0))})
-    assert code_at(flip, 24) == 64
+def test_7_a_trend_forecast_changing_sign_sets_the_bit_for_its_way() -> None:
+    down = things_codes(stock_panel(), {"alpha_trend": flat((5.0, -1.0))})
+    assert code_at(down, 24) == 128
     same = things_codes(stock_panel(), {"alpha_trend": flat((5.0, 3.0))})
     assert code_at(same, 24) == 0
-    back = things_codes(stock_panel(), {"alpha_trend": flat((-5.0, 1.0))})
-    assert code_at(back, 24) == 64
+    up = things_codes(stock_panel(), {"alpha_trend": flat((-5.0, 1.0))})
+    assert code_at(up, 24) == 64
+
+
+def test_12_a_forecast_from_minus_1_to_2_turns_up_and_from_3_to_minus_1_turns_down() -> None:
+    up = code_at(things_codes(stock_panel(), {"alpha_trend": flat((-1.0, 2.0))}), 24)
+    down = code_at(things_codes(stock_panel(), {"alpha_trend": flat((3.0, -1.0))}), 24)
+    assert (int(up) & 64, int(up) & 128) == (64, 0)
+    assert (int(down) & 64, int(down) & 128) == (0, 128)
+    assert THING_SENTENCES[int(up)] == "{symbol}: the combined trend forecast turned up."
+    assert THING_SENTENCES[int(down)] == "{symbol}: the combined trend forecast turned down."
 
 
 # --- case 8: crypto has no gap -----------------------------------------------------------------
@@ -190,6 +199,6 @@ def test_the_tables_hold_one_table_named_alpha_things() -> None:
 
 
 def test_the_sentences_are_fixed_and_name_the_symbol() -> None:
-    assert sorted(THING_SENTENCES) == [1, 2, 4, 8, 16, 32, 64]
+    assert sorted(THING_SENTENCES) == [1, 2, 4, 8, 16, 32, 64, 128]
     assert all(s.startswith("{symbol}: ") for s in THING_SENTENCES.values())
     assert THING_SENTENCES[2] == "{symbol}: the crash flag turned on at this bar."

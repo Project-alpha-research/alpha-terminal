@@ -46,6 +46,13 @@ def test_the_lines_say_what_the_tables_say() -> None:
     assert lines[-1] == "UTC daily bars; last bar 2026-12-07; survivors only."
 
 
+def test_a_trend_change_says_which_way() -> None:
+    done = {"alpha_things": one_row(aapl=64.0, msft=128.0)}
+    lines = brief_lines(done, {}, DAY)
+    assert "AAPL: the combined trend forecast turned up." in lines
+    assert "MSFT: the combined trend forecast turned down." in lines
+
+
 def test_a_data_finding_is_a_sentence() -> None:
     lines = brief_lines(tables(), {"NVDA": 32}, DAY)
     assert "NVDA: a one-day move above 50 percent. Check for a split that is not adjusted." in lines

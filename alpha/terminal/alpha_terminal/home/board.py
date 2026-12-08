@@ -22,6 +22,7 @@ HOME_BOARD_ID = "alpha-home"
 # Works because uv installs our package editable, the only way we install it.
 WIDGETS_DIR = Path(__file__).resolve().parents[3] / "widgets"
 COMMON_TOKEN = "/*__ALPHA_COMMON__*/"
+VARS_TOKEN = "/*__ALPHA_VARS__*/"
 _LEFT_OVER = "__ALPHA_"
 
 # Copies of the limits in their `dashClean` (dash.js). A board past them is cut or changed
@@ -71,6 +72,12 @@ def _fill(code: str, replacements: Mapping[str, str]) -> str:
     return code
 
 
+def _with_vars(code: str, entry: Mapping) -> str:
+    """Put the entry's `vars` where the file has the token: one file can serve several widgets."""
+    declared = f"const ALPHA_VARS = {json.dumps(entry.get('vars', {}))};"
+    return code.replace(VARS_TOKEN, declared)
+
+
 def build_board() -> dict:
     try:
         spec = json.loads(_read("home.json"))
@@ -81,7 +88,7 @@ def build_board() -> dict:
     replacements = tokens()
     widgets = []
     for entry in spec["widgets"]:
-        code = _fill(_read(entry["file"]), replacements)
+        code = _fill(_with_vars(_read(entry["file"]), entry), replacements)
         if _LEFT_OVER in code:
             raise BoardError(
                 f"The Home board cannot be built: {entry['file']} still holds a {_LEFT_OVER}... "

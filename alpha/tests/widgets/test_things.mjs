@@ -24,16 +24,17 @@ test('14: the codes of the latest bar become fixed sentences, then the data chec
   const answers = {
     ...quiet,
     '/api/data/alpha_universe/rows': tableOf([{ time: '2026-12-07', aapl: 1, msft: 1, btc_usd: 3 }]),
-    '/api/data/alpha_things/rows': tableOf([{ time: '2026-12-04', aapl: 19, msft: 0, btc_usd: 64 }]),
+    '/api/data/alpha_things/rows': tableOf([{ time: '2026-12-04', aapl: 19, msft: 0, btc_usd: 64, eth_usd: 128 }]),
     '/api/data/alpha_data_check/rows': tableOf([{ time: '2026-12-07', nvda: 32 }]),
   };
   const r = await runWidget(loadDash(answers), code);
   assert.equal(r.error, null);
   const t = texts(r);
-  assert.deepEqual(t.slice(0, 5), [
+  assert.deepEqual(t.slice(0, 6), [
     'AAPL: the crash flag turned on at this bar.',
     'AAPL: opened above the last close by more than one average day\'s range.',
-    'BTC_USD: the combined trend forecast changed sign.',
+    'BTC_USD: the combined trend forecast turned up.',
+    'ETH_USD: the combined trend forecast turned down.',
     'Data check',
     'NVDA: a one-day move above 50 percent. Check for a split that is not adjusted.',
   ]);
@@ -94,7 +95,7 @@ test('16b: a stock\'s Friday bar still speaks on a weekend that only crypto has 
   };
   const t = texts(await runWidget(loadDash(answers), code));
   assert.ok(t.includes('AAPL: opened above the last close by more than one average day\'s range.'));
-  assert.ok(t.includes('BTC_USD: the combined trend forecast changed sign.'));
+  assert.ok(t.includes('BTC_USD: the combined trend forecast turned up.'));
   assert.ok(!t.some((x) => x.includes('Last completed bar')));
 });
 

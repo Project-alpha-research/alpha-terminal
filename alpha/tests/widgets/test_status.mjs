@@ -56,3 +56,13 @@ test('with no alpha_engine table it draws nothing extra and raises nothing', asy
   assert.equal(error, null);
   assert.equal(draws.filter((d) => /Honest engine is OFF/.test(String(d.args[0]))).length, 0);
 });
+
+test('the footer holds the movers explanation once, only with the page lines', async () => {
+  const withTable = (await runWidget(loadDash(answers), code)).draws.filter((d) => d.kind === 'text').map((d) => d.args[0]);
+  const long = withTable.filter((t) => t.includes('London prices are in pence'));
+  assert.equal(long.length, 1);
+  assert.ok(long[0].includes('not a session change'));
+  assert.equal(withTable.at(-1), long[0]);
+  const none = (await runWidget(loadDash({ ...answers, '/api/data': [] }), code)).draws;
+  assert.ok(!none.some((d) => String(d.args[0]).includes('London prices are in pence')));
+});

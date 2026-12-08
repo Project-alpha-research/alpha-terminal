@@ -48,3 +48,14 @@ test('each widget runs once and the board stays inside the call limits', async (
   const limit = loadDash(answers).DASH_CALLS_PER_BOARD;
   assert.ok(perMinute <= limit, `the board asks ${perMinute} calls a minute; their limit is ${limit}`);
 });
+
+// Their table is a flex child that can shrink to nothing (`.w-table{flex:1 1 auto;min-height:0}` in dash.js),
+// so a widget with two tables loses the rows of one. The rule is one table a widget; see widgets/README.md.
+test('no widget draws more than one table', async () => {
+  for (const w of board.widgets) {
+    const { draws, error } = await runWidget(loadDash(answers), w.code);
+    assert.equal(error, null, `${w.id}: ${error}`);
+    const n = draws.filter((d) => d.kind === 'table').length;
+    assert.ok(n <= 1, `${w.id} draws ${n} tables`);
+  }
+});

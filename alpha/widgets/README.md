@@ -9,13 +9,13 @@ A widget only draws: it reads through `lse.*`, draws through `ui.*`, and does no
 two exceptions. First, the screener: `lse.screener()` drops its options in this release (their
 `widget.js` line 70), so a widget reads the screener through `alphaScreener` in `_common.js`, which
 asks the page directly. Do not use `lse.screener()` for sorted or limited rows: it gives 200
-unsorted rows. Second, Movers' row filter (scope and floor in `movers.js`): it compares screener
+unsorted rows. Second, the movers' row filter (scope and floor in `movers.js`): it compares screener
 fields with constants and shows no number it made. Do not copy it for anything that shows a
 computed number.
 
 ## Numbers and times
 
-Every number Movers and News show goes through `alphaNum(v, kind)` and every time through
+Every number the movers (Gainers, Losers, Gaps, Highs) and News show goes through `alphaNum(v, kind)` and every time through
 `alphaTime(t)`, both in `_common.js`. `movers.js` and `news.js` never call `toFixed` or
 `toLocaleString` (a test checks it). Widgets that pass `decimals` to `ui.number` or `ui.table` may
 move to `alphaNum` in their own order.
@@ -27,6 +27,13 @@ live in the status widget (`status.js`) only, both from `bars.py` through tokens
 neither, and its own footer holds only what is true of that widget. The daily brief carries the same
 two lines.
 
+## One table a widget
+
+A widget draws at most one table. Their rule `.w-table{flex:1 1 auto;min-height:0;overflow:auto}`
+(`dash.js`) makes each table a flex child that can shrink to nothing, so two tables and some text
+lines in one box can leave a table with its column heads and no rows. A harness test
+(`test_board.mjs`, "no widget draws more than one table") runs every widget of the board and fails on a second table.
+
 ## Tables
 
 A table goes through `alphaColumns(rows, columns)` in `_common.js`, so a number column and the next
@@ -34,6 +41,13 @@ column stay apart (their table pads a right cell on the left only and a left cel
 An empty table goes through `alphaRows(ui, rows, options, none)`: their table with no rows draws
 its column heads and a "No rows" line, which reads as a fault, so a plain sentence takes its place. A test runs the whole board and fails
 on a table with no rows or on two columns that run together.
+
+## One file, several widgets
+
+A `home.json` entry may carry an object `"vars"`. `build_board()` puts
+`const ALPHA_VARS = <the object as JSON>;` where the file holds the vars token (a slash-star,
+`__ALPHA_VARS__`, star-slash comment); an entry with no `"vars"` gets `{}`, and a file with no token is left as it is.
+`movers.js` is the one file of the four mover widgets; each draws the section `ALPHA_VARS.section` names.
 
 ## Tokens
 

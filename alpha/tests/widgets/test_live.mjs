@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadDash, runWidget } from './harness.mjs';
-import { answers, floorRows, moverRows, screenerAnswer, screenerRow } from './fixtures.mjs';
+import { answers, floorRows, moverRows, screenerAnswer, screenerRow, tableOf } from './fixtures.mjs';
 
 const board = JSON.parse(fs.readFileSync(process.env.ALPHA_BOARD_JSON, 'utf8'));
 const codeOf = (id) => board.widgets.find((w) => w.id === id).code;
@@ -22,9 +22,12 @@ const common = fs
   .replace('__ALPHA_FOOTER__', '""');
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
-async function run(id, over = {}) {
-  return runWidget(loadDash({ ...answers, ...over }), codeOf(id));
+// The clock the news cases run at: the fixtures' stories are from 8 December.
+const NOW = '2026-12-08T12:00:00Z';
+async function run(id, over = {}, opts = {}) {
+  return runWidget(loadDash({ ...answers, ...over }), codeOf(id), opts);
 }
+const MOVERS = ['alpha-home-gainers', 'alpha-home-losers', 'alpha-home-gaps', 'alpha-home-highs'];
 const texts = (r) => r.draws.filter((d) => d.kind === 'text').map((d) => d.args[0]);
 // The rows of each table, in draw order.
 const tables = (r) => r.draws.filter((d) => d.kind === 'table').map((d) => plain(d.args[0]));
@@ -41,38 +44,54 @@ test('1: alphaColumn gives the same column name as Python', () => {
 });
 
 test('2: gainers and losers keep liquid stocks and ETFs, in the answer order', async () => {
-  const r = await run('alpha-home-movers');
-  assert.equal(r.error, null);
-  const [gainers, losers] = tables(r);
-  assert.deepEqual(col(gainers, 'symbol'), ['NVDA', 'SPY', 'XOM']);
-  assert.equal(losers[0].symbol, 'XOM');
-  assert.ok(!col(losers, 'symbol').includes('TINY') && !col(losers, 'symbol').includes('BTC/USD'));
+  const gainers = await run('alpha-home-gainers');
+  const losers = await run('alpha-home-losers');
+  assert.equal(gainers.error, null);
+  assert.equal(losers.error, null);
+  assert.equal(tables(gainers).length, 1);
+  assert.equal(tables(losers).length, 1);
+  assert.deepEqual(col(tables(gainers)[0], 'symbol'), ['NVDA', 'SPY', 'XOM']);
+  assert.equal(tables(losers)[0][0].symbol, 'XOM');
+  const lost = col(tables(losers)[0], 'symbol');
+  assert.ok(!lost.includes('TINY') && !lost.includes('BTC/USD'));
 });
 
 test('3: gaps with volume hold the liquid names with a gap of 3 or more', async () => {
-  const r = await run('alpha-home-movers');
-  assert.deepEqual(col(tables(r)[2], 'symbol'), ['AMD']);
+  const r = await run('alpha-home-gaps');
+  assert.deepEqual(col(tables(r)[0], 'symbol'), ['AMD']);
 });
 
 test('4: near 52-week high holds names within 1 of the high', async () => {
-  const r = await run('alpha-home-movers');
-  assert.deepEqual(col(tables(r)[3], 'symbol'), ['MSFT']);
+  const r = await run('alpha-home-highs');
+  assert.deepEqual(col(tables(r)[0], 'symbol'), ['MSFT']);
 });
 
-test('5: movers asks four screener calls and the page fetches the snapshot once', async () => {
-  const dash = loadDash(answers);
-  const r = await runWidget(dash, codeOf('alpha-home-movers'));
+test('5: a mover widget with a section it does not know draws no table and names it', async () => {
+  const code = codeOf('alpha-home-gainers').replace('{"section": "gainers"}', '{"section": "nope"}');
+  assert.ok(code.includes('"nope"'));
+  const r = await runWidget(loadDash(answers), code);
   assert.equal(r.error, null);
-  assert.deepEqual(r.calls, ['screener', 'screener', 'screener', 'screener']);
-  assert.equal(dash.fetched.filter((u) => u.split('?')[0] === '/api/screener').length, 1);
+  assert.equal(tables(r).length, 0);
+  assert.equal(texts(r).length, 1);
+  assert.ok(texts(r)[0].includes('nope'));
 });
 
-test('6: news lists stories for the owner\'s markets only, as two lines each', async () => {
-  const r = await run('alpha-home-news');
+test('5b: each mover widget asks one screener call and the page fetches the snapshot once', async () => {
+  for (const id of MOVERS) {
+    const dash = loadDash(answers);
+    const r = await runWidget(dash, codeOf(id));
+    assert.equal(r.error, null, id);
+    assert.deepEqual(r.calls, ['screener'], id);
+    assert.equal(dash.fetched.filter((u) => u.split('?')[0] === '/api/screener').length, 1, id);
+  }
+});
+
+test('6: news lists stories for the owner\'s markets only, as a headline and its time', async () => {
+  const r = await run('alpha-home-news', {}, { now: NOW });
   assert.equal(r.error, null);
   const t = texts(r);
   const i = t.indexOf('Your markets');
-  assert.deepEqual(t.slice(i + 1, i + 3), ['AAPL: H1', '8 Dec 09:30 UTC · 2 stories in 24 hours']);
+  assert.deepEqual(t.slice(i + 1, i + 3), ['AAPL: H1', '8 Dec 09:30 UTC']);
   assert.equal(tables(r).length, 0);
 });
 
@@ -93,15 +112,19 @@ test('8: the wire is newest first by seendate, with one time line per batch', as
   ]);
 });
 
-test('9: key releases keep the matching events in the answer order', async () => {
+test('9: key releases keep the matching events in the answer order, and no earnings text', async () => {
   const r = await run('alpha-home-week');
   assert.equal(r.error, null);
+  assert.equal(tables(r).length, 1);
   assert.deepEqual(col(tables(r)[0], 'release'), ['CPI YoY', 'FOMC Minutes']);
+  assert.ok(!texts(r).some((t) => t.includes('arnings')));
 });
 
-test('10: earnings for the owner\'s markets in the next 7 days', async () => {
-  const r = await run('alpha-home-week');
-  assert.deepEqual(tables(r)[1], [{ symbol: 'AAPL', date: '2026-12-10', days: 3 }]);
+test('10: earnings for the owner\'s markets in the next 7 days, in a widget of their own', async () => {
+  const r = await run('alpha-home-earnings');
+  assert.equal(r.error, null);
+  assert.equal(tables(r).length, 1);
+  assert.deepEqual(tables(r)[0], [{ symbol: 'AAPL', date: '2026-12-10', days: 3 }]);
 });
 
 test('11: the calendar is asked for the US from today to a later day', async () => {
@@ -114,7 +137,7 @@ test('11: the calendar is asked for the US from today to a later day', async () 
 });
 
 test('12: a failed page answer reaches the widget as its error', async () => {
-  const r = await run('alpha-home-movers', { '/api/screener': { __error: 'boom' } });
+  const r = await run('alpha-home-gainers', { '/api/screener': { __error: 'boom' } });
   assert.match(r.error, /boom/);
 });
 
@@ -147,7 +170,7 @@ test('15: widget.js still drops the screener options the way alphaScreener expec
 });
 
 test('16: no live widget draws the page lines; the status widget holds them', async () => {
-  for (const id of ['alpha-home-movers', 'alpha-home-news', 'alpha-home-week']) {
+  for (const id of [...MOVERS, 'alpha-home-news', 'alpha-home-week', 'alpha-home-earnings']) {
     const r = await run(id);
     assert.equal(r.error, null, id);
     assert.ok(!texts(r).some((t) => t.includes('no tested edge') || t.includes('survivors only')), id);
@@ -197,15 +220,17 @@ test('19: alphaTime reads the wire stamp and an ISO time as UTC, and refuses the
 });
 
 test('20: the floor hides penny and thin names, skips other listings, and counts what it hid', async () => {
-  const r = await run('alpha-home-movers', { '/api/screener': screenerAnswer(FLOOR_ROWS) });
-  assert.equal(r.error, null);
-  assert.deepEqual(col(tables(r)[0], 'symbol'), ['NVDA', 'SPY', 'XOM']);
-  const shown = tables(r).flatMap((t) => col(t, 'symbol'));
-  for (const s of ['PENNY', 'NOVOL', 'ZERO', 'NOPRICE', 'TINY', 'LONG.UK', 'BTC/USD']) {
-    assert.ok(!shown.includes(s), s);
+  for (const id of ['alpha-home-gainers', 'alpha-home-losers']) {
+    const r = await run(id, { '/api/screener': screenerAnswer(FLOOR_ROWS) });
+    assert.equal(r.error, null);
+    if (id === 'alpha-home-gainers') assert.deepEqual(col(tables(r)[0], 'symbol'), ['NVDA', 'SPY', 'XOM']);
+    const shown = tables(r).flatMap((t) => col(t, 'symbol'));
+    for (const s of ['PENNY', 'NOVOL', 'ZERO', 'NOPRICE', 'TINY', 'LONG.UK', 'BTC/USD']) {
+      assert.ok(!shown.includes(s), s);
+    }
+    const hid = texts(r).filter((t) => t.startsWith('The floor hid'));
+    assert.deepEqual(hid, ['The floor hid 5 names ranked above the last one shown.']);
   }
-  const hid = texts(r).filter((t) => t.startsWith('The floor hid'));
-  assert.deepEqual(hid, Array(2).fill('The floor hid 5 names ranked above the last one shown.'));
 });
 
 test('21: the count stops at the last row shown', async () => {
@@ -213,7 +238,7 @@ test('21: the count stops at the last row shown', async () => {
   const low = (symbol, change) =>
     screenerRow(symbol, 'stock', { exchange: 'NYSE', price: 1, avg_volume_20d: 5e7, change_24h_pct: change });
   const data = [...Array(9).keys()].map((i) => g(i + 1, 9 - i));
-  const r = await run('alpha-home-movers',
+  const r = await run('alpha-home-gainers',
     { '/api/screener': screenerAnswer([...data, low('LOW1', 100), low('LOW2', 0.5)]) });
   assert.equal(r.error, null);
   assert.deepEqual(col(tables(r)[0], 'symbol'), ['G1', 'G2', 'G3', 'G4', 'G5', 'G6', 'G7', 'G8']);
@@ -223,41 +248,44 @@ test('21: the count stops at the last row shown', async () => {
 
 test('22: a section with only hidden names says none now, then how many it hid', async () => {
   const low = screenerRow('LOW', 'stock', { exchange: 'NYSE', price: 1, avg_volume_20d: 5e7, change_24h_pct: 50 });
-  const r = await run('alpha-home-movers', { '/api/screener': screenerAnswer([low]) });
+  const r = await run('alpha-home-gainers', { '/api/screener': screenerAnswer([low]) });
   assert.equal(r.error, null);
-  const t = texts(r);
-  assert.deepEqual(t.slice(t.indexOf('Gainers') + 1, t.indexOf('Gainers') + 3), ['None now.', NO_ONE]);
+  assert.deepEqual(texts(r).slice(0, 2), ['None now.', NO_ONE]);
+  assert.equal(tables(r).length, 0);
 });
 
-test('23: the movers footer states the scope, the floor and where to see every name', async () => {
-  const t = texts(await run('alpha-home-movers'));
-  assert.ok(t.includes('US-listed stocks and ETFs only (NASDAQ, NYSE, AMEX, CBOE): the screener gives no ' +
-    'currency, and London prices are in pence. Floor: $5 or more, trading $10m or more a day ' +
-    '(price × 20-day average volume). A name with no price or volume is under the floor. ' +
-    'To see every name, open MARKETS > SCREENER and sort by 24h %, Rel vol or 52w high %.'));
-  assert.ok(t.includes("Vol ÷ 20d avg is today's volume so far (UTC day) over the 20-day average, " +
-    'so it is low until the US session trades.'));
+test('23: a mover widget ends with one line of scope, floor and source; only gaps explain Vol ÷ 20d avg', async () => {
+  const VOL = "Vol ÷ 20d avg is today's volume so far (UTC day) over the 20-day average, " +
+    'so it is low until the US session trades.';
+  for (const id of MOVERS) {
+    const t = texts(await run(id));
+    assert.equal(t.at(-1),
+      'US stocks and ETFs, $5 or more, $10m or more a day. LSE screener, 2026-12-08 14:30 UTC.', id);
+    assert.equal(t.includes(VOL), id === 'alpha-home-gaps', id);
+    assert.ok(!t.some((x) => x.includes('pence')), id);
+  }
 });
 
 test('24: movers columns drop Rel vol except in the gaps table, and format through alphaNum', async () => {
-  const r = await run('alpha-home-movers');
-  const specs = r.draws.filter((d) => d.kind === 'table').map((d) => d.args[1].columns);
+  const specs = {};
+  for (const id of MOVERS) specs[id] = (await run(id)).draws.find((d) => d.kind === 'table').args[1].columns;
   const labels = (c) => plain(c.map((x) => x.label));
-  assert.deepEqual(labels(specs[0]), ['Symbol', 'Price', '24h %', 'Gap %']);
-  assert.deepEqual(labels(specs[2]), ['Symbol', 'Price', 'Gap %', '24h %', 'Vol ÷ 20d avg']);
-  assert.ok(!specs.flat().some((c) => c.label === 'Rel vol'));
-  const fmt = (key) => specs[2].find((c) => c.key === key).format;
+  assert.deepEqual(labels(specs['alpha-home-gainers']), ['Symbol', 'Price', '24h %', 'Gap %']);
+  assert.deepEqual(labels(specs['alpha-home-gaps']), ['Symbol', 'Price', 'Gap %', '24h %', 'Vol ÷ 20d avg']);
+  assert.ok(!Object.values(specs).flat().some((c) => c.label === 'Rel vol'));
+  const fmt = (key) => specs['alpha-home-gaps'].find((c) => c.key === key).format;
   assert.equal(fmt('price')(10), '10.00');
   assert.equal(fmt('change')(5), '+5.0');
   assert.equal(fmt('rel')(3), '3.0×');
   assert.equal(fmt('gap')(null), '–');
 });
 
-test('25: movers asks each screener call for 1000 rows', async () => {
-  const r = await run('alpha-home-movers');
-  const asked = r.asked.filter((m) => m.method === 'screener');
-  assert.equal(asked.length, 4);
-  for (const m of asked) assert.equal(m.args.limit, 1000);
+test('25: each mover widget asks its screener call for 1000 rows', async () => {
+  for (const id of MOVERS) {
+    const asked = (await run(id)).asked.filter((m) => m.method === 'screener');
+    assert.equal(asked.length, 1, id);
+    assert.equal(asked[0].args.limit, 1000, id);
+  }
 });
 
 test('26: movers and news format only through alphaNum and alphaTime', () => {
@@ -279,4 +307,53 @@ test('27: news with an empty wire says so and draws no time line', async () => {
 test('28: the news footer explains the wire times', async () => {
   const t = texts(await run('alpha-home-news')).at(-1);
   assert.ok(t.includes('All times UTC.') && t.includes('15-minute batches'));
+});
+
+// Three owner markets with a story 1, 71 and 73 hours old, all with a count of 1, and one fresh
+// story with a count of 0: the count is not the test, the story's own time is.
+const HOUR = 3600000;
+const storyRow = (symbol, hoursOld, count) => screenerRow(symbol, 'stock', {
+  latest_headline: 'Story ' + symbol, news_count_24h: count,
+  latest_headline_at: new Date(Date.parse(NOW) - hoursOld * HOUR).toISOString().replace('.000Z', '+00:00'),
+});
+const ownersMarkets = tableOf([{ time: '2026-12-07', aaa: 1, bbb: 1, ccc: 1, ddd: 1, eee: 1 }]);
+
+test('29: news lists a story at most 72 hours old, newest first, whatever its count says', async () => {
+  const rows = [storyRow('BBB', 71, 1), storyRow('AAA', 1, 1), storyRow('CCC', 73, 1), storyRow('DDD', 2, 0)];
+  const r = await run('alpha-home-news', {
+    '/api/data/alpha_universe/rows': ownersMarkets, '/api/screener': screenerAnswer(rows) }, { now: NOW });
+  assert.equal(r.error, null);
+  const t = texts(r);
+  const mine = t.slice(t.indexOf('Your markets') + 1, t.indexOf('Wire'));
+  assert.deepEqual(mine.filter((x) => x.includes(': ')),
+    ['AAA: Story AAA', 'DDD: Story DDD', 'BBB: Story BBB']);
+  assert.ok(!t.some((x) => x.includes('in 24 hours') || x.includes('CCC')));
+});
+
+test('29b: a row with no headline or no time is left out', async () => {
+  const rows = [storyRow('AAA', 1, 1), screenerRow('BBB', 'stock', { news_count_24h: 5,
+    latest_headline_at: '2026-12-08T11:00:00+00:00' }),
+  screenerRow('CCC', 'stock', { latest_headline: 'No time', news_count_24h: 5 })];
+  const r = await run('alpha-home-news', {
+    '/api/data/alpha_universe/rows': ownersMarkets, '/api/screener': screenerAnswer(rows) }, { now: NOW });
+  const t = texts(r);
+  assert.deepEqual(t.slice(t.indexOf('Your markets') + 1, t.indexOf('Wire')).filter((x) => x.includes(': ')),
+    ['AAA: Story AAA']);
+});
+
+test('30: news with only stale stories says there is none in the last 3 days', async () => {
+  const rows = [storyRow('AAA', 73, 1), storyRow('BBB', 24 * 60, 1)];
+  const r = await run('alpha-home-news', {
+    '/api/data/alpha_universe/rows': ownersMarkets, '/api/screener': screenerAnswer(rows) }, { now: NOW });
+  assert.ok(texts(r).includes('No story in the last 3 days for your markets.'));
+});
+
+test('31: news lists at most 12 stories', async () => {
+  const names = 'abcdefghijklmn'.split('');
+  const rows = names.map((n, i) => storyRow(n.toUpperCase(), i + 1, 1));
+  const universe = tableOf([Object.fromEntries([['time', '2026-12-07'], ...names.map((n) => [n, 1])])]);
+  const r = await run('alpha-home-news', {
+    '/api/data/alpha_universe/rows': universe, '/api/screener': screenerAnswer(rows) }, { now: NOW });
+  const t = texts(r);
+  assert.equal(t.slice(t.indexOf('Your markets') + 1, t.indexOf('Wire')).filter((x) => x.includes(': ')).length, 12);
 });
