@@ -11,7 +11,10 @@ import { answers, moverRows, screenerAnswer } from './fixtures.mjs';
 
 const board = JSON.parse(fs.readFileSync(process.env.ALPHA_BOARD_JSON, 'utf8'));
 const codeOf = (id) => board.widgets.find((w) => w.id === id).code;
-const common = fs.readFileSync(new URL('../../widgets/_common.js', import.meta.url), 'utf8');
+// The board builder fills this token; here it is filled with an empty map, as these tests need no words.
+const common = fs
+  .readFileSync(new URL('../../widgets/_common.js', import.meta.url), 'utf8')
+  .replace('__ALPHA_CLASSES__', '{}');
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const LABEL = "Reading; no tested edge; today's list (survivors only).";
 

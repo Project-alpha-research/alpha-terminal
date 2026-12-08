@@ -2,6 +2,9 @@
 // Why: one label and one date rule, so no widget words a reading differently from another.
 const ALPHA_LABEL = "Reading; no tested edge; today's list (survivors only).";
 
+// The class code the alpha_universe table stores, as a word. The board builder fills the token.
+const ALPHA_CLASSES = __ALPHA_CLASSES__;
+
 // `t` is epoch seconds or a "YYYY-MM-DD hh:mm:ss" string; the answer is the UTC day, or "".
 function alphaDay(t) {
   if (t == null) return "";
