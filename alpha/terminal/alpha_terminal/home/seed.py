@@ -18,9 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from lse_terminal.engine import config
-
 from alpha_terminal.home.board import HOME_BOARD_ID, board_hash, build_board
+from alpha_terminal.paths import state_dir
 from alpha_terminal.terminal_api import TerminalApi
 
 SEED_WINDOW = "alpha-seed-home"
@@ -50,12 +49,6 @@ class SeedError(RuntimeError):
 class SeedResult:
     action: Action
     message: str
-
-
-def state_dir() -> Path:
-    """Where our own small files live; it only builds a path."""
-    override = os.environ.get("ALPHA_TERMINAL_STATE_DIR")
-    return Path(override) if override else config.config_dir() / "alpha"
 
 
 def _recorded_hash(state: Path) -> str | None:

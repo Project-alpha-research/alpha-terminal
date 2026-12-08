@@ -8,22 +8,32 @@ readings to `stats`. The differential test (oracles/test_engine_differential.py)
 We still subclass their runner and reuse its other parts (script execution, trade reading, Monte
 Carlo, walk-forward), because a copy of them would drift from theirs at every upstream release.
 
+Every outside call (`run`, `montecarlo`, `walkforward`) appends one row to the run ledger, with
+the hash of each data frame it fed to the script. The outside call alone writes the row: the inner
+runs of a walk-forward or Monte Carlo share its state and never write. A ledger that cannot be
+written never withholds a result; the result says loudly that it was not recorded.
+
 One instance serves every request from the server's thread pool, so the engine keeps no per-run
 state on `self`: per-call values live in `engine.state`, a context variable.
 """
 
 from __future__ import annotations
 
+import math
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 import pandas as pd
+from lse_terminal.backtest import research
 from lse_terminal.backtest.contract import BacktestError, BacktestResult, Trade
 from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 from alpha_terminal.engine.accounting import account, account_readings, check_fills
 from alpha_terminal.engine.costs import cost_note, cost_pct, cost_readings, detail_line
+from alpha_terminal.engine.datastore import RecordedDatasets
+from alpha_terminal.engine.recording import record
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.state import CallState, call, current, note
 from alpha_terminal.engine.stats import bars_readings, honest_stats
@@ -79,6 +89,10 @@ class AlphaEngine(PythonRunner):
         if len(df) and state.bar_count == 0:
             state.bars_from, state.bars_to = int(df["ts"].iloc[0]), int(df["ts"].iloc[-1])
             state.bar_count = len(df)
+        if len(df) and state.fed_candles is None:
+            # A copy: the script gets `df` itself and may change it, and the row must hash what
+            # it was given.
+            state.fed_candles = df.copy()
         return df
 
     def _normalize(self, raw: list, df: pd.DataFrame) -> list[Trade]:
@@ -86,6 +100,9 @@ class AlphaEngine(PythonRunner):
         # `run` reads the count right after this call, in the same call state (never on `self`).
         current().fills_outside = check_fills(trades, df)
         return trades
+
+    def _load_datasets(self, data_files: dict | None) -> RecordedDatasets:
+        return RecordedDatasets(PythonRunner._load_datasets(data_files))
 
     def run(
         self,
@@ -97,60 +114,163 @@ class AlphaEngine(PythonRunner):
         data_files: dict | None = None,
     ) -> AlphaResult:
         options = options or {}
-        with call("run") as state:
-            if candles is None or len(candles) == 0:
-                raise BacktestError("no candles to backtest on")
-            df = self._window(candles, options)
-            if len(df) == 0:
-                raise BacktestError("the from/to window leaves no candles")
 
-            capital = float(options.get("capital", options.get("initial_capital", 100_000)))
-            pct, source = cost_pct(options)
-            note(cost_note(pct, source))
-            # Per-run deadline: walk-forward bounds each fold, not the whole sweep.
-            timeout = float(options.get("timeout") or _DEFAULT_TIMEOUT)
-            raw, plots = self._execute(
-                script, df, options.get("params") or {}, self._load_datasets(data_files), timeout
+        def work(state: CallState) -> AlphaResult:
+            result = self._run(state, script, candles, symbol, timeframe, options, data_files)
+            if state.depth == 0:
+                _single_variant(state)
+            return result
+
+        return _outside("run", script, symbol, timeframe, options, work)
+
+    def _run(
+        self,
+        state: CallState,
+        script: str,
+        candles: pd.DataFrame,
+        symbol: str,
+        timeframe: str,
+        options: dict,
+        data_files: dict | None,
+    ) -> AlphaResult:
+        if candles is None or len(candles) == 0:
+            raise BacktestError("no candles to backtest on")
+        df = self._window(candles, options)
+        if len(df) == 0:
+            raise BacktestError("the from/to window leaves no candles")
+
+        capital = float(options.get("capital", options.get("initial_capital", 100_000)))
+        pct, source = cost_pct(options)
+        note(cost_note(pct, source))
+        # Per-run deadline: walk-forward bounds each fold, not the whole sweep.
+        timeout = float(options.get("timeout") or _DEFAULT_TIMEOUT)
+        raw, plots = self._execute(
+            script, df, options.get("params") or {}, self._load_datasets(data_files), timeout
+        )
+        trades = self._normalize(raw, df)
+        state.fills_flagged = state.fills_flagged or state.fills_outside > 0
+        acct = account(trades, df, capital, pct / 100.0)
+        equity_curve, final_equity = acct.equity_curve, acct.final_equity
+        stats = honest_stats(
+            trades,
+            equity_curve,
+            capital,
+            final_equity,
+            acct.bars_in_market,
+            bool(options.get("extended_stats")),
+        )
+        stats.update(account_readings(acct, state.fills_outside))
+        readings = cost_readings(pct, source, acct.cost_total)
+        # Monte Carlo and walk-forward report the cost of their first run at their top level.
+        state.cost = state.cost or readings
+        # A walk-forward's folds are already a train window then a test window.
+        if state.kind != "walkforward" and not state.split:
+            state.split, sentences = split_reading(equity_curve, trades)
+            for sentence in sentences:
+                note(sentence)
+        return AlphaResult(
+            engine=self.name,
+            symbol=symbol,
+            timeframe=timeframe,
+            initial_capital=capital,
+            final_equity=final_equity,
+            net_profit=final_equity - capital,
+            stats={**stats, **bars_readings(equity_curve), **_readings(state), **readings},
+            trades=trades,
+            equity_curve=equity_curve,
+            plots=plots,
+        )
+
+    def montecarlo(
+        self,
+        script: str,
+        candles: pd.DataFrame,
+        runs: int = 1000,
+        seed: int = 42,
+        options: dict | None = None,
+        data_files: dict | None = None,
+    ) -> dict:
+        def work(state: CallState) -> dict:
+            result = super(AlphaEngine, self).montecarlo(
+                script, candles, runs, seed, options, data_files
             )
-            trades = self._normalize(raw, df)
-            acct = account(trades, df, capital, pct / 100.0)
-            equity_curve, final_equity = acct.equity_curve, acct.final_equity
-            stats = honest_stats(
-                trades,
-                equity_curve,
-                capital,
-                final_equity,
-                acct.bars_in_market,
-                bool(options.get("extended_stats")),
+            _single_variant(state)
+            return {**result, **_readings(state)}
+
+        row_options = {**(options or {}), "runs": runs, "seed": seed}
+        return _outside("montecarlo", script, "", "", row_options, work)
+
+    def walkforward(
+        self,
+        script: str,
+        candles: pd.DataFrame,
+        params: dict[str, str],
+        folds: int = 4,
+        train: float = 0.7,
+        metric: str = "netProfit",
+        options: dict | None = None,
+        data_files: dict | None = None,
+    ) -> dict:
+        def work(state: CallState) -> dict:
+            result = super(AlphaEngine, self).walkforward(
+                script, candles, params, folds, train, metric, options, data_files
             )
-            stats.update(account_readings(acct, state.fills_outside))
-            readings = cost_readings(pct, source, acct.cost_total)
-            # Monte Carlo and walk-forward report the cost of their first run at their top level.
-            state.cost = state.cost or readings
-            # A walk-forward's folds are already a train window then a test window.
-            if state.kind != "walkforward" and not state.split:
-                state.split, sentences = split_reading(equity_curve, trades)
-                for sentence in sentences:
-                    note(sentence)
-            return AlphaResult(
-                engine=self.name,
+            # Their method has checked the grids by now. Every variant is one trial of the call.
+            state.variants = math.prod(
+                len(research.expand_param_spec(str(spec))) for spec in params.values()
+            )
+            return {**result, **_readings(state)}
+
+        row_options = {
+            **(options or {}),
+            "params": params,
+            "folds": folds,
+            "train": train,
+            "metric": metric,
+        }
+        return _outside("walkforward", script, "", "", row_options, work)
+
+
+def _single_variant(state: CallState) -> None:
+    state.variants = 1
+    shown = state.per_bar_sharpe
+    state.variant_sharpes = [] if shown is None else [shown]
+
+
+def _outside[T](
+    kind: str,
+    script: str,
+    symbol: str,
+    timeframe: str,
+    options: Mapping,
+    work: Callable[[CallState], T],
+) -> T:
+    """Run `work` in the call's state; the outside call alone writes the ledger row."""
+    with call(kind) as state:
+        if state.depth:
+            return work(state)
+        try:
+            answer = work(state)
+        except BacktestError as error:
+            record(
+                state,
+                kind=kind,
+                script=script,
                 symbol=symbol,
                 timeframe=timeframe,
-                initial_capital=capital,
-                final_equity=final_equity,
-                net_profit=final_equity - capital,
-                stats={**stats, **bars_readings(equity_curve), **_readings(state), **readings},
-                trades=trades,
-                equity_curve=equity_curve,
-                plots=plots,
+                options=options,
+                answer=None,
+                error=error,
             )
-
-    def montecarlo(self, script: str, candles: pd.DataFrame, *args, **kwargs) -> dict:
-        with call("montecarlo") as state:
-            result = super().montecarlo(script, candles, *args, **kwargs)
-            return {**result, **_readings(state)}
-
-    def walkforward(self, script: str, candles: pd.DataFrame, *args, **kwargs) -> dict:
-        with call("walkforward") as state:
-            result = super().walkforward(script, candles, *args, **kwargs)
-            return {**result, **_readings(state)}
+            raise
+        record(
+            state,
+            kind=kind,
+            script=script,
+            symbol=symbol,
+            timeframe=timeframe,
+            options=options,
+            answer=answer,
+            error=None,
+        )
+        return answer

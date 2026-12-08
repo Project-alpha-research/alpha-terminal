@@ -1,6 +1,7 @@
 """Every test gets its own home and config folders, also when one test file runs by hand.
 
-The real LSE Terminal config folder holds the owner's data key. A test must never read or write it.
+The real LSE Terminal config folder holds the owner's data key, and our state folder holds the run
+ledger. A test must never read or write either.
 The check script already sets temporary folders for a full run; this fixture covers
 `pytest alpha/tests/<file>` run directly.
 """
@@ -22,6 +23,10 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("LSE_TERMINAL_CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.setenv("BRUE_CONNECT_HOME", str(tmp_path / "brue"))
     monkeypatch.delenv("LSE_API_KEY", raising=False)
+    # A plain delenv of an unset name records nothing, so a value a test sets later would leak into
+    # the next test. Setting it first makes monkeypatch restore the name to "absent".
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", "")
+    monkeypatch.delenv("ALPHA_TERMINAL_STATE_DIR")
     return home
 
 
