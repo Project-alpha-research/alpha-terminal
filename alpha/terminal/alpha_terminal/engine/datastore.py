@@ -72,12 +72,15 @@ class RecordedDatasets(Mapping):
 
     def __init__(self, inner: Mapping):
         self._inner = inner
+        # Taken now, not at each read: a script may read from a thread of its own, and a new
+        # thread does not inherit the call's context variable.
+        self._state = current()
 
     def __getitem__(self, name: str) -> pd.DataFrame:
         frame = self._inner[name]
         # A copy of the first read: the script gets the frame itself and may change it, and the
         # row must hash what it was given.
-        current().fed_datasets.setdefault(name, frame.copy())
+        self._state.fed_datasets.setdefault(name, frame.copy())
         return frame
 
     def __iter__(self) -> Iterator[str]:

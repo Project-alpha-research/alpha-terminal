@@ -82,7 +82,8 @@ def _history(path: Path) -> list[dict]:
 
 
 def _plain(value: Any) -> Any:
-    """JSON-safe copy: numpy numbers become Python numbers, a non-finite float becomes null."""
+    """JSON-safe copy: numpy numbers become Python numbers, a non-finite float becomes null, any
+    other kind of value becomes its text."""
     if hasattr(value, "item") and not isinstance(value, (list, tuple, dict)):
         value = value.item()
     if isinstance(value, float):
@@ -91,7 +92,11 @@ def _plain(value: Any) -> Any:
         return {str(k): _plain(v) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
         return [_plain(v) for v in value]
-    return value
+    if value is None or isinstance(value, str | int):
+        return value
+    # An option their engine accepts but JSON cannot hold (a date, a Timestamp): its text, so the
+    # row is written and the result is not lost.
+    return str(value)
 
 
 def append_row(values: Mapping[str, Any]) -> dict:
