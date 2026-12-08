@@ -6,8 +6,9 @@ It owns the flow of `run` (a copy of their steps, because our accounting replace
 the statistics from `engine.stats` (bars per year measured from the run's own bars) and adds plain
 readings to `stats`. The differential test (oracles/test_engine_differential.py) states what moved.
 The walk-forward is ours too (`engine.walkforward`): each variant runs once over the whole window.
-We still subclass their runner and reuse its other parts (script execution, trade reading, Monte
-Carlo), because a copy of them would drift from theirs at every upstream release.
+So is the Monte Carlo (`engine.montecarlo`): it resamples percent returns in blocks and adds a
+permutation test. We still subclass their runner and reuse its other parts (script execution and
+trade reading), because a copy of them would drift from theirs at every upstream release.
 
 Every outside call (`run`, `montecarlo`, `walkforward`) appends one row to the run ledger, with
 the hash of each data frame it fed to the script. The outside call alone writes the row: the inner
@@ -33,6 +34,7 @@ from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, lookahead
 from alpha_terminal.engine.accounting import account, account_readings, check_fills
 from alpha_terminal.engine.costs import cost_note, cost_pct, cost_readings, detail_line
 from alpha_terminal.engine.datastore import RecordedDatasets
+from alpha_terminal.engine.montecarlo import monte_carlo
 from alpha_terminal.engine.recording import record
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.state import CallState, call, current, note
@@ -231,12 +233,11 @@ class AlphaEngine(PythonRunner):
         data_files: dict | None = None,
     ) -> dict:
         def work(state: CallState) -> dict:
-            result = super(AlphaEngine, self).montecarlo(
-                script, candles, runs, seed, options, data_files
-            )
+            base = self.run(script, candles, "", "", options, data_files)
             _single_variant(state)
             note(lookahead.PLAIN_ONLY_NOTE)
-            return {**result, **_readings(state)}
+            answer = monte_carlo(self, script, base, runs, seed, options or {}, data_files)
+            return {**answer, **_readings(state)}
 
         row_options = {**(options or {}), "runs": runs, "seed": seed}
         return _outside("montecarlo", script, "", "", row_options, work)

@@ -175,7 +175,7 @@ def test_an_error_before_any_data_still_writes_a_row(state: Path) -> None:
 def test_a_failed_montecarlo_and_walkforward_write_one_error_row_each(f10, state: Path) -> None:
     engine = AlphaEngine()
     with pytest.raises(BacktestError):
-        engine.montecarlo("trades = []", f10(), runs=20, seed=1)  # no closed trades to resample
+        engine.montecarlo("trades = [1/0]", f10(), runs=20, seed=1)
     with pytest.raises(BacktestError):
         engine.walkforward("trades = [1/0]", f10(), {"k": "1,2"}, folds=2)
     rows = read_rows()
