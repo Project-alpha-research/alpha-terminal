@@ -239,3 +239,17 @@ def test_a_scan_stops_when_the_terminal_stops_answering(
         scan(api, now=NOW, state=state, pacer=Quiet().pacer())
     assert error.value.status is None
     assert asked == ["AAA"]
+
+
+def test_a_scan_writes_the_trend_tables_after_the_data_check(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    api, _ = terminal(http, lambda _s: weekday_rows(320))
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    names = list(report.tables)
+    assert names.index("alpha_trend") > names.index("alpha_data_check")
+    assert names.index("alpha_trend_breadth") > names.index("alpha_trend")
+    assert report.tables["alpha_trend"].columns == ("aaa", "bbb", "ccc")
+    assert report.tables["alpha_trend_breadth"].columns == ("all", "stock")
+    assert api.get("/api/data/alpha_trend/rows")["nrows"] == 320
