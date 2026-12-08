@@ -37,9 +37,8 @@ packages = ["terminal/alpha_terminal"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib -p no:cacheprovider"
-# The carried oracle tests import their reference helpers as alpha_oracle_ref; our cost tests
-# import the small bar frame of test_engine_trades.
-pythonpath = ["tests/oracles", "tests"]
+# The carried oracle tests import their reference helpers as alpha_oracle_ref.
+pythonpath = ["tests/oracles"]
 markers = [
     "oracle: carried oracle tests of the statistics (fast)",
     "slow_oracle: carried calibration tests of the statistics (slow)",

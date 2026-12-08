@@ -19,37 +19,21 @@ NO_COST = {"commission_pct": 0}
 CAPITAL = 100_000.0
 
 
-def f10(**bar_changes: dict) -> pd.DataFrame:
-    """10 daily bars from 2020-01-01: open 100+i, low/high 2 either side, close open+1."""
-    open_ = [100.0 + i for i in range(10)]
-    frame = pd.DataFrame(
-        {
-            "ts": [1577836800 + i * 86400 for i in range(10)],
-            "open": open_,
-            "high": [o + 2 for o in open_],
-            "low": [o - 2 for o in open_],
-            "close": [o + 1 for o in open_],
-            "volume": [1000.0] * 10,
-        }
-    )
-    for bar, changes in bar_changes.items():
-        for column, value in changes.items():
-            frame.loc[int(bar.removeprefix("bar")), column] = value
-    return frame
+@pytest.fixture
+def run(f10):
+    def go(trades: list[dict], frame: pd.DataFrame | None = None, options: dict | None = None):
+        return AlphaEngine().run(
+            f"trades = {trades!r}",
+            f10() if frame is None else frame,
+            "T",
+            "1d",
+            NO_COST if options is None else options,
+        )
+
+    return go
 
 
-def run(trades: list[dict], frame: pd.DataFrame | None = None, options: dict | None = None):
-    script = f"trades = {trades!r}"
-    return AlphaEngine().run(
-        script,
-        f10() if frame is None else frame,
-        "T",
-        "1d",
-        NO_COST if options is None else options,
-    )
-
-
-def test_a_same_bar_trade_books_its_real_result() -> None:
+def test_a_same_bar_trade_books_its_real_result(run) -> None:
     result = run([{"entry_i": 2, "exit_i": 2, "exit": 103.0}])
     qty = 100000 / 102  # the whole account at the bar's open of 102
     trade = result.trades[0]
@@ -62,7 +46,7 @@ def test_a_same_bar_trade_books_its_real_result() -> None:
     assert result.stats["winningTrades"] == 1
 
 
-def test_a_trade_after_a_same_bar_trade_is_sized_from_its_result() -> None:
+def test_a_trade_after_a_same_bar_trade_is_sized_from_its_result(run) -> None:
     result = run([{"entry_i": 2, "exit_i": 2, "exit": 103.0}, {"entry_i": 4, "exit_i": 6}])
     second = result.trades[1]
     assert second.qty == pytest.approx(100980.39215686274 / 104, rel=1e-12)
@@ -70,7 +54,7 @@ def test_a_trade_after_a_same_bar_trade_is_sized_from_its_result() -> None:
     assert result.final_equity == pytest.approx(102922.32277526395, rel=1e-12)
 
 
-def test_a_trade_of_zero_profit_is_flat_and_not_a_loss() -> None:
+def test_a_trade_of_zero_profit_is_flat_and_not_a_loss(run) -> None:
     result = run([{"entry_i": 2, "exit_i": 4, "entry": 103.0, "exit": 103.0}])
     stats = result.stats
     assert result.trades[0].pnl == 0.0
@@ -81,7 +65,7 @@ def test_a_trade_of_zero_profit_is_flat_and_not_a_loss() -> None:
     assert stats["profitFactor"] == 0.0
 
 
-def test_a_flat_trade_ends_both_streaks() -> None:
+def test_a_flat_trade_ends_both_streaks(run) -> None:
     trades = [
         {"entry_i": 2, "exit_i": 3, "entry": 102.0, "exit": 104.0, "qty": 10},
         {"entry_i": 3, "exit_i": 4, "entry": 103.0, "exit": 103.0, "qty": 10},
@@ -99,7 +83,7 @@ def test_a_flat_trade_ends_both_streaks() -> None:
     assert stats["largestLoss"] == -10.0
 
 
-def test_a_fill_below_its_bar_is_booked_as_given_and_flagged() -> None:
+def test_a_fill_below_its_bar_is_booked_as_given_and_flagged(run) -> None:
     result = run([{"entry_i": 2, "exit_i": 5, "entry": 50.0}])
     trade = result.trades[0]
     qty = 100000 / 50
@@ -113,20 +97,20 @@ def test_a_fill_below_its_bar_is_booked_as_given_and_flagged() -> None:
     ) in result.stats["alphaNotes"]
 
 
-def test_an_exit_fill_above_its_bar_is_flagged() -> None:
+def test_an_exit_fill_above_its_bar_is_flagged(run) -> None:
     result = run([{"entry_i": 2, "exit_i": 5, "exit": 200.0}])
     assert result.stats["alphaFillsOutsideBar"] == 1
     assert "at 200.0 on bar 5" in result.stats["alphaNotes"]
     assert "outside 103.0 to 107.0" in result.stats["alphaNotes"]
 
 
-def test_a_fill_at_the_high_is_inside_the_bar() -> None:
+def test_a_fill_at_the_high_is_inside_the_bar(run) -> None:
     result = run([{"entry_i": 2, "exit_i": 5, "entry": 104.0}])
     assert result.stats["alphaFillsOutsideBar"] == 0
     assert "lie outside" not in result.stats["alphaNotes"]
 
 
-def test_a_position_above_equity_is_flagged_and_still_run() -> None:
+def test_a_position_above_equity_is_flagged_and_still_run(run) -> None:
     result = run([{"entry_i": 2, "exit_i": 5, "qty": 5000}])
     assert result.stats["alphaGrossLeverageMax"] == pytest.approx(
         5000 * 103 / (100000 + (103 - 102) * 5000), rel=1e-12
@@ -135,7 +119,7 @@ def test_a_position_above_equity_is_flagged_and_still_run() -> None:
     assert "4.90 times equity on 2020-01-03" in result.stats["alphaNotes"]
 
 
-def test_the_full_account_is_not_leveraged_and_an_all_winner_run_has_a_capped_factor() -> None:
+def test_the_full_account_is_not_leveraged_and_an_all_winner_run_has_a_capped_factor(run) -> None:
     result = run([{"entry_i": 2, "exit_i": 5}])
     stats = result.stats
     assert stats["alphaGrossLeverageMax"] == pytest.approx(1.0, rel=1e-12)
@@ -146,20 +130,20 @@ def test_the_full_account_is_not_leveraged_and_an_all_winner_run_has_a_capped_fa
     assert "No losing trade" in stats["alphaNotes"]
 
 
-def test_an_all_winner_run_is_valid_json() -> None:
+def test_an_all_winner_run_is_valid_json(run) -> None:
     result = run([{"entry_i": 2, "exit_i": 5}])
     json.dumps(result.to_json(), allow_nan=False)
     assert isinstance(result.stats["profitFactor"], float)
 
 
-def test_a_run_without_trades_has_no_leverage() -> None:
+def test_a_run_without_trades_has_no_leverage(run) -> None:
     stats = run([]).stats
     assert stats["alphaGrossLeverageMax"] == 0.0
     assert stats["alphaLeverageFlag"] == 0
     assert stats["alphaProfitFactorCapped"] == 0
 
 
-def test_walk_forward_through_our_engine_gives_finite_train_metrics() -> None:
+def test_walk_forward_through_our_engine_gives_finite_train_metrics(f10) -> None:
     script = 'k = int(params.get("k", 2))\ntrades = [{"entry_i": 0, "exit_i": k}]'
     answer = AlphaEngine().walkforward(
         script, f10(), {"k": "1,2"}, folds=1, train=0.6, metric="profitFactor", options=NO_COST
@@ -170,13 +154,13 @@ def test_walk_forward_through_our_engine_gives_finite_train_metrics() -> None:
         assert math.isfinite(fold["trainMetric"])
 
 
-def test_a_bar_whose_open_is_outside_its_range_says_to_check_the_data() -> None:
+def test_a_bar_whose_open_is_outside_its_range_says_to_check_the_data(run, f10) -> None:
     result = run([{"entry_i": 3, "exit_i": 5}], f10(bar3={"open": 120.0}))
     assert result.stats["alphaFillsOutsideBar"] == 1
     assert "check the data." in result.stats["alphaNotes"]
 
 
-def test_the_equity_curve_up_to_a_bar_does_not_move_when_later_bars_change() -> None:
+def test_the_equity_curve_up_to_a_bar_does_not_move_when_later_bars_change(run, f10) -> None:
     # A same-bar trade, a trade open across the cut and a trade entered after it: the account's
     # sizing and equity up to bar `cut` may use only what was known by the close of bar `cut`.
     trades = [
