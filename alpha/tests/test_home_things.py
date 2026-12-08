@@ -117,7 +117,7 @@ def test_9_a_stock_is_nan_on_a_weekend_row_and_its_previous_bar_is_friday() -> N
     days = pd.DatetimeIndex(
         [*pd.bdate_range(end="2026-12-04", periods=25), "2026-12-05", "2026-12-06", "2026-12-07"]
     )
-    stock_open = [100.0] * 24 + [100.0, math.nan, math.nan, 100.0]
+    stock_open = [100.0] * 24 + [100.0, math.nan, math.nan, 102.5]
     stock_close = [100.0] * 24 + [100.0, math.nan, math.nan, 100.0]
     frame = lambda v: pd.DataFrame(  # noqa: E731
         {"AAA": v, "BTC": [100.0] * len(days)}, index=days
@@ -129,16 +129,17 @@ def test_9_a_stock_is_nan_on_a_weekend_row_and_its_previous_bar_is_friday() -> N
         frame(stock_close),
         {"AAA": "stock", "BTC": "crypto"},
     )
-    # The crash flag goes on at Friday (position 24) and is still on at Monday (position 27).
+    # The flag is off on Friday (position 24) and on at Monday (position 27), and Monday opens
+    # 2.5 % above Friday's close. Against Friday both are new (3 + 16); against the Sunday row,
+    # which has no bar, neither would show.
     crash = pd.DataFrame(
-        {"AAA": [0.0] * 24 + [1.0, math.nan, math.nan, 1.0], "BTC": [0.0] * 28}, index=days
+        {"AAA": [0.0] * 24 + [0.0, math.nan, math.nan, 1.0], "BTC": [0.0] * 28}, index=days
     )
     codes = things_codes(panel, {"alpha_crash": crash})
-    assert code_at(codes, 24) == 3
+    assert code_at(codes, 24) == 0
     assert math.isnan(code_at(codes, 25))
     assert math.isnan(code_at(codes, 26))
-    # Monday's previous bar is Friday, where the flag was already on: not new.
-    assert code_at(codes, 27) == 1
+    assert code_at(codes, 27) == 19
 
 
 # --- case 10: a missing table ------------------------------------------------------------------
