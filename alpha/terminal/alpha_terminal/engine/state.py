@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 
+import numpy as np
 import pandas as pd
 
 
@@ -34,6 +35,7 @@ class CallState:
     )
     fed_datasets: dict[str, pd.DataFrame] = field(default_factory=dict)  # each side frame read
     per_bar_sharpe: float | None = None  # of the latest run's per-bar returns, not annualised
+    returns: np.ndarray = field(default_factory=lambda: np.array([]))  # per-bar, of the latest run
     variants: int = 0  # parameter combinations tried; 0 until the call has succeeded
     variant_sharpes: list[float] = field(default_factory=list)
 

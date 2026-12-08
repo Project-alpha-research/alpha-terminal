@@ -226,6 +226,7 @@ def honest_stats(
     # The ledger records this per-bar figure for the trial count, so it is kept beside the Sharpe.
     per_bar = _per_bar_sharpe(rets)
     current().per_bar_sharpe = per_bar
+    current().returns = rets
     stats = _trade_stats(trades, dd_abs, dd_pct, _sharpe(rets, per_year, per_bar))
     if extended:
         ann = _annual_return(capital, final_equity, len(eq), per_year)

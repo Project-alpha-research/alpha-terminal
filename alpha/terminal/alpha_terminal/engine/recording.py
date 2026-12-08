@@ -5,6 +5,9 @@ sums; this builds the row from the call's state and the answer, stores the data 
 numbers the answer (`alphaRunId`) or says loudly that it was not recorded. The row of an error
 call has no answer to mark, so a ledger failure there is dropped and the caller raises its
 own error.
+
+It also reads the ledger for the earlier looks at the answer's market, puts the trial readings on
+the answer before the row is written (so the row keeps them), and writes their tested-run record.
 """
 
 from __future__ import annotations
@@ -21,9 +24,11 @@ from lse_terminal.backtest.contract import (
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 from alpha_terminal.engine.datastore import store_frame
-from alpha_terminal.engine.ledger import LedgerError, append_row
+from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.state import CallState
 from alpha_terminal.engine.stats import measured_bars_per_year
+from alpha_terminal.engine.tested_runs import record_tested_run
+from alpha_terminal.engine.trials import look_key, trial_readings
 from alpha_terminal.paths import state_dir
 
 # The options that change a number; the row keeps these and no others.
@@ -102,8 +107,9 @@ def _row(
     options: Mapping,
     answer: BacktestResult | dict | None,
     error: BacktestError | None,
+    data: list[dict],
+    key: str,
 ) -> dict[str, Any]:
-    data = _stored_data(state)
     pin = parse_run_pin(script)
     readings: dict = {}
     if answer is not None:
@@ -120,6 +126,7 @@ def _row(
         "engine": ENGINE_NAME,
         "engine_version": ENGINE_VERSION,
         "script_hash": run_pin_hash(script),
+        "look_key": key,
         "pin": pin,
         "symbol": symbol,
         "timeframe": timeframe,
@@ -145,6 +152,46 @@ def _row(
     }
 
 
+def _add_trials(
+    state: CallState, answer: BacktestResult | dict, market: str, own_key: str, kind: str
+) -> None:
+    """Put the trial readings on a run or a Monte Carlo; a walk-forward is read by its own order."""
+    if kind == "walkforward":
+        return
+    try:
+        rows = read_rows()
+    except LedgerError:
+        # The write that follows fails the same way and says so; the count then only misses
+        # earlier looks, which its note already allows.
+        rows = []
+    readings = trial_readings(
+        state.returns, state.variant_sharpes, state.variants, rows, market, own_key
+    )
+    shown = flat(answer)
+    shown.update(readings)
+    shown["alphaNotes"] = "; ".join(state.notes)
+
+
+def _record_tested(
+    state: CallState, answer: BacktestResult | dict, script: str, symbol: str, timeframe: str
+) -> None:
+    """Their stamp finds the run that tested a script by this record."""
+    pin = parse_run_pin(script)
+    name, frame = (pin["symbol"], pin["timeframe"]) if pin else (symbol, timeframe or None)
+    if not name or isinstance(answer, dict):
+        return
+    try:
+        record_tested_run(
+            run_pin_hash(script), name, frame, answer.stats["totalTrades"], answer.net_profit
+        )
+    except OSError as problem:
+        state.notes.append(
+            f"The tested-run record could not be written: {problem}. "
+            "The To strategy IDE button will not add this run's line to the script."
+        )
+        answer.stats["alphaNotes"] = "; ".join(state.notes)
+
+
 def record(
     state: CallState,
     *,
@@ -157,20 +204,35 @@ def record(
     error: BacktestError | None,
 ) -> None:
     """Write the call's one row. A ledger that fails never stops the call or its result."""
+    problem: LedgerError | None = None
     try:
-        row = append_row(
-            _row(
-                state,
-                kind=kind,
-                script=script,
-                symbol=symbol,
-                timeframe=timeframe,
-                options=options,
-                answer=answer,
-                error=error,
+        data = _stored_data(state)
+    except LedgerError as failure:
+        data, problem = [], failure
+    key = look_key(run_pin_hash(script), [d["sha256"] for d in data], options)
+    if answer is not None:
+        market = _market(parse_run_pin(script), symbol, timeframe)
+        _add_trials(state, answer, market, key, kind)
+    row: dict = {}
+    if problem is None:
+        try:
+            row = append_row(
+                _row(
+                    state,
+                    kind=kind,
+                    script=script,
+                    symbol=symbol,
+                    timeframe=timeframe,
+                    options=options,
+                    answer=answer,
+                    error=error,
+                    data=data,
+                    key=key,
+                )
             )
-        )
-    except LedgerError as problem:
+        except LedgerError as failure:
+            problem = failure
+    if problem is not None:
         if answer is not None:
             state.notes.insert(
                 0,
@@ -183,3 +245,5 @@ def record(
         return
     if answer is not None:
         flat(answer)["alphaRunId"] = row["run_index"]
+        if kind == "run":
+            _record_tested(state, answer, script, symbol, timeframe)
