@@ -45,10 +45,16 @@ inside `alpha/`, change nothing and say why in one paragraph.
 - No look-ahead. A value at bar t uses only data known at the close of bar t. Each calculation has
   a test that changes later data and proves earlier output does not move.
 - Never weaken, skip or delete a test to make the check pass.
-- A reading is not a test. Home tables are readings. Only a ledger run can carry a status.
+- Nothing blocks research or withholds a result. A problem is a flag and a plain sentence on the
+  result. No cut-off decides. No verdict words (passed, failed, supported, rejected, grades).
+- A new research rule (a lock, a limit, a refusal, a forced label) needs named evidence and the
+  owner's yes. Do not carry one from the old product by habit.
+- A reading is not a test: Home tables are readings. Home says so once, not on every widget.
 - Tests use all the data up to today. Each result shows its earlier years beside its recent years
   (the split reading). The forward test on new data is the confirmation. There is no reserved period.
-- No tested number without costs, and no test that is not recorded in the ledger.
+- Every tested number states its commission. A commission of 0 is allowed; the result then says
+  "not after costs". Every test is recorded in the ledger. When the record cannot be written, the
+  result is still returned and says "not recorded" loudly.
 - No real results, account data, keys or owner material in this repository. It is public.
 - Tests never touch the real home folder. They use the temporary folders the check provides.
 - In a comment on a marked line inside one of their files, never name a broker or an exchange.
@@ -58,8 +64,9 @@ inside `alpha/`, change nothing and say why in one paragraph.
 Facts and evidence: `alpha/docs/data-facts.md`.
 
 - Drop the newest bar (still forming) and, for stocks, weekend stub bars.
-- A daily bar is a UTC calendar day with extended hours. Say so beside any daily reading.
-- Label every stock universe "survivors only": delisted names are absent.
+- A daily bar is a UTC calendar day with extended hours. Say so once on each page that shows daily
+  readings.
+- Stock lists hold survivors only: delisted names are absent. Say so once on each page.
 - Never use current-only screener fields (earnings and the like) in a test.
 - History starts at the plan's 120-month window. Tests use all of it, up to today.
 - After a plan upgrade, measure the data facts again.
