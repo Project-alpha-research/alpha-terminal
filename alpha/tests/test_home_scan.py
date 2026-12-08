@@ -7,6 +7,7 @@ rows answers are the real ones.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -253,3 +254,47 @@ def test_a_scan_writes_the_trend_tables_after_the_data_check(
     assert report.tables["alpha_trend"].columns == ("aaa", "bbb", "ccc")
     assert report.tables["alpha_trend_breadth"].columns == ("all", "stock")
     assert api.get("/api/data/alpha_trend/rows")["nrows"] == 320
+
+
+def moving_rows(drift: float, count: int = 640) -> Rows:
+    """Completed weekday bars that rise by `drift` a day and swing 1 % each way."""
+    days = pd.bdate_range(end="2026-12-07", periods=count)
+    closes = [100 * math.exp(drift * t + 0.01 * (-1) ** t) for t in range(count)]
+    return [
+        [d.timestamp(), c, c * 1.001, c * 0.999, c, 1.0] for d, c in zip(days, closes, strict=True)
+    ]
+
+
+def test_a_scan_writes_the_momentum_tables_after_the_trend_tables(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    drifts = {"S0": 0.0005, "S1": 0.001, "S2": 0.0015, "S3": 0.002}
+    monkeypatch.setattr(
+        universe_module, "default_markets", lambda: [Market(s, "stock") for s in drifts]
+    )
+    api, _ = terminal(http, lambda s: moving_rows(drifts[s]))
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    names = list(report.tables)
+    assert names.index("alpha_mom_rank") > names.index("alpha_trend_breadth")
+    assert names.index("alpha_rev_rank") > names.index("alpha_mom_rank")
+    assert names.index("alpha_crash") > names.index("alpha_rev_rank")
+    assert report.tables["alpha_mom_rank"].columns == ("s0", "s1", "s2", "s3")
+    assert report.unwritten == []
+    last = api.get("/api/data/alpha_mom_rank/rows")["rows"][-1]
+    assert [last[c] for c in ("s0", "s1", "s2", "s3")] == pytest.approx([0, 100 / 3, 200 / 3, 100])
+
+
+def test_a_scan_with_too_little_history_says_which_readings_it_did_not_write(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    api, _ = terminal(http, lambda _s: weekday_rows(320))
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert "alpha_trend" in report.tables
+    assert not {"alpha_mom_rank", "alpha_rev_rank", "alpha_crash"} & set(report.tables)
+    assert [sentence.split(":")[0] for sentence in report.unwritten] == [
+        "alpha_mom_rank",
+        "alpha_rev_rank",
+        "alpha_crash",
+    ]
+    assert "not written" in report.unwritten[0]
