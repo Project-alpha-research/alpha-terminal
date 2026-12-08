@@ -25,6 +25,7 @@ def test_the_board_has_its_widgets_in_order_with_their_helpers_in_place() -> Non
     assert board["name"] == "Home"
     assert list(board) == ["id", "name", "widgets"]
     assert [w["id"] for w in board["widgets"]] == [
+        "alpha-home-things",
         "alpha-home-movers",
         "alpha-home-news",
         "alpha-home-week",

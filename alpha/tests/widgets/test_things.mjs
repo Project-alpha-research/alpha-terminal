@@ -1,0 +1,119 @@
+// The Home "Things to know" widget on fake table answers.
+// Why: it only turns the codes of `alpha_things` and `alpha_data_check` into fixed sentences and
+// adds the week's events, so each test feeds one exact shape and checks the sentences drawn.
+import fs from 'node:fs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadDash, runWidget } from './harness.mjs';
+import { answers as shared, tableOf } from './fixtures.mjs';
+
+const board = JSON.parse(fs.readFileSync(process.env.ALPHA_BOARD_JSON, 'utf8'));
+const code = board.widgets.find((w) => w.id === 'alpha-home-things').code;
+const texts = (r) => r.draws.filter((d) => d.kind === 'text').map((d) => d.args[0]);
+const NONE = { __error: 'no dataset named x' };
+const emptyScreener = { as_of: '2026-12-08T14:30:00+00:00', count: 0, columns: [], data: [] };
+
+// A plain week: no events and no earnings, so a case sees only the sentences it feeds.
+const quiet = {
+  ...shared,
+  '/api/economic-calendar': [],
+  '/api/screener': emptyScreener,
+};
+
+test('14: the codes of the latest bar become fixed sentences, then the data check', async () => {
+  const answers = {
+    ...quiet,
+    '/api/data/alpha_universe/rows': tableOf([{ time: '2026-12-07', aapl: 1, msft: 1, btc_usd: 3 }]),
+    '/api/data/alpha_things/rows': tableOf([{ time: '2026-12-04', aapl: 19, msft: 0, btc_usd: 64 }]),
+    '/api/data/alpha_data_check/rows': tableOf([{ time: '2026-12-07', nvda: 32 }]),
+  };
+  const r = await runWidget(loadDash(answers), code);
+  assert.equal(r.error, null);
+  const t = texts(r);
+  assert.deepEqual(t.slice(0, 5), [
+    'AAPL: the crash flag turned on at this bar.',
+    'AAPL: opened above the last close by more than one average day\'s range.',
+    'BTC_USD: the combined trend forecast changed sign.',
+    'Data check',
+    'NVDA: a one-day move above 50 percent. Check for a split that is not adjusted.',
+  ]);
+  assert.ok(t.at(-1).includes('Last completed bar 2026-12-04. Bars are UTC days.'));
+  assert.ok(t.at(-1).includes('Reading; no tested edge'));
+});
+
+test('14b: a data-check code keeps its own bits: 1 and 2 are two findings', async () => {
+  const answers = {
+    ...quiet,
+    '/api/data/alpha_things/rows': NONE,
+    '/api/data/alpha_data_check/rows': tableOf([{ time: '2026-12-07', nvda: 3 }]),
+  };
+  const t = texts(await runWidget(loadDash(answers), code));
+  assert.ok(t.includes('NVDA: doubled days were removed from its bars.'));
+  assert.ok(t.includes('NVDA: bars at a time other than 00:00 UTC were removed.'));
+});
+
+test('15: this week gives the key releases and the earnings of the owner\'s markets', async () => {
+  const answers = {
+    ...shared,
+    '/api/data/alpha_things/rows': tableOf([{ time: '2026-12-04', aapl: 0, btc_usd: 0 }]),
+    '/api/screener': { as_of: '2026-12-08T14:30:00+00:00', count: 1, columns: [],
+      data: [{ symbol: 'AAPL', days_to_earnings: 3, next_earnings_date: '2026-12-10' },
+        { symbol: 'ZZZZ', days_to_earnings: 2, next_earnings_date: '2026-12-09' }] },
+  };
+  const t = texts(await runWidget(loadDash(answers), code));
+  assert.ok(t.includes('Thursday 13:30 UTC: CPI YoY.'));
+  assert.ok(t.includes('AAPL reports earnings on 2026-12-10.'));
+  assert.ok(!t.some((x) => x.includes('Crude Oil')));
+  assert.ok(!t.some((x) => x.includes('ZZZZ')));
+  assert.ok(t.indexOf('Thursday 13:30 UTC: CPI YoY.') < t.indexOf('AAPL reports earnings on 2026-12-10.'));
+});
+
+test('16: a stock that did not trade at the other stocks\' last bar says nothing', async () => {
+  const answers = {
+    ...quiet,
+    '/api/data/alpha_universe/rows': tableOf([{ time: '2026-12-07', aapl: 1, msft: 1 }]),
+    '/api/data/alpha_things/rows': tableOf([
+      { time: '2026-12-03', aapl: 16, msft: 0 },
+      { time: '2026-12-04', aapl: null, msft: 4 },
+    ]),
+  };
+  const t = texts(await runWidget(loadDash(answers), code));
+  assert.ok(!t.some((x) => x.startsWith('AAPL')));
+  assert.ok(t.includes('MSFT: volatility state went up.'));
+});
+
+test('16b: a stock\'s Friday bar still speaks on a weekend that only crypto has rows for', async () => {
+  const answers = {
+    ...quiet,
+    '/api/data/alpha_things/rows': tableOf([
+      { time: '2026-12-04', aapl: 16, btc_usd: 0 },
+      { time: '2026-12-05', aapl: null, btc_usd: 0 },
+      { time: '2026-12-06', aapl: null, btc_usd: 64 },
+    ]),
+  };
+  const t = texts(await runWidget(loadDash(answers), code));
+  assert.ok(t.includes('AAPL: opened above the last close by more than one average day\'s range.'));
+  assert.ok(t.includes('BTC_USD: the combined trend forecast changed sign.'));
+  assert.ok(t.at(-1).includes('Last completed bar 2026-12-06.'));
+});
+
+test('17: with no tables and an empty week it says how to start and that nothing is new', async () => {
+  const answers = {
+    '/api/data': [],
+    '/api/data/alpha_things/rows': NONE,
+    '/api/data/alpha_data_check/rows': NONE,
+    '/api/data/alpha_universe/rows': NONE,
+    '/api/economic-calendar': [],
+    '/api/screener': emptyScreener,
+  };
+  const r = await runWidget(loadDash(answers), code);
+  assert.equal(r.error, null);
+  const t = texts(r);
+  assert.equal(t[0], 'Nothing to know yet. Run: alpha-terminal scan');
+  assert.ok(t.includes('Nothing new at the last bar.'));
+});
+
+test('a failure that is not a missing table is not hidden', async () => {
+  const broken = { ...quiet, '/api/data/alpha_things/rows': { __error: 'the disk is gone' } };
+  assert.equal((await runWidget(loadDash(broken), code)).error, 'the disk is gone');
+});

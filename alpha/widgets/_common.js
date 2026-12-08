@@ -8,6 +8,11 @@ const ALPHA_CLASSES = __ALPHA_CLASSES__;
 // The volatility state code the alpha_vol_state table stores, as a word. The board builder fills the token.
 const ALPHA_VOL_WORDS = __ALPHA_VOL_WORDS__;
 
+// The sentence of each bit of an alpha_things code, and of each bit of an alpha_data_check code.
+// The board builder fills the tokens. `{symbol}` in a sentence is put in place by alphaSentences.
+const ALPHA_THINGS = __ALPHA_THINGS__;
+const ALPHA_FINDINGS = __ALPHA_FINDINGS__;
+
 // `t` is epoch seconds or a "YYYY-MM-DD hh:mm:ss" string; the answer is the UTC day, or "".
 function alphaDay(t) {
   if (t == null) return "";
@@ -65,4 +70,13 @@ async function alphaTable(lse, name) {
     if (String((e && e.message) || e).includes("no dataset named")) return null;
     throw e;
   }
+}
+
+// The fixed sentences of a code: each key of `table` (a bit) that is on in `code`, in ascending order.
+// A crash flag that turned on is also on, so for the things table only the "turned on" sentence is given.
+// The data-check bits 1 and 2 are two other findings, so that rule is not applied to them.
+function alphaSentences(code, table, symbol) {
+  const bits = Object.keys(table).map(Number).sort((a, b) => a - b).filter((bit) => (code & bit) !== 0);
+  const dropOn = table === ALPHA_THINGS && bits.includes(1) && bits.includes(2);
+  return bits.filter((bit) => !(dropOn && bit === 1)).map((bit) => table[bit].replace("{symbol}", symbol));
 }

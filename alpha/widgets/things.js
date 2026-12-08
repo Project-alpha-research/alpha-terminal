@@ -1,0 +1,68 @@
+/*__ALPHA_COMMON__*/
+// Home things to know: what changed in the owner's markets at the last completed bar, and the
+// key events of the week. Python computed the codes; every sentence here is fixed text.
+const KEY_EVENTS = /FOMC|Fed Interest Rate|CPI|Nonfarm Payrolls|PCE/i;
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const things = await alphaTable(lse, "alpha_things");
+const check = await alphaTable(lse, "alpha_data_check");
+const universe = await alphaTable(lse, "alpha_universe");
+if (!things && !check) {
+  ui.text("Nothing to know yet. Run: alpha-terminal scan", { dim: true });
+}
+
+const fieldsOf = (table) => (table ? table.fields.map((f) => f.name).filter((n) => n !== "time") : []);
+
+// A market speaks only when its latest value sits on the latest bar of its own class: a stock that
+// did not trade at the other stocks' last bar is stale, while a stock's Friday bar is still current
+// on a weekend that only crypto has rows for. A market with no class code is a group of its own.
+const latest = [];
+const groupDay = {};
+for (const name of fieldsOf(things)) {
+  const found = alphaLatest(things, name);
+  if (!found) continue;
+  const cls = universe ? alphaLatest(universe, name) : null;
+  const group = cls ? "class " + cls.value : "own " + name;
+  const day = alphaDay(found.time);
+  latest.push({ name, value: found.value, day, group });
+  if (!groupDay[group] || day > groupDay[group]) groupDay[group] = day;
+}
+const thingSentences = latest
+  .filter((m) => m.day === groupDay[m.group])
+  .flatMap((m) => alphaSentences(m.value, ALPHA_THINGS, m.name.toUpperCase()));
+
+const findingSentences = fieldsOf(check).flatMap((name) => {
+  const found = alphaLatest(check, name);
+  return found && found.value > 0 ? alphaSentences(found.value, ALPHA_FINDINGS, name.toUpperCase()) : [];
+});
+
+const today = new Date().toISOString().slice(0, 10);
+const plus7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+// Their calendar gives UTC times as "YYYY-MM-DDTHH:MM:SS", so the weekday is read from the date part.
+const eventSentences = (await lse.calendar({ region: "US", start: today, end: plus7, limit: 300 }))
+  .filter((r) => KEY_EVENTS.test(r.event))
+  .map((r) => {
+    const weekday = WEEKDAYS[new Date(r.datetime.slice(0, 10) + "T00:00:00Z").getUTCDay()];
+    return weekday + " " + r.datetime.slice(11, 16) + " UTC: " + r.event + ".";
+  });
+
+const mine = await alphaUniverse(lse);
+let earningSentences = [];
+if (mine.size) {
+  const answer = await alphaScreener({ sort: "days_to_earnings", desc: false, limit: 3000 });
+  earningSentences = (answer.data || [])
+    .filter((r) => mine.has(alphaColumn(r.symbol)) && r.days_to_earnings >= 0 && r.days_to_earnings <= 7)
+    .map((r) => String(r.symbol).toUpperCase() + " reports earnings on " + r.next_earnings_date + ".");
+}
+
+if (!thingSentences.length && !findingSentences.length && !eventSentences.length && !earningSentences.length) {
+  ui.text("Nothing new at the last bar.", { small: true });
+}
+for (const sentence of thingSentences) ui.text(sentence);
+if (findingSentences.length) ui.text("Data check", { small: true });
+for (const sentence of findingSentences) ui.text(sentence);
+for (const sentence of [...eventSentences, ...earningSentences]) ui.text(sentence);
+const lastBar = things && things.rows.length ? alphaDay(things.rows[things.rows.length - 1].time) : "";
+ui.text(
+  ALPHA_LABEL + (lastBar ? " Last completed bar " + lastBar + "." : "") + " Bars are UTC days.",
+  { dim: true, small: true },
+);

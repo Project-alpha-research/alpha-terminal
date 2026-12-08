@@ -316,3 +316,18 @@ def test_a_scan_writes_the_volatility_tables_after_the_momentum_tables(
     assert report.tables["alpha_vol_pct"].columns == ("s0", "s1", "s2", "s3")
     last = api.get("/api/data/alpha_vol_state/rows")["rows"][-1]
     assert all(last[c] in (1, 2, 3, 4) for c in ("s0", "s1", "s2", "s3"))
+
+
+def test_a_scan_writes_the_things_table_last(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    drifts = {"S0": 0.0005, "S1": 0.001, "S2": 0.0015, "S3": 0.002}
+    monkeypatch.setattr(
+        universe_module, "default_markets", lambda: [Market(s, "stock") for s in drifts]
+    )
+    api, _ = terminal(http, lambda s: moving_rows(drifts[s]))
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert list(report.tables)[-1] == "alpha_things"
+    assert scan_module.READINGS[-1].__name__ == "things_tables"
+    last = api.get("/api/data/alpha_things/rows")["rows"][-1]
+    assert all(last[c] is not None for c in ("s0", "s1", "s2", "s3"))
