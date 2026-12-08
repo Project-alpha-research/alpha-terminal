@@ -174,3 +174,27 @@ def test_a_bar_whose_open_is_outside_its_range_says_to_check_the_data() -> None:
     result = run([{"entry_i": 3, "exit_i": 5}], f10(bar3={"open": 120.0}))
     assert result.stats["alphaFillsOutsideBar"] == 1
     assert "check the data." in result.stats["alphaNotes"]
+
+
+def test_the_equity_curve_up_to_a_bar_does_not_move_when_later_bars_change() -> None:
+    # A same-bar trade, a trade open across the cut and a trade entered after it: the account's
+    # sizing and equity up to bar `cut` may use only what was known by the close of bar `cut`.
+    trades = [
+        {"entry_i": 2, "exit_i": 2, "exit": 103.0},
+        {"entry_i": 3, "exit_i": 4},
+        {"entry_i": 4, "exit_i": 7},
+        {"entry_i": 8, "exit_i": 8},
+    ]
+    cut = 5
+    later = {
+        f"bar{i}": {"open": 300.0 + i, "high": 400.0, "low": 200.0, "close": 250.0 + i}
+        for i in range(cut + 1, 10)
+    }
+    before = run(trades)
+    after = run(trades, f10(**later))
+    assert after.equity_curve[: cut + 1] == before.equity_curve[: cut + 1]
+    assert after.equity_curve[cut + 1 :] != before.equity_curve[cut + 1 :]
+    # the three trades entered by the cut keep their size and entry price
+    for kept, changed in zip(before.trades[:3], after.trades[:3], strict=True):
+        assert changed.qty == kept.qty
+        assert changed.entry_price == kept.entry_price
