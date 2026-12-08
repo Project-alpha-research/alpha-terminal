@@ -13,6 +13,8 @@ from collections.abc import Mapping
 from hashlib import sha256
 from pathlib import Path
 
+from alpha_terminal.home.universe import CLASS_WORDS
+
 HOME_BOARD_ID = "alpha-home"
 # Works because uv installs our package editable, the only way we install it.
 WIDGETS_DIR = Path(__file__).resolve().parents[3] / "widgets"
@@ -46,7 +48,10 @@ def _read(name: str) -> str:
 
 def tokens() -> dict[str, str]:
     """The text put in place of each token in a widget file."""
-    return {COMMON_TOKEN: _read("_common.js")}
+    return {
+        COMMON_TOKEN: _read("_common.js"),
+        "__ALPHA_CLASSES__": json.dumps(CLASS_WORDS),
+    }
 
 
 def _fill(code: str, replacements: Mapping[str, str]) -> str:

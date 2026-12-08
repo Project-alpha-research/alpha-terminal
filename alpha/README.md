@@ -25,6 +25,7 @@ uv run --project alpha python alpha/scripts/gate.py upstream # the upstream guar
 uv run --project alpha lset --no-browser                  # start their terminal from this checkout
 uv run --project alpha alpha-terminal --no-browser   # start the terminal with our defaults
 uv run --project alpha alpha-terminal seed-home   # put the Home board on the running terminal
+uv run --project alpha alpha-terminal scan   # read the markets and write the Home tables
 ```
 
 ## How their releases arrive
