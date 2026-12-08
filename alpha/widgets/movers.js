@@ -62,7 +62,7 @@ for (const s of sections) {
   }
 }
 ui.text(
-  ALPHA_LABEL + " LSE screener, as of " + alphaDay(asOf) + " " + asOf.slice(11, 16) +
+  "LSE screener, as of " + alphaDay(asOf) + " " + asOf.slice(11, 16) +
     " UTC. 24h change, not a session change.",
   { dim: true, small: true },
 );

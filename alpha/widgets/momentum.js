@@ -41,18 +41,17 @@ for (const code of Object.keys(ALPHA_CLASSES)) {
   rows.sort((a, b) => b.momentum - a.momentum);
   ui.text(ALPHA_CLASSES[code], { small: true });
   ui.table(rows, {
-    columns: [
+    columns: alphaColumns(rows, [
       { key: "market", label: "Market" },
       { key: "momentum", label: "Momentum rank", align: "right", decimals: 0 },
       { key: "reversal", label: "Reversal rank", align: "right", decimals: 0 },
       { key: "last", label: "Last bar" },
-    ],
+    ]),
   });
 }
 ui.text(
-  ALPHA_LABEL + " Ranks run from 0 to 100 inside each class. Momentum is the 12-month return " +
+  "Ranks run from 0 to 100 inside each class. Momentum is the 12-month return " +
     "without the last month; reversal is minus the last month; both divided by 3-month volatility. " +
-    "Crash flag: 24-month return below zero and volatility in the top fifth of its last 3 years. " +
-    "Last completed bar " + (momRank.rows.length ? alphaDay(momRank.rows[momRank.rows.length - 1].time) : "") + ". Bars are UTC days.",
+    "Crash flag: 24-month return below zero and volatility in the top fifth of its last 3 years.",
   { dim: true, small: true },
 );

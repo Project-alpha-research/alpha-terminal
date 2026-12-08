@@ -20,6 +20,21 @@ Every number Movers and News show goes through `alphaNum(v, kind)` and every tim
 `toLocaleString` (a test checks it). Widgets that pass `decimals` to `ui.number` or `ui.table` may
 move to `alphaNum` in their own order.
 
+## Words on the page
+
+`Readings; no tested edge.` and the footer line (`UTC daily bars; last bar <date>; survivors only.`)
+live in the status widget (`status.js`) only, both from `bars.py` through tokens. A widget draws
+neither, and its own footer holds only what is true of that widget. The daily brief carries the same
+two lines.
+
+## Tables
+
+A table goes through `alphaColumns(rows, columns)` in `_common.js`, so a number column and the next
+column stay apart (their table pads a right cell on the left only and a left cell on the right only).
+An empty table goes through `alphaRows(ui, rows, options, none)`: their table with no rows draws
+its column heads and a "No rows" line, which reads as a fault, so a plain sentence takes its place. A test runs the whole board and fails
+on a table with no rows or on two columns that run together.
+
 ## Tokens
 
 A widget file is plain text with tokens that `build_board()` fills before it stores the code:

@@ -45,9 +45,8 @@ test('10: it draws the percentile bars highest first with a tone, and the table 
   assert.equal(columns[2].decimals, 1);
   assert.equal(columns[3].decimals, 0);
   const last = texts({ draws }).at(-1);
-  assert.ok(last.includes('Reading; no tested edge'));
   assert.ok(last.includes('Realised volatility of the last 21 bars, against the same market\'s last 3 years.'));
-  assert.ok(last.includes('Last completed bar 2026-12-04. Bars are UTC days.'));
+  for (const gone of ['no tested edge', 'Last completed bar', 'Bars are UTC']) assert.ok(!last.includes(gone), gone);
 });
 
 test('10b: a market with no percentile yet is left out', async () => {

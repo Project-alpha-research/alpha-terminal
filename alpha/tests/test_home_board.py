@@ -8,9 +8,8 @@ from pathlib import Path
 
 import pytest
 from alpha_terminal.home import board as board_module
-from alpha_terminal.home.board import BoardError, board_hash, build_board
-
-LABEL = "Reading; no tested edge; today's list (survivors only)."
+from alpha_terminal.home.bars import FOOTER_LINE, NO_EDGE_LINE
+from alpha_terminal.home.board import BoardError, board_hash, build_board, tokens
 
 
 def widgets_copy(tmp_path: Path) -> Path:
@@ -36,8 +35,16 @@ def test_the_board_has_its_widgets_in_order_with_their_helpers_in_place() -> Non
     ]
     for widget in board["widgets"]:
         assert "__ALPHA_" not in widget["code"]
-        assert LABEL in widget["code"]
+        assert NO_EDGE_LINE in widget["code"]
+        assert "Reading; no tested edge" not in widget["code"]
         assert list(widget) == ["id", "title", "code", "w", "h", "every"]
+
+
+def test_the_page_lines_are_tokens_the_board_fills() -> None:
+    assert NO_EDGE_LINE == "Readings; no tested edge."
+    filled = tokens()
+    assert filled["__ALPHA_NO_EDGE__"] == json.dumps(NO_EDGE_LINE)
+    assert filled["__ALPHA_FOOTER__"] == json.dumps(FOOTER_LINE)
 
 
 def test_a_missing_widget_file_is_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -40,9 +40,8 @@ test('13: it names the markets with the crash flag on and ranks each class by mo
   assert.equal(columns[1].decimals, 0);
   assert.equal(columns[2].decimals, 0);
   const last = texts({ draws }).at(-1);
-  assert.ok(last.includes('Reading; no tested edge'));
   assert.ok(last.includes('Ranks run from 0 to 100 inside each class.'));
-  assert.ok(last.includes('Last completed bar 2026-12-04. Bars are UTC days.'));
+  for (const gone of ['no tested edge', 'Last completed bar', 'Bars are UTC']) assert.ok(!last.includes(gone), gone);
 });
 
 test('13b: with no crash flag on it says so and draws no number', async () => {
