@@ -1,0 +1,72 @@
+# Data facts: what LSE's data gives
+
+Measured on 2026-12-08 through the vendor client's raw rows, on the "Global Markets Free" plan.
+These facts belong to that plan. A larger plan changes them: measure again after an upgrade.
+
+## Limits
+
+- 60 calls per minute.
+- 5,000 rows per request.
+- The history window is 120 months. It rolls forward: on 2026-12-08 it started on 2016-12-08.
+  Bars before the window do not come back, even when the catalogue shows an older first tick.
+
+## Catalogue
+
+Counts of instruments per asset class:
+
+| Class | Instruments | How you get it |
+|---|---|---|
+| stocks | 8,987 | candles |
+| etf | 7,864 | candles |
+| economics | 15,067 | series |
+| options | 597 | options |
+| bonds | 587 | series |
+| index | 92 | candles |
+| crypto | 56 | candles |
+| fx | 54 | candles |
+| futures | 33 | candles |
+| commodity | 11 | candles |
+| volatility | 1 | candles |
+
+## Survivors only
+
+- Well-known delisted US stocks and crypto pairs were probed and are absent.
+- Stocks marked "not current" still ended in 2026. The catalogue holds no long-dead names.
+
+## Prices and corporate actions
+
+- Stock prices are split-adjusted backward to today.
+- Dividend adjustment is not confirmed.
+- The split call and the dividend call answer "gone" (HTTP 410).
+- A raw candle row has only open, high, low, close, volume, symbol and timestamp. No row carries
+  an as-known date.
+
+## Time
+
+- A daily bar is one UTC calendar day. It includes extended hours. Its timestamp is the bar open
+  (00:00 UTC).
+- Stocks have weekend stub bars (some Saturdays carry a bar).
+- The newest bar is still forming: its day has not ended.
+
+## Gaps
+
+- Indices have no long history: their first bars are from 2026. Use ETFs for index history.
+- The screener's earnings fields (next date, days to earnings, last surprise) are current values
+  only. They have no history.
+
+## What works
+
+- The economic calendar carries revised values (actual, consensus, forecast, previous, each with
+  a revised field) and created and updated times.
+- The news wire answers with headlines, sources and times.
+
+## Rules that follow
+
+- Drop the newest bar: it is still forming.
+- Drop weekend stub bars for stocks.
+- State the UTC-day definition beside any daily reading.
+- Label every stock universe "survivors only".
+- Never use current-only screener fields in a test.
+- The usable history starts at the plan window. Tests stop at 2023-12-31: the reserved period
+  starts on 2024-01-01.
+- A larger plan changes these facts. Measure again after an upgrade.
