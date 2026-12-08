@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -56,3 +57,62 @@ def f10() -> Callable[..., pd.DataFrame]:
         return frame
 
     return build
+
+
+@pytest.fixture
+def walk400() -> pd.DataFrame:
+    """400 seeded daily bars from 2010-01-01: a random walk with a small gap at each open."""
+    rng = np.random.default_rng(7)
+    n = 400
+    c = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, n)))
+    o = np.r_[c[0], c[:-1]] * (1 + rng.normal(0, 0.002, n))
+    h = np.maximum(o, c) * 1.003
+    low = np.minimum(o, c) * 0.997
+    return pd.DataFrame(
+        {
+            "ts": 1262304000 + np.arange(n) * 86400,
+            "open": o,
+            "high": h,
+            "low": low,
+            "close": c,
+            "volume": 1e3,
+        }
+    )
+
+
+_CLEAN = """fast = df.close.rolling(5).mean(); slow = df.close.rolling(20).mean()
+trades = []; e = None
+for i in range(20, len(df) - 1):
+    if e is None and fast[i] > slow[i]: e = i + 1
+    elif e is not None and fast[i] < slow[i]:
+        trades.append({"entry_i": e, "exit_i": i + 1}); e = None"""
+_SHIFT = """up = (df.close.shift(-1) > df.close).to_numpy()
+trades = [{"entry_i": i + 1, "exit_i": i + 2} for i in range(1, len(df) - 2) if up[i]]"""
+_SAME_BAR = (
+    'trades = [{"entry_i": i, "exit_i": i + 1} '
+    "for i in range(1, len(df) - 1) if df.close[i] > df.open[i]]"
+)
+_CENTRED = """m = df.close.rolling(5, center=True).mean().to_numpy()
+trades = [{"entry_i": i + 1, "exit_i": i + 2}
+          for i in range(3, len(df) - 2) if df.close[i] < m[i]]"""
+_FULL_MEDIAN = """mid = df.close.median()
+trades = []; e = None
+for i in range(1, len(df) - 1):
+    if e is None and df.close[i] < mid: e = i + 1
+    elif e is not None and df.close[i] > mid:
+        trades.append({"entry_i": e, "exit_i": i + 1}); e = None"""
+
+
+@pytest.fixture
+def lookahead_scripts() -> dict[str, str]:
+    """The scripts of the look-ahead order: one clean, four that read the future.
+
+    A fixture for the same reason as `f10`: a test file may not import another test file.
+    """
+    return {
+        "CLEAN": _CLEAN,
+        "SHIFT": _SHIFT,
+        "SAME_BAR": _SAME_BAR,
+        "CENTRED": _CENTRED,
+        "FULL_MEDIAN": _FULL_MEDIAN,
+    }

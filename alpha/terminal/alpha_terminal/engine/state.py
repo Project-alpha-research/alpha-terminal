@@ -30,6 +30,7 @@ class CallState:
     cost: dict = field(default_factory=dict)  # the cost readings of the call's first run
     fills_outside: int = 0  # fills outside their bar, counted by the latest `_normalize`
     fills_flagged: bool = False  # any run of the call had a fill outside its bar
+    lookahead_flagged: bool = False  # the look-ahead check of the call's plain run found a change
     fed_candles: pd.DataFrame | None = (
         None  # the first windowed frame of the call, as the script saw it
     )

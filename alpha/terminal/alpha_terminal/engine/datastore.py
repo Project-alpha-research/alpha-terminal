@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from lse_terminal.backtest.runner import PythonRunner
 
 from alpha_terminal.engine.state import current
 from alpha_terminal.paths import state_dir
@@ -90,3 +91,13 @@ class RecordedDatasets(Mapping):
 
     def __len__(self) -> int:
         return len(self._inner)
+
+    def fresh(self) -> Mapping:
+        """A map for one rerun: the files read again, so an edit in place stays in that rerun.
+
+        Their map caches each frame and hands out that same object, so a script that edits one in
+        place would hand its edit to every later run. Reading the files again gives the frames as
+        the first run first read them, and, being their plain map, records nothing in the call: the
+        ledger row describes what the script was given, not what a check made.
+        """
+        return PythonRunner._load_datasets(getattr(self._inner, "_files", {}))
