@@ -90,7 +90,10 @@ def _write_engine_row(app: FastAPI, state: EngineState) -> None:
         },
         index=pd.DatetimeIndex([today]),
     )
-    api = TerminalApi(client=TestClient(app, base_url="http://127.0.0.1"))
+    # Without this the client re-raises a file-system error from inside their import route, and a
+    # read-only data folder would stop the start; as a 500 it becomes the one warning line.
+    client = TestClient(app, base_url="http://127.0.0.1", raise_server_exceptions=False)
+    api = TerminalApi(client=client)
     try:
         write_table(api, "alpha_engine", frame, title="Honest engine")
     except (TableError, TerminalApiError) as err:

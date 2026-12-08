@@ -254,3 +254,18 @@ def test_main_goes_on_when_the_home_row_cannot_be_written(
     assert main(["--no-browser"]) == 0
     assert len(serve_calls) == 1
     assert "the Home status table could not be written" in capsys.readouterr().err
+
+
+def test_main_goes_on_when_the_data_folder_cannot_be_written(
+    serve_calls: list[dict], capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    # A real file-system refusal rises inside their import route as an OSError, not a TableError.
+    data = tmp_path / "config" / "data"
+    data.mkdir(parents=True)
+    data.chmod(0o500)
+    try:
+        assert main(["--no-browser"]) == 0
+    finally:
+        data.chmod(0o700)
+    assert len(serve_calls) == 1
+    assert "the Home status table could not be written" in capsys.readouterr().err
