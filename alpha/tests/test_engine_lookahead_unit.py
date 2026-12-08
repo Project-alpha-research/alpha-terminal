@@ -145,8 +145,8 @@ def test_walk_forward_does_not_check_its_runs_and_says_so(walk400, state, execut
     answer = AlphaEngine().walkforward(
         script, walk400, {"k": "1,2"}, folds=2, options={"commission_pct": 0}
     )
-    # 2 folds, 2 variants each for the train window, and one test window per fold.
-    assert len(executions) == 6
+    # Each variant runs once over the whole window, whatever the number of folds.
+    assert len(executions) == 2
     assert PLAIN_ONLY in answer["alphaNotes"]
 
 
