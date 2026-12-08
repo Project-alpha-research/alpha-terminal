@@ -1,0 +1,208 @@
+"""Completed daily bars for each market: fetch, clean, and line up in one panel.
+
+Day definition: "Bars are UTC days. A stock's close is its last trade before 00:00 UTC, extended
+hours included." (`DAY_DEFINITION`). Every Home reading rests on these bars, so each cleaning step
+exists to keep one known fault out of a reading, and each fault is recorded as a bit in `findings`
+so the owner sees which markets had it.
+
+The steps, in order, and why:
+1. Drop bars not stamped 00:00 UTC (`MISPLACED`). A daily bar is stamped at its open; any other
+   time is not a day bar and would shift the calendar.
+2. Keep the last row of a repeated day (`DUPLICATE`). The later row is the provider's correction.
+3. Sort ascending. Every later step, and every reading, assumes time runs forward.
+4. Drop the forming bar. Its close is not final, and reading it would use a value not yet known.
+5. Drop Saturday and Sunday bars for classes that do not trade at the weekend. They are stub
+   bars with no real trading; they are counted, not a finding.
+6. Drop a missing or non-positive close (`BAD_CLOSE`). Returns and logs cannot use it.
+7. Flag a hole longer than `GAP_DAYS` days (`GAP`). A reading across a hole is not a daily one.
+8. Flag a one-day move above `JUMP` for stocks and ETFs (`JUMP_FOUND`). Prices are split-adjusted
+   backward, so a jump that large is most likely a split the provider did not adjust.
+9. Flag fewer than `MIN_BARS` bars (`SHORT`). The market gets no readings.
+
+The panel keeps each market's own bars. Where a market has no bar on a union day the cell is NaN,
+and `Panel.series` returns the market's own column so a stock never sees a crypto weekend row.
+"""
+
+from __future__ import annotations
+
+import time
+from collections import deque
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+import pandas as pd
+
+from alpha_terminal.home.universe import WEEKDAY_CLASSES, Market
+from alpha_terminal.terminal_api import TerminalApi
+
+# The plan allows 60 calls a minute for the owner's key, and the terminal itself (the chart, the
+# widgets) uses the same key. The scan keeps to 40 so the owner's screen still loads.
+CALLS_PER_MINUTE = 40
+# The longest reading needs 256 bars to warm up.
+MIN_BARS = 300
+GAP_DAYS = 7
+JUMP = 0.5
+DAY_DEFINITION = (
+    "Bars are UTC days. "
+    "A stock's close is its last trade before 00:00 UTC, extended hours included."
+)
+DUPLICATE = 1
+MISPLACED = 2
+BAD_CLOSE = 4
+GAP = 8
+SHORT = 16
+JUMP_FOUND = 32
+FINDING_SENTENCES: dict[int, str] = {
+    DUPLICATE: "{symbol}: doubled days were removed from its bars.",
+    MISPLACED: "{symbol}: bars at a time other than 00:00 UTC were removed.",
+    BAD_CLOSE: "{symbol}: bars with a missing or non-positive close were removed.",
+    GAP: "{symbol}: its bars have a hole longer than 7 days.",
+    SHORT: "{symbol}: fewer than 300 completed bars, so it has no readings.",
+    JUMP_FOUND: (
+        "{symbol}: a one-day move above 50 percent. Check for a split that is not adjusted."
+    ),
+}
+_FIELDS = ("open", "high", "low", "close")
+_COLUMNS = ["open", "high", "low", "close", "volume"]
+_WINDOW_SECONDS = 60.0
+
+
+def bars_per_year(asset_class: str) -> int:
+    return 365 if asset_class == "crypto" else 252
+
+
+def bars_per_month(asset_class: str) -> int:
+    return 30 if asset_class == "crypto" else 21
+
+
+class Pacer:
+    """Keeps calls to at most `calls_per_minute` in any 60 seconds."""
+
+    def __init__(
+        self,
+        calls_per_minute: int = CALLS_PER_MINUTE,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self._limit = calls_per_minute
+        self._clock = clock
+        self._sleep = sleep
+        self._calls: deque[float] = deque()
+
+    def wait(self) -> None:
+        self._forget_old()
+        if len(self._calls) >= self._limit:
+            self._sleep(max(0.0, _WINDOW_SECONDS - (self._clock() - self._calls[0])))
+            self._calls.popleft()
+        self._calls.append(self._clock())
+
+    def _forget_old(self) -> None:
+        now = self._clock()
+        while self._calls and now - self._calls[0] >= _WINDOW_SECONDS:
+            self._calls.popleft()
+
+
+def fetch_daily_bars(api: TerminalApi, symbol: str, pacer: Pacer) -> pd.DataFrame:
+    """All the history in one call (at most 5000 rows), in the order the terminal sent it."""
+    pacer.wait()
+    answer = api.get(
+        "/api/candles",
+        {"provider": "lse", "symbol": symbol, "timeframe": "1d", "limit": 5000},
+    )
+    candles = answer.get("candles") or []
+    if not candles:
+        return pd.DataFrame(columns=_COLUMNS, dtype=float, index=pd.DatetimeIndex([]))
+    table = pd.DataFrame(candles, columns=["ts", *_COLUMNS])
+    frame = table[_COLUMNS].astype(float)
+    frame.index = pd.to_datetime(table["ts"], unit="s")
+    return frame
+
+
+@dataclass(frozen=True)
+class CleanBars:
+    frame: pd.DataFrame
+    findings: int
+    dropped: dict[str, int]
+
+
+def clean_daily_bars(raw: pd.DataFrame, asset_class: str, now: datetime) -> CleanBars:
+    if now.tzinfo is None:
+        raise ValueError("`now` needs a time zone; a UTC day cannot be told from a naive time.")
+    now_utc = pd.Timestamp(now.astimezone(UTC).replace(tzinfo=None))
+    findings = 0
+    frame = raw
+    at_midnight = frame.index == frame.index.normalize()
+    misplaced = int((~at_midnight).sum())
+    frame = frame[at_midnight]
+    if misplaced:
+        findings |= MISPLACED
+    repeated = frame.index.duplicated(keep="last")
+    duplicate = int(repeated.sum())
+    frame = frame[~repeated].sort_index()
+    if duplicate:
+        findings |= DUPLICATE
+    forming = frame.index + pd.Timedelta(days=1) > now_utc
+    frame = frame[~forming]
+    weekend = 0
+    if asset_class in WEEKDAY_CLASSES:
+        stub = frame.index.day_of_week >= 5
+        weekend = int(stub.sum())
+        frame = frame[~stub]
+    # NaN fails the comparison, so one test drops both a missing and a non-positive close.
+    good = frame["close"] > 0
+    bad_close = int((~good).sum())
+    frame = frame[good]
+    if bad_close:
+        findings |= BAD_CLOSE
+    findings |= _shape_findings(frame, asset_class)
+    dropped = {
+        "misplaced": misplaced,
+        "duplicate": duplicate,
+        "forming": int(forming.sum()),
+        "weekend": weekend,
+        "bad_close": bad_close,
+    }
+    return CleanBars(frame=frame, findings=findings, dropped=dropped)
+
+
+def _shape_findings(frame: pd.DataFrame, asset_class: str) -> int:
+    """Faults that are reported and left in the bars: holes, jumps and too little history."""
+    found = 0
+    if (frame.index.to_series().diff() > pd.Timedelta(days=GAP_DAYS)).any():
+        found |= GAP
+    if asset_class in ("stock", "etf") and (frame["close"].pct_change().abs() > JUMP).any():
+        found |= JUMP_FOUND
+    if len(frame) < MIN_BARS:
+        found |= SHORT
+    return found
+
+
+@dataclass(frozen=True)
+class Panel:
+    open: pd.DataFrame
+    high: pd.DataFrame
+    low: pd.DataFrame
+    close: pd.DataFrame
+    classes: Mapping[str, str]
+
+    def series(self, field: str, symbol: str) -> pd.Series:
+        """The market's own bars: its column with the days it has no bar removed."""
+        if field not in _FIELDS:
+            raise ValueError(f"Unknown field {field!r}; use one of {', '.join(_FIELDS)}.")
+        return getattr(self, field)[symbol].dropna()
+
+
+def build_panel(cleaned: Mapping[Market, CleanBars]) -> Panel:
+    kept = {m: c.frame for m, c in cleaned.items() if not c.findings & SHORT}
+    index = pd.DatetimeIndex([])
+    for frame in kept.values():
+        index = index.union(frame.index)
+    fields = {
+        field: pd.DataFrame(
+            {m.symbol: f[field].reindex(index) for m, f in kept.items()}, index=index
+        )
+        for field in _FIELDS
+    }
+    return Panel(**fields, classes={m.symbol: m.asset_class for m in kept})
