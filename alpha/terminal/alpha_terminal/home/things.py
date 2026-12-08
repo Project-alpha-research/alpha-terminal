@@ -30,7 +30,8 @@ VOL_UP = 4
 VOL_DOWN = 8
 GAP_UP = 16
 GAP_DOWN = 32
-TREND_FLIP = 64
+TREND_UP = 64
+TREND_DOWN = 128
 GAP_MULTIPLE = 1.0
 RANGE_BARS = 20
 THING_SENTENCES: dict[int, str] = {
@@ -43,7 +44,8 @@ THING_SENTENCES: dict[int, str] = {
     VOL_DOWN: "{symbol}: volatility state went down.",
     GAP_UP: "{symbol}: opened above the last close by more than one average day's range.",
     GAP_DOWN: "{symbol}: opened below the last close by more than one average day's range.",
-    TREND_FLIP: "{symbol}: the combined trend forecast changed sign.",
+    TREND_UP: "{symbol}: the combined trend forecast turned up.",
+    TREND_DOWN: "{symbol}: the combined trend forecast turned down.",
 }
 
 
@@ -71,13 +73,13 @@ def _market_codes(panel: Panel, done: Mapping[str, pd.DataFrame], symbol: str) -
     vol = _own(done, "alpha_vol_state", symbol, own)
     trend = _own(done, "alpha_trend", symbol, own)
     before_crash, before_vol, before_trend = crash.shift(1), vol.shift(1), trend.shift(1)
-    flipped = ((trend > 0) & (before_trend < 0)) | ((trend < 0) & (before_trend > 0))
     code = (
         (crash == 1) * CRASH_ON
         + ((crash == 1) & (before_crash == 0)) * CRASH_NEW
         + (vol > before_vol) * VOL_UP
         + (vol < before_vol) * VOL_DOWN
-        + flipped * TREND_FLIP
+        + ((trend > 0) & (before_trend < 0)) * TREND_UP
+        + ((trend < 0) & (before_trend > 0)) * TREND_DOWN
     )
     if panel.classes[symbol] in WEEKDAY_CLASSES:
         code = code + _gap_bits(panel, symbol, own)

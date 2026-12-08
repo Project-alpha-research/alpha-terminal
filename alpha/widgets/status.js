@@ -34,3 +34,10 @@ ui.table(listed, {
 const universe = tables.find((d) => d.name === "alpha_universe");
 ui.text(ALPHA_NO_EDGE, { small: true });
 ui.text(alphaFooter(universe ? alphaDay(universe.last) : ""), { dim: true, small: true });
+// The movers' long explanation, said once for the page here, not on each of the four widgets.
+ui.text(
+  "Movers: the screener gives no currency, and London prices are in pence, so only US-listed stocks and ETFs " +
+    "(NASDAQ, NYSE, AMEX, CBOE) are shown. 24h change is not a session change. A name with no price or volume " +
+    "is under the floor. To see every name, open MARKETS > SCREENER and sort by 24h %, Rel vol or 52w high %.",
+  { dim: true, small: true },
+);

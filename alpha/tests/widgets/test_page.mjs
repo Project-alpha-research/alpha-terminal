@@ -69,13 +69,13 @@ test('7: each widget footer holds only what is true of that widget', async () =>
   const last = async (id) => texts(await run(id)).at(-1);
   assert.equal(await last('alpha-home-trend'),
     "pysystemtrade defaults, not a named trader's system. Forecasts run from -20 to +20.");
-  assert.equal(await last('alpha-home-week'),
+  assert.equal(await last('alpha-home-earnings'),
     "Earnings dates are the screener's current values; past dates are not kept.");
   assert.equal(await last('alpha-home-news'),
     'Headlines are live; they are not kept. Wire times are when the GDELT crawl saw a story; ' +
     'it reads in 15-minute batches, so stories share a time. All times UTC.');
-  assert.equal(texts(await run('alpha-home-movers')).at(-3),
-    'LSE screener, as of 2026-12-08 14:30 UTC. 24h change, not a session change.');
+  assert.equal(await last('alpha-home-gainers'),
+    'US stocks and ETFs, $5 or more, $10m or more a day. LSE screener, 2026-12-08 14:30 UTC.');
   assert.equal(await last('alpha-home-vol'),
     "Realised volatility of the last 21 bars, against the same market's last 3 years.");
 });
@@ -160,14 +160,26 @@ test('16: Last UTC day (status) and Last bar (trend) are right-aligned', async (
   }
 });
 
-test('17: with no key release and no earnings due, week says so in two sentences and draws no table', async () => {
-  const r = await run('alpha-home-week', {
+test('17: with no key release, week says so; with no earnings due, earnings say so; neither draws a table', async () => {
+  const over = {
     '/api/economic-calendar': [{ datetime: '2026-12-11T14:00:00', event: 'Crude Oil Inventories', consensus: '1.2M', previous: '0.9M' }],
     '/api/screener': screenerAnswer([screenerRow('AAPL', 'stock', { days_to_earnings: 30, next_earnings_date: '2027-01-07' })]),
-  });
+  };
+  const week = await run('alpha-home-week', over);
+  assert.equal(week.error, null);
+  assert.deepEqual(texts(week), ['Key US releases', 'No key US releases this week.']);
+  const earnings = await run('alpha-home-earnings', over);
+  assert.equal(earnings.error, null);
+  assert.deepEqual(texts(earnings), ['No earnings this week for your markets.',
+    "Earnings dates are the screener's current values; past dates are not kept."]);
+  assert.equal(week.draws.filter((d) => d.kind === 'table').length, 0);
+  assert.equal(earnings.draws.filter((d) => d.kind === 'table').length, 0);
+});
+
+test('17b: earnings with no universe says how to make one and draws no table', async () => {
+  const r = await run('alpha-home-earnings', { '/api/data': [] });
   assert.equal(r.error, null);
-  assert.deepEqual(texts(r), ['Key US releases', 'No key US releases this week.', 'Earnings, your markets',
-    'No earnings this week for your markets.',
+  assert.deepEqual(texts(r), ['Your markets show here after the first scan: alpha-terminal scan',
     "Earnings dates are the screener's current values; past dates are not kept."]);
   assert.equal(r.draws.filter((d) => d.kind === 'table').length, 0);
 });
