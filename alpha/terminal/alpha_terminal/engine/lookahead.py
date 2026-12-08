@@ -113,10 +113,26 @@ def _moved_by_b(base: Sequence[Trade], rerun: Sequence[Trade], bar: int) -> bool
 
 
 def _hide(df: pd.DataFrame, bar: int) -> pd.DataFrame:
+    # By position: the labels of a frame are the script's business, not ours.
     hidden = df.copy()
+    opened = hidden.iloc[bar, hidden.columns.get_loc("open")]
     for column in ("high", "low", "close"):
-        hidden.loc[bar, column] = hidden.loc[bar, "open"]
+        hidden.iloc[bar, hidden.columns.get_loc(column)] = opened
     return hidden
+
+
+def _source_row(df: pd.DataFrame, seen: pd.DataFrame, bar: int) -> int | None:
+    """The row of the original `df` that the script called bar `bar`, or None when unknown.
+
+    A script may drop rows from the frame it is given, and its bar numbers then count the rows it
+    kept. Rows are matched on `ts` because that is the one column a script has no reason to alter.
+    """
+    if len(seen) == len(df):
+        return bar
+    if "ts" not in seen.columns:
+        return None
+    rows = np.flatnonzero(df["ts"].to_numpy() == seen["ts"].iloc[bar])
+    return int(rows[0]) if len(rows) == 1 else None
 
 
 def check(
@@ -128,25 +144,35 @@ def check(
     timeout: float,
     base: list[Trade],
     k: int,
+    seen: pd.DataFrame | None = None,
 ) -> Lookahead:
     """Rerun `script` at up to `k` cut points and list the tests whose trades moved.
 
-    `df` must have the plain index 0..n-1 that `_window` gives, so a bar number is its label.
+    `df` is the frame as it was before the script first ran: the script gets `df` itself and may
+    re-index it or drop rows. `seen` is the frame as the script left it, which the bar numbers of
+    `base` count; it defaults to `df`. A flag names the row of `df`.
     """
+    seen = df if seen is None else seen
     points = cut_points((t._entry_i for t in base), k)
     flags: list[tuple[int, str]] = []
     errors = 0
     for bar in points:
-        tests = (("A", df.iloc[: bar + 1].copy(), _moved_by_a), ("B", _hide(df, bar), _moved_by_b))
+        row = _source_row(df, seen, bar)
+        if row is None:
+            errors += 2
+            continue
+        tests = (("A", df.iloc[: row + 1].copy(), _moved_by_a), ("B", _hide(df, row), _moved_by_b))
         for name, frame, moved in tests:
             try:
                 raw, _ = runner._execute(script, frame, params, datasets, timeout)
                 rerun = PythonRunner._normalize(runner, raw, frame)
-            except BacktestError:
+            # ValueError, TypeError and KeyError: their reader of trades raises them on a
+            # rerun that returns a bar or a price it cannot read.
+            except (BacktestError, ValueError, TypeError, KeyError):
                 errors += 1
                 continue
             if moved(base, rerun, bar):
-                flags.append((bar, name))
+                flags.append((row, name))
     return Lookahead(len(points), 2 * len(points), tuple(flags), errors)
 
 

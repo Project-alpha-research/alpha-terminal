@@ -158,3 +158,53 @@ def test_a_rerun_that_fails_is_counted_as_an_error_not_as_a_flag(
     assert stats["alphaLookaheadErrors"] >= 1
     assert stats["alphaLookaheadFlags"] == 0
     assert stats["alphaLookaheadChecked"] == 8
+
+
+_CROSS = """
+trades = []; e = None
+for i in range(20, len(fast) - 1):
+    if e is None and fast[i] > slow[i]: e = i + 1
+    elif e is not None and fast[i] < slow[i]:
+        trades.append({"entry_i": e, "exit_i": i + 1}); e = None
+"""
+_AVERAGES = (
+    "fast = df.close.rolling(5).mean().to_numpy(); slow = df.close.rolling(20).mean().to_numpy()\n"
+)
+# Clean scripts that change the frame they were given: the check must not depend on `df` staying
+# as it came in, and the result must come back as it does without the check.
+_CHANGES_DF = {
+    "date index": 'import pandas as pd\ndf.index = pd.to_datetime(df.ts, unit="s")\n',
+    "set_index": (
+        'import pandas as pd\ndf["date"] = pd.to_datetime(df.ts, unit="s")\n'
+        'df.set_index("date", inplace=True)\n'
+    ),
+    "dropna": 'df["f"] = df.close.rolling(5).mean()\ndf["s"] = df.close.rolling(20).mean()\n'
+    "df.dropna(inplace=True)\n"
+    "fast = df.f.to_numpy(); slow = df.s.to_numpy()\n",
+}
+
+
+@pytest.mark.parametrize("name", list(_CHANGES_DF))
+def test_a_clean_script_that_changes_df_is_not_flagged_and_still_returns(
+    walk400, state, name: str
+) -> None:
+    changes = _CHANGES_DF[name]
+    head = _AVERAGES if name != "dropna" else ""
+    stats = run(head + changes + _CROSS, walk400)
+    assert stats["alphaLookaheadChecked"] == 8
+    assert stats["alphaLookaheadFlags"] == 0
+    assert stats["alphaLookaheadErrors"] == 0
+    assert stats["alphaLookaheadFirstBar"] == ""
+
+
+def test_a_rerun_that_cannot_read_its_trades_is_an_error_not_a_crash(
+    walk400, lookahead_scripts, state
+) -> None:
+    # Leaves a NaN exit bar only when the history is shorter: their reader raises ValueError.
+    script = (
+        lookahead_scripts["CLEAN"]
+        + "\nif len(df) < 300:\n    trades = [{'entry_i': 1, 'exit_i': float('nan')}]\n"
+    )
+    stats = run(script, walk400)
+    assert stats["alphaLookaheadErrors"] >= 1
+    assert stats["alphaLookaheadFlags"] == 0

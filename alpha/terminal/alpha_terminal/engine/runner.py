@@ -205,17 +205,20 @@ class AlphaEngine(PythonRunner):
         if took > lookahead.SKIP_AFTER_SECONDS:
             note(lookahead.skipped_note(took))
             return lookahead.readings(lookahead.NOT_CHECKED, "")
+        # The script got `df` itself and may have changed it; the check starts from the copy kept
+        # before it ran.
+        original = df if state.fed_candles is None else state.fed_candles
         found = lookahead.check(
-            self, script, df, params, datasets, timeout, trades, lookahead.DEFAULT_CHECKS
+            self, script, original, params, datasets, timeout, trades, lookahead.DEFAULT_CHECKS, df
         )
         first = found.first_bar
         if first is not None:
             state.lookahead_flagged = True
-            when = datetime.fromtimestamp(int(df["ts"].iloc[first]), UTC)
+            when = datetime.fromtimestamp(int(original["ts"].iloc[first]), UTC)
             note(lookahead.flagged_note(when))
         if state.fed_datasets:
             note(lookahead.SIDE_NOTE)
-        shown = "" if first is None else _utc_minute(int(df["ts"].iloc[first]))
+        shown = "" if first is None else _utc_minute(int(original["ts"].iloc[first]))
         return lookahead.readings(found, shown)
 
     def montecarlo(
