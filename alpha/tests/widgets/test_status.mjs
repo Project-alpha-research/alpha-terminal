@@ -61,7 +61,10 @@ test('the footer holds the movers explanation once, only with the page lines', a
   const withTable = (await runWidget(loadDash(answers), code)).draws.filter((d) => d.kind === 'text').map((d) => d.args[0]);
   const long = withTable.filter((t) => t.includes('London prices are in pence'));
   assert.equal(long.length, 1);
-  assert.ok(long[0].includes('not a session change'));
+  assert.equal(long[0],
+    'Movers: the screener gives no currency, and London prices are in pence, so only US-listed stocks and ETFs ' +
+    '(NASDAQ, NYSE, AMEX, CBOE) are shown. 24h change is not a session change. A name with no price or volume ' +
+    'is under the floor. To see every name, open MARKETS > SCREENER and sort by 24h %, Rel vol or 52w high %.');
   assert.equal(withTable.at(-1), long[0]);
   const none = (await runWidget(loadDash({ ...answers, '/api/data': [] }), code)).draws;
   assert.ok(!none.some((d) => String(d.args[0]).includes('London prices are in pence')));

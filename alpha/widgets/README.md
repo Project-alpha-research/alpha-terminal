@@ -1,8 +1,9 @@
 # Home board widgets
 
-This folder holds the Home board for their Dashboards: one `.js` file per widget, `_common.js`
-(code shared by every widget), and `home.json` (board id and name; each widget's id, title, file,
-width `w`, height `h` and refresh `every`). `alpha/terminal/alpha_terminal/home/board.py` turns
+This folder holds the Home board for their Dashboards: one `.js` file per widget (the four
+mover widgets share `movers.js`), `_common.js` (code shared by every widget), and `home.json`
+(board id and name; each widget's id, title, file, width `w`, height `h`, refresh `every` and the
+optional `vars`). `alpha/terminal/alpha_terminal/home/board.py` turns
 these files into the stored board, and `alpha-terminal seed-home` puts it on their dashboard.
 
 A widget only draws: it reads through `lse.*`, draws through `ui.*`, and does no maths. There are
