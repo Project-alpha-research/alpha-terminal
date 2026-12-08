@@ -21,6 +21,10 @@ export function loadDash(answers = {}) {
       fetched.push(url);
       const path = url.split('?')[0];
       const known = Object.prototype.hasOwnProperty.call(answers, path);
+      // `{ __error: 'text' }` stands for a route that fails with that detail.
+      if (known && answers[path] && answers[path].__error) {
+        return { ok: false, status: 500, json: async () => ({ detail: answers[path].__error }) };
+      }
       return { ok: known, status: known ? 200 : 404, json: async () => (known ? answers[path] : { detail: 'not found' }) };
     },
     URLSearchParams, encodeURIComponent, JSON, Promise, Math, Number, String, Object, Array, Date, Map, Set, Error,
@@ -73,7 +77,36 @@ function makeUi(draws) {
   return ui;
 }
 
-// Runs one widget's code once; `error` is the thrown message, or null.
+// What the widget frame has besides `lse`: a `parent` and a `window`, joined to their real page.
+// Why: our widgets ask the page's screener handler directly (see `alphaScreener`), so the shim
+// must meet the same sender check, allowlist and limits as widget.js does: `parent.postMessage`
+// is their `dashOnMessage`, and their reply comes back through the frame window's `postMessage`.
+function makeFrame(dash, rec, calls) {
+  const listeners = [];
+  const frameWindow = {
+    postMessage: (reply) => {
+      for (const fn of [...listeners]) fn({ source: parent, data: reply });
+    },
+  };
+  const parent = {
+    postMessage: (msg) => {
+      if (msg && typeof msg.method === 'string') calls.push(msg.method);
+      dash.dashOnMessage({ data: msg, origin: 'null', source: frameWindow });
+    },
+  };
+  const window = {
+    addEventListener: (type, fn) => { if (type === 'message') listeners.push(fn); },
+    removeEventListener: (type, fn) => {
+      const i = listeners.indexOf(fn);
+      if (type === 'message' && i >= 0) listeners.splice(i, 1);
+    },
+  };
+  rec.frame = { isConnected: true, contentWindow: frameWindow };
+  return { parent, window };
+}
+
+// Runs one widget's code once; `error` is the thrown message, or null. `rec` is the record
+// their page keeps for the widget, so a test can read its call count.
 export async function runWidget(dash, code) {
   for (const method of METHODS) {
     if (!Object.prototype.hasOwnProperty.call(dash.DASH_CALLS, method)) {
@@ -81,11 +114,14 @@ export async function runWidget(dash, code) {
     }
   }
   const draws = [], calls = [];
-  const lse = makeLse(dash, { calls: [] }, calls);
-  const sandbox = vm.createContext({});
+  const rec = { key: 'alpha-widget', widget: { code }, onStatus() {}, calls: [] };
+  const lse = makeLse(dash, rec, calls);
+  const { parent, window } = makeFrame(dash, rec, calls);
+  dash.dash.recs.set(rec.key, rec);
+  const sandbox = vm.createContext({ parent, window });
   const body = vm.runInContext(`(async function (lse, ui, el) {\n${code}\n})`, sandbox);
   let error = null;
   try { await body(lse, makeUi(draws), {}); }
   catch (e) { error = String((e && e.message) || e); }
-  return { draws, calls, error };
+  return { draws, calls, error, rec };
 }

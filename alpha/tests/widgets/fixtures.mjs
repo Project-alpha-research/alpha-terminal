@@ -1,11 +1,70 @@
 // Fake bodies for every path the shipped widgets read. A later widget order adds its paths here.
 // Why: the answers are made up and small, so a test proves what a widget does with a shape,
 // never anything about the market.
+
+const FIELDS = ['symbol', 'name', 'asset_class', 'price', 'change_24h_pct', 'gap_pct', 'rel_volume',
+  'avg_volume_20d', 'dollar_volume', 'week52_high_dist_pct', 'latest_headline', 'news_count_24h',
+  'next_earnings_date', 'days_to_earnings'];
+
+// One screener row with every field null but the ones given. Their sort drops a row whose sort
+// field is null, so a row that belongs to one case leaves the other cases' sort fields null.
+export function screenerRow(symbol, asset_class, fields = {}) {
+  const row = {};
+  for (const f of FIELDS) row[f] = null;
+  return { ...row, symbol, name: symbol, asset_class, price: 10, ...fields };
+}
+
+export function screenerAnswer(rows) {
+  return { as_of: '2026-12-08T14:30:00+00:00', count: rows.length, columns: FIELDS, data: rows };
+}
+
+const LIQUID = { avg_volume_20d: 2e6 };
+
+// Movers, gainers and losers (case 2): sorted by `change_24h_pct` only these rows count.
+export const moverRows = [
+  screenerRow('NVDA', 'stock', { ...LIQUID, change_24h_pct: 5.0 }),
+  screenerRow('TINY', 'stock', { avg_volume_20d: 1e3, change_24h_pct: 40.0 }),
+  screenerRow('SPY', 'etf', { ...LIQUID, change_24h_pct: 1.0 }),
+  screenerRow('BTC/USD', 'crypto', { change_24h_pct: 9.0, news_count_24h: 0 }),
+  screenerRow('XOM', 'stock', { ...LIQUID, change_24h_pct: -4.0 }),
+];
+
+const rows = [
+  ...moverRows,
+  // Gaps with volume (case 3): sorted by `rel_volume` only these two count.
+  screenerRow('AMD', 'stock', { ...LIQUID, gap_pct: 4.0, rel_volume: 3.0 }),
+  screenerRow('INTC', 'stock', { ...LIQUID, gap_pct: 1.0, rel_volume: 5.0 }),
+  // Near 52-week highs (case 4), and news and earnings (cases 6 and 10).
+  screenerRow('MSFT', 'stock', { ...LIQUID, week52_high_dist_pct: -0.5, latest_headline: 'H2',
+    news_count_24h: 3, next_earnings_date: '2026-12-09', days_to_earnings: 2 }),
+  screenerRow('META', 'stock', { ...LIQUID, week52_high_dist_pct: -2.0 }),
+  screenerRow('AAPL', 'stock', { latest_headline: 'H1', news_count_24h: 2,
+    next_earnings_date: '2026-12-10', days_to_earnings: 3 }),
+];
+
 export const answers = {
   '/api/data': [
     { symbol: 'alpha_universe', name: 'alpha_universe', kind: 'series', rows: 1,
       first_ts: 1796601600, last_ts: 1796601600, folder: 'ALPHA Home' },
     { symbol: 'GOLD', name: 'GOLD', kind: 'series', rows: 1,
       first_ts: 1796601600, last_ts: 1796601600, folder: 'My files' },
+  ],
+  '/api/data/alpha_universe/rows': {
+    ok: true, nrows: 1, truncated: false, rows: [{ time: '2026-12-07', aapl: 1, btc_usd: 1 }],
+    fields: [{ name: 'time', type: 'date' }, { name: 'aapl', type: 'number' },
+      { name: 'btc_usd', type: 'number' }],
+  },
+  '/api/screener': screenerAnswer(rows),
+  '/api/news/feed': {
+    events: [
+      { seendate: '20261207T0800', source: 'Wire A', headline: 'Early story' },
+      { seendate: '20261207T1000', source: 'Wire B', headline: 'Late story' },
+      { seendate: '20261206T2300', source: 'Wire C', headline: 'Old story' },
+    ],
+  },
+  '/api/economic-calendar': [
+    { datetime: '2026-12-10T13:30:00', event: 'CPI YoY', consensus: '3.1%', previous: '3.2%' },
+    { datetime: '2026-12-11T14:00:00', event: 'Crude Oil Inventories', consensus: '1.2M', previous: '0.9M' },
+    { datetime: '2026-12-12T19:00:00', event: 'FOMC Minutes', consensus: null, previous: null },
   ],
 };
