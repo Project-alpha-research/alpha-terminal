@@ -9,16 +9,22 @@ name = "alpha-terminal"
 version = "0.0.1"
 description = "ALPHA Terminal: our additions to LSE Terminal (launcher, plug-ins, research tools)."
 requires-python = ">=3.12,<3.13"
-dependencies = ["lse-terminal"]
+dependencies = ["lse-terminal", "alpha-core", "alpha-validation", "filelock>=3.15"]
 
 [project.scripts]
 alpha-terminal = "alpha_terminal.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.9"]
+dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.9", "hypothesis>=6.100"]
 
 [tool.uv.sources]
 lse-terminal = { path = "..", editable = true }
+alpha-core = { workspace = true }
+alpha-validation = { workspace = true }
+
+[tool.uv.workspace]
+# ALPHA's statistics packages, carried byte for byte from Project-ALPHA (Phase 2, order engine-carry).
+members = ["packages/alpha-core", "packages/alpha-validation"]
 
 [tool.hatch.build.targets.wheel]
 # Import packages are named alpha_*: their editable install puts the repository root on sys.path, so a
@@ -28,10 +34,22 @@ packages = ["terminal/alpha_terminal"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib -p no:cacheprovider"
+# The carried oracle tests import their reference helpers as alpha_oracle_ref.
+pythonpath = ["tests/oracles"]
+markers = [
+    "oracle: carried oracle tests of the statistics (fast)",
+    "slow_oracle: carried calibration tests of the statistics (slow)",
+    "bias_guard: carried look-ahead guards",
+]
 
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+# Carried packages stay byte for byte: not linted or formatted here.
+extend-exclude = ["packages"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "BLE"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["alpha_core", "alpha_validation", "alpha_oracle_ref"]
