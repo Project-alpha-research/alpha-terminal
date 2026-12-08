@@ -19,7 +19,6 @@ refuse is read as a default, with a note saying so.
 
 from __future__ import annotations
 
-import itertools
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -33,14 +32,13 @@ from alpha_core import DataError
 from alpha_terminal.engine import accounting
 from alpha_terminal.engine.state import current, note
 from alpha_terminal.engine.stats import measured_bars_per_year
+from alpha_terminal.engine.walkforward_inputs import Inputs, read_inputs
 from alpha_validation.overfitting import probability_of_backtest_overfitting
 
 # Measured on 2026-12-08 on 2,500 bars × 500 variants: 8 blocks (70 splits) took 1.7 s; 16 blocks
 # (12,870 splits) took 311 s.
 PBO_BLOCKS = 8
 PBO_MAX_VARIANTS = 500
-DEFAULT_FOLDS = 4
-DEFAULT_TRAIN = 0.7
 
 Fold = tuple[int, int, int, int]  # train_start, train_end, test_start, test_end (bar indexes)
 _NO_BARS = np.array([])
@@ -56,6 +54,15 @@ class Variant:
     error: str
     # Above PBO_MAX_VARIANTS the arrays of a variant that is the best of no fold are let go.
     dropped: bool = field(default=False)
+    # The window bar each trade entered on. A script that shortens its frame numbers its trades on
+    # the shorter one, so the bar on the trade is not always the window's; None reads it as is.
+    entry_bars: list[int] | None = None
+
+    @property
+    def entries(self) -> list[int]:
+        if self.entry_bars is not None:
+            return self.entry_bars
+        return [accounting._bars(t)[0] for t in self.trades]
 
     @property
     def usable(self) -> bool:
@@ -72,7 +79,8 @@ def sharpe(r: np.ndarray) -> float:
 
 def folds(n: int, folds: int, train: float) -> list[Fold]:
     """Their fold geometry; one fold fewer at a time while the bars do not fit; `[]` if none do."""
-    for count in range(max(int(folds), 0), 0, -1):
+    # From the most bars could hold: a huge ask must not be counted down one at a time.
+    for count in range(min(max(int(folds), 0), max(n, 0)), 0, -1):
         oos_len = math.floor(n * (1.0 - train) / count)
         if oos_len < 1:
             continue
@@ -126,7 +134,7 @@ def _fold_row(
     first = capital if train_start == 0 else float(v.equity[train_start - 1])
     train_net = float(v.equity[train_end]) - first
     oos_net = float(v.equity[test_end] - v.equity[test_start - 1])
-    entered = sum(test_start <= accounting._bars(t)[0] <= test_end for t in v.trades)
+    entered = sum(test_start <= bar <= test_end for bar in v.entries)
     eff = _efficiency(oos_net, test_end - test_start + 1, train_net, train_end - train_start + 1)
     row = {
         "fold": k,
@@ -170,70 +178,6 @@ def walk_forward(
     }
 
 
-@dataclass(frozen=True)
-class Inputs:
-    combos: list[dict[str, float]]
-    folds: int
-    train: float
-
-
-def _read_folds(value: object) -> int:
-    """A whole number of 1 or more; 2.5 is not read as 2, because that would be a guess."""
-    if isinstance(value, int) and not isinstance(value, bool):
-        whole = value
-    elif isinstance(value, float) and value.is_integer():
-        whole = int(value)
-    else:
-        whole = 0
-    if whole >= 1:
-        return whole
-    note(f"folds was {value!r}; {DEFAULT_FOLDS} folds were used.")
-    return DEFAULT_FOLDS
-
-
-def _read_train(value: object) -> float:
-    try:
-        shown = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        shown = math.nan
-    if 0.0 < shown < 1.0:
-        return shown
-    note(f"train was {value!r}; {DEFAULT_TRAIN} was used.")
-    return DEFAULT_TRAIN
-
-
-def _read_grid(params: dict | None) -> list[dict[str, float]]:
-    grids: list[tuple[str, list[float]]] = []
-    for name, spec in (params or {}).items():
-        try:
-            grids.append((str(name), research.expand_param_spec(str(spec))))
-        except ValueError as error:
-            note(f"The grid for {name} could not be read ({error}); that name was left out.")
-    if not params:
-        note(
-            "No parameter grid: one variant was run, so the overfitting probability is not "
-            "computed."
-        )
-    count = math.prod(len(values) for _, values in grids)
-    if count > PBO_MAX_VARIANTS:
-        note(f"{count} variants were run.")
-    names = [name for name, _ in grids]
-    return [
-        dict(zip(names, values, strict=True))
-        for values in itertools.product(*(v for _, v in grids))
-    ]
-
-
-def read_inputs(params: dict | None, folds: object, train: object, metric: object) -> Inputs:
-    """What their engine refuses is read as a default, each with one note."""
-    if metric != "netProfit":
-        note(
-            "Variants are ranked by Sharpe, a risk-adjusted measure; "
-            f'the metric "{metric}" is not used for ranking.'
-        )
-    return Inputs(_read_grid(params), _read_folds(folds), _read_train(train))
-
-
 class _Keeper:
     """Above the cap, lets go of the arrays of every variant that is the best of no fold."""
 
@@ -253,15 +197,37 @@ class _Keeper:
         kept = {id(variant) for _, variant in self.best.values()}
         for gone in [v, *displaced]:
             if gone is not None and id(gone) not in kept:
-                gone.dropped, gone.equity, gone.returns, gone.trades = True, _NO_BARS, _NO_BARS, []
+                gone.dropped, gone.equity, gone.returns = True, _NO_BARS, _NO_BARS
+                gone.trades, gone.entry_bars = [], []
 
 
-def _variant(combo: dict[str, float], result: BacktestResult | None, error: str) -> Variant:
+def _on_window(result: BacktestResult, window: np.ndarray) -> tuple[np.ndarray, list[int]]:
+    """The equity and the trade entries on the window's bars, matched by time.
+
+    A script may shorten its frame (`dropna`), and then its curve has fewer bars than the window,
+    by an amount that depends on its parameters. Folds are cut on the window, so a bar the script
+    dropped carries the last equity (the capital before its first bar), and a trade's entry is the
+    window bar with the same time. Matching by position would put a slice on the wrong bars.
+    """
+    stamps = np.array([t for t, _ in result.equity_curve], dtype="int64")
+    values = np.array([e for _, e in result.equity_curve], dtype="float64")
+    if len(stamps) == len(window) and np.array_equal(stamps, window):
+        return values, [accounting._bars(t)[0] for t in result.trades]
+    last = np.searchsorted(stamps, window, side="right") - 1
+    held = values[np.maximum(last, 0)] if len(values) else np.zeros(len(window))
+    equity = np.where(last >= 0, held, float(result.initial_capital))
+    entries = [int(np.searchsorted(window, stamps[accounting._bars(t)[0]])) for t in result.trades]
+    return equity, entries
+
+
+def _variant(
+    combo: dict[str, float], result: BacktestResult | None, error: str, window: np.ndarray
+) -> Variant:
     if result is None:
         return Variant(combo, _NO_BARS, _NO_BARS, [], 0.0, error)
-    curve = np.array([e for _, e in result.equity_curve], dtype="float64")
+    curve, entries = _on_window(result, window)
     r = returns_of(curve)
-    return Variant(combo, curve, r, list(result.trades), sharpe(r), "")
+    return Variant(combo, curve, r, list(result.trades), sharpe(r), "", entry_bars=entries)
 
 
 def _detail(v: Variant, result: BacktestResult | None, per_year: float) -> dict:
@@ -276,7 +242,11 @@ def _detail(v: Variant, result: BacktestResult | None, per_year: float) -> dict:
 
 
 def _run_all(
-    run: Callable[[dict], BacktestResult], plan: Inputs, geometry: list[Fold], per_year: float
+    run: Callable[[dict], BacktestResult],
+    plan: Inputs,
+    geometry: list[Fold],
+    window: np.ndarray,
+    per_year: float,
 ) -> tuple[list[Variant], list[dict], float]:
     keeper = _Keeper(geometry) if len(plan.combos) > PBO_MAX_VARIANTS else None
     variants, details, capital = [], [], 100_000.0
@@ -288,7 +258,7 @@ def _run_all(
             capital = float(result.initial_capital)
         except BacktestError as failure:
             error = str(failure)
-        v = _variant(combo, result, error)
+        v = _variant(combo, result, error, window)
         details.append(_detail(v, result, per_year))
         variants.append(v)
         if keeper is not None and v.usable:
@@ -346,6 +316,8 @@ def sweep(
     deflated Sharpe read; it never opens the call or writes the row.
     """
     plan = read_inputs(params, folds_asked, train_asked, metric)
+    if len(plan.combos) > PBO_MAX_VARIANTS:
+        note(f"{len(plan.combos)} variants were run.")
     n = len(df)
     geometry = folds(n, plan.folds, plan.train)
     if not geometry:
@@ -355,8 +327,9 @@ def sweep(
         )
     elif len(geometry) < plan.folds:
         note(f"Only {len(geometry)} of {plan.folds} folds fit in {n} bars.")
-    per_year = measured_bars_per_year(df["ts"].to_numpy()) or 0.0
-    variants, details, capital = _run_all(run, plan, geometry, per_year)
+    window = df["ts"].to_numpy(dtype="int64")
+    per_year = measured_bars_per_year(window) or 0.0
+    variants, details, capital = _run_all(run, plan, geometry, window, per_year)
     failed = [v for v in variants if v.error]
     if len(failed) == len(variants):
         raise BacktestError(f"Every variant failed. The last error: {failed[-1].error}")

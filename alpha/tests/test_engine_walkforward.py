@@ -8,6 +8,7 @@ prices rise by 1 a bar and 1000 units are bought at 100.
 
 from __future__ import annotations
 
+import bisect
 import json
 import math
 import statistics
@@ -15,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from alpha_terminal.engine import accounting
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.walkforward import Variant, folds, sharpe, walk_forward
@@ -358,7 +360,9 @@ def test_sharpe_is_zero_when_it_is_not_defined() -> None:
 def test_the_geometry_is_theirs_and_gives_way_to_fewer_folds() -> None:
     assert folds(10, 2, 0.6) == [(3, 5, 6, 7), (5, 7, 8, 9)]
     assert folds(10, 1, 0.6) == [(0, 5, 6, 9)]
-    assert folds(10, 50, 0.6) == folds(10, 5, 0.6) or len(folds(10, 50, 0.6)) < 50
+    four = [(5, 5, 6, 6), (6, 6, 7, 7), (7, 7, 8, 8), (8, 8, 9, 9)]  # the most that fit
+    assert folds(10, 50, 0.6) == folds(10, 4, 0.6) == four
+    assert folds(10, 10_000_000, 0.6) == four  # at once, not counted down from ten million
     assert folds(1, 4, 0.7) == []
     assert folds(0, 4, 0.7) == []
 
@@ -378,3 +382,44 @@ def test_changing_bars_after_a_fold_does_not_move_that_fold() -> None:
         return walk_forward(variants, geometry, PER_YEAR)["folds"][0]
 
     assert fold_zero(first) == fold_zero(later)
+
+
+SHORTENS = (
+    'k = int(params.get("k", 5))\n'
+    'df["ma"] = df.close.rolling(k).mean()\n'
+    "df.dropna(inplace=True)\n"
+    "c = df.close.to_numpy(); m = df.ma.to_numpy()\n"
+    "trades = []; e = None\n"
+    "for i in range(len(c) - 1):\n"
+    "    if e is None and c[i] > m[i]: e = i + 1\n"
+    "    elif e is not None and c[i] < m[i]:\n"
+    '        trades.append({"entry_i": e, "exit_i": i + 1}); e = None\n'
+)
+
+
+def at(curve: list, when) -> float:
+    """The last equity known at that time; the capital before the first kept bar."""
+    k = bisect.bisect_right([ts for ts, _ in curve], int(when)) - 1
+    return curve[k][1] if k >= 0 else 100000.0
+
+
+def test_a_script_that_shortens_its_frame_is_read_on_the_windows_bars(walk400) -> None:
+    """`dropna` makes each variant's frame shorter by its own warm-up; folds are on the window."""
+    engine = AlphaEngine()
+    got = engine.walkforward(SHORTENS, walk400, {"k": "1,10,30"}, folds=3, options=NO_COST)
+    assert len(got["folds"]) == 3
+    assert (got["alphaVariants"], got["alphaVariantsFailed"]) == (3, 0)
+    (row,) = read_rows()  # taken before the plain runs below add rows of their own
+    assert row["kind"] == "walkforward"
+    window = walk400["ts"].to_numpy()
+    for fold in got["folds"]:
+        alone = engine.run(SHORTENS, walk400, "", "", {"params": fold["bestParams"], **NO_COST})
+        stamps = [ts for ts, _ in alone.equity_curve]
+        start, end = fold["testStart"], fold["testEnd"]
+        net = at(alone.equity_curve, window[end]) - at(alone.equity_curve, window[start - 1])
+        assert fold["oosNetProfit"] == pytest.approx(net, rel=1e-12)
+        entered = sum(
+            start <= bisect.bisect_left(window, stamps[accounting._bars(t)[0]]) <= end
+            for t in alone.trades
+        )
+        assert fold["oosTrades"] == entered

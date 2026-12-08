@@ -1,6 +1,6 @@
 """Our engine's own accounting of trades: same-bar trades, zero trades, fills and leverage.
 
-Each case runs the engine through its public `run` (and their `walkforward` through ours) on a
+Each case runs the engine through its public `run` (and our `walkforward`) on a
 small frame whose numbers can be worked by hand, so the expected values come from the plain
 formula written in the test and not from the engine's own arithmetic. These cases pass
 `commission_pct: 0`, so the default cost does not move their values (costs: test_engine_costs.py).
