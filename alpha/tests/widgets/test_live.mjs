@@ -76,14 +76,16 @@ test('5: a mover widget with a section it does not know draws no table and names
   assert.ok(texts(r)[0].includes('nope'));
 });
 
-test('5b: each mover widget asks one screener call and the page fetches the snapshot once', async () => {
+test('5b: each mover widget asks one screener call and the four share one fetch of the snapshot', async () => {
+  // One page for all four: the sharing is their page's, so a new page per widget would prove nothing.
+  const dash = loadDash(answers);
   for (const id of MOVERS) {
-    const dash = loadDash(answers);
+    dash.dash.recs.clear();
     const r = await runWidget(dash, codeOf(id));
     assert.equal(r.error, null, id);
     assert.deepEqual(r.calls, ['screener'], id);
-    assert.equal(dash.fetched.filter((u) => u.split('?')[0] === '/api/screener').length, 1, id);
   }
+  assert.equal(dash.fetched.filter((u) => u.split('?')[0] === '/api/screener').length, 1);
 });
 
 test('6: news lists stories for the owner\'s markets only, as a headline and its time', async () => {

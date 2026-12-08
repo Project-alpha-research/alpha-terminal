@@ -53,7 +53,9 @@ A `home.json` entry may carry an object `"vars"`. `build_board()` puts
 
 A widget file is plain text with tokens that `build_board()` fills before it stores the code:
 
-- `/*__ALPHA_COMMON__*/` becomes the text of `_common.js`. It is filled first.
+- `/*__ALPHA_VARS__*/` becomes `const ALPHA_VARS = ...;` from the `"vars"` of the `home.json` entry. It is filled
+  first, before the file's other tokens, and it is not a key of `board.tokens()`.
+- `/*__ALPHA_COMMON__*/` becomes the text of `_common.js`. It is filled next.
 - Every other `__ALPHA_*__` token is one key of `board.tokens()`.
 - A `__ALPHA_` that no replacement fills makes the build fail.
 
