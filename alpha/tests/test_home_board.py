@@ -25,9 +25,13 @@ def test_the_board_has_its_widgets_in_order_with_their_helpers_in_place() -> Non
     assert list(board) == ["id", "name", "widgets"]
     assert [w["id"] for w in board["widgets"]] == [
         "alpha-home-things",
-        "alpha-home-movers",
+        "alpha-home-gainers",
+        "alpha-home-losers",
+        "alpha-home-gaps",
+        "alpha-home-highs",
         "alpha-home-news",
         "alpha-home-week",
+        "alpha-home-earnings",
         "alpha-home-trend",
         "alpha-home-momentum",
         "alpha-home-vol",
@@ -38,6 +42,50 @@ def test_the_board_has_its_widgets_in_order_with_their_helpers_in_place() -> Non
         assert NO_EDGE_LINE in widget["code"]
         assert "Reading; no tested edge" not in widget["code"]
         assert list(widget) == ["id", "title", "code", "w", "h", "every"]
+
+
+def test_the_four_mover_widgets_share_one_file_and_each_holds_its_own_section() -> None:
+    board = {w["id"]: w for w in build_board()["widgets"]}
+    assert "alpha-home-movers" not in board
+    for name, title in [
+        ("gainers", "Gainers"),
+        ("losers", "Losers"),
+        ("gaps", "Gaps with volume"),
+        ("highs", "Near 52-week high"),
+    ]:
+        widget = board[f"alpha-home-{name}"]
+        assert widget["title"] == title
+        assert (widget["w"], widget["h"], widget["every"]) == (6, 5, 60)
+        assert f'const ALPHA_VARS = {{"section": "{name}"}};' in widget["code"]
+        assert "/*__ALPHA_VARS__*/" not in widget["code"]
+    earnings = board["alpha-home-earnings"]
+    assert (earnings["title"], earnings["w"], earnings["h"], earnings["every"]) == (
+        "Earnings, your markets",
+        6,
+        4,
+        900,
+    )
+
+
+def test_a_widget_with_no_vars_gets_an_empty_object_where_the_file_has_the_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copy = widgets_copy(tmp_path)
+    (copy / "status.js").write_text("/*__ALPHA_VARS__*/\n// no vars here\n")
+    monkeypatch.setattr(board_module, "WIDGETS_DIR", copy)
+    status = next(w for w in build_board()["widgets"] if w["id"] == "alpha-home-status")
+    assert status["code"].startswith("const ALPHA_VARS = {};")
+    assert "/*__ALPHA_VARS__*/" not in status["code"]
+
+
+def test_a_file_with_no_vars_token_is_left_as_it_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copy = widgets_copy(tmp_path)
+    (copy / "status.js").write_text("// plain\n")
+    monkeypatch.setattr(board_module, "WIDGETS_DIR", copy)
+    status = next(w for w in build_board()["widgets"] if w["id"] == "alpha-home-status")
+    assert status["code"] == "// plain\n"
 
 
 def test_the_page_lines_are_tokens_the_board_fills() -> None:

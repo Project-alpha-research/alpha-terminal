@@ -1,26 +1,30 @@
 /*__ALPHA_COMMON__*/
 // Home news: the screener's latest headline for the owner's markets, then the news wire as it is.
 // Headlines are text lines, not table cells: their table cells never wrap and would cut them.
+// The screener's news_count_24h is not reliable (a count of 1 can sit beside a headline months old),
+// so a story counts as fresh by its own time only. 72 hours covers a weekend.
+const FRESH_MS = 72 * 3600000;
+const STORIES = 12;
 const mine = await alphaUniverse(lse);
 ui.text("Your markets", { small: true });
 if (!mine.size) {
   ui.text("Your markets show here after the first scan: alpha-terminal scan", { dim: true, small: true });
 } else {
-  const answer = await alphaScreener({ sort: "news_count_24h", desc: true, limit: 2000 });
+  const answer = await alphaScreener({ sort: "latest_headline_at", desc: true, limit: 5000 });
+  const now = Date.now();
   const stories = answer.data
-    .filter((r) => mine.has(alphaColumn(r.symbol)) && r.news_count_24h > 0)
-    .slice(0, 12);
+    .filter((r) => mine.has(alphaColumn(r.symbol)) && r.latest_headline && alphaTime(r.latest_headline_at) !== "–")
+    .map((r) => ({ r, at: Date.parse(r.latest_headline_at) }))
+    .filter((s) => Number.isFinite(s.at) && now - s.at <= FRESH_MS)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, STORIES);
   if (!stories.length) {
-    ui.text("No stories in the last 24 hours for your markets.", { dim: true, small: true });
+    ui.text("No story in the last 3 days for your markets.", { dim: true, small: true });
   }
-  for (const r of stories) {
+  for (const { r } of stories) {
     ui.text(r.symbol + ": " + r.latest_headline);
     // The per-story time: the wire's own time is a 15-minute batch stamp.
-    ui.text(
-      alphaTime(r.latest_headline_at) + " · " + alphaNum(r.news_count_24h, "count") +
-        (r.news_count_24h === 1 ? " story" : " stories") + " in 24 hours",
-      { dim: true, small: true },
-    );
+    ui.text(alphaTime(r.latest_headline_at), { dim: true, small: true });
   }
 }
 const wire = ((await lse.news()).events || [])

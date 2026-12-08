@@ -28,17 +28,16 @@ test('13: it names the markets with the crash flag on and ranks each class by mo
   assert.ok(texts({ draws }).includes('Crash flag on: MSFT'));
   const tables = draws.filter((d) => d.kind === 'table');
   assert.equal(tables.length, 1);
-  assert.ok(texts({ draws }).includes('Stock'));
-  assert.ok(!texts({ draws }).includes('Crypto'));
+  for (const head of ['Stock', 'ETF', 'Crypto']) assert.ok(!texts({ draws }).includes(head), head);
   const rows = plain(tables[0].args[0]);
-  assert.deepEqual(rows.map((r) => [r.market, r.momentum, r.reversal, r.last]), [
-    ['AAPL', 100, 0, '2026-12-04'],
-    ['MSFT', 0, 100, '2026-12-04'],
+  assert.deepEqual(rows.map((r) => [r.market, r.cls, r.momentum, r.reversal, r.last]), [
+    ['AAPL', 'Stock', 100, 0, '2026-12-04'],
+    ['MSFT', 'Stock', 0, 100, '2026-12-04'],
   ]);
   const columns = tables[0].args[1].columns;
-  assert.deepEqual(plain(columns.map((c) => c.label)), ['Market', 'Momentum rank', 'Reversal rank', 'Last bar']);
-  assert.equal(columns[1].decimals, 0);
+  assert.deepEqual(plain(columns.map((c) => c.label)), ['Market', 'Class', 'Momentum rank', 'Reversal rank', 'Last bar']);
   assert.equal(columns[2].decimals, 0);
+  assert.equal(columns[3].decimals, 0);
   const last = texts({ draws }).at(-1);
   assert.ok(last.includes('Ranks run from 0 to 100 inside each class.'));
   for (const gone of ['no tested edge', 'Last completed bar', 'Bars are UTC']) assert.ok(!last.includes(gone), gone);
@@ -79,4 +78,21 @@ test('14b: any other failure of the table call is not hidden', async () => {
   const broken = { ...answers, '/api/data/alpha_mom_rank/rows': { __error: 'the disk is gone' } };
   const { error } = await runWidget(loadDash(broken), code);
   assert.equal(error, 'the disk is gone');
+});
+
+test('13d: two stocks, two ETFs and a crypto make one table of five rows, by class then momentum', async () => {
+  const mixed = {
+    ...answers,
+    '/api/data/alpha_universe/rows': tableOf([{ time: '2026-12-07', spy: 2, aapl: 1, qqq: 2, msft: 1, btc_usd: 3 }]),
+    '/api/data/alpha_mom_rank/rows': tableOf([{ time: '2026-12-04', spy: 10, aapl: 20, qqq: 90, msft: 80, btc_usd: 50 }]),
+    '/api/data/alpha_rev_rank/rows': tableOf([{ time: '2026-12-04', spy: 1, aapl: 2, qqq: 3, msft: 4, btc_usd: 5 }]),
+    '/api/data/alpha_crash/rows': tableOf([{ time: '2026-12-04', spy: 0, aapl: 0, qqq: 0, msft: 0, btc_usd: 0 }]),
+  };
+  const { draws, error } = await runWidget(loadDash(mixed), code);
+  assert.equal(error, null);
+  const tables = draws.filter((d) => d.kind === 'table');
+  assert.equal(tables.length, 1);
+  const rows = plain(tables[0].args[0]);
+  assert.deepEqual(rows.map((r) => [r.market, r.cls]), [
+    ['MSFT', 'Stock'], ['AAPL', 'Stock'], ['QQQ', 'ETF'], ['SPY', 'ETF'], ['BTC_USD', 'Crypto']]);
 });
