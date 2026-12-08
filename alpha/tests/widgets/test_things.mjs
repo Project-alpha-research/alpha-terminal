@@ -37,8 +37,9 @@ test('14: the codes of the latest bar become fixed sentences, then the data chec
     'Data check',
     'NVDA: a one-day move above 50 percent. Check for a split that is not adjusted.',
   ]);
-  assert.ok(t.at(-1).includes('Last completed bar 2026-12-04. Bars are UTC days.'));
-  assert.ok(t.at(-1).includes('Reading; no tested edge'));
+  for (const gone of ['no tested edge', 'Last completed bar', 'Bars are UTC']) {
+    assert.ok(!t.some((x) => x.includes(gone)), gone);
+  }
 });
 
 test('14b: a data-check code keeps its own bits: 1 and 2 are two findings', async () => {
@@ -94,7 +95,7 @@ test('16b: a stock\'s Friday bar still speaks on a weekend that only crypto has 
   const t = texts(await runWidget(loadDash(answers), code));
   assert.ok(t.includes('AAPL: opened above the last close by more than one average day\'s range.'));
   assert.ok(t.includes('BTC_USD: the combined trend forecast changed sign.'));
-  assert.ok(t.at(-1).includes('Last completed bar 2026-12-06.'));
+  assert.ok(!t.some((x) => x.includes('Last completed bar')));
 });
 
 test('17: with no tables and an empty week it says how to start and that nothing is new', async () => {

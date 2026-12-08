@@ -38,7 +38,7 @@ for (const e of wire) {
   ui.text(e.headline + (e.source ? " (" + e.source + ")" : ""));
 }
 ui.text(
-  ALPHA_LABEL + " Headlines are live; they are not kept. Wire times are when the GDELT crawl saw a story; " +
+  "Headlines are live; they are not kept. Wire times are when the GDELT crawl saw a story; " +
     "it reads in 15-minute batches, so stories share a time. All times UTC.",
   { dim: true, small: true },
 );

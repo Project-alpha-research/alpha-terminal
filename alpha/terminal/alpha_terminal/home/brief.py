@@ -18,7 +18,7 @@ from collections.abc import Mapping
 
 import pandas as pd
 
-from alpha_terminal.home.bars import DAY_DEFINITION, FINDING_SENTENCES
+from alpha_terminal.home.bars import FINDING_SENTENCES, NO_EDGE_LINE, footer_line
 from alpha_terminal.home.tables import column_name
 from alpha_terminal.home.things import CRASH_NEW, CRASH_ON, THING_SENTENCES
 from alpha_terminal.terminal_api import TerminalApi
@@ -26,8 +26,6 @@ from alpha_terminal.terminal_api import TerminalApi
 BRIEF_FOLDER = "ALPHA briefs"
 TOP = 5
 HOLD_ROWS = 4
-# The same words as ALPHA_LABEL in the widgets' shared script; a test keeps the two equal.
-ALPHA_LABEL = "Reading; no tested edge; today's list (survivors only)."
 _HIGH_VOLATILITY = (3, 4)
 _TITLE_SIZE, _TEXT_SIZE = 28, 16
 _TITLE_HEIGHT, _TEXT_HEIGHT = 60, 40
@@ -86,7 +84,7 @@ def brief_lines(
     """
     lines = [
         f"Home brief, {day.strftime('%Y-%m-%d')} (the last completed UTC day).",
-        ALPHA_LABEL,
+        NO_EDGE_LINE,
         *_thing_lines(done, findings, day),
     ]
     breadth = _row_at(done, "alpha_trend_breadth", day)
@@ -105,7 +103,7 @@ def brief_lines(
         lines.append(
             f"Crash flag on: {_names(on)}." if len(on) else "Crash flag: off in every market."
         )
-    lines.append(DAY_DEFINITION)
+    lines.append(footer_line(day))
     return lines
 
 

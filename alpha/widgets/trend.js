@@ -22,7 +22,6 @@ ui.row(() => {
 
 const names = trend.fields.map((f) => f.name).filter((name) => name !== "time");
 const markets = [];
-let newest = "";
 for (const name of names) {
   const latest = alphaLatest(trend, name);
   if (!latest) continue;
@@ -33,24 +32,22 @@ for (const name of names) {
     forecast: latest.value,
     last: alphaDay(latest.time),
   });
-  if (alphaDay(latest.time) > newest) newest = alphaDay(latest.time);
 }
 markets.sort((a, b) => b.forecast - a.forecast);
-ui.table(markets, {
-  columns: [
+alphaRows(ui, markets, {
+  columns: alphaColumns(markets, [
     { key: "market", label: "Market" },
     { key: "cls", label: "Class" },
     { key: "forecast", label: "Forecast", align: "right", decimals: 1,
       tone: (v) => (v > 0 ? "up" : v < 0 ? "down" : null) },
     { key: "last", label: "Last bar" },
-  ],
-});
+  ]),
+}, "No market has a forecast yet.");
 ui.line(
   breadth.rows.slice(-120).filter((r) => r.all != null).map((r) => ({ t: r.time, v: r.all })),
   { decimals: 0 },
 );
-ui.text(
-  ALPHA_LABEL + " pysystemtrade defaults, not a named trader's system. Forecasts run from -20 to +20. " +
-    "Last completed bar " + newest + ". Bars are UTC days.",
-  { dim: true, small: true },
-);
+ui.text("pysystemtrade defaults, not a named trader's system. Forecasts run from -20 to +20.", {
+  dim: true,
+  small: true,
+});

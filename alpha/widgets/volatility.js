@@ -35,19 +35,17 @@ ui.bars(markets.map((m) => {
   else if (m.code === 1) bar.tone = "up";
   return bar;
 }), { decimals: 0 });
-ui.table(markets, {
-  columns: [
+alphaRows(ui, markets, {
+  columns: alphaColumns(markets, [
     { key: "market", label: "Market" },
     { key: "cls", label: "Class" },
     { key: "vol", label: "Volatility % a year", align: "right", decimals: 1 },
     { key: "pct", label: "Percentile", align: "right", decimals: 0 },
     { key: "state", label: "State" },
     { key: "last", label: "Last bar" },
-  ],
+  ]),
+}, "No market has a volatility reading yet.");
+ui.text("Realised volatility of the last 21 bars, against the same market's last 3 years.", {
+  dim: true,
+  small: true,
 });
-ui.text(
-  ALPHA_LABEL + " Realised volatility of the last 21 bars, against the same market's last 3 years. " +
-    "Last completed bar " + (volPct.rows.length ? alphaDay(volPct.rows[volPct.rows.length - 1].time) : "") +
-    ". Bars are UTC days.",
-  { dim: true, small: true },
-);

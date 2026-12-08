@@ -61,8 +61,3 @@ for (const sentence of thingSentences) ui.text(sentence);
 if (findingSentences.length) ui.text("Data check", { small: true });
 for (const sentence of findingSentences) ui.text(sentence);
 for (const sentence of [...eventSentences, ...earningSentences]) ui.text(sentence);
-const lastBar = things && things.rows.length ? alphaDay(things.rows[things.rows.length - 1].time) : "";
-ui.text(
-  ALPHA_LABEL + (lastBar ? " Last completed bar " + lastBar + "." : "") + " Bars are UTC days.",
-  { dim: true, small: true },
-);
