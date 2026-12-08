@@ -1,7 +1,7 @@
 """Build their app with our defaults: no silent fallback, no vendor update feed, our start view.
 
 Why it is built this way: their `create_app()` already holds everything the terminal needs, and we
-may not edit it. So we take the app it returns and put three routes in front of its own. Their
+may not edit it. So we take the app it returns and put our routes in front of its own. Their
 static mount matches every path and their own update route would answer first, so our routes are
 moved to the front of the router instead of appended. No middleware is added: their local-only
 guard wraps the whole router and already covers ours.
