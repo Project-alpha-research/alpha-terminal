@@ -23,6 +23,8 @@ class CallState:
     bars_to: int | None = None
     bar_count: int = 0
     split: dict = field(default_factory=dict)  # the split readings of the call's base run
+    cost: dict = field(default_factory=dict)  # the cost readings of the call's first run
+    fills_outside: int = 0  # fills outside their bar, counted by the latest `_normalize`
 
 
 _CALL: ContextVar[CallState | None] = ContextVar("alpha_engine_call", default=None)
