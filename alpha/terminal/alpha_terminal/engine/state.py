@@ -1,0 +1,60 @@
+"""The state of one outside call to the engine (a run, a Monte Carlo or a walk-forward).
+
+It lives in a context variable because one engine instance serves every request from the server's
+thread pool. Each request runs in its own context, so two calls never see each other's state, and
+nothing is kept on `self`. Walk-forward and Monte Carlo call `run` inside: an inner call joins the
+state of the outside call, so the whole call collects its notes and bar range in one place.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass, field
+
+
+@dataclass
+class CallState:
+    kind: str  # "run", "montecarlo" or "walkforward"
+    depth: int = 0  # 0 inside the outside call, 1 or more inside a run it makes
+    notes: list[str] = field(default_factory=list)
+    bars_from: int | None = None  # epoch seconds of the first bar of the call's first window
+    bars_to: int | None = None
+    bar_count: int = 0
+    split: dict = field(default_factory=dict)  # the split readings of the call's base run
+
+
+_CALL: ContextVar[CallState | None] = ContextVar("alpha_engine_call", default=None)
+
+
+@contextmanager
+def call(kind: str) -> Iterator[CallState]:
+    outer = _CALL.get()
+    if outer is not None:
+        outer.depth += 1
+        try:
+            yield outer
+        finally:
+            outer.depth -= 1
+        return
+    made = CallState(kind=kind)
+    token = _CALL.set(made)
+    try:
+        yield made
+    finally:
+        _CALL.reset(token)
+
+
+def current() -> CallState:
+    found = _CALL.get()
+    if found is None:
+        # A bug in the engine, never something the user did.
+        raise RuntimeError("the engine has no call state here: wrap the work in state.call()")
+    return found
+
+
+def note(sentence: str) -> None:
+    notes = current().notes
+    if sentence not in notes:
+        notes.append(sentence)

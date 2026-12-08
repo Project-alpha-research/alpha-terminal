@@ -57,7 +57,7 @@ A note that says "phase inferred" means this: the fork plan keeps the part but n
 | `idea-workspace`: Idea workspace (one page per idea) | Shows the whole story of one idea on one screen. | Carried in Phase 3 | notebook page (report per idea) | The plan's report page per idea does this job. The React panel is not carried. |
 | `forward-follow`: Follow a tested idea on paper | Follows a rule or setup forward on paper in a hash-chained journal. | Carried in Phase 6 | worker (daily job); our own screen (Follow) | The plan names the Follow journal in Phase 6. |
 | `portfolio-book`: Portfolio view across strategies | Shows how stored rule tests move together and all paper follows as one account. | Carried in Phase 6 | our own screen (Follow) | Phase inferred: it reads the follow journal. |
-| `reserved-period-confirmation`: Confirm one idea once on the reserved period | Tests one frozen rule once on data from 2024-01-01 on. | Carried in Phase 3 | our own code in `alpha_judge`; launcher route | Ten looks in one shared budget. Only the owner starts a look. |
+| `reserved-period-confirmation`: Confirm one idea once on the reserved period | Tests one frozen rule once on data from 2024-01-01 on. | Retired | — | Owner removed the reserved period on 2026-12-08: tests use all the data. The split reading (Phase 2) shows earlier beside recent years; the forward test (Phase 6) confirms. |
 | `follow-today-screen`: Today screen for followed ideas | Shows what is active today among followed ideas. | Carried in Phase 6 | our own screen (Follow); dashboard widget | Home later shows the health of followed ideas. |
 | `idea-library`: Library of published ideas (seed library) | Browses a starting map of published ideas and turns one into a card. | Carried in Phase 3 | data-library table; MCP tool (Phase 5) | Phase inferred: it feeds idea cards. The TOML files move as data. |
 | `nightly-run`: Nightly real run | Proves each night that the rule and setup paths still work. | Carried in Phase 6 | worker (nightly job) | The plan names the nightly run in Phase 6. |
@@ -125,7 +125,7 @@ These are triage cards in the same file. They are not workflows of their own.
 | E: Duplicate copy of the literature download code | Whether to keep the duplicate. | Retired | — | Owner chose DELETE. The plan does not carry the literature worker. |
 | G: Delivery-task pilot | Whether to keep the hand-off pilot. | Retired | — | Owner chose DELETE. Team tooling, not product. Nothing on main to carry. |
 | D: QuantPad code | Whether to keep the QuantPad code. | Retired | — | Owner chose DELETE. Only comments and decision records remain on main. |
-| N1: Confirm shortlisted RD-Agent factors on the reserved data | Whether RD-Agent finds may use the ten reserved looks. | Carried in Phase 3 | our own code (`alpha_judge`) | Owner chose KEEP. One shared budget of ten looks. |
+| N1: Confirm shortlisted RD-Agent factors on the reserved data | Whether RD-Agent finds may use the ten reserved looks. | Retired | — | Owner removed the reserved period on 2026-12-08: tests use all the data. The split reading (Phase 2) shows earlier beside recent years; the forward test (Phase 6) confirms. |
 | N2: RD-Agent idea-family failure limit | Whether three near-copies in one round close a family. | Open: needs a decision | — | Still undecided. Choice: build the limit into the RD-Agent worker in Phase 5, or not. |
 | N3: Move RD-Agent research toward stocks and own setups | Where RD-Agent should search. | Carried in Phase 5 | worker (RD-Agent) | Owner chose KEEP. |
 | N4: Make the Qlib v3 feature recipe the default | Whether version 3 becomes the default. | Open: needs a decision | — | Still undecided. Linked to `alpha158-v2`. |
@@ -139,8 +139,8 @@ There are 86 entries: 73 capabilities and 13 decision cards.
 | Answer | Capabilities | Decision cards | All |
 |---|---|---|---|
 | LSE has it | 5 | 0 | 5 |
-| Carried | 46 | 5 | 51 |
-| Retired | 6 | 6 | 12 |
+| Carried | 45 | 4 | 49 |
+| Retired | 7 | 7 | 14 |
 | Open: needs a decision | 16 | 2 | 18 |
 | **Total** | **73** | **13** | **86** |
 
@@ -151,7 +151,7 @@ Carried, per phase:
 | 0. Stand up | 1 | 2 | 3 |
 | 1. Home board | 4 | 0 | 4 |
 | 2. Honest numbers | 12 | 0 | 12 |
-| 3. Judge and reports | 8 | 1 | 9 |
+| 3. Judge and reports | 7 | 0 | 7 |
 | 4. Swing toolkit | 8 | 0 | 8 |
 | 5. Engines | 9 | 2 | 11 |
 | 6. Forward test | 4 | 0 | 4 |

@@ -67,6 +67,5 @@ Counts of instruments per asset class:
 - State the UTC-day definition beside any daily reading.
 - Label every stock universe "survivors only".
 - Never use current-only screener fields in a test.
-- The usable history starts at the plan window. Tests stop at 2023-12-31: the reserved period
-  starts on 2024-01-01.
+- The usable history starts at the plan window. Tests use all the data up to today. Each result shows the earlier years beside the recent years (the split reading).
 - A larger plan changes these facts. Measure again after an upgrade.

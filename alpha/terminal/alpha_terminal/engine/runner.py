@@ -1,12 +1,13 @@
 """Our backtest engine, put in the place of their `python` engine.
 
-This version changes no number. It runs their script runner as it is and adds plain readings to
-`stats`, so the proof that nothing moved (oracles/test_engine_differential.py) stays simple and
-each later order can change exactly one thing. We subclass their runner and reuse its parts,
-because a copy of its accounting would drift from theirs at every upstream release.
+This version changes no number. It owns the flow of `run` (a copy of their steps, because the
+later orders replace `_normalize`, `_account` and `_stats` inside that flow and only a copy reaches
+them) and adds plain readings to `stats`, so the proof that nothing moved
+(oracles/test_engine_differential.py) stays simple. We still subclass their runner and reuse its
+parts, because a copy of its accounting would drift from theirs at every upstream release.
 
 One instance serves every request from the server's thread pool, so the engine keeps no per-run
-state on `self`: per-run values are local variables.
+state on `self`: per-call values live in `engine.state`, a context variable.
 """
 
 from __future__ import annotations
@@ -15,10 +16,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 import pandas as pd
-from lse_terminal.backtest.contract import BacktestResult
-from lse_terminal.backtest.runner import PythonRunner
+from lse_terminal.backtest.contract import BacktestError, BacktestResult
+from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
+from alpha_terminal.engine.split import split_reading
+from alpha_terminal.engine.state import CallState, call, current, note
 
 
 @dataclass
@@ -35,10 +38,30 @@ def _utc_minute(ts: float) -> str:
     return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d %H:%M")
 
 
+def _readings(state: CallState) -> dict:
+    return {
+        "alphaEngine": ENGINE_NAME,
+        "alphaEngineVersion": ENGINE_VERSION,
+        "alphaBarsFrom": _utc_minute(state.bars_from) if state.bars_from is not None else "",
+        "alphaBarsTo": _utc_minute(state.bars_to) if state.bars_to is not None else "",
+        "alphaBarCount": state.bar_count,
+        "alphaNotes": "; ".join(state.notes),
+        **state.split,
+    }
+
+
 class AlphaEngine(PythonRunner):
     name = "python"
     title = "Python (ALPHA honest)"
     language = "python"
+
+    def _window(self, candles: pd.DataFrame, options: dict) -> pd.DataFrame:
+        df = PythonRunner._window(candles, options)
+        state = current()
+        if len(df) and state.bar_count == 0:
+            state.bars_from, state.bars_to = int(df["ts"].iloc[0]), int(df["ts"].iloc[-1])
+            state.bar_count = len(df)
+        return df
 
     def run(
         self,
@@ -49,25 +72,57 @@ class AlphaEngine(PythonRunner):
         options: dict | None = None,
         data_files: dict | None = None,
     ) -> AlphaResult:
-        theirs = super().run(script, candles, symbol, timeframe, options, data_files)
-        curve = theirs.equity_curve
-        readings = {
-            "alphaEngine": ENGINE_NAME,
-            "alphaEngineVersion": ENGINE_VERSION,
-            "alphaBarsFrom": _utc_minute(curve[0][0]),
-            "alphaBarsTo": _utc_minute(curve[-1][0]),
-            "alphaBarCount": len(curve),
-            "alphaNotes": "",
-        }
-        return AlphaResult(
-            engine=theirs.engine,
-            symbol=theirs.symbol,
-            timeframe=theirs.timeframe,
-            initial_capital=theirs.initial_capital,
-            final_equity=theirs.final_equity,
-            net_profit=theirs.net_profit,
-            stats={**theirs.stats, **readings},
-            trades=theirs.trades,
-            equity_curve=curve,
-            plots=theirs.plots,
-        )
+        options = options or {}
+        with call("run") as state:
+            if candles is None or len(candles) == 0:
+                raise BacktestError("no candles to backtest on")
+            df = self._window(candles, options)
+            if len(df) == 0:
+                raise BacktestError("the from/to window leaves no candles")
+
+            capital = float(options.get("capital", options.get("initial_capital", 100_000)))
+            commission_pct = float(options.get("commission_pct", 0) or 0)
+            # Per-run deadline: walk-forward bounds each fold, not the whole sweep.
+            timeout = float(options.get("timeout") or _DEFAULT_TIMEOUT)
+            raw, plots = self._execute(
+                script, df, options.get("params") or {}, self._load_datasets(data_files), timeout
+            )
+            trades = self._normalize(raw, df)
+            equity_curve, final_equity, in_market = self._account(
+                trades, df, capital, commission_pct / 100.0
+            )
+            stats = self._stats(
+                trades,
+                equity_curve,
+                capital,
+                final_equity,
+                in_market,
+                bool(options.get("extended_stats")),
+            )
+            # A walk-forward's folds are already a train window then a test window.
+            if state.kind != "walkforward" and not state.split:
+                state.split, sentences = split_reading(equity_curve, trades)
+                for sentence in sentences:
+                    note(sentence)
+            return AlphaResult(
+                engine=self.name,
+                symbol=symbol,
+                timeframe=timeframe,
+                initial_capital=capital,
+                final_equity=final_equity,
+                net_profit=final_equity - capital,
+                stats={**stats, **_readings(state)},
+                trades=trades,
+                equity_curve=equity_curve,
+                plots=plots,
+            )
+
+    def montecarlo(self, script: str, candles: pd.DataFrame, *args, **kwargs) -> dict:
+        with call("montecarlo") as state:
+            result = super().montecarlo(script, candles, *args, **kwargs)
+            return {**result, **_readings(state)}
+
+    def walkforward(self, script: str, candles: pd.DataFrame, *args, **kwargs) -> dict:
+        with call("walkforward") as state:
+            result = super().walkforward(script, candles, *args, **kwargs)
+            return {**result, **_readings(state)}
