@@ -21,6 +21,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from lse_terminal.cli import _enable_user_packages
 
+from alpha_terminal.ai_rules import RulesError, seed_rules
 from alpha_terminal.home.board import BoardError
 from alpha_terminal.home.scan import ScanError, scan
 from alpha_terminal.home.seed import SeedError, seed_home
@@ -34,6 +35,18 @@ def _seed_home(args: argparse.Namespace) -> int:
     try:
         print(seed_home(api, force=args.force).message)
     except (TerminalApiError, SeedError, BoardError) as err:
+        print(err, file=sys.stderr)
+        return 1
+    finally:
+        api.close()
+    return 0
+
+
+def _seed_rules(args: argparse.Namespace) -> int:
+    api = TerminalApi(args.url)
+    try:
+        print(seed_rules(api).message)
+    except (TerminalApiError, RulesError) as err:
         print(err, file=sys.stderr)
         return 1
     finally:
@@ -116,6 +129,8 @@ def main(argv: list[str] | None = None) -> int:
     seed = commands.add_parser("seed-home", help="put the Home board on the running terminal")
     seed.add_argument("--url", default=default_url(), help="where the terminal answers")
     seed.add_argument("--force", action="store_true", help="replace a Home board you changed")
+    rules = commands.add_parser("seed-rules", help="put ALPHA's research rules into USER.md")
+    rules.add_argument("--url", default=default_url(), help="where the terminal answers")
     scan_cmd = commands.add_parser("scan", help="read the markets and write the Home tables")
     scan_cmd.add_argument("--url", default=default_url(), help="where the terminal answers")
     scan_cmd.add_argument(
@@ -124,6 +139,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.command == "seed-home":
         return _seed_home(args)
+    if args.command == "seed-rules":
+        return _seed_rules(args)
     if args.command == "scan":
         return _scan(args)
 
