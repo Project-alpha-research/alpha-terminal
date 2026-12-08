@@ -1,0 +1,101 @@
+"""The clean daily bars a stock test runs on: the same cleaning as Home, counted in the result.
+
+Why it is built this way: a weekend stub bar is a flat day inside the series (a fake zero return)
+and the unfinished bar carries a close that is not final. Home already drops both
+(`home.bars.clean_daily_bars`), so the engine calls that one cleaner and copies nothing. `prepare`
+runs once at the start of each outside call, and everything after it (the window, the script, the
+ledger's data hash, the look-ahead check, the folds) sees only the cleaned frame, so the three
+entry points cannot disagree and a script never sees a dropped bar. Nothing is refused: a frame
+that loses every bar goes on empty and their own empty-input message is the result.
+
+Daily is read from the bars (the median gap is exactly one day), because Monte Carlo and
+walk-forward reach the engine with no label. Other bar lengths go on untouched.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable
+from datetime import UTC, datetime
+
+import httpx
+import pandas as pd
+from lse_terminal.backtest.contract import parse_run_pin
+
+from alpha_terminal.engine.state import current, note
+from alpha_terminal.home.bars import clean_daily_bars
+from alpha_terminal.home.universe import classify
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
+
+DAY_SECONDS = 86_400
+# The cleaner's key, the suffix of the reading, and the plain words of what was dropped.
+DROPS: tuple[tuple[str, str, str], ...] = (
+    ("weekend", "Weekend", "weekend stub bar"),
+    ("forming", "Forming", "unfinished bar"),
+    ("misplaced", "Misplaced", "bar not stamped at 00:00 UTC"),
+    ("duplicate", "Duplicate", "repeated day"),
+    ("bad_close", "BadClose", "bar with a missing or zero close"),
+)
+UNKNOWN_CLASS = "The market's class is not known, so its weekend bars were kept."
+# The owner's rule: only these two classes lose their weekend bars.
+WEEKEND_DROPPED = ("stock", "etf")
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+# The second seam (time); tests replace it.
+clock: Callable[[], datetime] = _utc_now
+
+
+def lookup(symbol: str) -> str | None:
+    """The class of a market from the terminal, as Home reads it; None when it cannot be told."""
+    try:
+        return classify(TerminalApi(timeout=3.0), symbol)
+    except (TerminalApiError, httpx.HTTPError, OSError):
+        return None
+
+
+def _is_daily(candles: pd.DataFrame | None) -> bool:
+    if candles is None or len(candles) < 2:
+        return False
+    return float(candles["ts"].diff().median()) == DAY_SECONDS
+
+
+def _plural(words: str, count: int) -> str:
+    return words if count == 1 else re.sub(r"\b(bar|day)\b", r"\1s", words, count=1)
+
+
+def _drop_sentence(dropped: dict[str, int]) -> str:
+    items = [
+        f"{dropped[key]} {_plural(words, dropped[key])}" for key, _, words in DROPS if dropped[key]
+    ]
+    if not items:
+        return ""
+    return (
+        "Dropped " + (", ".join(items[:-1]) + " and " if len(items) > 1 else "") + items[-1] + "."
+    )
+
+
+def prepare(candles: pd.DataFrame, symbol: str, script: str) -> pd.DataFrame:
+    """The frame the call runs on, with the drops counted in the call state and noted once."""
+    if not _is_daily(candles):
+        return candles
+    name = symbol or (parse_run_pin(script) or {}).get("symbol") or ""
+    stamps = pd.to_datetime(candles["ts"], unit="s")
+    has_weekend = bool((stamps.dt.day_of_week >= 5).any())
+    asset_class = lookup(name) if has_weekend and name else None
+    indexed = candles.set_axis(pd.DatetimeIndex(stamps))
+    cleaned = clean_daily_bars(
+        indexed, asset_class if asset_class in WEEKEND_DROPPED else "", clock()
+    )
+    current().dropped = {key: cleaned.dropped[key] for key, _, _ in DROPS}
+    sentences = [_drop_sentence(cleaned.dropped)]
+    if has_weekend and asset_class is None:
+        sentences.append(UNKNOWN_CLASS)
+    if any(sentences):
+        note(" ".join(s for s in sentences if s))
+    if not any(cleaned.dropped.values()):
+        return candles
+    return cleaned.frame[list(candles.columns)].reset_index(drop=True)

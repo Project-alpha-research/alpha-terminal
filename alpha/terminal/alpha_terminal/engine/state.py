@@ -40,6 +40,9 @@ class CallState:
     returns: np.ndarray = field(default_factory=lambda: np.array([]))
     variants: int = 0  # parameter combinations tried; 0 until the call has succeeded
     variant_sharpes: list[float] = field(default_factory=list)
+    # The bars the cleaning dropped, by the cleaner's keys; empty when the bars are not daily.
+    dropped: dict[str, int] = field(default_factory=dict)
+    data_source: str = ""  # which data the launcher chose, when it chose; "" otherwise
 
 
 _CALL: ContextVar[CallState | None] = ContextVar("alpha_engine_call", default=None)

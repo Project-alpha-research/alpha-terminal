@@ -17,6 +17,10 @@ from fastapi.testclient import TestClient
 from lse_terminal.engine import server
 from lse_terminal.providers import userdata
 
+KEPT_NOTE = (
+    "My Data file 'SPY', a local file and not LSE market data "
+    "(send provider lse for LSE market data)"
+)
 NOTE = "LSE market data (My Data has no dataset named 'SPY')"
 ONE_TRADE = 'trades = [{"entry_i": 2, "exit_i": 5}]'
 WALK = 'k = int(params.get("k", 1))\ntrades = [{"entry_i": 0, "exit_i": k}]'
@@ -93,9 +97,23 @@ def test_the_other_options_are_kept() -> None:
     assert chosen["options"] == {"from": "2020-01-01", "alpha_data_source": NOTE}
 
 
-def test_a_symbol_in_my_data_stays_there() -> None:
+def test_a_symbol_in_my_data_stays_there_and_is_labelled() -> None:
     given = {"provider": "userdata", "symbol": "SPY"}
-    assert choose_provider(given, {"SPY"}) == given
+    before = copy.deepcopy(given)
+    chosen = choose_provider(given, {"SPY"})
+    assert (chosen["provider"], chosen["symbol"]) == ("userdata", "SPY")
+    assert chosen["options"]["alpha_data_source"] == KEPT_NOTE
+    assert given == before
+
+
+def test_a_label_keeps_the_other_options_and_a_bad_options_body_is_left_alone() -> None:
+    given = {"provider": "userdata", "symbol": "SPY", "options": {"from": "2020-01-01"}}
+    assert choose_provider(given, {"SPY"})["options"] == {
+        "from": "2020-01-01",
+        "alpha_data_source": KEPT_NOTE,
+    }
+    bad = {"provider": "userdata", "symbol": "SPY", "options": "not a dict"}
+    assert choose_provider(bad, {"SPY"}) == bad
 
 
 @pytest.mark.parametrize(
@@ -132,6 +150,9 @@ def test_a_backtest_on_a_dataset_in_my_data_stays_in_my_data(
     res = client.post("/api/backtest", json=body())
     assert res.status_code == 200, res.text
     assert lse.asked == []
+    stats = res.json()["stats"]
+    assert stats["alphaDataSource"].startswith("My Data file 'SPY'")
+    assert "Data: My Data file 'SPY'" in stats["alphaNotes"]
 
 
 def test_the_dataset_imported_while_the_terminal_runs_is_seen(
