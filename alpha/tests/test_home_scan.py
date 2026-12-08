@@ -50,12 +50,19 @@ Answer = Rows | int | Exception
 
 
 def terminal(
-    http: TestClient, candles: Callable[[str], Answer] | dict[str, Answer]
+    http: TestClient,
+    candles: Callable[[str], Answer] | dict[str, Answer],
+    paths: list[str] | None = None,
 ) -> tuple[TerminalApi, list[str]]:
-    """A terminal that answers candles itself and everything else through the real app."""
+    """A terminal that answers candles itself and everything else through the real app.
+
+    `paths`, when given, collects the path of every request, to show what was not asked.
+    """
     asked: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if paths is not None:
+            paths.append(request.url.path)
         if request.url.path != "/api/candles":
             real = http.request(
                 request.method,
@@ -331,3 +338,49 @@ def test_a_scan_writes_the_things_table_last(
     assert scan_module.READINGS[-1].__name__ == "things_tables"
     last = api.get("/api/data/alpha_things/rows")["rows"][-1]
     assert all(last[c] is not None for c in ("s0", "s1", "s2", "s3"))
+
+
+def test_a_scan_writes_the_daily_brief_after_the_tables(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    api, _ = terminal(http, lambda _s: weekday_rows(320))
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    pages = api.get("/api/notebooks")
+    assert [(p["id"], p["name"], p["folder"]) for p in pages] == [
+        (report.brief_id, "Home brief 2026-12-07", "ALPHA briefs")
+    ]
+
+
+def test_a_scan_can_leave_the_brief_out(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    paths: list[str] = []
+    api, _ = terminal(http, lambda _s: weekday_rows(320), paths)
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer(), brief=False)
+    assert report.brief_id is None
+    assert paths
+    assert not [p for p in paths if p.startswith("/api/notebooks")]
+
+
+def test_no_brief_asks_the_terminal_nothing_about_notebooks(
+    http: TestClient,
+    state: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    paths: list[str] = []
+    api, _ = terminal(http, lambda _s: weekday_rows(), paths)
+    monkeypatch.setattr(cli, "TerminalApi", lambda *a, **k: api)
+    assert main(["scan", "--no-brief"]) == 0
+    assert paths
+    assert not [p for p in paths if p.startswith("/api/notebooks")]
+    assert "daily brief" not in capsys.readouterr().out
+
+
+def test_the_command_says_which_brief_it_wrote(
+    in_process: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["scan"]) == 0
+    assert "Wrote the daily brief: Home brief 2026-12-07." in capsys.readouterr().out
