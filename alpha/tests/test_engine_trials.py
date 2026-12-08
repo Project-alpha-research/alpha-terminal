@@ -17,6 +17,8 @@ import pytest
 from alpha_terminal.engine import tested_runs
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.engine.state import call
+from alpha_terminal.engine.trials import trial_readings
 from fastapi.testclient import TestClient
 from lse_terminal.backtest.contract import BacktestError, run_pin_hash
 from lse_terminal.engine.server import create_app
@@ -289,3 +291,24 @@ def test_the_engine_never_asks_for_a_verdict() -> None:
         text = path.read_text()
         assert "verdict" not in text, path.name
         assert ".passed" not in text, path.name
+
+
+def test_returns_equal_but_for_rounding_are_shown_as_zero_with_a_note(state: Path) -> None:
+    # The carried code gives nan, without raising, for returns that differ only in the last digit.
+    nearly_equal = np.array([-0.09999999999999999, -0.1, -0.1])
+    with call("run") as shown:
+        found = trial_readings(nearly_equal, [], 1, [], "AAPL|1d", "key")
+        notes = shown.notes
+    for key in ("alphaDeflatedSharpe", "alphaProbSharpePositive", "alphaExpectedMaxSharpe"):
+        assert found[key] == 0.0, key
+    assert any("Deflated Sharpe is not defined" in sentence for sentence in notes)
+
+
+def test_a_walkforward_reports_the_readings_of_its_first_inner_run(f10, state: Path) -> None:
+    result = AlphaEngine().walkforward(PIN + WALK, f10(), {"k": "1,2"}, folds=1, train=0.6)
+    assert result["alphaTrialCount"] == 2
+    assert result["alphaEarlierLooks"] == 0
+    assert result["alphaTrialCountNote"] == NOTE
+    for key in ("alphaDeflatedSharpe", "alphaProbSharpePositive", "alphaExpectedMaxSharpe"):
+        assert math.isfinite(result[key]), key
+    assert read_rows()[0]["readings"]["alphaTrialCount"] == 2

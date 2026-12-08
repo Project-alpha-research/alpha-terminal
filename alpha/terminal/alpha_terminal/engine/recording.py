@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+import numpy as np
 from lse_terminal.backtest.contract import (
     BacktestError,
     BacktestResult,
@@ -155,17 +156,24 @@ def _row(
 def _add_trials(
     state: CallState, answer: BacktestResult | dict, market: str, own_key: str, kind: str
 ) -> None:
-    """Put the trial readings on a run or a Monte Carlo; a walk-forward is read by its own order."""
-    if kind == "walkforward":
-        return
+    """Put the trial readings on the answer.
+
+    A walk-forward reports those of its first inner run until its own order deflates inside it.
+    """
     try:
         rows = read_rows()
     except LedgerError:
         # The write that follows fails the same way and says so; the count then only misses
         # earlier looks, which its note already allows.
         rows = []
+    returns = state.first_returns if kind == "walkforward" else state.returns
     readings = trial_readings(
-        state.returns, state.variant_sharpes, state.variants, rows, market, own_key
+        np.array([]) if returns is None else returns,
+        state.variant_sharpes,
+        state.variants,
+        rows,
+        market,
+        own_key,
     )
     shown = flat(answer)
     shown.update(readings)

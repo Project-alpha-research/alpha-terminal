@@ -1,11 +1,12 @@
 """Their tested-run record, written by our engine so their "To strategy IDE" stamp works.
 
-Their stamp reads `tested_runs.json` in their config folder and, for a script with no `# run:` line,
-adds the line of the first record with the same code hash. Their own engine wrote that record; ours
-replaces it, so ours writes it in their shape. The newest run goes first because their stamp takes
-the first match. The file is replaced whole through a temporary file in the same folder, so their
-reader never sees half a file. Two runs at the same moment may each miss the other's record: the
-stamp then points at the older run, which is still a run that tested the script.
+Their stamp reads `tested_runs.json` in their config folder and, for a script with no `# run:`
+line, adds the line of the first record with the same code hash. Their code only reads that file
+and nothing of theirs writes it, so ours writes it in their shape. The newest run goes first
+because their stamp takes the first match. The file is replaced whole through a temporary file in
+the same folder, so their reader never sees half a file. Two runs at the same moment may each
+miss the other's record: the stamp then points at the older run, which is still a run that tested
+the script.
 """
 
 from __future__ import annotations

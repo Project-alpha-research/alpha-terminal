@@ -227,6 +227,8 @@ def honest_stats(
     per_bar = _per_bar_sharpe(rets)
     current().per_bar_sharpe = per_bar
     current().returns = rets
+    if current().first_returns is None:
+        current().first_returns = rets
     stats = _trade_stats(trades, dd_abs, dd_pct, _sharpe(rets, per_year, per_bar))
     if extended:
         ann = _annual_return(capital, final_equity, len(eq), per_year)

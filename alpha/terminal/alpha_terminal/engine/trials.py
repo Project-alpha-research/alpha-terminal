@@ -14,6 +14,7 @@ field is never read: only the three numbers are.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Mapping, Sequence
 
 import numpy as np
@@ -73,6 +74,9 @@ def trial_readings(
         else:
             found = deflated_sharpe(returns)
         deflated, probable, expected_max = found.dsr, found.psr, found.expected_max_sharpe
+        if not all(math.isfinite(v) for v in (deflated, probable, expected_max)):
+            # Returns equal but for rounding make the carried moments nan without raising.
+            raise DataError("the returns are too nearly equal to measure their shape")
     except DataError as error:
         note(f"Deflated Sharpe is not defined for this run ({error}); it is shown as 0.")
         deflated = probable = expected_max = 0.0
