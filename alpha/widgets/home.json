@@ -1,0 +1,1 @@
+{"id": "alpha-home", "name": "Home", "widgets": [{"id": "alpha-home-status", "title": "Home tables", "file": "status.js", "w": 6, "h": 4, "every": 300}]}
