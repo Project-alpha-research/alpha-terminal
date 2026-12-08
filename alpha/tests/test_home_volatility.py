@@ -145,6 +145,30 @@ def test_7_a_market_has_no_value_on_a_row_that_is_not_its_date() -> None:
     assert tables["alpha_vol_state"]["M"].iloc[-1] in (1, 2, 3, 4)
 
 
+def test_a_stock_and_a_crypto_market_each_use_their_own_dates_and_their_own_year() -> None:
+    stock = s_prices(0.0005, 0.01, 600)  # business days only
+    crypto = s_prices(0.0003, 0.02, 800, crypto=True)  # every day, so the index has weekends
+    panel = panel_of({"S": ("stock", stock), "C": ("crypto", crypto)})
+    tables = volatility_tables(panel, {})
+    ann, pct = tables["alpha_vol_ann"], tables["alpha_vol_pct"]
+
+    weekend = panel.close.index[panel.close.index.day_of_week >= 5]
+    assert len(weekend) > 0
+    for frame in tables.values():
+        assert frame.loc[weekend, "S"].isna().all()
+    last_weekday = stock.index[-1]
+    assert not math.isnan(ann.loc[last_weekday, "S"])
+
+    for symbol, closes, factor in (("S", stock, 252), ("C", crypto, 365)):
+        want = np.std(np.diff(np.log(closes.to_numpy()))[-21:], ddof=1) * math.sqrt(factor) * 100
+        assert ann[symbol].dropna().iloc[-1] == pytest.approx(want, abs=1e-10)
+
+    # 21 changes end at position 21 of a market's own bars; a year of volatilities (252 or 365) ends
+    # 251 or 364 bars later
+    assert pct["S"].dropna().index[0] == stock.index[21 + 251]
+    assert pct["C"].dropna().index[0] == crypto.index[21 + 364]
+
+
 # --- case 8: no look-ahead ---------------------------------------------------------------------
 
 LATER_BARS = 20
