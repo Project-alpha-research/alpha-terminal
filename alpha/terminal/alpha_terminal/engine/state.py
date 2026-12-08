@@ -36,8 +36,8 @@ class CallState:
     )
     fed_datasets: dict[str, pd.DataFrame] = field(default_factory=dict)  # each side frame read
     per_bar_sharpe: float | None = None  # of the latest run's per-bar returns, not annualised
-    returns: np.ndarray = field(default_factory=lambda: np.array([]))  # per-bar, of the latest run
-    first_returns: np.ndarray | None = None  # per-bar, of the call's first run: a walk-forward's
+    # per-bar, of the latest run; a walk-forward sets the best variant's
+    returns: np.ndarray = field(default_factory=lambda: np.array([]))
     variants: int = 0  # parameter combinations tried; 0 until the call has succeeded
     variant_sharpes: list[float] = field(default_factory=list)
 

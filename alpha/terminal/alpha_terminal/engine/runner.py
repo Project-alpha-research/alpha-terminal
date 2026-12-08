@@ -5,8 +5,9 @@ It owns the flow of `run` (a copy of their steps, because our accounting replace
 `engine.accounting` (same-bar trades booked, leverage and fills reported, a flat cost by default),
 the statistics from `engine.stats` (bars per year measured from the run's own bars) and adds plain
 readings to `stats`. The differential test (oracles/test_engine_differential.py) states what moved.
+The walk-forward is ours too (`engine.walkforward`): each variant runs once over the whole window.
 We still subclass their runner and reuse its other parts (script execution, trade reading, Monte
-Carlo, walk-forward), because a copy of them would drift from theirs at every upstream release.
+Carlo), because a copy of them would drift from theirs at every upstream release.
 
 Every outside call (`run`, `montecarlo`, `walkforward`) appends one row to the run ledger, with
 the hash of each data frame it fed to the script. The outside call alone writes the row: the inner
@@ -19,14 +20,12 @@ state on `self`: per-call values live in `engine.state`, a context variable.
 
 from __future__ import annotations
 
-import math
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 import pandas as pd
-from lse_terminal.backtest import research
 from lse_terminal.backtest.contract import BacktestError, BacktestResult, Trade
 from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
@@ -38,6 +37,7 @@ from alpha_terminal.engine.recording import record
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.state import CallState, call, current, note
 from alpha_terminal.engine.stats import bars_readings, honest_stats
+from alpha_terminal.engine.walkforward import sweep
 
 
 @dataclass
@@ -143,7 +143,7 @@ class AlphaEngine(PythonRunner):
         capital = float(options.get("capital", options.get("initial_capital", 100_000)))
         pct, source = cost_pct(options)
         note(cost_note(pct, source))
-        # Per-run deadline: walk-forward bounds each fold, not the whole sweep.
+        # Per-run deadline: walk-forward bounds each variant, not the whole sweep.
         timeout = float(options.get("timeout") or _DEFAULT_TIMEOUT)
         params, datasets = options.get("params") or {}, self._load_datasets(data_files)
         started = time.monotonic()
@@ -253,13 +253,26 @@ class AlphaEngine(PythonRunner):
         data_files: dict | None = None,
     ) -> dict:
         def work(state: CallState) -> dict:
-            result = super(AlphaEngine, self).walkforward(
-                script, candles, params, folds, train, metric, options, data_files
-            )
-            # Their method has checked the grids by now. Every variant is one trial of the call.
-            state.variants = math.prod(
-                len(research.expand_param_spec(str(spec))) for spec in params.values()
-            )
+            if candles is None or len(candles) == 0:
+                raise BacktestError("no candles to backtest on")
+            df = self._window(candles, options or {})
+            if len(df) == 0:
+                raise BacktestError("the from/to window leaves no candles")
+            # The window is cut once, here; folds are built inside it.
+            inner = {k: v for k, v in (options or {}).items() if k not in ("from", "to")}
+
+            def one(combo: dict) -> AlphaResult:
+                # A copy each time: a script may change the frame it is given.
+                return self.run(
+                    script,
+                    df.copy(),
+                    symbol="",
+                    timeframe="",
+                    options={**inner, "params": combo},
+                    data_files=data_files,
+                )
+
+            result = sweep(one, df, params, folds, train, metric)
             note(lookahead.PLAIN_ONLY_NOTE)
             return {**result, **_readings(state)}
 

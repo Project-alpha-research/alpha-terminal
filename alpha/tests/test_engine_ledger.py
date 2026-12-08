@@ -135,9 +135,18 @@ def test_montecarlo_writes_one_row(f10, state: Path) -> None:
 
 
 def test_a_walkforward_writes_one_row_with_its_variants_as_trials(f10, state: Path) -> None:
-    result = AlphaEngine().walkforward(WALK, f10(), {"k": "1,2"}, folds=1, train=0.6)
+    # Variant k=1 holds the whole window and k=2 never trades, so its Sharpe is 0.
+    hold = (
+        'k = int(params.get("k", 1))\n'
+        'trades = [{"entry_i": 0, "exit_i": len(df) - 1}] if k == 1 else []'
+    )
+    result = AlphaEngine().walkforward(hold, f10(), {"k": "1,2"}, folds=1, train=0.6)
     (row,) = read_rows()
-    assert (row["kind"], row["variants"], row["variant_sharpes"]) == ("walkforward", 2, [])
+    equity = np.array([e for _, e in AlphaEngine().run(hold, f10(), "T", "1d").equity_curve])
+    bar_returns = np.diff(equity) / equity[:-1]
+    s1 = bar_returns.mean() / bar_returns.std(ddof=1)
+    assert (row["kind"], row["variants"]) == ("walkforward", 2)
+    assert row["variant_sharpes"] == [pytest.approx(s1, rel=1e-9), 0.0]
     assert row["options"]["params"] == {"k": "1,2"}
     assert (row["options"]["folds"], row["options"]["train"]) == (1, 0.6)
     assert result["alphaRunId"] == 1
@@ -168,7 +177,7 @@ def test_a_failed_montecarlo_and_walkforward_write_one_error_row_each(f10, state
     with pytest.raises(BacktestError):
         engine.montecarlo("trades = []", f10(), runs=20, seed=1)  # no closed trades to resample
     with pytest.raises(BacktestError):
-        engine.walkforward(WALK, f10(), {"k": "1,2"}, folds=0)
+        engine.walkforward("trades = [1/0]", f10(), {"k": "1,2"}, folds=2)
     rows = read_rows()
     assert [(r["kind"], r["labels"], r["variants"]) for r in rows] == [
         ("montecarlo", ["error"], 0),

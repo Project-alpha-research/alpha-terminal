@@ -304,7 +304,7 @@ def test_returns_equal_but_for_rounding_are_shown_as_zero_with_a_note(state: Pat
     assert any("Deflated Sharpe is not defined" in sentence for sentence in notes)
 
 
-def test_a_walkforward_reports_the_readings_of_its_first_inner_run(f10, state: Path) -> None:
+def test_a_walkforward_reports_the_readings_of_its_best_variant(f10, state: Path) -> None:
     result = AlphaEngine().walkforward(PIN + WALK, f10(), {"k": "1,2"}, folds=1, train=0.6)
     assert result["alphaTrialCount"] == 2
     assert result["alphaEarlierLooks"] == 0
