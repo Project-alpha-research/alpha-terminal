@@ -298,3 +298,21 @@ def test_a_scan_with_too_little_history_says_which_readings_it_did_not_write(
         "alpha_crash",
     ]
     assert "not written" in report.unwritten[0]
+
+
+def test_a_scan_writes_the_volatility_tables_after_the_momentum_tables(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    drifts = {"S0": 0.0005, "S1": 0.001, "S2": 0.0015, "S3": 0.002}
+    monkeypatch.setattr(
+        universe_module, "default_markets", lambda: [Market(s, "stock") for s in drifts]
+    )
+    api, _ = terminal(http, lambda s: moving_rows(drifts[s]))
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    names = list(report.tables)
+    assert names.index("alpha_vol_ann") > names.index("alpha_crash")
+    assert names.index("alpha_vol_pct") > names.index("alpha_vol_ann")
+    assert names.index("alpha_vol_state") > names.index("alpha_vol_pct")
+    assert report.tables["alpha_vol_pct"].columns == ("s0", "s1", "s2", "s3")
+    last = api.get("/api/data/alpha_vol_state/rows")["rows"][-1]
+    assert all(last[c] in (1, 2, 3, 4) for c in ("s0", "s1", "s2", "s3"))

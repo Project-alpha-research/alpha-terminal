@@ -14,6 +14,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from alpha_terminal.home.universe import CLASS_WORDS
+from alpha_terminal.home.volatility import STATE_WORDS
 
 HOME_BOARD_ID = "alpha-home"
 # Works because uv installs our package editable, the only way we install it.
@@ -51,6 +52,7 @@ def tokens() -> dict[str, str]:
     return {
         COMMON_TOKEN: _read("_common.js"),
         "__ALPHA_CLASSES__": json.dumps(CLASS_WORDS),
+        "__ALPHA_VOL_WORDS__": json.dumps(STATE_WORDS),
     }
 
 

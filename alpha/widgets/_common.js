@@ -5,6 +5,9 @@ const ALPHA_LABEL = "Reading; no tested edge; today's list (survivors only).";
 // The class code the alpha_universe table stores, as a word. The board builder fills the token.
 const ALPHA_CLASSES = __ALPHA_CLASSES__;
 
+// The volatility state code the alpha_vol_state table stores, as a word. The board builder fills the token.
+const ALPHA_VOL_WORDS = __ALPHA_VOL_WORDS__;
+
 // `t` is epoch seconds or a "YYYY-MM-DD hh:mm:ss" string; the answer is the UTC day, or "".
 function alphaDay(t) {
   if (t == null) return "";

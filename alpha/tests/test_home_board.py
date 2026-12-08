@@ -30,6 +30,7 @@ def test_the_board_has_its_widgets_in_order_with_their_helpers_in_place() -> Non
         "alpha-home-week",
         "alpha-home-trend",
         "alpha-home-momentum",
+        "alpha-home-vol",
         "alpha-home-status",
     ]
     for widget in board["widgets"]:
