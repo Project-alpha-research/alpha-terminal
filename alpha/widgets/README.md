@@ -1,0 +1,27 @@
+# Home board widgets
+
+This folder holds the Home board for their Dashboards: one `.js` file per widget, `_common.js`
+(code shared by every widget), and `home.json` (board id and name; each widget's id, title, file,
+width `w`, height `h` and refresh `every`). `alpha/terminal/alpha_terminal/home/board.py` turns
+these files into the stored board, and `alpha-terminal seed-home` puts it on their dashboard.
+
+A widget only draws: it reads through `lse.*`, draws through `ui.*`, and does no maths.
+
+## Tokens
+
+A widget file is plain text with tokens that `build_board()` fills before it stores the code:
+
+- `/*__ALPHA_COMMON__*/` becomes the text of `_common.js`. It is filled first.
+- Every other `__ALPHA_*__` token is one key of `board.tokens()`.
+- A `__ALPHA_` that no replacement fills makes the build fail.
+
+## Limits
+
+Their dashboard cuts or changes what is past its limits, so `build_board()` refuses a board with
+code over 60000 characters, a size outside the grid, a refresh it does not offer, a long id, title
+or name, a repeated id, or more than 60 widgets.
+
+## Tests
+
+`uv run --project alpha pytest alpha/tests/test_widgets.py` writes the board, then runs `node --test` on `alpha/tests/widgets/test_*.mjs`. They load
+their own `dash.js` and run each widget against it. Node 18 or newer is needed.

@@ -1,0 +1,91 @@
+// Runs a Home widget against their own bridge (lse_terminal/ui/static/dash/dash.js).
+// Why: a widget is JavaScript that only their dashboard runs, so a Python test cannot see
+// whether it works. Loading their real file means `dashClean` and `dashCall` are the ones
+// the owner's dashboard uses, and a change on their side shows up here.
+import fs from 'node:fs';
+import vm from 'node:vm';
+
+const dashSrc = fs.readFileSync(
+  new URL('../../../lse_terminal/ui/static/dash/dash.js', import.meta.url), 'utf8');
+
+// `answers` maps a path (the part before "?") to a JSON body; any other path answers 404.
+export function loadDash(answers = {}) {
+  const fetched = [];
+  const c = {
+    fetched, window: {},
+    state: { symbol: 'EUR/USD', timeframe: '1h', provider: 'lse' },
+    document: { hidden: false, getElementById: () => null, documentElement: { classList: { contains: () => true } } },
+    getComputedStyle: () => ({ getPropertyValue: () => '', fontFamily: 'sans-serif' }),
+    priceDeskPrices: async (provider, symbols) => symbols.map((s) => ({ symbol: s, price: 1 })),
+    fetch: async (url) => {
+      fetched.push(url);
+      const path = url.split('?')[0];
+      const known = Object.prototype.hasOwnProperty.call(answers, path);
+      return { ok: known, status: known ? 200 : 404, json: async () => (known ? answers[path] : { detail: 'not found' }) };
+    },
+    URLSearchParams, encodeURIComponent, JSON, Promise, Math, Number, String, Object, Array, Date, Map, Set, Error,
+    setTimeout, clearTimeout, setInterval: () => 0, console,
+  };
+  vm.createContext(c);
+  vm.runInContext(dashSrc + '\n;globalThis.__t = { dash, dashClean, DASH_CALLS, DASH_CALLS_PER_WIDGET, ' +
+    'DASH_CALLS_PER_BOARD, DASH_CODE_MAX, DASH_EVERY, dashCall, dashOnMessage };', c);
+  return { ...c.__t, fetched };
+}
+
+const DRAWS = ['number', 'line', 'bars', 'share', 'table', 'text', 'canvas'];
+
+// The `lse` of their widget frame (widget.js, lines 55 to 75): the same methods and the same
+// mapping from arguments to the bridge's call, each sent through `dash.dashCall`.
+function makeLse(dash, rec, calls) {
+  const call = (method, args) => { calls.push(method); return dash.dashCall(rec, method, args); };
+  const lse = {
+    candles: (o) => call('candles', o),
+    prices: (symbols) => call('prices', symbols),
+    instruments: (query, limit) => call('instruments', { query, limit }),
+    chart: () => call('chart'),
+    options: {
+      underlyings: () => call('options.underlyings'),
+      chain: (underlying, o) => call('options.chain', Object.assign({ underlying }, o || {})),
+      flow: (o) => call('options.flow', o || {}),
+    },
+    macro: {
+      catalog: (o) => call('macro.catalog', o || {}),
+      series: (symbol, o) => call('macro.series', Object.assign({ symbol }, o || {})),
+    },
+    calendar: (o) => call('calendar', o || {}),
+    screener: () => call('screener'),
+    news: () => call('news'),
+    mydata: {
+      list: () => call('mydata.list'),
+      rows: (name) => call('mydata.rows', { name }),
+    },
+  };
+  return lse;
+}
+
+const METHODS = ['candles', 'prices', 'instruments', 'chart', 'options.underlyings', 'options.chain', 'options.flow',
+  'macro.catalog', 'macro.series', 'calendar', 'screener', 'news', 'mydata.list', 'mydata.rows'];
+
+function makeUi(draws) {
+  const ui = { theme: {}, compact: (v) => String(v) };
+  for (const kind of DRAWS) ui[kind] = (...args) => { draws.push({ kind, args }); };
+  ui.row = (fn) => { draws.push({ kind: 'row', args: [] }); return fn(); };
+  return ui;
+}
+
+// Runs one widget's code once; `error` is the thrown message, or null.
+export async function runWidget(dash, code) {
+  for (const method of METHODS) {
+    if (!Object.prototype.hasOwnProperty.call(dash.DASH_CALLS, method)) {
+      throw new Error(`Their bridge has no data call named ${method}.`);
+    }
+  }
+  const draws = [], calls = [];
+  const lse = makeLse(dash, { calls: [] }, calls);
+  const sandbox = vm.createContext({});
+  const body = vm.runInContext(`(async function (lse, ui, el) {\n${code}\n})`, sandbox);
+  let error = null;
+  try { await body(lse, makeUi(draws), {}); }
+  catch (e) { error = String((e && e.message) || e); }
+  return { draws, calls, error };
+}
