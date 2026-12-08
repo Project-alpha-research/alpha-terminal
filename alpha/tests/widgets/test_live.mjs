@@ -17,9 +17,10 @@ const common = fs
   .replace('__ALPHA_CLASSES__', '{}')
   .replace('__ALPHA_VOL_WORDS__', '{}')
   .replace('__ALPHA_THINGS__', '{}')
-  .replace('__ALPHA_FINDINGS__', '{}');
+  .replace('__ALPHA_FINDINGS__', '{}')
+  .replace('__ALPHA_NO_EDGE__', '""')
+  .replace('__ALPHA_FOOTER__', '""');
 const plain = (v) => JSON.parse(JSON.stringify(v));
-const LABEL = "Reading; no tested edge; today's list (survivors only).";
 
 async function run(id, over = {}) {
   return runWidget(loadDash({ ...answers, ...over }), codeOf(id));
@@ -145,11 +146,11 @@ test('15: widget.js still drops the screener options the way alphaScreener expec
   assert.ok(src.includes('post({ call: id, method: method, args:'), message);
 });
 
-test('16: each live widget draws the reading label', async () => {
+test('16: no live widget draws the page lines; the status widget holds them', async () => {
   for (const id of ['alpha-home-movers', 'alpha-home-news', 'alpha-home-week']) {
     const r = await run(id);
     assert.equal(r.error, null, id);
-    assert.ok(texts(r).some((t) => t.includes(LABEL)), id);
+    assert.ok(!texts(r).some((t) => t.includes('no tested edge') || t.includes('survivors only')), id);
   }
 });
 
@@ -277,5 +278,5 @@ test('27: news with an empty wire says so and draws no time line', async () => {
 
 test('28: the news footer explains the wire times', async () => {
   const t = texts(await run('alpha-home-news')).at(-1);
-  assert.ok(t.includes('All times UTC.') && t.includes('15-minute batches') && t.includes(LABEL));
+  assert.ok(t.includes('All times UTC.') && t.includes('15-minute batches'));
 });

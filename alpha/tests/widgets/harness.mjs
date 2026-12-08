@@ -128,3 +128,14 @@ export async function runWidget(dash, code) {
   catch (e) { error = String((e && e.message) || e); }
   return { draws, calls, asked, error, rec };
 }
+
+// `_common.js` alone, in a fresh context, with every `__ALPHA_*__` token filled with `{}`.
+// Why: its helpers (alphaColumns, alphaRows, alphaFooter) are plain functions, so a test can call
+// them without a board; the words the board builder puts in the tokens do not matter to them.
+export function loadCommon() {
+  const src = fs.readFileSync(new URL('../../widgets/_common.js', import.meta.url), 'utf8')
+    .replace(/__ALPHA_[A-Z_]+__/g, '{}');
+  const ctx = vm.createContext({});
+  vm.runInContext(src + '\n;globalThis.__f = { alphaColumns, alphaRows, alphaFooter };', ctx);
+  return ctx.__f;
+}

@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from hashlib import sha256
 from pathlib import Path
 
-from alpha_terminal.home.bars import FINDING_SENTENCES
+from alpha_terminal.home.bars import FINDING_SENTENCES, FOOTER_LINE, NO_EDGE_LINE
 from alpha_terminal.home.things import THING_SENTENCES
 from alpha_terminal.home.universe import CLASS_WORDS
 from alpha_terminal.home.volatility import STATE_WORDS
@@ -57,6 +57,8 @@ def tokens() -> dict[str, str]:
         "__ALPHA_VOL_WORDS__": json.dumps(STATE_WORDS),
         "__ALPHA_THINGS__": json.dumps(THING_SENTENCES),
         "__ALPHA_FINDINGS__": json.dumps(FINDING_SENTENCES),
+        "__ALPHA_NO_EDGE__": json.dumps(NO_EDGE_LINE),
+        "__ALPHA_FOOTER__": json.dumps(FOOTER_LINE),
     }
 
 

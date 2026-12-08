@@ -1,6 +1,10 @@
 // Shared by every Home widget; the board builder puts this text where a widget has the common token.
-// Why: one label and one date rule, so no widget words a reading differently from another.
-const ALPHA_LABEL = "Reading; no tested edge; today's list (survivors only).";
+// Why: one date rule and one table rule, so no widget words or draws a reading differently from another.
+
+// The two lines the Home page carries once, in the status widget only; no other widget draws them.
+// The board builder fills the tokens from bars.py, so the page and the daily brief say the same words.
+const ALPHA_NO_EDGE = __ALPHA_NO_EDGE__;
+const ALPHA_FOOTER = __ALPHA_FOOTER__;
 
 // The class code the alpha_universe table stores, as a word. The board builder fills the token.
 const ALPHA_CLASSES = __ALPHA_CLASSES__;
@@ -18,6 +22,33 @@ function alphaDay(t) {
   if (t == null) return "";
   if (typeof t === "number") return new Date(t * 1000).toISOString().slice(0, 10);
   return String(t).slice(0, 10);
+}
+
+// The footer line for the last completed UTC day `day` ("YYYY-MM-DD"); "not known" when there is none.
+function alphaFooter(day) {
+  return ALPHA_FOOTER.replace("{day}", day || "not known");
+}
+
+// Their `ui.table` pads a right-aligned cell on the left only and a left-aligned cell on the right only,
+// so a left column straight after a number column runs into it. Their rule for "right" is copied here
+// (widget.js, function `table`; a test fails when it changes): `align: "right"`, or no `align` and the
+// first 20 rows hold only finite numbers or null. A column that follows a right column is made right too.
+// Returns new column objects; `columns` and `rows` are not changed.
+function alphaColumns(rows, columns) {
+  const isNumber = (key) =>
+    rows.length > 0 && rows.slice(0, 20).every((r) => r == null || r[key] == null || Number.isFinite(r[key]));
+  let afterRight = false;
+  return columns.map((c) => {
+    const out = afterRight ? { ...c, align: "right" } : { ...c };
+    afterRight = (out.align || (isNumber(c.key) ? "right" : "left")) === "right";
+    return out;
+  });
+}
+
+// Their table with no rows draws only its column heads, which reads as a fault; say it in a sentence.
+function alphaRows(ui, rows, options, none) {
+  if (rows.length > 0) ui.table(rows, options);
+  else ui.text(none, { dim: true, small: true });
 }
 
 // Every Movers and News number goes through here, so no widget shows a figure to a different precision.

@@ -22,6 +22,7 @@ from alpha_terminal.home.bars import (
     build_panel,
     clean_daily_bars,
     fetch_daily_bars,
+    footer_line,
 )
 from alpha_terminal.home.universe import Market
 from alpha_terminal.terminal_api import TerminalApi
@@ -64,6 +65,13 @@ FRI_TO_MON = [(FRI, 10.0), (FRI + DAY, 11.0), (FRI + 2 * DAY, 12.0), (FRI + 3 * 
 
 def kept_days(result: CleanBars) -> list[str]:
     return [f"{d:%m-%d}" for d in result.frame.index]
+
+
+def test_the_footer_line_names_the_last_bar_day() -> None:
+    assert (
+        footer_line(pd.Timestamp("2026-12-07"))
+        == "UTC daily bars; last bar 2026-12-07; survivors only."
+    )
 
 
 def test_a_stock_loses_the_forming_bar_and_the_weekend() -> None:

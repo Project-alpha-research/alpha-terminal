@@ -21,14 +21,16 @@ if (!tables.length) {
   ui.text("No Home tables yet. Run: alpha-terminal scan", { dim: true });
   return;
 }
-ui.table(
-  tables.map((d) => ({ table: d.name, rows: d.rows, last: alphaDay(d.last) })),
-  {
-    columns: [
-      { key: "table", label: "Table" },
-      { key: "rows", label: "Rows" },
-      { key: "last", label: "Last UTC day" },
-    ],
-  },
-);
-ui.text(ALPHA_LABEL + " Bars are UTC days.", { dim: true, small: true });
+const listed = tables.map((d) => ({ table: d.name, rows: d.rows, last: alphaDay(d.last) }));
+ui.table(listed, {
+  columns: alphaColumns(listed, [
+    { key: "table", label: "Table" },
+    { key: "rows", label: "Rows" },
+    { key: "last", label: "Last UTC day" },
+  ]),
+});
+// The page's two lines live here, the last widget on the board. The date is the last completed UTC
+// day the scan stamped on alpha_universe: alpha_engine is stamped with today, whose bar is still forming.
+const universe = tables.find((d) => d.name === "alpha_universe");
+ui.text(ALPHA_NO_EDGE, { small: true });
+ui.text(alphaFooter(universe ? alphaDay(universe.last) : ""), { dim: true, small: true });

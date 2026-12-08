@@ -1,0 +1,181 @@
+// The words and tables of the whole Home board: the two page lines, the shared table helpers.
+// Why: "Readings; no tested edge." and the footer line belong to the page, so one widget draws
+// each and the others none; and a table must never run two columns together or have no rows.
+// These tests look at the whole board, so a widget added later is held to the same rules.
+import fs from 'node:fs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadCommon, loadDash, runWidget } from './harness.mjs';
+import { answers, screenerAnswer, screenerRow } from './fixtures.mjs';
+
+const board = JSON.parse(fs.readFileSync(process.env.ALPHA_BOARD_JSON, 'utf8'));
+const codeOf = (id) => board.widgets.find((w) => w.id === id).code;
+const plain = (v) => JSON.parse(JSON.stringify(v));
+const run = (id, over = {}) => runWidget(loadDash({ ...answers, ...over }), codeOf(id));
+const texts = (r) => r.draws.filter((d) => d.kind === 'text').map((d) => d.args[0]);
+
+const NO_EDGE = 'Readings; no tested edge.';
+const FOOTER = 'UTC daily bars; last bar 2026-12-07; survivors only.';
+
+// The table the data library lists for a name, as `/api/data` gives it.
+const listed = (name, last_ts) => ({ symbol: name, name, kind: 'series', rows: 1,
+  first_ts: 1796515200, last_ts, folder: 'ALPHA Home' });
+// A fixture table as the existing fixtures build it; `overrides` replace rows or fields.
+// A fixture table as the existing fixtures build it; `overrides` replace what differs.
+const tables = (overrides = {}) => ({ ok: true, nrows: 1, truncated: false,
+  rows: [{ time: '2026-12-04', aapl: null, btc_usd: null }],
+  fields: [{ name: 'time', type: 'date' }, { name: 'aapl', type: 'number' }, { name: 'btc_usd', type: 'number' }],
+  ...overrides });
+const withList = (entries) => ({ ...answers, '/api/data': entries });
+// Their rule for a right-aligned column (widget.js, function `table`), as a list of booleans.
+const rightOf = (rows, columns) => columns.map((c, i) => (c.align || (
+  rows.length > 0 && rows.slice(0, 20).every((r) => r == null || r[c.key] == null || Number.isFinite(r[c.key]))
+    ? 'right' : 'left')) === 'right');
+
+test('4: the board draws "Readings; no tested edge." and the footer once, in the status widget', async () => {
+  const data = withList([
+    listed('alpha_universe', 1796601600), listed('alpha_trend', 1796515200), listed('alpha_engine', 1796688000)]);
+  const found = [];
+  for (const w of board.widgets) {
+    const r = await runWidget(loadDash({ ...answers, ...data,
+      '/api/data/alpha_engine/rows': tables({ rows: [{ time: '2026-12-08', engine_ours: 1, plugin_errors: 0 }],
+        fields: [{ name: 'time', type: 'date' }, { name: 'engine_ours', type: 'number' }, { name: 'plugin_errors', type: 'number' }] }),
+    }), w.code);
+    assert.equal(r.error, null, `${w.id}: ${r.error}`);
+    for (const t of texts(r)) {
+      if (t === NO_EDGE || t === FOOTER) found.push([w.id, t]);
+      else for (const banned of ['no tested edge', 'survivors only', 'Bars are UTC', 'Last completed bar']) {
+        assert.ok(!String(t).includes(banned), `${w.id} draws "${banned}": ${t}`);
+      }
+    }
+  }
+  assert.deepEqual(found, [['alpha-home-status', NO_EDGE], ['alpha-home-status', FOOTER]]);
+});
+
+test('5: with no date for alpha_universe the footer says the last bar is not known', async () => {
+  for (const list of [[listed('alpha_universe', null)], [listed('alpha_trend', 1796515200)]]) {
+    const t = texts(await run('alpha-home-status', { '/api/data': list }));
+    assert.ok(t.includes('UTC daily bars; last bar not known; survivors only.'), JSON.stringify(t));
+  }
+});
+
+test('6: with no Home table the status widget says how to make one and draws no page line', async () => {
+  const r = await run('alpha-home-status', { '/api/data': [] });
+  assert.equal(r.error, null);
+  assert.deepEqual(texts(r), ['No Home tables yet. Run: alpha-terminal scan']);
+  assert.equal(r.draws.filter((d) => d.kind === 'table').length, 0);
+});
+
+test('7: each widget footer holds only what is true of that widget', async () => {
+  const last = async (id) => texts(await run(id)).at(-1);
+  assert.equal(await last('alpha-home-trend'),
+    "pysystemtrade defaults, not a named trader's system. Forecasts run from -20 to +20.");
+  assert.equal(await last('alpha-home-week'),
+    "Earnings dates are the screener's current values; past dates are not kept.");
+  assert.equal(await last('alpha-home-news'),
+    'Headlines are live; they are not kept. Wire times are when the GDELT crawl saw a story; ' +
+    'it reads in 15-minute batches, so stories share a time. All times UTC.');
+  assert.equal(texts(await run('alpha-home-movers')).at(-3),
+    'LSE screener, as of 2026-12-08 14:30 UTC. 24h change, not a session change.');
+  assert.equal(await last('alpha-home-vol'),
+    "Realised volatility of the last 21 bars, against the same market's last 3 years.");
+});
+
+test('8: a column after a number column is right-aligned; the number column keeps its own rule', () => {
+  const { alphaColumns } = loadCommon();
+  const out = plain(alphaColumns([{ m: 'X', n: 1.5, d: 'a' }],
+    [{ key: 'm' }, { key: 'n' }, { key: 'd' }]));
+  assert.equal(out[2].align, 'right');
+  assert.ok(!('align' in out[0]) && !('align' in out[1]));
+});
+
+test('9: the chain runs on: every column after a right-aligned one is right-aligned', () => {
+  const { alphaColumns } = loadCommon();
+  const out = plain(alphaColumns([{ n: 1, d: 'a', e: 'b' }],
+    [{ key: 'n', align: 'right' }, { key: 'd' }, { key: 'e' }]));
+  assert.deepEqual([out[1].align, out[2].align], ['right', 'right']);
+});
+
+test('10: with no number column, or no rows, no align is added', () => {
+  const { alphaColumns } = loadCommon();
+  assert.ok(plain(alphaColumns([{ m: 'X', d: 'a' }], [{ key: 'm' }, { key: 'd' }])).every((c) => !('align' in c)));
+  assert.ok(plain(alphaColumns([], [{ key: 'n' }, { key: 'd' }])).every((c) => !('align' in c)));
+});
+
+test('11: a column of nulls counts as numbers, as in their rule', () => {
+  const { alphaColumns } = loadCommon();
+  const out = plain(alphaColumns([{ n: null, d: 'a' }], [{ key: 'n' }, { key: 'd' }]));
+  assert.equal(out[1].align, 'right');
+});
+
+test('12: alphaColumns changes neither the columns nor the rows it was given', () => {
+  const { alphaColumns } = loadCommon();
+  const rows = [{ n: 1, d: 'a' }];
+  const first = rows[0];
+  const columns = [{ key: 'n' }, { key: 'd' }];
+  alphaColumns(rows, columns);
+  assert.ok(columns.every((c) => !('align' in c)));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0], first);
+  assert.deepEqual(plain(rows), [{ n: 1, d: 'a' }]);
+});
+
+test('13: alphaRows draws a table for rows and a dim small sentence for none', () => {
+  const { alphaRows } = loadCommon();
+  const drawn = [];
+  const ui = { table: (...a) => drawn.push(['table', ...a]), text: (...a) => drawn.push(['text', ...a]) };
+  alphaRows(ui, [], { columns: [] }, 'None here.');
+  assert.deepEqual(plain(drawn), [['text', 'None here.', { dim: true, small: true }]]);
+  drawn.length = 0;
+  alphaRows(ui, [{ a: 1 }], { columns: [] }, 'None here.');
+  assert.deepEqual(plain(drawn.map((d) => d[0])), ['table']);
+});
+
+test('14: their table keeps the alignment rule that alphaColumns copies', () => {
+  const src = fs.readFileSync(new URL('../../../lse_terminal/ui/static/dash/widget.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('(c.align || (numeric[i] ? "right" : "left")) === "right"'),
+    'widget.js changed its alignment rule; update alphaColumns.');
+});
+
+test('15: no widget draws a table with no rows, or a left column right after a right one', async () => {
+  for (const w of board.widgets) {
+    const r = await runWidget(loadDash(answers), w.code);
+    assert.equal(r.error, null, `${w.id}: ${r.error}`);
+    for (const d of r.draws.filter((x) => x.kind === 'table')) {
+      const [rows, opts] = d.args;
+      assert.ok(rows.length > 0, `${w.id} draws a table with no rows`);
+      const columns = (opts && opts.columns) || [];
+      const right = rightOf(rows, columns);
+      for (let i = 1; i < columns.length; i++) {
+        assert.ok(!(right[i - 1] && !right[i]),
+          `${w.id}: "${columns[i].label}" runs into "${columns[i - 1].label}"`);
+      }
+    }
+  }
+});
+
+test('16: Last UTC day (status) and Last bar (trend) are right-aligned', async () => {
+  const columnsOf = async (id) => (await run(id)).draws.find((d) => d.kind === 'table').args[1].columns;
+  for (const [id, label] of [['alpha-home-status', 'Last UTC day'], ['alpha-home-trend', 'Last bar']]) {
+    assert.equal((await columnsOf(id)).find((c) => c.label === label).align, 'right', id);
+  }
+});
+
+test('17: with no key release and no earnings due, week says so in two sentences and draws no table', async () => {
+  const r = await run('alpha-home-week', {
+    '/api/economic-calendar': [{ datetime: '2026-12-11T14:00:00', event: 'Crude Oil Inventories', consensus: '1.2M', previous: '0.9M' }],
+    '/api/screener': screenerAnswer([screenerRow('AAPL', 'stock', { days_to_earnings: 30, next_earnings_date: '2027-01-07' })]),
+  });
+  assert.equal(r.error, null);
+  assert.deepEqual(texts(r), ['Key US releases', 'No key US releases this week.', 'Earnings, your markets',
+    'No earnings this week for your markets.',
+    "Earnings dates are the screener's current values; past dates are not kept."]);
+  assert.equal(r.draws.filter((d) => d.kind === 'table').length, 0);
+});
+
+test('18: trend with only null forecasts says no market has one and draws no table', async () => {
+  const r = await run('alpha-home-trend', { '/api/data/alpha_trend/rows': tables() });
+  assert.equal(r.error, null);
+  assert.ok(texts(r).includes('No market has a forecast yet.'));
+  assert.equal(r.draws.filter((d) => d.kind === 'table').length, 0);
+});

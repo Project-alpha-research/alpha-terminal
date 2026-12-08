@@ -2,13 +2,9 @@
 
 from __future__ import annotations
 
-import re
-from pathlib import Path
-
 import pandas as pd
 import pytest
 from alpha_terminal.home.brief import (
-    ALPHA_LABEL,
     BRIEF_FOLDER,
     brief_document,
     brief_lines,
@@ -39,7 +35,7 @@ def tables() -> dict[str, pd.DataFrame]:
 def test_the_lines_say_what_the_tables_say() -> None:
     lines = brief_lines(tables(), {}, DAY)
     assert lines[0] == "Home brief, 2026-12-07 (the last completed UTC day)."
-    assert lines[1] == "Reading; no tested edge; today's list (survivors only)."
+    assert lines[1] == "Readings; no tested edge."
     assert "AAPL: the crash flag turned on at this bar." in lines
     assert "AAPL: crash flag on." not in " ".join(lines)
     assert "Share of markets in uptrend: 62%." in lines
@@ -47,7 +43,7 @@ def test_the_lines_say_what_the_tables_say() -> None:
     assert "Weakest trend: MSFT (-3.0), SPY (4.0), AAPL (12.5)." in lines
     assert "Volatility high or extreme: AAPL." in lines
     assert "Crash flag on: AAPL." in lines
-    assert lines[-1].startswith("Bars are UTC days.")
+    assert lines[-1] == "UTC daily bars; last bar 2026-12-07; survivors only."
 
 
 def test_a_data_finding_is_a_sentence() -> None:
@@ -109,13 +105,6 @@ def test_a_value_older_than_four_rows_does_not_count() -> None:
     trend = pd.DataFrame({"aapl": [9.0, *[float("nan")] * 5], "btc_usd": [1.0] * 6}, index=index)
     lines = brief_lines({"alpha_trend": trend}, {}, index[-1])
     assert "Strongest trend: BTC_USD (1.0)." in lines
-
-
-def test_the_label_is_the_one_the_widgets_show() -> None:
-    common = Path(__file__).parents[1] / "widgets" / "_common.js"
-    found = re.search(r'const ALPHA_LABEL = "(.*)";', common.read_text(encoding="utf-8"))
-    assert found is not None
-    assert found.group(1) == ALPHA_LABEL
 
 
 def test_the_document_lays_one_text_block_per_line() -> None:

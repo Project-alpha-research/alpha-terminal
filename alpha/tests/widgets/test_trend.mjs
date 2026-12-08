@@ -28,9 +28,7 @@ test('14: it draws the share in an uptrend, the markets by forecast, and the lab
   const line = plain(draws.find((d) => d.kind === 'line').args[0]);
   assert.deepEqual(line.map((p) => p.v), [100, 100, 50]);
   const last = texts({ draws }).at(-1);
-  assert.ok(last.includes("pysystemtrade defaults, not a named trader's system"));
-  assert.ok(last.includes('Reading; no tested edge'));
-  assert.ok(last.includes('Last completed bar 2026-12-06'));
+  assert.equal(last, "pysystemtrade defaults, not a named trader's system. Forecasts run from -20 to +20.");
 });
 
 test('14b: a forecast above zero is drawn up and one below zero down', async () => {

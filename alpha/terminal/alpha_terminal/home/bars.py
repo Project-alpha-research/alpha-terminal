@@ -48,6 +48,9 @@ DAY_DEFINITION = (
     "Bars are UTC days. "
     "A stock's close is its last trade before 00:00 UTC, extended hours included."
 )
+# The two lines a Home page carries once (status widget, daily brief); no other widget draws them.
+NO_EDGE_LINE = "Readings; no tested edge."
+FOOTER_LINE = "UTC daily bars; last bar {day}; survivors only."
 DUPLICATE = 1
 MISPLACED = 2
 BAD_CLOSE = 4
@@ -67,6 +70,10 @@ FINDING_SENTENCES: dict[int, str] = {
 _FIELDS = ("open", "high", "low", "close")
 _COLUMNS = ["open", "high", "low", "close", "volume"]
 _WINDOW_SECONDS = 60.0
+
+
+def footer_line(day: pd.Timestamp) -> str:
+    return FOOTER_LINE.format(day=day.strftime("%Y-%m-%d"))
 
 
 def bars_per_year(asset_class: str) -> int:
