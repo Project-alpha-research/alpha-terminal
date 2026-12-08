@@ -11,6 +11,9 @@ description = "ALPHA Terminal: our additions to LSE Terminal (launcher, plug-ins
 requires-python = ">=3.12,<3.13"
 dependencies = ["lse-terminal"]
 
+[project.scripts]
+alpha-terminal = "alpha_terminal.cli:main"
+
 [dependency-groups]
 dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.9"]
 
