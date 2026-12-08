@@ -30,11 +30,12 @@ from alpha_terminal.home.seed import SeedResult, seed_home
 from alpha_terminal.home.tables import TableReceipt, write_table
 from alpha_terminal.home.trend import trend_tables
 from alpha_terminal.home.universe import Market, build_universe, universe_table
+from alpha_terminal.home.volatility import volatility_tables
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # A reading gets the panel and the full-history tables the readings before it returned.
 Reading = Callable[[Panel, Mapping[str, pd.DataFrame]], dict[str, pd.DataFrame]]
-READINGS: list[Reading] = [trend_tables, momentum_tables]
+READINGS: list[Reading] = [trend_tables, momentum_tables, volatility_tables]
 # The board draws recent rows; readings compute on the full history before they are cut.
 TABLE_ROWS = 500
 

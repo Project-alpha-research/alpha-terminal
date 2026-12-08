@@ -95,6 +95,16 @@ export const answers = {
   '/api/data/alpha_crash/rows': tableOf([
     { time: '2026-12-04', aapl: 0, msft: 1, btc_usd: 0 },
   ]),
+  // The volatility tables (the volatility widget): percent a year, percentile, state code.
+  '/api/data/alpha_vol_ann/rows': tableOf([
+    { time: '2026-12-04', aapl: 31.2, msft: 18.0, btc_usd: 45.5 },
+  ]),
+  '/api/data/alpha_vol_pct/rows': tableOf([
+    { time: '2026-12-04', aapl: 97, msft: 50, btc_usd: 10 },
+  ]),
+  '/api/data/alpha_vol_state/rows': tableOf([
+    { time: '2026-12-04', aapl: 4, msft: 2, btc_usd: 1 },
+  ]),
   '/api/screener': screenerAnswer(rows),
   '/api/news/feed': {
     events: [
