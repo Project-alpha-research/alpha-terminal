@@ -25,6 +25,7 @@ from alpha_terminal.home.bars import (
     clean_daily_bars,
     fetch_daily_bars,
 )
+from alpha_terminal.home.brief import write_daily_brief
 from alpha_terminal.home.momentum import momentum_tables
 from alpha_terminal.home.seed import SeedResult, seed_home
 from alpha_terminal.home.tables import TableReceipt, write_table
@@ -54,6 +55,7 @@ class ScanReport:
     skipped: list[str]
     findings: dict[str, int]
     unwritten: list[str] = field(default_factory=list)
+    brief_id: str | None = None
 
 
 def last_completed_day(now: datetime) -> pd.Timestamp:
@@ -90,6 +92,7 @@ def scan(
     now: datetime | None = None,
     state: Path | None = None,
     pacer: Pacer | None = None,
+    brief: bool = True,
 ) -> ScanReport:
     seed = seed_home(api, state)
     universe = build_universe(api)
@@ -127,11 +130,15 @@ def scan(
                 notes.append(f"{name}: no market has enough history yet; table not written.")
                 continue
             tables[name] = write_table(api, name, recent)
+    # Written last: the page is a record of the tables above, so it never holds a half-made scan.
+    findings = {m.symbol: c.findings for m, c in cleaned.items() if c.findings}
+    brief_id = write_daily_brief(api, done, findings, day) if brief and done else None
     return ScanReport(
         seed=seed,
         markets=len(universe.markets),
         tables=tables,
         skipped=[*universe.skipped, *skipped],
-        findings={m.symbol: c.findings for m, c in cleaned.items() if c.findings},
+        findings=findings,
         unwritten=notes,
+        brief_id=brief_id,
     )
