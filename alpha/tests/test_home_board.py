@@ -19,16 +19,21 @@ def widgets_copy(tmp_path: Path) -> Path:
     return copy
 
 
-def test_the_board_has_one_widget_with_its_helpers_in_place() -> None:
+def test_the_board_has_its_widgets_in_order_with_their_helpers_in_place() -> None:
     board = build_board()
     assert board["id"] == "alpha-home"
     assert board["name"] == "Home"
     assert list(board) == ["id", "name", "widgets"]
-    (widget,) = board["widgets"]
-    assert widget["id"] == "alpha-home-status"
-    assert "__ALPHA_" not in widget["code"]
-    assert LABEL in widget["code"]
-    assert list(widget) == ["id", "title", "code", "w", "h", "every"]
+    assert [w["id"] for w in board["widgets"]] == [
+        "alpha-home-movers",
+        "alpha-home-news",
+        "alpha-home-week",
+        "alpha-home-status",
+    ]
+    for widget in board["widgets"]:
+        assert "__ALPHA_" not in widget["code"]
+        assert LABEL in widget["code"]
+        assert list(widget) == ["id", "title", "code", "w", "h", "every"]
 
 
 def test_a_missing_widget_file_is_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -101,7 +106,7 @@ def test_code_of_exactly_the_limit_is_kept(tmp_path: Path, monkeypatch: pytest.M
     copy = widgets_copy(tmp_path)
     monkeypatch.setattr(board_module, "WIDGETS_DIR", copy)
     (copy / "status.js").write_text("//" + "x" * 59998)
-    (widget,) = build_board()["widgets"]
+    widget = next(w for w in build_board()["widgets"] if w["id"] == "alpha-home-status")
     assert len(widget["code"]) == 60000
 
 

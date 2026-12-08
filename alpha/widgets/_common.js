@@ -8,3 +8,34 @@ function alphaDay(t) {
   if (typeof t === "number") return new Date(t * 1000).toISOString().slice(0, 10);
   return String(t).slice(0, 10);
 }
+
+// lse.screener() drops its options in this release (widget.js line 70), so ask the page
+// directly, in the message shape widget.js uses. Ids start at 1e9 so they never meet its own.
+let alphaSeq = 1e9;
+function alphaScreener(opts) {
+  return new Promise((resolve, reject) => {
+    const id = ++alphaSeq;
+    const onReply = (e) => {
+      const d = e.data;
+      if (e.source !== parent || !d || d.lse !== 1 || d.reply !== id) return;
+      window.removeEventListener("message", onReply);
+      if (d.ok) resolve(d.value); else reject(new Error(String(d.error || "the call failed")));
+    };
+    window.addEventListener("message", onReply);
+    parent.postMessage({ lse: 1, call: id, method: "screener", args: opts }, "*");
+  });
+}
+
+// The column name their importer stores for a symbol: the same rule as Python's `column_name`,
+// so a screener symbol can be matched with a field of the alpha_universe table.
+function alphaColumn(symbol) {
+  return String(symbol).replace(/[^A-Za-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").toLowerCase() || "value";
+}
+
+// The owner's markets as stored column names. Empty until the first scan writes the table.
+async function alphaUniverse(lse) {
+  const found = (await lse.mydata.list()).some((d) => d.name === "alpha_universe");
+  if (!found) return new Set();
+  const table = await lse.mydata.rows("alpha_universe");
+  return new Set((table.fields || []).map((f) => f.name).filter((name) => name !== "time"));
+}
