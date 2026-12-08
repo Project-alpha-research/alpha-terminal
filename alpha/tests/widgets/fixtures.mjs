@@ -105,6 +105,13 @@ export const answers = {
   '/api/data/alpha_vol_state/rows': tableOf([
     { time: '2026-12-04', aapl: 4, msft: 2, btc_usd: 1 },
   ]),
+  // The things table (the things widget): one code per market, and the scan's data check.
+  '/api/data/alpha_things/rows': tableOf([
+    { time: '2026-12-04', aapl: 2, btc_usd: 0 },
+  ]),
+  '/api/data/alpha_data_check/rows': tableOf([
+    { time: '2026-12-07', aapl: 0, btc_usd: 0 },
+  ]),
   '/api/screener': screenerAnswer(rows),
   '/api/news/feed': {
     events: [

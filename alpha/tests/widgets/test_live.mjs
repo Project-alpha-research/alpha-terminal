@@ -15,7 +15,9 @@ const codeOf = (id) => board.widgets.find((w) => w.id === id).code;
 const common = fs
   .readFileSync(new URL('../../widgets/_common.js', import.meta.url), 'utf8')
   .replace('__ALPHA_CLASSES__', '{}')
-  .replace('__ALPHA_VOL_WORDS__', '{}');
+  .replace('__ALPHA_VOL_WORDS__', '{}')
+  .replace('__ALPHA_THINGS__', '{}')
+  .replace('__ALPHA_FINDINGS__', '{}');
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const LABEL = "Reading; no tested edge; today's list (survivors only).";
 

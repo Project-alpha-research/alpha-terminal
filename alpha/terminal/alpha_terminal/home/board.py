@@ -13,6 +13,8 @@ from collections.abc import Mapping
 from hashlib import sha256
 from pathlib import Path
 
+from alpha_terminal.home.bars import FINDING_SENTENCES
+from alpha_terminal.home.things import THING_SENTENCES
 from alpha_terminal.home.universe import CLASS_WORDS
 from alpha_terminal.home.volatility import STATE_WORDS
 
@@ -53,6 +55,8 @@ def tokens() -> dict[str, str]:
         COMMON_TOKEN: _read("_common.js"),
         "__ALPHA_CLASSES__": json.dumps(CLASS_WORDS),
         "__ALPHA_VOL_WORDS__": json.dumps(STATE_WORDS),
+        "__ALPHA_THINGS__": json.dumps(THING_SENTENCES),
+        "__ALPHA_FINDINGS__": json.dumps(FINDING_SENTENCES),
     }
 
 
