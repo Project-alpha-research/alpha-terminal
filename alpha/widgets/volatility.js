@@ -35,7 +35,7 @@ ui.bars(markets.map((m) => {
   else if (m.code === 1) bar.tone = "up";
   return bar;
 }), { decimals: 0 });
-ui.table(markets, {
+alphaRows(ui, markets, {
   columns: alphaColumns(markets, [
     { key: "market", label: "Market" },
     { key: "cls", label: "Class" },
@@ -44,7 +44,7 @@ ui.table(markets, {
     { key: "state", label: "State" },
     { key: "last", label: "Last bar" },
   ]),
-});
+}, "No market has a volatility reading yet.");
 ui.text("Realised volatility of the last 21 bars, against the same market's last 3 years.", {
   dim: true,
   small: true,

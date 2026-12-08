@@ -45,7 +45,7 @@ function alphaColumns(rows, columns) {
   });
 }
 
-// Their table with no rows draws only its column heads, which reads as a fault; say it in a sentence.
+// Their table with no rows draws its column heads and a "No rows" line, which reads as a fault; say it in a sentence.
 function alphaRows(ui, rows, options, none) {
   if (rows.length > 0) ui.table(rows, options);
   else ui.text(none, { dim: true, small: true });

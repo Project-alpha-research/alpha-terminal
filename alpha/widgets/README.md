@@ -32,7 +32,7 @@ two lines.
 A table goes through `alphaColumns(rows, columns)` in `_common.js`, so a number column and the next
 column stay apart (their table pads a right cell on the left only and a left cell on the right only).
 An empty table goes through `alphaRows(ui, rows, options, none)`: their table with no rows draws
-only its column heads, so a plain sentence takes its place. A test runs the whole board and fails
+its column heads and a "No rows" line, which reads as a fault, so a plain sentence takes its place. A test runs the whole board and fails
 on a table with no rows or on two columns that run together.
 
 ## Tokens

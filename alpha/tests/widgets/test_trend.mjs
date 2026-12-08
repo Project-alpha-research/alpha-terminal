@@ -12,7 +12,7 @@ const code = board.widgets.find((w) => w.id === 'alpha-home-trend').code;
 const plain = (v) => JSON.parse(JSON.stringify(v));
 const texts = (r) => r.draws.filter((d) => d.kind === 'text').map((d) => d.args[0]);
 
-test('14: it draws the share in an uptrend, the markets by forecast, and the label', async () => {
+test('14: it draws the share in an uptrend, the markets by forecast, and the footer', async () => {
   const { draws, error } = await runWidget(loadDash(answers), code);
   assert.equal(error, null);
   const numbers = draws.filter((d) => d.kind === 'number');

@@ -20,7 +20,6 @@ const FOOTER = 'UTC daily bars; last bar 2026-12-07; survivors only.';
 // The table the data library lists for a name, as `/api/data` gives it.
 const listed = (name, last_ts) => ({ symbol: name, name, kind: 'series', rows: 1,
   first_ts: 1796515200, last_ts, folder: 'ALPHA Home' });
-// A fixture table as the existing fixtures build it; `overrides` replace rows or fields.
 // A fixture table as the existing fixtures build it; `overrides` replace what differs.
 const tables = (overrides = {}) => ({ ok: true, nrows: 1, truncated: false,
   rows: [{ time: '2026-12-04', aapl: null, btc_usd: null }],
@@ -178,4 +177,15 @@ test('18: trend with only null forecasts says no market has one and draws no tab
   assert.equal(r.error, null);
   assert.ok(texts(r).includes('No market has a forecast yet.'));
   assert.equal(r.draws.filter((d) => d.kind === 'table').length, 0);
+});
+
+test('18b: volatility with only null percentiles, or no universe, draws no table and says so', async () => {
+  const nulls = tables({ rows: [{ time: '2026-12-04', aapl: null, btc_usd: null }] });
+  const gone = { __error: 'no dataset named alpha_universe' };
+  for (const over of [{ '/api/data/alpha_vol_pct/rows': nulls }, { '/api/data/alpha_universe/rows': gone }]) {
+    const r = await run('alpha-home-vol', over);
+    assert.equal(r.error, null);
+    assert.ok(texts(r).includes('No market has a volatility reading yet.'), JSON.stringify(texts(r)));
+    assert.equal(r.draws.filter((d) => d.kind === 'table').length, 0);
+  }
 });
