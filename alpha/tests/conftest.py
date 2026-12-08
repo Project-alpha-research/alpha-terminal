@@ -28,6 +28,10 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     # the next test. Setting it first makes monkeypatch restore the name to "absent".
     monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", "")
     monkeypatch.delenv("ALPHA_TERMINAL_STATE_DIR")
+    # `main()` sets this name for the whole process; without a restore it would start background
+    # writes of the runs table in every test after it.
+    monkeypatch.setenv("ALPHA_TERMINAL_URL", "")
+    monkeypatch.delenv("ALPHA_TERMINAL_URL")
     return home
 
 

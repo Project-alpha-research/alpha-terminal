@@ -123,6 +123,16 @@ export const answers = {
   '/api/data/alpha_data_check/rows': tableOf([
     { time: '2026-12-07', aapl: 0, btc_usd: 0 },
   ]),
+  // The research runs table (the runs widget): the time is a key (2000-01-01 plus the run number
+  // in days), the run number is the `run` column and the market is the `m_` column that holds 1.
+  '/api/data/alpha_runs/rows': tableOf([
+    { time: '2000-01-02', run: 1, kind: 1, bars_from: 20200101, bars_to: 20221231, sharpe: 0.8,
+      dsr: 0.41, trials: 3, costs_on: 1, cost_pct: 0.1, lookahead: 0, earlier_sharpe: 0.5,
+      recent_sharpe: 1.4, m_aapl: 1, m_btc_usd: null },
+    { time: '2000-01-03', run: 2, kind: 3, bars_from: 20200101, bars_to: 20221231, sharpe: 1.2,
+      dsr: null, trials: null, costs_on: 0, cost_pct: null, lookahead: 2, earlier_sharpe: null,
+      recent_sharpe: null, m_aapl: null, m_btc_usd: 1 },
+  ]),
   '/api/screener': screenerAnswer(rows),
   '/api/news/feed': {
     events: [

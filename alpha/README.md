@@ -29,6 +29,7 @@ uv run --project alpha alpha-terminal --no-browser   # start the terminal with o
 uv run --project alpha alpha-terminal seed-home   # put the Home board on the running terminal
 uv run --project alpha alpha-terminal seed-rules   # put ALPHA's research rules into USER.md (your own text stays)
 uv run --project alpha alpha-terminal scan   # read the markets, write the Home tables and the day's Notebook page (--no-brief: no page)
+uv run --project alpha alpha-terminal runs-table   # write the Research runs table (the run ledger) for Home
 ```
 
 ## How their releases arrive

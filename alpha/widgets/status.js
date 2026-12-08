@@ -14,8 +14,10 @@ try {
   // No alpha_engine table yet, or the terminal did not answer: nothing extra to draw.
 }
 // Home tables: our tables (alpha_*) and the last UTC day each one holds.
+// alpha_runs is left out: its rows are keyed by run number written as a day in 2000, so its
+// "Last UTC day" would be a date in 2000.
 const tables = (await lse.mydata.list())
-  .filter((d) => String(d.name).startsWith("alpha_"))
+  .filter((d) => String(d.name).startsWith("alpha_") && d.name !== "alpha_runs")
   .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 if (!tables.length) {
   ui.text("No Home tables yet. Run: alpha-terminal scan", { dim: true });

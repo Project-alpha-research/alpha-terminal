@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from alpha_terminal.engine.ledger import LedgerError
+from alpha_terminal.engine.runs_table import write_runs_table
 from alpha_terminal.home.bars import (
     CleanBars,
     Pacer,
@@ -28,7 +30,7 @@ from alpha_terminal.home.bars import (
 from alpha_terminal.home.brief import write_daily_brief
 from alpha_terminal.home.momentum import momentum_tables
 from alpha_terminal.home.seed import SeedResult, seed_home
-from alpha_terminal.home.tables import TableReceipt, write_table
+from alpha_terminal.home.tables import TableError, TableReceipt, write_table
 from alpha_terminal.home.things import things_tables
 from alpha_terminal.home.trend import trend_tables
 from alpha_terminal.home.universe import Market, build_universe, universe_table
@@ -130,6 +132,10 @@ def scan(
                 notes.append(f"{name}: no market has enough history yet; table not written.")
                 continue
             tables[name] = write_table(api, name, recent)
+    try:
+        write_runs_table(api)
+    except (TableError, LedgerError) as error:
+        notes.append(f"Research runs: table not written. {error}")
     # Written last: the page is a record of the tables above, so it never holds a half-made scan.
     findings = {m.symbol: c.findings for m, c in cleaned.items() if c.findings}
     brief_id = write_daily_brief(api, done, findings, day) if brief and done else None

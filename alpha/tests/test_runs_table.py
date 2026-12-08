@@ -1,0 +1,285 @@
+"""The run ledger as a table on Home: `runs_frame`, `write_runs_table`, its command, its triggers.
+
+Expected values are literals written from the order's column table, never recomputed by the code
+under test. The real-terminal cases drive real engine calls and read the table back through the
+terminal's own rows route, as the widget does.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import threading
+from pathlib import Path
+
+import alpha_terminal.engine.runs_table as runs_table
+import pandas as pd
+import pytest
+from alpha_terminal import cli
+from alpha_terminal.cli import main
+from alpha_terminal.engine.ledger import ledger_path
+from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.engine.runs_table import (
+    MAX_RUNS,
+    TABLE,
+    refresh_in_background,
+    runs_frame,
+    write_runs_table,
+)
+from alpha_terminal.launcher import build_app
+from alpha_terminal.terminal_api import TerminalApi
+from fastapi.testclient import TestClient
+
+S = '# run: AAPL 1d\ntrades = [{"entry_i": 2, "exit_i": 5}]'
+WALK = '# run: AAPL 1d\nk = int(params.get("k", 1))\ntrades = [{"entry_i": 0, "exit_i": k}]'
+
+
+@pytest.fixture(autouse=True)
+def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    folder = tmp_path / "state"
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
+    return folder
+
+
+@pytest.fixture
+def api() -> TerminalApi:
+    return TerminalApi(client=TestClient(build_app(), base_url="http://127.0.0.1"))
+
+
+NO_COSTS = {"on": None, "pct": None, "from": None, "total": None}
+
+
+def literal(run_index: int, **fields: object) -> dict:
+    row = {
+        "run_index": run_index,
+        "kind": "run",
+        "engine_version": 7,
+        "recorded_at": "2026-12-09T14:35:59.123456+00:00",
+        "market": "AAPL|1d",
+        "bars_from": None,
+        "bars_to": None,
+        "bar_count": 10,
+        "readings": {},
+        "costs": NO_COSTS,
+        "labels": [],
+    }
+    return {**row, **fields}
+
+
+def two_rows() -> list[dict]:
+    first = literal(
+        1,
+        bars_from=1577836800,
+        bars_to=1672444800,
+        readings={
+            "sharpeRatio": 0.8,
+            "alphaDeflatedSharpe": 0.41,
+            "alphaTrialCount": 3,
+            "alphaEarlierSharpe": 0.5,
+            "alphaRecentSharpe": 1.4,
+        },
+        costs={"on": True, "pct": 0.1, "from": "default", "total": 142.0},
+    )
+    second = literal(
+        2,
+        kind="walkforward",
+        market="BTC/USD|1h",
+        readings={"alphaOosSharpe": 1.2, "alphaProbOverfit": 0.3},
+    )
+    return [first, second]
+
+
+def column(frame: pd.DataFrame, name: str) -> list[float]:
+    return [None if math.isnan(v) else v for v in frame[name].tolist()]
+
+
+def test_1_two_literal_rows_become_the_columns_of_the_order() -> None:
+    frame = runs_frame(two_rows())
+    assert list(frame.index) == [pd.Timestamp("2000-01-02"), pd.Timestamp("2000-01-03")]
+    expected = {
+        "run": [1, 2],
+        "kind": [1, 3],
+        "version": [7, 7],
+        "recorded": [20261209.1435, 20261209.1435],
+        "bars_from": [20200101, None],
+        "bars_to": [20221231, None],
+        "bars": [10, 10],
+        "tf_minutes": [1440, 60],
+        "sharpe": [0.8, 1.2],
+        "dsr": [0.41, None],
+        "trials": [3, None],
+        "pbo": [None, 0.3],
+        "perm_p": [None, None],
+        "net": [None, None],
+        "costs_on": [1.0, None],
+        "cost_pct": [0.1, None],
+        "cost_total": [142.0, None],
+        "lookahead": [None, None],
+        "earlier_sharpe": [0.5, None],
+        "recent_sharpe": [1.4, None],
+        "error": [None, None],
+        "m_AAPL": [1, None],
+        "m_BTC/USD": [None, 1],
+    }
+    assert list(frame.columns) == list(expected)
+    for name, values in expected.items():
+        assert column(frame, name) == values, name
+
+
+def test_a_market_with_no_name_is_unknown_and_a_zero_reading_is_kept() -> None:
+    row = literal(
+        1, market="|1w", readings={"sharpeRatio": 0.0, "alphaLookaheadFlags": 0}, labels=["error"]
+    )
+    frame = runs_frame([row])
+    assert column(frame, "m_unknown") == [1]
+    assert column(frame, "tf_minutes") == [10080]
+    assert column(frame, "sharpe") == [0.0]
+    assert column(frame, "lookahead") == [0]
+    assert column(runs_frame([literal(1, market="X|3h")]), "tf_minutes") == [None]
+
+
+def test_2_only_the_last_500_runs_are_kept() -> None:
+    frame = runs_frame([literal(n) for n in range(1, 601)])
+    assert len(frame) == MAX_RUNS == 500
+    assert frame["run"].iloc[0] == 101
+    assert frame["run"].iloc[-1] == 600
+
+
+def test_3_an_error_row_has_its_flag_and_no_readings() -> None:
+    frame = runs_frame([literal(1, labels=["error"])])
+    assert column(frame, "error") == [1.0]
+    for name in ("sharpe", "costs_on", "bars_from"):
+        assert math.isnan(frame[name].iloc[0]), name
+
+
+def test_4_real_engine_calls_arrive_whole_through_the_terminal(api: TerminalApi, f10) -> None:
+    engine = AlphaEngine()
+    engine.run(S, f10(), "T", "1d")
+    engine.montecarlo(S, f10(), runs=20, seed=1)
+    engine.walkforward(WALK, f10(), {"k": "1,2"}, folds=2, train=0.6)
+    receipt = write_runs_table(api)
+    assert receipt is not None
+    assert receipt.name == TABLE
+    assert receipt.rows == 3
+    answer = api.get(f"/api/data/{TABLE}/rows")
+    names = [f["name"] for f in answer["fields"]]
+    assert names[:2] == ["time", "run"]
+    assert "m_aapl" in names
+    assert [r["run"] for r in answer["rows"]] == [1, 2, 3]
+    assert [r["kind"] for r in answer["rows"]] == [1, 2, 3]
+    assert [r["m_aapl"] for r in answer["rows"]] == [1, 1, 1]
+    assert [r["time"][:10] for r in answer["rows"]] == ["2000-01-02", "2000-01-03", "2000-01-04"]
+
+
+def test_5_an_empty_ledger_writes_nothing_and_asks_nothing() -> None:
+    asked: list[str] = []
+
+    class Silent(TerminalApi):
+        def post(self, path, body):  # type: ignore[no-untyped-def]
+            asked.append(path)
+
+        def get(self, path, params=None, *, window=None):  # type: ignore[no-untyped-def]
+            asked.append(path)
+
+    assert write_runs_table(Silent(client=TestClient(build_app()))) is None
+    assert asked == []
+
+
+def test_6_the_command_says_when_the_terminal_does_not_answer(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ledger_path().parent.mkdir(parents=True)
+    ledger_path().write_text(_one_line())
+    assert main(["runs-table", "--url", "http://127.0.0.1:9"]) == 1
+    assert "does not answer" in capsys.readouterr().err
+
+
+def _one_line() -> str:
+    import json
+
+    from alpha_terminal.engine.ledger import SCHEMA
+
+    return json.dumps({**literal(1), "schema": SCHEMA}) + "\n"
+
+
+def test_the_command_says_how_many_runs_it_wrote_or_that_there_are_none(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], f10
+) -> None:
+    # The command closes its client, so each call gets a new one on the same real app.
+    app = build_app()
+    monkeypatch.setattr(
+        cli,
+        "TerminalApi",
+        lambda url: TerminalApi(client=TestClient(app, base_url="http://127.0.0.1")),
+    )
+    assert main(["runs-table"]) == 0
+    assert capsys.readouterr().out == "No research runs in the ledger yet.\n"
+    AlphaEngine().run(S, f10(), "T", "1d")
+    assert main(["runs-table"]) == 0
+    assert capsys.readouterr().out == "Research runs table: 1 runs written.\n"
+
+
+def join_new(before: set[threading.Thread]) -> None:
+    """Wait for the background writes the test started, and no other thread."""
+    for thread in set(threading.enumerate()) - before:
+        thread.join(timeout=10)
+
+
+def test_7_without_the_launcher_address_no_thread_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ALPHA_TERMINAL_URL", raising=False)
+    before = threading.active_count()
+    refresh_in_background()
+    assert threading.active_count() == before
+    monkeypatch.setenv("ALPHA_TERMINAL_URL", "")
+    refresh_in_background()
+    assert threading.active_count() == before
+
+
+def test_8_each_outside_call_starts_one_write_and_an_inner_run_none(
+    monkeypatch: pytest.MonkeyPatch, f10
+) -> None:
+    monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
+    calls: list[str] = []
+    monkeypatch.setattr(runs_table, "write_runs_table", lambda api: calls.append("write"))
+    before = set(threading.enumerate())
+    engine = AlphaEngine()
+    engine.run(S, f10(), "T", "1d")
+    engine.walkforward(WALK, f10(), {"k": "1,2"}, folds=2, train=0.6)
+    join_new(before)
+    assert calls == ["write", "write"]
+
+
+def test_a_failed_background_write_is_logged_and_never_raised(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, f10
+) -> None:
+    monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
+    before = set(threading.enumerate())
+    with caplog.at_level("WARNING", logger="alpha_terminal"):
+        result = AlphaEngine().run(S, f10(), "T", "1d")
+        join_new(before)
+    assert result.stats["totalTrades"] == 1
+    assert "does not answer" in caplog.text
+
+
+def test_9_main_leaves_the_address_of_the_terminal_it_starts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ALPHA_TERMINAL_URL", raising=False)
+    monkeypatch.setattr(cli.uvicorn, "run", lambda *a, **k: None)
+    assert main(["--no-browser", "--port", "7799"]) == 0
+    assert os.environ["ALPHA_TERMINAL_URL"] == "http://127.0.0.1:7799"
+
+
+def test_9b_a_test_that_sets_nothing_never_sees_the_address_of_an_earlier_one() -> None:
+    assert "ALPHA_TERMINAL_URL" not in os.environ
+
+
+def test_13_a_damaged_ledger_is_one_sentence_and_no_traceback(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ledger_path().parent.mkdir(parents=True)
+    ledger_path().write_text("not json\n")
+    assert main(["runs-table", "--url", "http://127.0.0.1:9"]) == 1
+    err = capsys.readouterr().err
+    assert "is damaged at line 1" in err
+    assert "Traceback" not in err
