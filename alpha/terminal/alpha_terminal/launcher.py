@@ -27,6 +27,7 @@ from starlette.routing import Mount, Route
 from starlette.types import Receive, Scope, Send
 
 import alpha_terminal
+from alpha_terminal.assistant_data import front_routes
 
 DEFAULT_HOME_VIEW = "workspace/sub-ws-dash"
 
@@ -108,6 +109,7 @@ def build_app() -> FastAPI:
     app.state.alpha_engine = state = engine_state(app)
     upstream_base = _read_upstream_base()
     home_view = os.environ.get("ALPHA_TERMINAL_HOME_VIEW") or DEFAULT_HOME_VIEW
+    fronts = front_routes(app)
     root = Route("/", endpoint=_Root(_ui_app(app), home_view), methods=["GET"])
 
     def health() -> dict[str, object]:
@@ -133,5 +135,5 @@ def build_app() -> FastAPI:
     app.add_api_route("/api/update/status", update_status, methods=["GET"])
     added = routes[before:]
     del routes[before:]
-    routes[0:0] = [*added, root]
+    routes[0:0] = [*added, root, *fronts]
     return app

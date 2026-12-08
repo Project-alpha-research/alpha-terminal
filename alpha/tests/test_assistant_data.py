@@ -1,0 +1,233 @@
+"""A test on a market that is not in My Data runs on LSE market data, through the launcher's routes.
+
+Two seams: `choose_provider` as a pure function, and HTTP through the built app. The `lse`
+provider is replaced by one that records what it was asked, so no case touches the network.
+"""
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from alpha_terminal.assistant_data import choose_provider
+from alpha_terminal.launcher import build_app
+from fastapi.testclient import TestClient
+from lse_terminal.engine import server
+from lse_terminal.providers import userdata
+
+NOTE = "LSE market data (My Data has no dataset named 'SPY')"
+ONE_TRADE = 'trades = [{"entry_i": 2, "exit_i": 5}]'
+WALK = 'k = int(params.get("k", 1))\ntrades = [{"entry_i": 0, "exit_i": k}]'
+CSV = "time,open,high,low,close,volume\n" + "".join(
+    f"2020-01-{day:02d},{100 + day},{102 + day},{98 + day},{101 + day},1000\n"
+    for day in range(1, 11)
+)
+
+
+class Recorder:
+    name = "lse"
+
+    def __init__(self, bars: pd.DataFrame) -> None:
+        self.bars = bars
+        self.asked: list[tuple[str, str]] = []
+
+    def configured(self) -> bool:
+        return True
+
+    def candles(self, symbol: str, timeframe: str, **kwargs) -> pd.DataFrame:
+        self.asked.append((symbol, timeframe))
+        return self.bars
+
+
+@pytest.fixture(autouse=True)
+def _own_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LSE_TERMINAL_CONFIG_DIR", str(tmp_path / "config"))
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
+
+
+@pytest.fixture()
+def lse(f10) -> Recorder:
+    # Sixty bars: a walk-forward needs room for its folds.
+    first = f10()
+    shifted = [first.assign(ts=first["ts"] + 10 * 86400 * part) for part in range(6)]
+    bars = pd.concat(shifted)
+    return Recorder(bars.reset_index(drop=True))
+
+
+@pytest.fixture()
+def client(lse: Recorder) -> TestClient:
+    app = build_app()
+    app.state.registry.register(lse)
+    return TestClient(app, base_url="http://127.0.0.1")
+
+
+def body(**changes) -> dict:
+    return {
+        "provider": "userdata",
+        "symbol": "SPY",
+        "timeframe": "1d",
+        "script": ONE_TRADE,
+        **changes,
+    }
+
+
+# --- choose_provider -------------------------------------------------------------------------
+
+
+def test_a_symbol_missing_from_my_data_moves_to_lse_and_leaves_the_input_alone() -> None:
+    given = {"provider": "userdata", "symbol": "SPY"}
+    before = copy.deepcopy(given)
+    chosen = choose_provider(given, set())
+    assert chosen["provider"] == "lse"
+    assert chosen["options"]["alpha_data_source"] == NOTE
+    assert chosen["symbol"] == "SPY"
+    assert given == before
+
+
+def test_the_other_options_are_kept() -> None:
+    chosen = choose_provider(
+        {"provider": "userdata", "symbol": "SPY", "options": {"from": "2020-01-01"}}, set()
+    )
+    assert chosen["options"] == {"from": "2020-01-01", "alpha_data_source": NOTE}
+
+
+def test_a_symbol_in_my_data_stays_there() -> None:
+    given = {"provider": "userdata", "symbol": "SPY"}
+    assert choose_provider(given, {"SPY"}) == given
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        {"provider": "lse", "symbol": "SPY"},
+        {"symbol": "SPY"},
+        {"provider": "userdata", "symbol": ""},
+        {"provider": "userdata", "symbol": 7},
+        {"provider": "userdata"},
+        {"provider": "userdata", "symbol": "SPY", "options": "not a dict"},
+    ],
+)
+def test_every_other_body_is_handed_on_unchanged(given: dict) -> None:
+    assert choose_provider(given, set()) == given
+
+
+# --- over HTTP -------------------------------------------------------------------------------
+
+
+def test_a_backtest_on_a_market_not_in_my_data_runs_on_lse(
+    client: TestClient, lse: Recorder
+) -> None:
+    res = client.post("/api/backtest", json=body())
+    assert res.status_code == 200, res.text
+    assert lse.asked == [("SPY", "1d")]
+    assert res.json()["stats"]["alphaEngine"] == "ALPHA honest"
+
+
+def test_a_backtest_on_a_dataset_in_my_data_stays_in_my_data(
+    client: TestClient, lse: Recorder
+) -> None:
+    userdata.import_csv("SPY", CSV)
+    res = client.post("/api/backtest", json=body())
+    assert res.status_code == 200, res.text
+    assert lse.asked == []
+
+
+def test_the_dataset_imported_while_the_terminal_runs_is_seen(
+    client: TestClient, lse: Recorder
+) -> None:
+    assert client.post("/api/backtest", json=body()).status_code == 200
+    userdata.import_csv("SPY", CSV)
+    assert client.post("/api/backtest", json=body()).status_code == 200
+    assert lse.asked == [("SPY", "1d")]
+
+
+@pytest.mark.parametrize(
+    ("path", "extra"),
+    [
+        ("/api/backtest/montecarlo", {"runs": 20}),
+        ("/api/backtest/walkforward", {"script": WALK, "params": {"k": "1,2"}, "folds": 2}),
+    ],
+)
+def test_monte_carlo_and_walk_forward_run_on_lse_too(
+    client: TestClient, lse: Recorder, path: str, extra: dict
+) -> None:
+    res = client.post(path, json=body(**extra))
+    assert res.status_code == 200, res.text
+    assert lse.asked == [("SPY", "1d")]
+
+
+def test_the_note_reaches_the_engine_in_the_options(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[dict] = []
+    engine = server.Registry.engine
+
+    def spy(self, name):
+        found = engine(self, name)
+        run = found.run
+
+        def recording(script, candles, symbol, timeframe, options=None, **kwargs):
+            seen.append(dict(options or {}))
+            return run(script, candles, symbol, timeframe, options=options, **kwargs)
+
+        found.run = recording
+        return found
+
+    monkeypatch.setattr(server.Registry, "engine", spy)
+    assert (
+        client.post("/api/backtest", json=body(options={"from": "2020-01-01"})).status_code == 200
+    )
+    assert seen == [{"from": "2020-01-01", "alpha_data_source": NOTE}]
+
+
+def outcome(client: TestClient, content: bytes) -> tuple:
+    # Their route raises on bytes that are not UTF-8; whatever it does, the front route must do too.
+    try:
+        res = client.post("/api/backtest", content=content)
+    except UnicodeDecodeError as error:
+        return ("raised", type(error).__name__)
+    return (res.status_code, res.text)
+
+
+@pytest.mark.parametrize("content", [b"not json", b"[1, 2]", b"\xff\xfe"])
+def test_a_body_that_is_not_a_json_object_gets_their_own_answer(
+    client: TestClient, content: bytes
+) -> None:
+    theirs = TestClient(server.create_app(), base_url="http://127.0.0.1")
+    assert outcome(client, content) == outcome(theirs, content)
+    assert outcome(theirs, content)[0] != 200
+
+
+def test_their_guard_covers_the_front_route(client: TestClient, lse: Recorder) -> None:
+    res = client.post("/api/backtest", json=body(), headers={"Host": "evil.example"})
+    assert res.status_code == 403
+    assert lse.asked == []
+
+
+def test_a_foreign_origin_is_refused_as_their_route_refuses_it(
+    client: TestClient, lse: Recorder
+) -> None:
+    headers = {"Origin": "http://evil.example"}
+    theirs = TestClient(server.create_app(), base_url="http://127.0.0.1")
+    base = theirs.post("/api/backtest", json=body(), headers=headers)
+    ours = client.post("/api/backtest", json=body(), headers=headers)
+    assert base.status_code == 403
+    assert (ours.status_code, ours.text) == (base.status_code, base.text)
+    assert lse.asked == []
+
+
+def test_a_moved_route_of_theirs_stops_the_build_with_a_plain_sentence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_app = server.create_app
+
+    def without_backtest():
+        app = create_app()
+        app.router.routes[:] = [r for r in app.routes if getattr(r, "path", "") != "/api/backtest"]
+        return app
+
+    monkeypatch.setattr(server, "create_app", without_backtest)
+    with pytest.raises(RuntimeError, match="/api/backtest"):
+        build_app()
