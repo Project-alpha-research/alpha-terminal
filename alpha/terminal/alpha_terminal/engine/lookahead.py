@@ -30,6 +30,8 @@ import pandas as pd
 from lse_terminal.backtest.contract import BacktestError, Trade
 from lse_terminal.backtest.runner import PythonRunner
 
+from alpha_terminal.engine.datastore import RecordedDatasets
+
 if TYPE_CHECKING:
     from datetime import datetime
 
@@ -77,8 +79,14 @@ def _same(a: object, b: object) -> bool:
     return a == b
 
 
+def _order(row: tuple) -> tuple:
+    # Every column takes part, with a nan at a fixed place: rows that tie on their first columns
+    # (two entries on one bar) would otherwise keep the order of their exits, which may move.
+    return tuple((1, 0.0) if isinstance(v, float) and math.isnan(v) else (0, v) for v in row)
+
+
 def _equal(first: Sequence[tuple], second: Sequence[tuple]) -> bool:
-    ordered = [sorted(rows, key=lambda row: row[:2]) for rows in (first, second)]
+    ordered = [sorted(rows, key=_order) for rows in (first, second)]
     if len(ordered[0]) != len(ordered[1]):
         return False
     return all(
@@ -157,6 +165,7 @@ def check(
     `base` count; it defaults to `df`. A flag names the row of `df`.
     """
     seen = df if seen is None else seen
+    fresh = datasets.fresh if isinstance(datasets, RecordedDatasets) else lambda: datasets
     points = cut_points((t._entry_i for t in base), k)
     flags: list[tuple[int, str]] = []
     errors = 0
@@ -168,7 +177,7 @@ def check(
         tests = (("A", df.iloc[: row + 1].copy(), _moved_by_a), ("B", _hide(df, row), _moved_by_b))
         for name, frame, moved in tests:
             try:
-                raw, _ = runner._execute(script, frame, params, datasets, timeout)
+                raw, _ = runner._execute(script, frame, params, fresh(), timeout)
                 rerun = PythonRunner._normalize(runner, raw, frame)
             # ValueError, TypeError, KeyError and OverflowError: their reader of trades raises
             # them on a rerun that returns a bar or a price it cannot read. SystemExit: a guard

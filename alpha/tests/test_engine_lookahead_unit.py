@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.lookahead import cut_points
@@ -253,3 +254,57 @@ def test_an_infinite_bar_number_on_a_rerun_is_an_error_not_a_crash(
     stats = run(script, walk400)
     assert stats["alphaLookaheadErrors"] >= 1
     assert stats["alphaLookaheadFlags"] == 0
+
+
+# Two entries on one bar with unequal sizes. Each exit waits for a close, so after the cut bar the
+# order of the two exits can swap; the entries themselves are clean, since the exit rule reads the
+# entry bar's close only after that close is known.
+_TWO_SIZES = """
+trades = []
+for b in range(20, len(df) - 10, 25):
+    long_wait = 3 if df.close[b] > df.open[b] else 6
+    trades.append({"entry_i": b, "exit_i": b + long_wait, "qty": 2.0})
+    trades.append({"entry_i": b, "exit_i": b + 5, "qty": 1.0})
+"""
+
+
+def test_two_entries_of_unequal_size_on_one_bar_are_not_flagged_when_their_exits_swap(
+    walk400, state
+) -> None:
+    stats = run(_TWO_SIZES, walk400)
+    assert stats["alphaLookaheadChecked"] == 8
+    assert stats["alphaLookaheadFlags"] == 0
+    assert stats["alphaLookaheadErrors"] == 0
+
+
+# A correct lag of a side dataset, written in place. Their map hands out the same frame to every
+# run, so the reruns must be given the frame as the script first read it.
+_LAG_IN_PLACE = """
+x = data["SIDE"]
+x["value"] = x["value"].shift(1)
+v = x["value"].to_numpy()
+trades = [{"entry_i": i + 1, "exit_i": i + 2} for i in range(1, len(df) - 2) if v[i] > 0]
+"""
+_SET_INDEX_IN_PLACE = """
+x = data["SIDE"]
+x.set_index("time", inplace=True)
+v = x["value"].to_numpy()
+trades = [{"entry_i": i + 1, "exit_i": i + 2} for i in range(1, len(df) - 2) if v[i] > 0]
+"""
+
+
+@pytest.mark.parametrize("script", [_LAG_IN_PLACE, _SET_INDEX_IN_PLACE], ids=["lag", "set_index"])
+def test_a_side_dataset_the_script_edits_in_place_is_given_unedited_to_each_rerun(
+    walk400, state, tmp_path: Path, script: str
+) -> None:
+    values = np.random.default_rng(3).normal(0, 1, len(walk400))
+    path = tmp_path / "side.csv"
+    pd.DataFrame({"time": walk400["ts"] * 1000, "value": values}).to_csv(path, index=False)
+    result = AlphaEngine().run(
+        script, walk400, "T", "1d", dict(OPTIONS), data_files={"SIDE": str(path)}
+    )
+    stats = result.stats
+    assert stats["alphaLookaheadChecked"] == 8
+    assert stats["alphaLookaheadFlags"] == 0
+    assert stats["alphaLookaheadErrors"] == 0
+    assert "Side datasets were not cut for the look-ahead check." in stats["alphaNotes"]
