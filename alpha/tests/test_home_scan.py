@@ -1,7 +1,13 @@
-"""`alpha-terminal scan`, tested over HTTP against the real terminal app in process."""
+"""`alpha-terminal scan`, tested over HTTP against a fake terminal in front of the real app.
+
+The fake answers `/api/candles` from a dict of symbol to rows (LSE needs a key, and a test never
+holds one) and hands every other call to the real terminal app in process, so the seed, import and
+rows answers are the real ones.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -11,17 +17,80 @@ import pytest
 from alpha_terminal import cli
 from alpha_terminal.cli import main
 from alpha_terminal.home import scan as scan_module
-from alpha_terminal.home.scan import last_completed_day, scan
+from alpha_terminal.home import universe as universe_module
+from alpha_terminal.home.bars import Pacer
+from alpha_terminal.home.scan import ScanError, last_completed_day, scan
+from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
-from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 
 NOW = datetime(2026, 12, 8, 0, 30, tzinfo=UTC)
+MON = 1796601600  # 2026-12-07 00:00 UTC
+Rows = list[list[float]]
 
 
 @pytest.fixture()
 def http() -> TestClient:
     return TestClient(build_app(), base_url="http://127.0.0.1")
+
+
+def weekday_rows(count: int = 320) -> Rows:
+    """Clean completed bars: weekdays, the last one Monday 2026-12-07."""
+    days = pd.bdate_range(end="2026-12-07", periods=count)
+    return [[d.timestamp(), 10.0, 11.0, 9.0, 10.0, 1.0] for d in days]
+
+
+def with_duplicate(rows: Rows) -> Rows:
+    return [*rows, [*rows[-1][:4], 10.5, 1.0]]
+
+
+Answer = Rows | int | Exception
+
+
+def terminal(
+    http: TestClient, candles: Callable[[str], Answer] | dict[str, Answer]
+) -> tuple[TerminalApi, list[str]]:
+    """A terminal that answers candles itself and everything else through the real app."""
+    asked: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/api/candles":
+            real = http.request(
+                request.method,
+                request.url.raw_path.decode(),
+                content=request.content,
+                headers={
+                    k: v for k, v in request.headers.items() if k not in ("host", "content-length")
+                },
+            )
+            return httpx.Response(real.status_code, content=real.content, headers=real.headers)
+        symbol = request.url.params["symbol"]
+        asked.append(symbol)
+        answer = candles(symbol) if callable(candles) else candles[symbol]
+        if isinstance(answer, Exception):
+            raise answer
+        if isinstance(answer, int):
+            return httpx.Response(answer, json={"detail": "no bars"})
+        return httpx.Response(200, json={"candles": answer})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://127.0.0.1")
+    return TerminalApi(client=client), asked
+
+
+class Quiet:
+    """A clock that stands still and a sleep that does not sleep."""
+
+    def pacer(self) -> Pacer:
+        return Pacer(clock=lambda: 0.0, sleep=lambda _s: None)
+
+
+def three_markets(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        universe_module,
+        "default_markets",
+        lambda: [Market("AAA", "stock"), Market("BBB", "stock"), Market("CCC", "stock")],
+    )
 
 
 @pytest.fixture()
@@ -41,8 +110,8 @@ def test_the_last_completed_day_is_the_utc_day_before() -> None:
 
 
 def test_a_scan_writes_the_markets_table(http: TestClient, state: Path) -> None:
-    api = TerminalApi(client=http)
-    report = scan(api, now=NOW, state=state)
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
     assert report.seed.action == "created"
     assert report.markets == 40
     receipt = report.tables["alpha_universe"]
@@ -57,16 +126,17 @@ def test_a_scan_writes_the_markets_table(http: TestClient, state: Path) -> None:
 
 
 def test_a_second_scan_changes_nothing(http: TestClient, state: Path) -> None:
-    api = TerminalApi(client=http)
-    scan(api, now=NOW, state=state)
-    again = scan(api, now=NOW, state=state)
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    again = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
     assert again.seed.action == "unchanged"
     assert api.get("/api/data/alpha_universe/rows")["nrows"] == 1
 
 
 @pytest.fixture()
 def in_process(http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cli, "TerminalApi", lambda *a, **k: TerminalApi(client=http))
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    monkeypatch.setattr(cli, "TerminalApi", lambda *a, **k: api)
 
     class Frozen(datetime):
         @classmethod
@@ -97,3 +167,75 @@ def test_the_command_says_plainly_when_the_terminal_does_not_answer(
     err = capsys.readouterr().err
     assert "does not answer" in err
     assert "Traceback" not in err
+
+
+def test_a_scan_writes_a_data_check_and_skips_a_market_lse_has_no_bars_for(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    api, _ = terminal(
+        http, {"AAA": weekday_rows(), "BBB": with_duplicate(weekday_rows()), "CCC": 404}
+    )
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    check = report.tables["alpha_data_check"]
+    assert (check.rows, check.columns, check.last.isoformat()) == (1, ("aaa", "bbb"), "2026-12-07")
+    row = api.get("/api/data/alpha_data_check/rows")["rows"][0]
+    assert (row["aaa"], row["bbb"]) == (0.0, 1.0)
+    assert len(report.skipped) == 1
+    assert report.skipped[0].startswith("CCC: LSE gave no daily bars (")
+    assert report.skipped[0].endswith("); left out.")
+    assert report.findings == {"BBB": 1}
+
+
+def test_a_scan_writes_the_last_500_rows_of_a_reading_table(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    probe = pd.DataFrame({"x": range(600)}, index=pd.date_range("2025-01-01", periods=600))
+    monkeypatch.setattr(scan_module, "READINGS", [lambda _panel, _done: {"alpha_probe": probe}])
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    receipt = report.tables["alpha_probe"]
+    assert receipt.rows == 500
+    assert receipt.first == probe.index[-500].date()
+    assert receipt.last == probe.index[-1].date()
+
+
+def test_a_reading_gets_the_full_tables_of_the_readings_before_it(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    first = pd.DataFrame({"x": range(600)}, index=pd.date_range("2025-01-01", periods=600))
+    seen: dict[str, int] = {}
+
+    def second(panel, done):
+        seen["rows"] = len(done["alpha_first"])
+        seen["markets"] = len(panel.close.columns)
+        return {}
+
+    monkeypatch.setattr(scan_module, "READINGS", [lambda _p, _d: {"alpha_first": first}, second])
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert seen == {"rows": 600, "markets": 3}
+
+
+def test_a_scan_with_no_bars_for_any_market_says_so(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    api, _ = terminal(http, lambda _s: 502)
+    with pytest.raises(ScanError) as error:
+        scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert str(error.value).startswith("LSE gave no daily bars for any market")
+
+
+def test_a_scan_stops_when_the_terminal_stops_answering(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    down = httpx.ConnectError("refused", request=httpx.Request("GET", "http://127.0.0.1"))
+    api, asked = terminal(http, lambda _s: down)
+    with pytest.raises(TerminalApiError) as error:
+        scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert error.value.status is None
+    assert asked == ["AAA"]

@@ -3,21 +3,38 @@
 Why it is built this way: one command makes the board current first (`seed_home`), then writes
 each table, so the board never draws tables its own version does not know. Later orders add bars
 and readings as further steps of `scan`. A table is stamped with the last completed UTC day, since
-the day still forming is never read.
+the day still forming is never read. Readings are plain functions in `READINGS`, so a later order
+adds one without touching the scan; each gets the panel and the full tables earlier readings made,
+and only the last `TABLE_ROWS` rows of each are written, so a table stays small enough to draw.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
 
+from alpha_terminal.home.bars import (
+    CleanBars,
+    Pacer,
+    Panel,
+    build_panel,
+    clean_daily_bars,
+    fetch_daily_bars,
+)
 from alpha_terminal.home.seed import SeedResult, seed_home
 from alpha_terminal.home.tables import TableReceipt, write_table
-from alpha_terminal.home.universe import build_universe, universe_table
-from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.home.universe import Market, build_universe, universe_table
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
+
+# A reading gets the panel and the full-history tables the readings before it returned.
+Reading = Callable[[Panel, Mapping[str, pd.DataFrame]], dict[str, pd.DataFrame]]
+READINGS: list[Reading] = []
+# The board draws recent rows; readings compute on the full history before they are cut.
+TABLE_ROWS = 500
 
 
 class ScanError(RuntimeError):
@@ -30,6 +47,7 @@ class ScanReport:
     markets: int
     tables: dict[str, TableReceipt]
     skipped: list[str]
+    findings: dict[str, int]
 
 
 def last_completed_day(now: datetime) -> pd.Timestamp:
@@ -40,21 +58,67 @@ def last_completed_day(now: datetime) -> pd.Timestamp:
     return today - pd.Timedelta(days=1)
 
 
-def scan(api: TerminalApi, *, now: datetime | None = None, state: Path | None = None) -> ScanReport:
+def _read_bars(
+    api: TerminalApi,
+    markets: tuple[Market, ...],
+    now: datetime,
+    pacer: Pacer,
+) -> tuple[dict[Market, CleanBars], list[str]]:
+    cleaned: dict[Market, CleanBars] = {}
+    skipped: list[str] = []
+    for market in markets:
+        try:
+            raw = fetch_daily_bars(api, market.symbol, pacer)
+        except TerminalApiError as error:
+            if error.status is None:
+                raise  # the terminal itself is gone; the next market would fail the same way
+            skipped.append(f"{market.symbol}: LSE gave no daily bars ({error}); left out.")
+            continue
+        cleaned[market] = clean_daily_bars(raw, market.asset_class, now)
+    return cleaned, skipped
+
+
+def scan(
+    api: TerminalApi,
+    *,
+    now: datetime | None = None,
+    state: Path | None = None,
+    pacer: Pacer | None = None,
+) -> ScanReport:
     seed = seed_home(api, state)
     universe = build_universe(api)
     if not universe.markets:
         raise ScanError("No market to read: your watchlist and the default list are empty.")
-    day = last_completed_day(now if now is not None else datetime.now(UTC))
-    receipt = write_table(
-        api,
-        "alpha_universe",
-        universe_table(universe.markets, day),
-        title="Home: markets read",
+    now = now if now is not None else datetime.now(UTC)
+    day = last_completed_day(now)
+    tables = {
+        "alpha_universe": write_table(
+            api,
+            "alpha_universe",
+            universe_table(universe.markets, day),
+            title="Home: markets read",
+        )
+    }
+    cleaned, skipped = _read_bars(api, universe.markets, now, pacer or Pacer())
+    if not cleaned:
+        raise ScanError("LSE gave no daily bars for any market. Check the terminal's data key.")
+    check = pd.DataFrame(
+        [{m.symbol: float(c.findings) for m, c in cleaned.items()}],
+        index=pd.DatetimeIndex([day]),
     )
+    receipt = write_table(api, "alpha_data_check", check, title="Home: data check")
+    tables[receipt.name] = receipt
+    panel = build_panel(cleaned)
+    done: dict[str, pd.DataFrame] = {}
+    for reading in READINGS:
+        made = reading(panel, done)
+        done.update(made)
+        for name, frame in made.items():
+            tables[name] = write_table(api, name, frame.tail(TABLE_ROWS))
     return ScanReport(
         seed=seed,
         markets=len(universe.markets),
-        tables={receipt.name: receipt},
-        skipped=list(universe.skipped),
+        tables=tables,
+        skipped=[*universe.skipped, *skipped],
+        findings={m.symbol: c.findings for m, c in cleaned.items() if c.findings},
     )
