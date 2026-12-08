@@ -19,6 +19,17 @@ WIDGETS_DIR = Path(__file__).resolve().parents[3] / "widgets"
 COMMON_TOKEN = "/*__ALPHA_COMMON__*/"
 _LEFT_OVER = "__ALPHA_"
 
+# Copies of the limits in their `dashClean` (dash.js). A board past them is cut or changed
+# by their dashboard without a word, so it fails here first. A Node test proves the copies agree.
+DASH_CODE_MAX = 60000
+DASH_COLS = 12
+DASH_MIN_W = 3
+DASH_MIN_H = 3
+DASH_MAX_H = 14
+DASH_EVERY = (0, 5, 15, 30, 60, 300, 900)
+DASH_MAX_WIDGETS = 60
+_ID_MAX, _TITLE_MAX, _NAME_MAX = 40, 80, 40
+
 
 class BoardError(RuntimeError):
     """The board cannot be built from the widget files."""
@@ -73,7 +84,59 @@ def build_board() -> dict:
                 "every": entry["every"],
             }
         )
-    return {"id": spec["id"], "name": spec["name"], "widgets": widgets}
+    board = {"id": spec["id"], "name": spec["name"], "widgets": widgets}
+    _check_limits(board)
+    return board
+
+
+def _too_long(what: str, text: str, most: int) -> None:
+    if len(text) > most:
+        raise BoardError(
+            f"The Home board cannot be built: {what} is too long ({len(text)} characters; "
+            f"their dashboard keeps {most})."
+        )
+
+
+def _check_widget(widget: Mapping) -> None:
+    name = widget["id"]
+    _too_long(f"the widget id {name!r}", name, _ID_MAX)
+    _too_long(f"the title of {name}", widget["title"], _TITLE_MAX)
+    if len(widget["code"]) > DASH_CODE_MAX:
+        raise BoardError(
+            f"The Home board cannot be built: the code of {name} has {len(widget['code'])} "
+            f"characters; their dashboard keeps {DASH_CODE_MAX}."
+        )
+    if not (DASH_MIN_W <= widget["w"] <= DASH_COLS and DASH_MIN_H <= widget["h"] <= DASH_MAX_H):
+        raise BoardError(
+            f"The Home board cannot be built: the size of {name} is {widget['w']} by "
+            f"{widget['h']}; width runs {DASH_MIN_W} to {DASH_COLS}, height {DASH_MIN_H} to "
+            f"{DASH_MAX_H}."
+        )
+    if widget["every"] not in DASH_EVERY:
+        raise BoardError(
+            f"The Home board cannot be built: the refresh of {name} is {widget['every']} "
+            f"seconds; their dashboard offers {', '.join(map(str, DASH_EVERY))}."
+        )
+
+
+def _check_limits(board: Mapping) -> None:
+    _too_long("the board name", board["name"], _NAME_MAX)
+    _too_long("the board id", board["id"], _ID_MAX)
+    widgets = board["widgets"]
+    if len(widgets) > DASH_MAX_WIDGETS:
+        raise BoardError(
+            f"The Home board cannot be built: it has {len(widgets)} widgets; their dashboard "
+            f"keeps {DASH_MAX_WIDGETS}."
+        )
+    # Their dashboard gives a repeated id a new random one, so a stored widget would lose its id.
+    seen = {board["id"]}
+    for widget in widgets:
+        if widget["id"] in seen:
+            raise BoardError(
+                f"The Home board cannot be built: two entries share the id {widget['id']!r}."
+            )
+        seen.add(widget["id"])
+        _check_widget(widget)
 
 
 def board_hash(board: Mapping) -> str:
