@@ -13,8 +13,8 @@ order mattered to this script; it does not say the edge survives costs, other ma
 
 Paths are drawn and compounded in chunks, because their route accepts up to 100,000 runs and a
 thousand runs of 50,000 hourly returns would need several gigabytes in one array. Everything here
-is a reading: nothing refuses or withholds a result, and an input that cannot be read is skipped
-with a plain sentence.
+is a reading: a rerun that fails scores 0.0 and is counted, a seed of any sign is taken, and an
+input that cannot be read is skipped with a plain sentence.
 """
 
 from __future__ import annotations
@@ -45,6 +45,11 @@ NOT_COMPUTED = "not computed: fewer than three bars of equity"
 NOT_COMPUTED_NOTE = (
     "Monte Carlo paths not computed: the run has fewer than three bars of equity to resample."
 )
+
+
+def stream_seed(seed: int) -> int:
+    """Their engine takes any integer as a seed; numpy's generators take only non-negative ones."""
+    return int(seed) & 0xFFFFFFFFFFFFFFFF
 
 
 def mean_block(n: int) -> float:
@@ -88,7 +93,7 @@ def bootstrap_paths(returns: np.ndarray, capital: float, runs: int, seed: int) -
             **readings,
             "alphaResampled": NOT_COMPUTED,
         }
-    rng = np.random.default_rng(int(seed))
+    rng = np.random.default_rng(stream_seed(seed))
     size = max(1, CHUNK_CELLS // n)
     finals, drawdowns = [], []
     try:
@@ -134,7 +139,7 @@ def permutation_p(
     script: str,
     df: pd.DataFrame,
     params: dict,
-    datasets: Mapping,
+    data_files: dict | None,
     timeout: float,
     n_perms: int,
     seed: int,
@@ -144,7 +149,8 @@ def permutation_p(
     """`(p_value, observed Sharpe, permutations run, reruns that failed)`.
 
     The cost rate is the base run's, read from the call state; `capital` only matters to a script
-    that sizes its own trades.
+    that sizes its own trades. Each rerun reads the side datasets afresh: their map hands out one
+    cached frame, so a script that edits it in place would pass its edit to every later rerun.
     """
     base_sharpe = sharpe(current().returns)
     if n_perms == 0:
@@ -158,10 +164,15 @@ def permutation_p(
         for name in ("open", "high", "low", "close"):
             frame[name] = getattr(bars, name)
         try:
+            datasets = PythonRunner._load_datasets(data_files)
             raw, _ = runner._execute(script, frame, params, datasets, timeout)
             trades = PythonRunner._normalize(runner, raw, frame)
             curve = account(trades, frame, capital, rate).equity_curve
-        except BacktestError:
+        # The same list as the look-ahead check: their reader of trades raises ValueError,
+        # TypeError, KeyError and OverflowError on a bar or price it cannot read (a script that
+        # finds no entry on shuffled bars), and `sys.exit()` raises SystemExit, which their
+        # runner does not catch.
+        except (BacktestError, ValueError, TypeError, KeyError, OverflowError, SystemExit):
             errors += 1
             return 0.0
         return sharpe(returns_of(np.array([e for _, e in curve], dtype="float64")))
@@ -170,7 +181,7 @@ def permutation_p(
         bars = OHLC(
             *(df[name].to_numpy(dtype="float64") for name in ("open", "high", "low", "close"))
         )
-        found = permutation_test(bars, score, n_perms=n_perms, seed=seed)
+        found = permutation_test(bars, score, n_perms=n_perms, seed=stream_seed(seed))
     except DataError as error:
         note(f"The permutation test was skipped: {error}.")
         return 1.0, base_sharpe, 0, 0
@@ -197,7 +208,7 @@ def monte_carlo(
         script,
         df,
         options.get("params") or {},
-        PythonRunner._load_datasets(data_files),
+        data_files,
         float(options.get("timeout") or _DEFAULT_TIMEOUT),
         n_perms,
         int(seed),
