@@ -23,6 +23,7 @@ uv sync --project alpha                                   # make the environment
 uv run --project alpha python alpha/scripts/gate.py check    # ruff, our tests, the upstream guard
 uv run --project alpha python alpha/scripts/gate.py upstream # the upstream guard alone
 uv run --project alpha lset --no-browser                  # start their terminal from this checkout
+uv run --project alpha alpha-terminal --no-browser   # start the terminal with our defaults
 ```
 
 ## How their releases arrive
