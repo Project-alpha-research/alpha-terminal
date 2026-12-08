@@ -42,3 +42,24 @@ async function alphaUniverse(lse) {
   const table = await lse.mydata.rows("alpha_universe");
   return new Set((table.fields || []).map((f) => f.name).filter((name) => name !== "time"));
 }
+
+// The last row of a table (as `lse.mydata.rows` gives it) whose `field` holds a value, as
+// {value, time}. A market has no row on days it did not trade, so "the last row" is not enough.
+function alphaLatest(table, field) {
+  for (let i = table.rows.length - 1; i >= 0; i--) {
+    const row = table.rows[i];
+    if (row[field] != null) return { value: row[field], time: row.time };
+  }
+  return null;
+}
+
+// The rows of one of our tables, or null when the scan has not written it yet. Any other failure
+// stays an error, so a broken terminal is not shown as "no table yet".
+async function alphaTable(lse, name) {
+  try {
+    return await lse.mydata.rows(name);
+  } catch (e) {
+    if (String((e && e.message) || e).includes("no dataset named")) return null;
+    throw e;
+  }
+}

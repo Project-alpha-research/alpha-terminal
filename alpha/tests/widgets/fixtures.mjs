@@ -50,9 +50,30 @@ export const answers = {
       first_ts: 1796601600, last_ts: 1796601600, folder: 'My files' },
   ],
   '/api/data/alpha_universe/rows': {
-    ok: true, nrows: 1, truncated: false, rows: [{ time: '2026-12-07', aapl: 1, btc_usd: 1 }],
+    ok: true, nrows: 1, truncated: false, rows: [{ time: '2026-12-07', aapl: 1, btc_usd: 3 }],
     fields: [{ name: 'time', type: 'date' }, { name: 'aapl', type: 'number' },
       { name: 'btc_usd', type: 'number' }],
+  },
+  // The trend tables (the trend widget). A stock has no row on the weekend; crypto does.
+  '/api/data/alpha_trend/rows': {
+    ok: true, nrows: 3, truncated: false,
+    rows: [
+      { time: '2026-12-04', aapl: 12.5, btc_usd: 1.0 },
+      { time: '2026-12-05', aapl: null, btc_usd: 2.0 },
+      { time: '2026-12-06', aapl: null, btc_usd: -3.0 },
+    ],
+    fields: [{ name: 'time', type: 'date' }, { name: 'aapl', type: 'number' },
+      { name: 'btc_usd', type: 'number' }],
+  },
+  '/api/data/alpha_trend_breadth/rows': {
+    ok: true, nrows: 3, truncated: false,
+    rows: [
+      { time: '2026-12-04', all: 100, stock: 100, crypto: 100 },
+      { time: '2026-12-05', all: 100, stock: 100, crypto: 100 },
+      { time: '2026-12-06', all: 50, stock: 100, crypto: 0 },
+    ],
+    fields: [{ name: 'time', type: 'date' }, { name: 'all', type: 'number' },
+      { name: 'stock', type: 'number' }, { name: 'crypto', type: 'number' }],
   },
   '/api/screener': screenerAnswer(rows),
   '/api/news/feed': {
