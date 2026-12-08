@@ -2,7 +2,9 @@
 
 It is an append-only file read whole under a lock, because a count of tries is only worth having if
 every try is in it exactly once and in order. Each line carries its own number, so a line cut short,
-edited or removed shows as damage at the next write and no later run is numbered on top of it. A
+unreadable, from another schema, or out of order, or a line removed from the middle, shows as damage
+at the next write and no later run is numbered on top of it. The check does not see a changed value
+inside a well-formed line, or rows removed from the end: the file is a record, not a seal. A
 damaged or locked ledger never withholds a result: the caller (the runner) returns the result with
 a loud note and no number, and the ledger itself only raises `LedgerError` with a sentence the user
 can act on.
@@ -125,9 +127,9 @@ def append_row(values: Mapping[str, Any]) -> dict:
 
 def read_rows() -> list[dict]:
     path = ledger_path()
-    if not path.parent.exists():
-        return []
     try:
+        if not path.parent.exists():
+            return []
         with _lock(path):
             return _history(path)
     except filelock.Timeout:

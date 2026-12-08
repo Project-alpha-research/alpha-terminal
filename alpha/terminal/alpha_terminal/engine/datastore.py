@@ -80,7 +80,9 @@ class RecordedDatasets(Mapping):
         frame = self._inner[name]
         # A copy of the first read: the script gets the frame itself and may change it, and the
         # row must hash what it was given.
-        self._state.fed_datasets.setdefault(name, frame.copy())
+        # Only the first read copies: a script that reads in a loop must not pay a copy per bar.
+        if name not in self._state.fed_datasets:
+            self._state.fed_datasets[name] = frame.copy()
         return frame
 
     def __iter__(self) -> Iterator[str]:
