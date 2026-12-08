@@ -222,7 +222,7 @@ test('19: alphaTime reads the wire stamp and an ISO time as UTC, and refuses the
 });
 
 test('20: the floor hides penny and thin names, skips other listings, and counts what it hid', async () => {
-  for (const id of ['alpha-home-gainers', 'alpha-home-losers']) {
+  for (const id of MOVERS) {
     const r = await run(id, { '/api/screener': screenerAnswer(FLOOR_ROWS) });
     assert.equal(r.error, null);
     if (id === 'alpha-home-gainers') assert.deepEqual(col(tables(r)[0], 'symbol'), ['NVDA', 'SPY', 'XOM']);
@@ -231,7 +231,9 @@ test('20: the floor hides penny and thin names, skips other listings, and counts
       assert.ok(!shown.includes(s), s);
     }
     const hid = texts(r).filter((t) => t.startsWith('The floor hid'));
-    assert.deepEqual(hid, ['The floor hid 5 names ranked above the last one shown.']);
+    // Gaps and Highs hide no name here, so they must stay silent rather than say "hid 0 names".
+    const rankedByChange = id === 'alpha-home-gainers' || id === 'alpha-home-losers';
+    assert.deepEqual(hid, rankedByChange ? ['The floor hid 5 names ranked above the last one shown.'] : [], id);
   }
 });
 
