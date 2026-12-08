@@ -1,0 +1,86 @@
+"""A small client for the RUNNING terminal's local HTTP API.
+
+Why it is built this way: our jobs must never hold the data key, so they ask the terminal, which
+holds it, to do the work. This module reads no config file and sends no key. It turns every failure
+into one error type with a sentence the user can act on, so a job never shows a raw httpx trace.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from typing import Any
+
+import httpx
+
+DEFAULT_URL = "http://127.0.0.1:7787"
+_DETAIL_CHARS = 200
+
+
+def default_url() -> str:
+    """The terminal address: `ALPHA_TERMINAL_URL` when it is set and not empty."""
+    return os.environ.get("ALPHA_TERMINAL_URL") or DEFAULT_URL
+
+
+class TerminalApiError(RuntimeError):
+    """The terminal did not answer or refused. `status` is None when it did not answer."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+class TerminalApi:
+    def __init__(
+        self,
+        base_url: str | None = None,
+        *,
+        client: httpx.Client | None = None,
+        timeout: float = 60.0,
+    ) -> None:
+        self._client = client or httpx.Client(base_url=base_url or default_url(), timeout=timeout)
+
+    def get(
+        self, path: str, params: Mapping[str, object] | None = None, *, window: str | None = None
+    ) -> Any:
+        return self._send("GET", path, params=params, window=window)
+
+    def post(self, path: str, body: Mapping[str, object]) -> Any:
+        return self._send("POST", path, json=body)
+
+    def put(self, path: str, body: object, *, window: str | None = None) -> Any:
+        return self._send("PUT", path, json=body, window=window)
+
+    def close(self) -> None:
+        self._client.close()
+
+    def _send(self, method: str, path: str, *, window: str | None = None, **kwargs: Any) -> Any:
+        headers = {"X-LSE-Window": window} if window else None
+        try:
+            response = self._client.request(method, path, headers=headers, **kwargs)
+        except (httpx.ConnectError, httpx.TimeoutException) as error:
+            base = str(self._client.base_url).rstrip("/")
+            raise TerminalApiError(
+                f"ALPHA Terminal does not answer at {base}. "
+                "Start it with alpha-terminal, then run this command again."
+            ) from error
+        if response.status_code >= 400:
+            raise TerminalApiError(
+                f"The terminal refused {method} {path} ({response.status_code}): "
+                f"{_detail(response)}",
+                response.status_code,
+            )
+        try:
+            return response.json()
+        except ValueError as error:
+            raise TerminalApiError(
+                f"The terminal sent an answer that is not JSON for {path}.", response.status_code
+            ) from error
+
+
+def _detail(response: httpx.Response) -> str:
+    try:
+        detail = response.json().get("detail")
+    except (ValueError, AttributeError):
+        detail = None
+    return detail if isinstance(detail, str) else response.text[:_DETAIL_CHARS]
