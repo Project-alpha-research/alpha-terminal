@@ -1,0 +1,160 @@
+"""The look-ahead check: cut points, its cost, its notes and the promise that it moves no number.
+
+The planted scripts that must be flagged live in `lookahead/test_engine_lookahead.py`. Here: the
+cut-point rule, the count of script runs, the skip for a slow script, the note text, a script that
+fails on a shorter history, and the plain-runs-only note of the other two calls.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from alpha_terminal.engine.lookahead import cut_points
+from alpha_terminal.engine.runner import AlphaEngine
+
+OPTIONS = {"commission_pct": 0}
+SKIPPED = "Look-ahead check skipped"
+PLAIN_ONLY = "Look-ahead is checked in plain runs only."
+
+
+@pytest.fixture
+def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    folder = tmp_path / "state"
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
+    return folder
+
+
+@pytest.fixture
+def executions(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """One entry per script run, whoever asks for it."""
+    seen: list[int] = []
+    original = AlphaEngine._execute
+
+    def counting(self, script, df, params, datasets, timeout=120.0):
+        seen.append(len(df))
+        return original(self, script, df, params, datasets, timeout)
+
+    monkeypatch.setattr(AlphaEngine, "_execute", counting)
+    return seen
+
+
+def run(script: str, frame: pd.DataFrame) -> dict:
+    return AlphaEngine().run(script, frame, "T", "1d", dict(OPTIONS)).stats
+
+
+def test_cut_points_are_spread_over_the_distinct_entry_bars() -> None:
+    assert cut_points([5, 5, 9, 20, 31], 3) == [5, 9, 31]
+
+
+def test_cut_points_take_every_bar_when_there_are_fewer_than_asked() -> None:
+    assert cut_points([3], 8) == [3]
+    assert cut_points([1, 2, 7], 8) == [1, 2, 7]
+
+
+def test_cut_points_are_empty_without_entries_or_without_a_count() -> None:
+    assert cut_points([], 8) == []
+    assert cut_points([1, 2], 0) == []
+
+
+def test_a_run_runs_the_script_once_and_then_twice_for_each_cut_point(
+    walk400, lookahead_scripts, state, executions
+) -> None:
+    stats = run(lookahead_scripts["CLEAN"], walk400)
+    assert stats["alphaLookaheadChecked"] == 8
+    assert stats["alphaLookaheadReruns"] == 16
+    assert len(executions) == 1 + 2 * stats["alphaLookaheadChecked"] == 17
+
+
+def test_a_slow_first_run_skips_the_check_and_says_so(
+    walk400, lookahead_scripts, state, executions, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("alpha_terminal.engine.lookahead.SKIP_AFTER_SECONDS", 0.0)
+    stats = run(lookahead_scripts["CLEAN"], walk400)
+    assert stats["alphaLookaheadChecked"] == 0
+    assert stats["alphaLookaheadReruns"] == 0
+    assert len(executions) == 1
+    assert SKIPPED in stats["alphaNotes"]
+    assert "reruns it 16 times" in stats["alphaNotes"]
+
+
+def test_the_flag_note_says_to_check_the_script_not_that_it_cheats(
+    walk400, lookahead_scripts, state
+) -> None:
+    stats = run(lookahead_scripts["SHIFT"], walk400)
+    assert stats["alphaLookaheadFlags"] >= 1
+    assert (
+        "may read future bars; a stop inside the bar or unseeded random numbers can also cause this"
+        in stats["alphaNotes"]
+    )
+    assert "not evidence" not in stats["alphaNotes"]
+
+
+def test_a_run_without_trades_has_no_cut_point(walk400, state) -> None:
+    stats = run("trades = []", walk400)
+    assert stats["alphaLookaheadChecked"] == 0
+    assert stats["alphaLookaheadFlags"] == 0
+    assert SKIPPED not in stats["alphaNotes"]
+
+
+def test_the_check_changes_no_number(
+    walk400, lookahead_scripts, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two state folders: a second look at the same market would move the trial count by itself.
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "checked"))
+    checked = run(lookahead_scripts["CLEAN"], walk400)
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "skipped"))
+    monkeypatch.setattr("alpha_terminal.engine.lookahead.SKIP_AFTER_SECONDS", 0.0)
+    skipped = run(lookahead_scripts["CLEAN"], walk400)
+
+    assert checked["alphaLookaheadChecked"] == 8 and skipped["alphaLookaheadChecked"] == 0
+
+    def numbers(stats: dict) -> dict:
+        return {
+            k: v
+            for k, v in stats.items()
+            if isinstance(v, int | float)
+            and not k.startswith("alphaLookahead")
+            and k != "alphaRunId"
+        }
+
+    assert numbers(checked).keys() == numbers(skipped).keys()
+    for key, value in numbers(checked).items():
+        assert value == pytest.approx(numbers(skipped)[key], nan_ok=True), key
+
+
+def test_monte_carlo_runs_the_script_once_and_says_it_is_not_checked(
+    walk400, lookahead_scripts, state, executions
+) -> None:
+    answer = AlphaEngine().montecarlo(
+        lookahead_scripts["CLEAN"],
+        walk400,
+        runs=20,
+        seed=1,
+        options={"commission_pct": 0, "permutations": 0},
+    )
+    assert len(executions) == 1
+    assert PLAIN_ONLY in answer["alphaNotes"]
+    assert "alphaLookaheadChecked" not in answer
+
+
+def test_walk_forward_does_not_check_its_runs_and_says_so(walk400, state, executions) -> None:
+    script = 'k = int(params.get("k", 1))\ntrades = [{"entry_i": 0, "exit_i": k}]'
+    answer = AlphaEngine().walkforward(
+        script, walk400, {"k": "1,2"}, folds=2, options={"commission_pct": 0}
+    )
+    # 2 folds, 2 variants each for the train window, and one test window per fold.
+    assert len(executions) == 6
+    assert PLAIN_ONLY in answer["alphaNotes"]
+
+
+def test_a_rerun_that_fails_is_counted_as_an_error_not_as_a_flag(
+    walk400, lookahead_scripts, state
+) -> None:
+    # Fails on the shorter history of test A at an early cut point; the rest is the clean script.
+    script = "if len(df) < 300:\n    raise ValueError('too short')\n" + lookahead_scripts["CLEAN"]
+    stats = run(script, walk400)
+    assert stats["alphaLookaheadErrors"] >= 1
+    assert stats["alphaLookaheadFlags"] == 0
+    assert stats["alphaLookaheadChecked"] == 8

@@ -95,6 +95,8 @@ def _labels(state: CallState, error: BacktestError | None) -> list[str]:
     labels = ["costs-off"] if on == 0 else []
     if state.fills_flagged:
         labels.append("fills-outside-bar")
+    if state.lookahead_flagged:
+        labels.append("lookahead-suspected")
     return labels + (["error"] if error else [])
 
 

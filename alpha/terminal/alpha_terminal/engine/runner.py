@@ -20,6 +20,7 @@ state on `self`: per-call values live in `engine.state`, a context variable.
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -29,7 +30,7 @@ from lse_terminal.backtest import research
 from lse_terminal.backtest.contract import BacktestError, BacktestResult, Trade
 from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
-from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
+from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, lookahead
 from alpha_terminal.engine.accounting import account, account_readings, check_fills
 from alpha_terminal.engine.costs import cost_note, cost_pct, cost_readings, detail_line
 from alpha_terminal.engine.datastore import RecordedDatasets
@@ -144,11 +145,14 @@ class AlphaEngine(PythonRunner):
         note(cost_note(pct, source))
         # Per-run deadline: walk-forward bounds each fold, not the whole sweep.
         timeout = float(options.get("timeout") or _DEFAULT_TIMEOUT)
-        raw, plots = self._execute(
-            script, df, options.get("params") or {}, self._load_datasets(data_files), timeout
-        )
+        params, datasets = options.get("params") or {}, self._load_datasets(data_files)
+        started = time.monotonic()
+        raw, plots = self._execute(script, df, params, datasets, timeout)
+        took = time.monotonic() - started
         trades = self._normalize(raw, df)
         state.fills_flagged = state.fills_flagged or state.fills_outside > 0
+        # Before `account`: it overwrites qty, pnl and pnl_pct on these same Trade objects.
+        looked = self._look_ahead(state, (script, df, params, datasets, timeout), trades, took)
         acct = account(trades, df, capital, pct / 100.0)
         equity_curve, final_equity = acct.equity_curve, acct.final_equity
         stats = honest_stats(
@@ -175,11 +179,44 @@ class AlphaEngine(PythonRunner):
             initial_capital=capital,
             final_equity=final_equity,
             net_profit=final_equity - capital,
-            stats={**stats, **bars_readings(equity_curve), **_readings(state), **readings},
+            stats={
+                **stats,
+                **bars_readings(equity_curve),
+                **_readings(state),
+                **readings,
+                **looked,
+            },
             trades=trades,
             equity_curve=equity_curve,
             plots=plots,
         )
+
+    def _look_ahead(
+        self,
+        state: CallState,
+        fed: tuple[str, pd.DataFrame, dict, Mapping, float],
+        trades: list[Trade],
+        took: float,
+    ) -> dict:
+        """The look-ahead readings of an outside run; an inner run of a sweep is not checked."""
+        if state.depth:
+            return {}
+        script, df, params, datasets, timeout = fed
+        if took > lookahead.SKIP_AFTER_SECONDS:
+            note(lookahead.skipped_note(took))
+            return lookahead.readings(lookahead.NOT_CHECKED, "")
+        found = lookahead.check(
+            self, script, df, params, datasets, timeout, trades, lookahead.DEFAULT_CHECKS
+        )
+        first = found.first_bar
+        if first is not None:
+            state.lookahead_flagged = True
+            when = datetime.fromtimestamp(int(df["ts"].iloc[first]), UTC)
+            note(lookahead.flagged_note(when))
+        if state.fed_datasets:
+            note(lookahead.SIDE_NOTE)
+        shown = "" if first is None else _utc_minute(int(df["ts"].iloc[first]))
+        return lookahead.readings(found, shown)
 
     def montecarlo(
         self,
@@ -195,6 +232,7 @@ class AlphaEngine(PythonRunner):
                 script, candles, runs, seed, options, data_files
             )
             _single_variant(state)
+            note(lookahead.PLAIN_ONLY_NOTE)
             return {**result, **_readings(state)}
 
         row_options = {**(options or {}), "runs": runs, "seed": seed}
@@ -219,6 +257,7 @@ class AlphaEngine(PythonRunner):
             state.variants = math.prod(
                 len(research.expand_param_spec(str(spec))) for spec in params.values()
             )
+            note(lookahead.PLAIN_ONLY_NOTE)
             return {**result, **_readings(state)}
 
         row_options = {
