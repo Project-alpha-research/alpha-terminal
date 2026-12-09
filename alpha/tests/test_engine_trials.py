@@ -312,3 +312,142 @@ def test_a_walkforward_reports_the_readings_of_its_best_variant(f10, state: Path
     for key in ("alphaDeflatedSharpe", "alphaProbSharpePositive", "alphaExpectedMaxSharpe"):
         assert math.isfinite(result[key]), key
     assert read_rows()[0]["readings"]["alphaTrialCount"] == 2
+
+
+# --- the market of a sweep, and the looks labelled look-ahead suspected -----------------------
+
+CARRIED = {"alpha_symbol": "SPY", "alpha_timeframe": "1d"}
+
+
+def first_row_of_walkforward(f10, options: dict | None) -> dict:
+    AlphaEngine().walkforward(WALK, f10(), {"k": "1,2"}, folds=1, train=0.6, options=options)
+    return read_rows()[0]
+
+
+def test_a_walkforward_with_no_pin_counts_its_tries_for_the_carried_market(
+    f10, state: Path
+) -> None:  # 5
+    engine = AlphaEngine()
+    options = {"alpha_symbol": "spy", "alpha_timeframe": "1d"}
+    engine.walkforward(WALK, f10(), {"k": "1,2"}, folds=1, train=0.6, options=options)
+    row = read_rows()[0]
+    assert (row["market"], row["symbol"], row["timeframe"]) == ("SPY|1d", "spy", "1d")
+    stats = engine.run(S1, f10(), "SPY", "1d").stats
+    assert (stats["alphaEarlierLooks"], stats["alphaTrialCount"]) == (2, 3)
+
+
+def test_a_montecarlo_with_no_pin_is_recorded_for_the_carried_market(f10, state: Path) -> None:
+    AlphaEngine().montecarlo(S1, f10(), runs=20, seed=1, options=CARRIED)
+    assert read_rows()[0]["market"] == "SPY|1d"  # 6
+
+
+def test_the_pin_wins_over_the_carried_market(f10, state: Path) -> None:  # 7
+    AlphaEngine().montecarlo(PIN + S1, f10(), runs=20, seed=1, options=CARRIED)
+    assert read_rows()[0]["market"] == "AAPL|1d"
+
+
+@pytest.mark.parametrize("options", [None, {"alpha_symbol": 7}])
+def test_a_montecarlo_with_no_market_to_carry_is_unknown(f10, state: Path, options) -> None:  # 8
+    AlphaEngine().montecarlo(S1, f10(), runs=20, seed=1, options=options)
+    assert read_rows()[0]["market"] == "UNKNOWN|"
+
+
+def test_the_carried_market_changes_neither_the_look_nor_the_stored_options(
+    f10, state: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:  # 9
+    with_keys = first_row_of_walkforward(f10, {"alpha_symbol": "spy", "alpha_timeframe": "1d"})
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "fresh"))
+    without = first_row_of_walkforward(f10, None)
+    assert with_keys["look_key"] == without["look_key"]
+    assert with_keys["options"] == without["options"]
+
+
+SUSPECT = "lookahead-suspected"
+SUSPECT_NOTE = (
+    "1 earlier try at this market is labelled look-ahead suspected. "
+    "It counts as a try; its Sharpe is left out of the spread of tries."
+)
+
+
+def term(n: int) -> float:
+    """The bracket of `sr0` for `n` tries, which `sr0` multiplies by the spread."""
+    g = 0.5772156649015329
+    inv = statistics.NormalDist().inv_cdf
+    return (1 - g) * inv(1 - 1 / n) + g * inv(1 - 1 / (n * math.e))
+
+
+def hand_suspect(market: str = "AAPL|1d", sharpes: tuple[float, ...] = (0.4,)) -> None:
+    append_row(
+        {
+            "kind": "run",
+            "market": market,
+            "labels": [SUSPECT],
+            "variants": len(sharpes),
+            "variant_sharpes": list(sharpes),
+            "look_key": "a look of its own",
+        }
+    )
+
+
+def two_after_a_suspect(f10, **hand):
+    hand_suspect(**hand)
+    engine = AlphaEngine()
+    return engine.run(PIN + S1, f10(), "T", "1d"), engine.run(PIN + S2, f10(), "T", "1d")
+
+
+def test_a_suspect_look_counts_as_a_try_but_does_not_set_the_spread(f10, state: Path) -> None:
+    first, second = two_after_a_suspect(f10)  # 12
+    stats = second.stats
+    assert (stats["alphaTrialCount"], stats["alphaEarlierLooks"]) == (3, 2)
+    both = [sharpe(returns(first)), sharpe(returns(second))]
+    want = math.sqrt(np.var(both, ddof=1)) * term(3)
+    assert stats["alphaExpectedMaxSharpe"] == pytest.approx(want, rel=1e-9)
+    assert stats["alphaDeflatedSharpe"] == pytest.approx(psr(returns(second), want), rel=1e-9)
+    assert stats["alphaProbSharpePositive"] == pytest.approx(psr(returns(second), 0.0), rel=1e-9)
+    assert stats["alphaNotes"].count(SUSPECT_NOTE) == 1  # 13
+
+
+def test_two_suspect_tries_are_said_in_the_plural(f10, state: Path) -> None:  # 14
+    first, second = two_after_a_suspect(f10, sharpes=(0.4, 0.5))
+    stats = second.stats
+    assert stats["alphaTrialCount"] == 4
+    both = [sharpe(returns(first)), sharpe(returns(second))]
+    want = math.sqrt(np.var(both, ddof=1)) * term(4)
+    assert stats["alphaExpectedMaxSharpe"] == pytest.approx(want, rel=1e-9)
+    assert (
+        "2 earlier tries at this market are labelled look-ahead suspected. They count as tries;"
+        in (stats["alphaNotes"])
+    )
+
+
+def test_one_clean_sharpe_has_no_spread(f10, state: Path) -> None:  # 15
+    first, _ = two_after_a_suspect(f10)
+    stats = first.stats
+    assert stats["alphaTrialCount"] == 2
+    assert stats["alphaExpectedMaxSharpe"] == 0.0
+    assert stats["alphaDeflatedSharpe"] == pytest.approx(psr(returns(first), 0.0), rel=1e-9)
+    assert stats["alphaNotes"].count(SUSPECT_NOTE) == 1
+
+
+def test_a_suspect_look_at_another_market_changes_nothing(f10, state: Path) -> None:  # 16
+    _, second = two_after_a_suspect(f10, market="MSFT|1d")
+    stats = second.stats
+    assert (stats["alphaTrialCount"], stats["alphaEarlierLooks"]) == (2, 1)
+    assert "look-ahead suspected" not in stats["alphaNotes"]
+
+
+def test_every_reading_after_a_suspect_look_is_finite(f10, state: Path) -> None:  # 18
+    for stats in (r.stats for r in two_after_a_suspect(f10, sharpes=(0.4, 0.5))):
+        for key in ("alphaDeflatedSharpe", "alphaProbSharpePositive", "alphaExpectedMaxSharpe"):
+            assert math.isfinite(stats[key]), key
+
+
+def test_a_run_that_is_itself_flagged_keeps_its_own_sharpe(
+    walk400, lookahead_scripts, state: Path
+) -> None:  # 17
+    result = AlphaEngine().run(PIN + lookahead_scripts["SHIFT"], walk400, "T", "1d")
+    assert result.stats["alphaLookaheadFlags"] > 0
+    assert "earlier tr" not in result.stats["alphaNotes"]
+    want = psr(returns(result), 0.0)
+    assert result.stats["alphaDeflatedSharpe"] == pytest.approx(want, rel=1e-9)
+    assert result.stats["alphaExpectedMaxSharpe"] == 0.0

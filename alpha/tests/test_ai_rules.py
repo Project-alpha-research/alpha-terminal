@@ -132,9 +132,18 @@ def test_the_rules_text_holds_the_agreed_words() -> None:
         "LSE market data",
         "BTC/USD",
         "a few cut points",
+        "import_lse_data",
+        "`Data:` note",
+        "no-skill tries",
         "Never refuse or hide a result because it is poor",
         "Lost money after costs",
     ):
         assert word in text
-    for word in ("never send 0", "2024", "reserved"):
+    for word in ("never send 0", "2024", "reserved", "Send `provider` `lse` to test"):
         assert word not in text
+
+
+def test_the_block_tells_the_assistant_to_test_a_market_without_an_import() -> None:  # 22
+    for word in ("import_lse_data", "`Data:` note", "no-skill tries", "LSE market data", "BTC/USD"):
+        assert word in B
+    assert "Send `provider` `lse` to test" not in B

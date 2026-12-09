@@ -240,15 +240,16 @@ class AlphaEngine(PythonRunner):
         data_files: dict | None = None,
     ) -> dict:
         def work(state: CallState) -> dict:
-            cleaned = prepare(candles, "", script)
+            cleaned = prepare(candles, symbol, script)
             base = self.run(script, cleaned, "", "", options, data_files)
             _single_variant(state)
             note(lookahead.PLAIN_ONLY_NOTE)
             answer = monte_carlo(self, script, base, runs, seed, options or {}, data_files)
             return {**answer, **_readings(state)}
 
+        symbol, timeframe = _carried_market(options)
         row_options = {**(options or {}), "runs": runs, "seed": seed}
-        return _outside("montecarlo", script, "", "", row_options, work)
+        return _outside("montecarlo", script, symbol, timeframe, row_options, work)
 
     def walkforward(
         self,
@@ -262,7 +263,7 @@ class AlphaEngine(PythonRunner):
         data_files: dict | None = None,
     ) -> dict:
         def work(state: CallState) -> dict:
-            cleaned = prepare(candles, "", script)
+            cleaned = prepare(candles, symbol, script)
             if cleaned is None or len(cleaned) == 0:
                 raise BacktestError("no candles to backtest on")
             df = self._window(cleaned, options or {})
@@ -286,6 +287,7 @@ class AlphaEngine(PythonRunner):
             note(lookahead.PLAIN_ONLY_NOTE)
             return {**result, **_readings(state)}
 
+        symbol, timeframe = _carried_market(options)
         row_options = {
             **(options or {}),
             "params": params,
@@ -293,10 +295,20 @@ class AlphaEngine(PythonRunner):
             "train": train,
             "metric": metric,
         }
-        return _outside("walkforward", script, "", "", row_options, work)
+        return _outside("walkforward", script, symbol, timeframe, row_options, work)
 
 
 _SOURCE_CHARS = 200
+
+
+def _carried_market(options: Mapping | None) -> tuple[str, str]:
+    """The market the launcher put in `options`: their contract gives a sweep no symbol."""
+    found = options or {}
+    symbol, timeframe = found.get("alpha_symbol"), found.get("alpha_timeframe")
+    return (
+        symbol if isinstance(symbol, str) else "",
+        timeframe if isinstance(timeframe, str) else "",
+    )
 
 
 def _single_variant(state: CallState) -> None:
