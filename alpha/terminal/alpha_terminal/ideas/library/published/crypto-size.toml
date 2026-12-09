@@ -1,0 +1,20 @@
+id = "crypto-size"
+name = "Crypto size effect"
+tier = "checked"
+year_published = 2022
+market = "crypto"
+idea = "Small coins by market value have tended to earn more than large coins."
+mechanism_claimed = "The paper reports the pattern and states no firm cause. Who is on the other side is not stated."
+data_needed = ["daily prices and market value for many coins"]
+direction = "long-short"
+holding_clock = "weeks"
+decay_evidence = "none found; the sample is short and the market is young."
+can_test_today = "partly - Bybit and Binance bars are held for a subset of coins; market values may need to be added."
+notes = ""
+
+[source]
+authors = "Liu, Tsyvinski and Wu"
+year = 2022
+title = "Common risk factors in cryptocurrency"
+venue = "Journal of Finance 77(2)"
+url = "https://doi.org/10.1111/jofi.13119"

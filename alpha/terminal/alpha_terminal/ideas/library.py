@@ -1,0 +1,174 @@
+"""The seed library: records of published ideas, and the Markdown page written from each.
+
+Why it is built this way: the records are data that ships with the product, read with pydantic
+(`extra="forbid"`) so a misspelt key or a bad value is a bug found at once, never a silent gap.
+A record is a starting map and tests nothing, so this module reads files and writes text only; the
+`seed-library` command puts the pages in the strategy workspace, which is the one place both the
+IDE's file tree and the assistant's `read_workspace_file` can see.
+"""
+
+from __future__ import annotations
+
+import re
+import tomllib
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
+
+LIBRARY_DIR = Path(__file__).parent / "library"
+PUBLISHED_DIR = LIBRARY_DIR / "published"
+IMPORTED_DIR = LIBRARY_DIR / "imported"
+
+_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+_CAN_TEST = ("yes", "partly", "no", "unknown")
+_TIERS = ("checked", "imported", "all")
+
+
+class LibraryError(RuntimeError):
+    """A library record is not valid, or no record has the name asked for."""
+
+
+class _Frozen(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+
+class Source(_Frozen):
+    authors: str
+    year: int | None = None
+    title: str
+    venue: str
+    url: str
+
+
+class ImportedFacts(_Frozen):
+    project: str
+    release: str
+    source_id: str
+    acronym: str
+    category: str
+    data_category: str
+    predicted_sign: Literal[-1, 1] | None
+    sample_start: int | None
+    sample_end: int | None
+
+
+class Record(_Frozen):
+    id: str
+    name: str
+    source: Source
+    year_published: int | None = None
+    market: Literal["us-equities", "crypto", "futures", "multi"]
+    idea: str
+    mechanism_claimed: str
+    data_needed: list[str]
+    direction: Literal["long", "short", "long-short", "n-a"]
+    holding_clock: str
+    decay_evidence: str
+    can_test_today: str
+    notes: str = ""
+    tier: Literal["checked", "imported"] = "checked"
+    imported: ImportedFacts | None = None
+
+    @field_validator("id")
+    @classmethod
+    def _id_shape(cls, value: str) -> str:
+        if not _ID.fullmatch(value):
+            raise ValueError("the id must be lower-case words joined by hyphens")
+        return value
+
+    @field_validator("can_test_today")
+    @classmethod
+    def _can_test_word(cls, value: str) -> str:
+        if not value.startswith(_CAN_TEST):
+            raise ValueError("can_test_today must start with yes, partly, no or unknown")
+        return value
+
+    @model_validator(mode="after")
+    def _tier_matches_its_parts(self) -> Record:
+        if self.tier == "imported" and self.imported is None:
+            raise ValueError("an imported record needs an [imported] table")
+        if self.tier == "checked" and self.imported is not None:
+            raise ValueError("a checked record has no [imported] table")
+        if self.tier == "checked" and self.year_published is None:
+            raise ValueError("a checked record states year_published")
+        return self
+
+
+def _load_file(path: Path) -> Record:
+    try:
+        record = Record.model_validate(tomllib.loads(path.read_text(encoding="utf-8")))
+    except (tomllib.TOMLDecodeError, ValidationError, OSError) as error:
+        raise LibraryError(f"The library record {path.name} is not valid: {error}") from error
+    if record.id != path.stem:
+        raise LibraryError(
+            f"The library record {path.name} is not valid: "
+            f"its id {record.id} must be the file name."
+        )
+    return record
+
+
+def load_records(tier: str = "checked") -> list[Record]:
+    """The records of one tier ("checked", "imported" or "all"), sorted by id."""
+    if tier not in _TIERS:
+        raise LibraryError(f"The library has no tier named {tier}. Use checked, imported or all.")
+    folders: list[Path] = []
+    if tier in ("checked", "all"):
+        folders.append(PUBLISHED_DIR)
+    if tier in ("imported", "all") and IMPORTED_DIR.is_dir():
+        folders += sorted(p for p in IMPORTED_DIR.iterdir() if p.is_dir())
+    records = [_load_file(p) for folder in folders for p in sorted(folder.glob("*.toml"))]
+    return sorted(records, key=lambda r: r.id)
+
+
+def find_record(record_id: str) -> Record:
+    for record in load_records("all"):
+        if record.id == record_id:
+            return record
+    raise LibraryError(
+        f"No library record named {record_id}. "
+        "Run alpha-terminal seed-library --tier all and read the pages in alpha-library/."
+    )
+
+
+_LSE_LINE = (
+    "With LSE data: about 10 years of bars, today's names only (survivors only), "
+    "split-adjusted; no split or dividend tables."
+)
+_START = (
+    "## Start a test from it\n\n"
+    "Write a script whose first line is `# run: SYMBOL 1d` and test the idea above. "
+    "This page is a starting map, not evidence."
+)
+
+
+def library_page(record: Record) -> str:
+    """The Markdown page for one record: its fields in plain words, then how to start a test."""
+    source = record.source
+    year = source.year if source.year is not None else "year not stated"
+    parts = [
+        f"# {record.name}",
+        f"Idea: {record.idea}",
+        f"Why it is said to work: {record.mechanism_claimed}",
+        f"Data needed: {', '.join(record.data_needed)}",
+        f"Direction: {record.direction}",
+        f"Holding: {record.holding_clock}",
+        f"What later work found: {record.decay_evidence}",
+        f"ALPHA's note on data (old pipeline, before LSE): {record.can_test_today}",
+    ]
+    if record.notes:
+        parts.append(f"Notes: {record.notes}")
+    parts.append(f"Source: {source.authors} ({year}), {source.title}, {source.venue}, {source.url}")
+    if record.imported is None:
+        parts.append("Tier: hand-checked.")
+    else:
+        parts += ["Tier: imported, not hand-checked.", _attribution(record.imported)]
+    parts += [_LSE_LINE, _START]
+    return "\n\n".join(parts) + "\n"
+
+
+def _attribution(facts: ImportedFacts) -> str:
+    return (
+        f"Facts from the signal table of {facts.project} (Chen and Zimmermann, "
+        f"openassetpricing.com), release {facts.release}, licence CC BY 4.0."
+    )

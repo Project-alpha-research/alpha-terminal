@@ -28,6 +28,7 @@ uv run --project alpha lset --no-browser                  # start their terminal
 uv run --project alpha alpha-terminal --no-browser   # start the terminal with our defaults
 uv run --project alpha alpha-terminal seed-home   # put the Home board on the running terminal
 uv run --project alpha alpha-terminal seed-rules   # put ALPHA's research rules into USER.md (your own text stays)
+uv run --project alpha alpha-terminal seed-library  # write the published ideas as pages in the workspace folder alpha-library (--tier all for 240)
 uv run --project alpha alpha-terminal scan   # read the markets, write the Home tables, the day's Notebook page (--no-brief: no day page) and the report pages
 uv run --project alpha alpha-terminal runs-table   # write the Research runs table (the run ledger) for Home
 uv run --project alpha alpha-terminal report   # write one Notebook page per tested idea (--idea ID: one only)
