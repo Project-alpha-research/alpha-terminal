@@ -45,8 +45,11 @@ class TerminalApi:
     ) -> Any:
         return self._send("GET", path, params=params, window=window)
 
-    def post(self, path: str, body: Mapping[str, object]) -> Any:
-        return self._send("POST", path, json=body)
+    def post(self, path: str, body: Mapping[str, object], *, timeout: float | None = None) -> Any:
+        # A test run can take longer than the client's usual limit; only that call asks for more
+        # (or less), and every other caller keeps the default.
+        extra = {} if timeout is None else {"timeout": timeout}
+        return self._send("POST", path, json=body, **extra)
 
     def put(self, path: str, body: object, *, window: str | None = None) -> Any:
         return self._send("PUT", path, json=body, window=window)
