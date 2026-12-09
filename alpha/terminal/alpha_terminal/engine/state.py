@@ -38,6 +38,9 @@ class CallState:
     per_bar_sharpe: float | None = None  # of the latest run's per-bar returns, not annualised
     # per-bar, of the latest run; a walk-forward sets the best variant's
     returns: np.ndarray = field(default_factory=lambda: np.array([]))
+    # The result file's content for the row (see `run_store`): a run sets it from its own result,
+    # a walk-forward from its best variant.
+    stored_result: dict | None = None
     variants: int = 0  # parameter combinations tried; 0 until the call has succeeded
     variant_sharpes: list[float] = field(default_factory=list)
     # The bars the cleaning dropped, by the cleaner's keys; empty when the bars are not daily.

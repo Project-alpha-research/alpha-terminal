@@ -11,7 +11,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from alpha_terminal.notebook import Line, layout
+import numpy as np
+
+from alpha_terminal.engine.run_store import RunStoreError, load_result
+from alpha_terminal.notebook import Line, ink_line, layout
 from alpha_terminal.reports.ideas import ACTIVE, STATUS_WORDS
 from alpha_terminal.reports.words import (
     CONFIRMATION_LINE,
@@ -30,6 +33,11 @@ from alpha_terminal.reports.words import (
 
 MAX_TABLE_RUNS = 50
 NO_FINISHED_RUN = "No run of this idea finished without an error."
+NO_EQUITY_LINE = (
+    "No equity line: this run was recorded before results were stored, or its stored result is "
+    "damaged."
+)
+LINE_HEIGHT = 120
 RUN_HEADER = [
     "Run",
     "Kind",
@@ -83,7 +91,10 @@ def _notes(readings: Mapping) -> str:
     return "; ".join(str(n) for n in notes) if isinstance(notes, list) else str(notes or "")
 
 
-def _compact(idea: str, rows: Sequence[Mapping], newest: Mapping | None) -> list[Line]:
+def _compact(
+    idea: str, rows: Sequence[Mapping], newest: Mapping | None
+) -> tuple[list[Line], list[Line]]:
+    """The lines up to the confirmation line, and the lines after it."""
     lines = [Line(idea, 28, bold=True), Line(f"Status: {STATUS_WORDS[ACTIVE]}.")]
     if newest is None:
         lines.append(Line(NO_FINISHED_RUN))
@@ -93,6 +104,7 @@ def _compact(idea: str, rows: Sequence[Mapping], newest: Mapping | None) -> list
         if table is not None:
             lines += [Line(SPLIT_NOTE), Line(table, mono=True)]
     lines.append(Line(CONFIRMATION_LINE))
+    head, lines = lines, []
     if newest is not None:
         lines += [Line(text) for text in plain_reading(newest)]
     errors = sum(not _finished(row) for row in rows)
@@ -100,7 +112,30 @@ def _compact(idea: str, rows: Sequence[Mapping], newest: Mapping | None) -> list
     lines.append(
         Line(f"Runs of this idea: {len(rows)} ({errors} with an error). Markets: {markets}.")
     )
-    return lines
+    return head, lines
+
+
+def _equity(newest: Mapping, first_id: int, y: int) -> tuple[list[dict], int, int]:
+    """The equity line of the newest run, drawn from its stored result; blocks, next y, next id."""
+    drawn: list[float] | None = None
+    if newest.get("result_sha256"):
+        try:
+            result = load_result(newest["result_sha256"])
+            capital = float(result["capital"])
+            drawn = [capital, *(capital * np.cumprod(1.0 + np.array(result["returns"]))).tolist()]
+        except (RunStoreError, KeyError, TypeError, ValueError):
+            drawn = None
+    line = None if drawn is None else ink_line("e1", drawn, x=40, y=y, w=720, h=LINE_HEIGHT)
+    if line is None:
+        blocks, y = layout([Line(NO_EQUITY_LINE)], y=y, first_id=first_id)
+        return blocks, y, first_id + 1
+    costs = (newest.get("costs") or {}).get("on")
+    after = "Equity line after costs" if costs is not False else "Equity line, not after costs"
+    blocks, y = layout(
+        [Line(f"{after}, from {drawn[0]:,.0f} at the start:")], y=y, first_id=first_id
+    )
+    line["y"] = y
+    return [*blocks, line], y + LINE_HEIGHT + 16, first_id + 1
 
 
 def _deep(rows: Sequence[Mapping], newest: Mapping | None) -> list[Line]:
@@ -123,7 +158,12 @@ def _deep(rows: Sequence[Mapping], newest: Mapping | None) -> list[Line]:
 def idea_document(idea: str, rows: Sequence[Mapping]) -> list[dict]:
     finished = [row for row in rows if _finished(row)]
     newest = finished[-1] if finished else None
-    lines = [*_compact(idea, rows, newest), *_deep(rows, newest)]
+    head, after = _compact(idea, rows, newest)
+    blocks, y = layout(head)
+    if newest is not None:
+        drawn, y, _ = _equity(newest, len(blocks) + 1, y)
+        blocks += drawn
+    lines = [*after, *_deep(rows, newest)]
     lines.append(Line(footer_line(newest if newest is not None else rows[-1])))
-    blocks, _ = layout(lines)
+    blocks += layout(lines, y=y, first_id=len(blocks) + 1)[0]
     return blocks

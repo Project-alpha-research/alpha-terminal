@@ -22,7 +22,7 @@ from lse_terminal.backtest.contract import (
     run_pin_hash,
 )
 
-from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
+from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, run_store
 from alpha_terminal.engine.datastore import store_frame
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.state import CallState
@@ -113,6 +113,12 @@ def _row(
     key: str,
 ) -> dict[str, Any]:
     pin = parse_run_pin(script)
+    try:
+        script_sha = run_store.store_script(script)
+        keep = error is None and state.stored_result is not None
+        result_sha = run_store.store_result(state.stored_result) if keep else None
+    except OSError as problem:
+        raise LedgerError(f"The run's script or result could not be stored ({problem})") from None
     readings: dict = {}
     if answer is not None:
         shown = flat(answer)
@@ -128,6 +134,8 @@ def _row(
         "engine": ENGINE_NAME,
         "engine_version": ENGINE_VERSION,
         "script_hash": run_pin_hash(script),
+        "script_sha256": script_sha,
+        "result_sha256": result_sha,
         "look_key": key,
         "pin": pin,
         "symbol": symbol,

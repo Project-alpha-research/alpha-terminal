@@ -26,6 +26,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+import numpy as np
 import pandas as pd
 from lse_terminal.backtest.contract import BacktestError, BacktestResult, Trade
 from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
@@ -37,10 +38,11 @@ from alpha_terminal.engine.costs import cost_note, cost_pct, cost_readings, deta
 from alpha_terminal.engine.datastore import RecordedDatasets
 from alpha_terminal.engine.montecarlo import monte_carlo
 from alpha_terminal.engine.recording import record
+from alpha_terminal.engine.run_store import result_payload
 from alpha_terminal.engine.runs_table import refresh_in_background
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.state import CallState, call, current, note
-from alpha_terminal.engine.stats import bars_readings, honest_stats
+from alpha_terminal.engine.stats import bars_readings, honest_stats, measured_bars_per_year
 from alpha_terminal.engine.walkforward import sweep
 
 
@@ -181,6 +183,15 @@ class AlphaEngine(PythonRunner):
             state.split, sentences = split_reading(equity_curve, trades)
             for sentence in sentences:
                 note(sentence)
+        if state.stored_result is None:
+            stamps = [t for t, _ in equity_curve]
+            state.stored_result = result_payload(
+                stamps,
+                [e for _, e in equity_curve],
+                trades,
+                capital,
+                measured_bars_per_year(np.array(stamps, dtype="float64")),
+            )
         return AlphaResult(
             engine=self.name,
             symbol=symbol,
