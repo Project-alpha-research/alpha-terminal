@@ -7,6 +7,9 @@ its market, and reads its Sharpe against the best Sharpe that many no-skill trie
 market only, with no grouping of scripts into idea families, and each identical script, data and
 options combination counts once: running the same look again is not a new try.
 
+A look the engine labelled look-ahead suspected still counts as a try, but its Sharpe does not
+set the spread of tries: a Sharpe that reads future bars is not a no-skill try.
+
 These are readings. Nothing here refuses or withholds a result, and the carried code's yes-or-no
 field is never read: only the three numbers are.
 """
@@ -21,8 +24,9 @@ import numpy as np
 
 from alpha_core import DataError
 from alpha_terminal.engine.state import note
-from alpha_validation.dsr import deflated_sharpe
+from alpha_validation.dsr import deflated_sharpe, expected_max_sharpe, probabilistic_sharpe_ratio
 
+SUSPECT = "lookahead-suspected"
 TRIAL_NOTE = "lower bound: earlier ALPHA tests are not counted yet"
 # The options that change the strategy's returns. Monte Carlo draws, folds and the like do not.
 LOOK_OPTIONS = ("from", "to", "params", "commission_pct", "capital")
@@ -41,10 +45,12 @@ def look_key(script_hash: str, data_hashes: Sequence[str], options: Mapping) -> 
     )
 
 
-def earlier_looks(rows: list[dict], market: str, own_key: str) -> tuple[int, list[float]]:
-    """The tries of the earlier looks at this market: their count and their per-bar Sharpes."""
+def earlier_looks(rows: list[dict], market: str, own_key: str) -> tuple[int, list[float], int]:
+    """The earlier looks at this market: all their tries, the Sharpes of the clean ones, and the
+    tries of the looks labelled look-ahead suspected (counted in the first, left out of the second).
+    """
     seen: set[str | None] = set()
-    variants = 0
+    variants = suspect = 0
     sharpes: list[float] = []
     for row in rows:
         key = row.get("look_key")
@@ -54,8 +60,31 @@ def earlier_looks(rows: list[dict], market: str, own_key: str) -> tuple[int, lis
             continue
         seen.add(key)
         variants += row.get("variants", 0)
-        sharpes.extend(row.get("variant_sharpes", []))
-    return variants, sharpes
+        if SUSPECT in row.get("labels", []):
+            suspect += row.get("variants", 0)
+        else:
+            sharpes.extend(row.get("variant_sharpes", []))
+    return variants, sharpes, suspect
+
+
+def _suspect_note(n: int) -> str:
+    if n == 1:
+        return (
+            "1 earlier try at this market is labelled look-ahead suspected. "
+            "It counts as a try; its Sharpe is left out of the spread of tries."
+        )
+    return (
+        f"{n} earlier tries at this market are labelled look-ahead suspected. "
+        "They count as tries; their Sharpes are left out of the spread of tries."
+    )
+
+
+def _spread_without_suspects(returns: np.ndarray, clean: list[float], suspect: int) -> tuple:
+    """The readings when suspect tries count but their Sharpes do not set the spread."""
+    variance = float(np.var(clean, ddof=1)) if len(clean) >= 2 else 0.0
+    expected_max = expected_max_sharpe(variance, len(clean) + suspect)
+    deflated = probabilistic_sharpe_ratio(returns, benchmark_sr=expected_max)
+    return deflated, probabilistic_sharpe_ratio(returns), expected_max
 
 
 def trial_readings(
@@ -66,14 +95,21 @@ def trial_readings(
     market: str,
     own_key: str,
 ) -> dict:
-    earlier, sharpes = earlier_looks(rows, market, own_key)
+    earlier, sharpes, suspect = earlier_looks(rows, market, own_key)
     trial_sharpes = sharpes + own_sharpes
+    if suspect:
+        note(_suspect_note(suspect))
     try:
-        if len(trial_sharpes) >= 2:
-            found = deflated_sharpe(returns, trial_sharpes=trial_sharpes)
+        if suspect:
+            deflated, probable, expected_max = _spread_without_suspects(
+                returns, trial_sharpes, suspect
+            )
         else:
-            found = deflated_sharpe(returns)
-        deflated, probable, expected_max = found.dsr, found.psr, found.expected_max_sharpe
+            if len(trial_sharpes) >= 2:
+                found = deflated_sharpe(returns, trial_sharpes=trial_sharpes)
+            else:
+                found = deflated_sharpe(returns)
+            deflated, probable, expected_max = found.dsr, found.psr, found.expected_max_sharpe
         if not all(math.isfinite(v) for v in (deflated, probable, expected_max)):
             # Returns equal but for rounding make the carried moments nan without raising.
             raise DataError("the returns are too nearly equal to measure their shape")

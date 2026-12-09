@@ -323,7 +323,24 @@ def test_the_drop_counts_are_plain_ints_in_valid_json(lookup_gives) -> None:
 def test_the_engine_version_moved_up_one() -> None:
     from alpha_terminal.engine import ENGINE_VERSION
 
-    assert ENGINE_VERSION == 10  # 9 on main when this order was built
+    assert ENGINE_VERSION == 11  # 10 before engine-try-market
+
+
+def test_a_sweep_with_no_pin_cleans_by_the_carried_symbol(lookup_gives) -> None:  # 21
+    asked = lookup_gives("stock")
+    carried = {"alpha_symbol": "AAPL", "alpha_timeframe": "1d"}
+    two = '# a sweep\ntrades = [{"entry_i": 0, "exit_i": 2}, {"entry_i": 3, "exit_i": 5}]'
+    walk = '# a sweep\nk = int(params.get("k", 1))\ntrades = [{"entry_i": 0, "exit_i": k}]'
+    for options in (carried, None):
+        asked.clear()
+        found = [
+            AlphaEngine().montecarlo(two, bars(), runs=20, seed=1, options=options),
+            AlphaEngine().walkforward(
+                walk, bars(), {"k": "1"}, folds=1, train=0.6, options=options
+            ),
+        ]
+        assert asked == (["AAPL", "AAPL"] if options else [])
+        assert [f["alphaBarsDroppedWeekend"] for f in found] == ([2, 2] if options else [0, 0])
 
 
 # --- R-A: the leverage flag, R-B: the data source ------------------------------------------

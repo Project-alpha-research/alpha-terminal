@@ -11,6 +11,8 @@ The manifest is read at each request: the owner imports data while the terminal 
 `options["alpha_data_source"]` is only carried here; their route passes `options` to the engine
 unchanged, and the engine can print it in its notes. A test that stays in My Data is labelled the
 same way, because the sample files there carry market names and end months before today.
+It also carries the market to the engine (`alpha_symbol`, `alpha_timeframe`), because their
+contract gives a walk-forward or Monte Carlo no symbol and the try count is kept by market.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ KEPT = (
     "My Data file '{symbol}', a local file and not LSE market data "
     "(send provider lse for LSE market data)"
 )
+_MARKET_CHARS = 40
 TEST_PATHS = ("/api/backtest", "/api/backtest/montecarlo", "/api/backtest/walkforward")
 
 
@@ -53,6 +56,22 @@ def choose_provider(body: dict, datasets: Collection[str]) -> dict:
     return {**body, "provider": "lse", "options": {**options, "alpha_data_source": note}}
 
 
+def carry_market(body: dict) -> dict:
+    """Copy the body's symbol and timeframe into `options`, where the engine can read them.
+
+    The body is returned itself when `options` is not a dict or there is nothing to carry.
+    """
+    options = body.get("options", {})
+    if not isinstance(options, dict):
+        return body  # their route says what is wrong with it
+    carried = {
+        f"alpha_{name}": value[:_MARKET_CHARS]
+        for name in ("symbol", "timeframe")
+        if isinstance(value := body.get(name), str) and value
+    }
+    return {**body, "options": {**options, **carried}} if carried else body
+
+
 async def _read_body(receive: Receive) -> bytes:
     chunks = []
     while True:
@@ -66,7 +85,7 @@ async def _read_body(receive: Receive) -> bytes:
 
 
 def _decide(raw: bytes) -> bytes:
-    """The body to hand on: new only when `choose_provider` moves or labels it, else as it came."""
+    """The body to hand on: new only when moved, labelled or given a market, else as it came."""
     try:
         body = json.loads(raw)
         datasets = userdata.load_manifest().keys()
@@ -74,7 +93,7 @@ def _decide(raw: bytes) -> bytes:
         return raw
     if not isinstance(body, dict):
         return raw
-    chosen = choose_provider(body, datasets)
+    chosen = carry_market(choose_provider(body, datasets))
     return raw if chosen is body else json.dumps(chosen).encode()
 
 

@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-from alpha_terminal.assistant_data import choose_provider
+from alpha_terminal.assistant_data import carry_market, choose_provider
+from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.launcher import build_app
 from fastapi.testclient import TestClient
 from lse_terminal.engine import server
@@ -200,7 +201,14 @@ def test_the_note_reaches_the_engine_in_the_options(
     assert (
         client.post("/api/backtest", json=body(options={"from": "2020-01-01"})).status_code == 200
     )
-    assert seen == [{"from": "2020-01-01", "alpha_data_source": NOTE}]
+    assert seen == [
+        {
+            "from": "2020-01-01",
+            "alpha_data_source": NOTE,
+            "alpha_symbol": "SPY",
+            "alpha_timeframe": "1d",
+        }
+    ]
 
 
 def outcome(client: TestClient, content: bytes) -> tuple:
@@ -252,3 +260,55 @@ def test_a_moved_route_of_theirs_stops_the_build_with_a_plain_sentence(
     monkeypatch.setattr(server, "create_app", without_backtest)
     with pytest.raises(RuntimeError, match="/api/backtest"):
         build_app()
+
+
+# --- carry_market: their contract gives a sweep no symbol -------------------------------------
+
+
+def test_the_market_is_carried_in_the_options_and_the_input_is_left_alone() -> None:  # 1
+    given = {"symbol": "SPY", "timeframe": "1d", "options": {"from": "2020-01-01"}}
+    before = copy.deepcopy(given)
+    carried = carry_market(given)
+    assert carried["options"] == {
+        "from": "2020-01-01",
+        "alpha_symbol": "SPY",
+        "alpha_timeframe": "1d",
+    }
+    assert given == before
+
+
+def test_a_body_with_no_options_gets_them() -> None:  # 2
+    assert carry_market({"symbol": "SPY"})["options"] == {"alpha_symbol": "SPY"}
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        {"symbol": "SPY", "options": "not a dict"},
+        {"symbol": 7, "timeframe": ""},
+        {"script": "x"},
+    ],
+)
+def test_a_body_with_nothing_to_carry_is_returned_itself(given: dict) -> None:  # 3
+    assert carry_market(given) is given
+
+
+def test_a_long_market_is_cut_at_forty_characters() -> None:  # 4
+    carried = carry_market({"symbol": "s" * 60, "timeframe": "t" * 60})["options"]
+    assert carried == {"alpha_symbol": "s" * 40, "alpha_timeframe": "t" * 40}
+
+
+@pytest.mark.parametrize(
+    ("path", "extra"),
+    [
+        ("/api/backtest/walkforward", {"script": WALK, "params": {"k": "1,2"}, "folds": 2}),
+        ("/api/backtest/montecarlo", {"runs": 20}),
+    ],
+)
+def test_a_sweep_on_a_market_outside_my_data_is_recorded_for_that_market(
+    client: TestClient, path: str, extra: dict
+) -> None:  # 10, 11
+    res = client.post(path, json=body(symbol="QQQ", **extra))
+    assert res.status_code == 200, res.text
+    newest = read_rows()[-1]
+    assert (newest["kind"], newest["market"]) == (path.rsplit("/", 1)[1], "QQQ|1d")
