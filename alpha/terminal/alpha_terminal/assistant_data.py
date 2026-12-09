@@ -66,7 +66,7 @@ async def _read_body(receive: Receive) -> bytes:
 
 
 def _decide(raw: bytes) -> bytes:
-    """The body to hand on: new only when `choose_provider` moves it, else as it came."""
+    """The body to hand on: new only when `choose_provider` moves or labels it, else as it came."""
     try:
         body = json.loads(raw)
         datasets = userdata.load_manifest().keys()
