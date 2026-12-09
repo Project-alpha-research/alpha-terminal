@@ -30,6 +30,7 @@ from lse_terminal.backtest.contract import BacktestError, BacktestResult, Trade
 
 from alpha_core import DataError
 from alpha_terminal.engine import accounting
+from alpha_terminal.engine.run_store import result_payload
 from alpha_terminal.engine.state import current, note
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.walkforward_inputs import Inputs, read_inputs
@@ -339,6 +340,11 @@ def sweep(
     state.variants = len(variants)
     state.variant_sharpes = [v.per_bar_sharpe for v in variants if not v.error]
     state.returns = best.returns
+    # The keeper never lets go of the best of the whole window, so its arrays are here also above
+    # the cap and the script need not run again.
+    state.stored_result = result_payload(
+        window, best.equity, best.trades, capital, per_year or None
+    )
     probability, splits = _overfit(variants)
     return {
         **answer,
