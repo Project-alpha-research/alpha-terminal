@@ -22,10 +22,11 @@ from lse_terminal.backtest.contract import (
     run_pin_hash,
 )
 
-from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, run_store
+from alpha_core import DataError
+from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, checks, run_store
 from alpha_terminal.engine.datastore import store_frame
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
-from alpha_terminal.engine.state import CallState
+from alpha_terminal.engine.state import CallState, note
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.tested_runs import record_tested_run
 from alpha_terminal.engine.trials import look_key, trial_readings
@@ -44,6 +45,10 @@ ROW_OPTIONS = (
     "train",
     "metric",
     "permutations",
+)
+NO_RANGE_NOTE = (
+    "The Sharpe range is not computed: fewer than three returns, or returns that do not vary. "
+    "It is shown as 0."
 )
 ROW_RESULT_KEYS = ("sharpeRatio", "totalTrades", "maxDrawdownPct", "profitFactor")
 
@@ -162,6 +167,30 @@ def _row(
     }
 
 
+def _sharpe_range(state: CallState) -> dict:
+    """The Sharpe range of the returns; 0 and 0, with a note saying why, when it has none."""
+    returns, candles = state.returns, state.fed_candles
+    per_year = measured_bars_per_year(candles["ts"].to_numpy()) if candles is not None else None
+    found: tuple[float, float] | None = None
+    if not per_year or len(returns) < 3:
+        note(NO_RANGE_NOTE)
+    elif len(returns) > checks.SHARPE_INTERVAL_MAX_BARS:
+        note(
+            f"The Sharpe range is not computed above {checks.SHARPE_INTERVAL_MAX_BARS:,} returns "
+            "(its cost grows with the square of the length). It is shown as 0."
+        )
+    else:
+        try:
+            found = checks.sharpe_interval(returns, per_year)
+        except DataError as error:
+            note(f"The Sharpe range is not computed ({error}); it is shown as 0.")
+        else:
+            if found is None:
+                note(NO_RANGE_NOTE)
+    low, high = found or (0.0, 0.0)
+    return {"alphaSharpeLow": low, "alphaSharpeHigh": high}
+
+
 def _add_trials(state: CallState, answer: BacktestResult | dict, market: str, own_key: str) -> None:
     """Put the trial readings on the answer."""
     try:
@@ -180,6 +209,7 @@ def _add_trials(state: CallState, answer: BacktestResult | dict, market: str, ow
     )
     shown = flat(answer)
     shown.update(readings)
+    shown.update(_sharpe_range(state))
     shown["alphaNotes"] = "; ".join(state.notes)
 
 

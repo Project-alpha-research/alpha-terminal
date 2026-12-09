@@ -725,3 +725,89 @@ def test_a_scan_says_in_one_sentence_when_the_pages_cannot_be_written(
     _, report = run_scan(client, state, monkeypatch)
     assert report.unwritten[-1] == "Report pages: not written. The report index is broken."
     assert len([text for text in report.unwritten if "Report pages" in text]) == 1
+
+
+# --- the Sharpe range and the checks of the deep view ---------------------------------------------
+
+CHECKS_MISSING = "Checks: not computed (this run's stored result is missing or damaged)."
+BREAK_EVEN_OFF = "Break-even cost: not computed (costs off, or no profit before costs)."
+
+
+def drawn_texts(blocks: list[dict]) -> list[str]:
+    return [b.get("text", "") for b in blocks]  # the equity line has no text
+
+
+def stored_run_rows(f10) -> list[dict]:
+    AlphaEngine().run(
+        '# run: AAPL 1d\ntrades = [{"entry_i": 2, "exit_i": 5}, {"entry_i": 6, "exit_i": 8}]',
+        f10(),
+        "T",
+        "1d",
+    )
+    return list(group_ideas(read_rows()).values())[0]
+
+
+def test_the_range_line_follows_the_sharpe_line_and_drops_with_a_zero_range() -> None:
+    lines = headline_lines(r1({"alphaSharpeLow": 0.1234, "alphaSharpeHigh": 1.5}))
+    at = next(i for i, t in enumerate(lines) if t.startswith("Sharpe 0.84"))
+    assert lines[at + 1] == "Sharpe range (95% block-bootstrap interval): 0.12 to 1.50 a year."
+    for change in ({"alphaSharpeLow": 0.0, "alphaSharpeHigh": 0.0}, {}):
+        assert not [t for t in headline_lines(r1(change)) if t.startswith("Sharpe range")]
+
+
+def test_14_a_run_without_a_stored_result_says_so_in_one_line(f10) -> None:
+    rows = stored_run_rows(f10)
+    rows[0]["result_sha256"] = None
+    shown = drawn_texts(idea_document("idea", rows))
+    assert CHECKS_MISSING in shown
+    assert not [t for t in shown if t.startswith("Trade streaks")]
+    rows[0]["result_sha256"] = "0" * 64  # a hash with no file
+    assert CHECKS_MISSING in drawn_texts(idea_document("idea", rows))
+
+
+def test_19_the_range_decides_the_second_plain_fact(f10) -> None:
+    row = stored_run_rows(f10)[0]
+    row["readings"].update({"alphaSharpeLow": -0.2, "alphaSharpeHigh": 0.9})
+    lost = ["Lost money after costs."] if row["readings"]["netProfit"] < 0 else []
+    assert plain_reading(row) == [*lost, "Cannot be told apart from no edge."]
+
+
+def test_21_a_row_without_net_profit_has_a_break_even_line_and_no_error(f10) -> None:
+    rows = stored_run_rows(f10)
+    rows[0]["kind"] = "montecarlo"
+    rows[0]["readings"].pop("netProfit")
+    shown = drawn_texts(idea_document("idea", rows))
+    assert BREAK_EVEN_OFF in shown
+    assert any(t.startswith("Trade streaks:") for t in shown)
+    rows[0]["costs"]["total"] = None
+    assert BREAK_EVEN_OFF in drawn_texts(idea_document("idea", rows))
+
+
+def test_the_checks_say_what_the_stored_result_holds(f10) -> None:
+    from alpha_terminal.engine import run_store
+
+    pnls = [10, -2, 3, 1, 8, -4, 2, 2, 1, 3, 6]
+    trades = [
+        {"entry_ts": 0, "exit_ts": 1, "direction": "long", "pnl": p, "pnl_pct": 0.0, "bars_held": 1}
+        for p in pnls
+    ]
+    returns = [0.01, -0.004, 0.012, 0.0, 0.006, -0.002, 0.009, 0.003] * 10
+    row = stored_run_rows(f10)[0]
+    row["result_sha256"] = run_store.store_result(
+        {"ts": [], "returns": returns, "trades": trades, "capital": 1000.0, "bars_per_year": 252.0}
+    )
+    row["bar_count"] = 81
+    row["costs"].update({"pct": 0.1, "total": 50.0})
+    row["readings"]["netProfit"] = 100.0
+    shown = drawn_texts(idea_document("idea", [row]))
+    assert (
+        "Profit concentration: the best 2 of 11 trades made 60% of the net profit; "
+        "without the single best trade the net would be 20." in shown
+    )
+    assert (
+        "Break-even cost: above about 0.30% a side, this run's profit would be gone "
+        "(costs taken to scale with the rate)." in shown
+    )
+    track = next(t for t in shown if t.startswith("Track record needed: about"))
+    assert track.endswith("This run has 81 bars.")
+    assert any(t.startswith("Trade streaks: ") and "runs of wins and losses" in t for t in shown)
