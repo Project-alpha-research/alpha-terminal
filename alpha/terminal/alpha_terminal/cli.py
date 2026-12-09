@@ -29,6 +29,7 @@ from alpha_terminal.home.board import BoardError
 from alpha_terminal.home.scan import ScanError, scan
 from alpha_terminal.home.seed import SeedError, seed_home
 from alpha_terminal.home.tables import TableError, write_table
+from alpha_terminal.ideas.library import LibraryError, library_page, load_records
 from alpha_terminal.launcher import EngineState, build_app
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError, default_url
@@ -57,6 +58,31 @@ def _seed_rules(args: argparse.Namespace) -> int:
         return 1
     finally:
         api.close()
+    return 0
+
+
+def _seed_library(args: argparse.Namespace) -> int:
+    api = TerminalApi(args.url)
+    written = kept = 0
+    try:
+        have = {f["path"] for f in api.get("/api/ws-files")["files"]}
+        for record in load_records(args.tier):
+            folder = "alpha-library/osap" if record.tier == "imported" else "alpha-library"
+            path = f"{folder}/{record.id}.md"
+            if path in have and not args.refresh:
+                kept += 1
+                continue
+            api.post("/api/ws-files/write", {"path": path, "content": library_page(record)})
+            written += 1
+    except (TerminalApiError, LibraryError) as err:
+        print(err, file=sys.stderr)
+        return 1
+    finally:
+        api.close()
+    print(
+        f"Library pages: {written} written, {kept} kept. "
+        "They are in the strategy workspace, folder alpha-library."
+    )
     return 0
 
 
@@ -173,6 +199,14 @@ def main(argv: list[str] | None = None) -> int:
     seed.add_argument("--force", action="store_true", help="replace a Home board you changed")
     rules = commands.add_parser("seed-rules", help="put ALPHA's research rules into USER.md")
     rules.add_argument("--url", default=default_url(), help="where the terminal answers")
+    library = commands.add_parser(
+        "seed-library", help="write the published ideas as workspace pages"
+    )
+    library.add_argument("--url", default=default_url(), help="where the terminal answers")
+    library.add_argument("--refresh", action="store_true", help="rewrite pages that exist")
+    library.add_argument(
+        "--tier", choices=("checked", "all"), default="checked", help="checked (28) or all (240)"
+    )
     scan_cmd = commands.add_parser("scan", help="read the markets and write the Home tables")
     scan_cmd.add_argument("--url", default=default_url(), help="where the terminal answers")
     scan_cmd.add_argument(
@@ -190,6 +224,8 @@ def main(argv: list[str] | None = None) -> int:
         return _seed_home(args)
     if args.command == "seed-rules":
         return _seed_rules(args)
+    if args.command == "seed-library":
+        return _seed_library(args)
     if args.command == "scan":
         return _scan(args)
     if args.command == "runs-table":

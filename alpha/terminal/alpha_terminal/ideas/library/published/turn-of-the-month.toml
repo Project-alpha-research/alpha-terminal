@@ -1,0 +1,20 @@
+id = "turn-of-the-month"
+name = "Turn of the month"
+tier = "checked"
+year_published = 1987
+market = "us-equities"
+idea = "Stock returns have tended to be higher around the turn of the calendar month than in the middle of it."
+mechanism_claimed = "The paper reports the pattern. The paper gives no firm cause. A common later reading points to month-end cash flows."
+data_needed = ["daily index or stock prices"]
+direction = "long"
+holding_clock = "days"
+decay_evidence = "none found for this exact effect."
+can_test_today = "yes - daily index and stock bars are held. Holding is short, so costs matter."
+notes = ""
+
+[source]
+authors = "Ariel"
+year = 1987
+title = "A monthly effect in stock returns"
+venue = "Journal of Financial Economics 18(1)"
+url = "https://doi.org/10.1016/0304-405x(87)90066-3"
