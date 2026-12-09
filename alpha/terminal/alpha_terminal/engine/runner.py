@@ -36,6 +36,7 @@ from alpha_terminal.engine.costs import cost_note, cost_pct, cost_readings, deta
 from alpha_terminal.engine.datastore import RecordedDatasets
 from alpha_terminal.engine.montecarlo import monte_carlo
 from alpha_terminal.engine.recording import record
+from alpha_terminal.engine.runs_table import refresh_in_background
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.state import CallState, call, current, note
 from alpha_terminal.engine.stats import bars_readings, honest_stats
@@ -318,6 +319,7 @@ def _outside[T](
                 answer=None,
                 error=error,
             )
+            refresh_in_background()
             raise
         record(
             state,
@@ -329,4 +331,5 @@ def _outside[T](
             answer=answer,
             error=None,
         )
+        refresh_in_background()
         return answer

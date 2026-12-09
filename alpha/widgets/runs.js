@@ -1,0 +1,64 @@
+/*__ALPHA_COMMON__*/
+// Home research runs: the latest runs of the run ledger, with the readings that matter.
+// The scan and the engine write the table; this widget only picks and formats its fields. A run's
+// number is the `run` column (its date is a key, not a time), and its market is the name of the
+// `m_` column that holds 1.
+const runs = await alphaTable(lse, "alpha_runs");
+if (!runs) {
+  ui.text("No research runs yet. Run a backtest in the IDE, or ask the assistant to test an idea.", { dim: true });
+  return;
+}
+const NONE = "–";
+const KINDS = { 1: "Backtest", 2: "Monte Carlo", 3: "Walk-forward" };
+const has = (v) => typeof v === "number" && Number.isFinite(v);
+const fixed = (v, digits) => (has(v) ? v.toFixed(digits) : "");
+// 20221231 as "2022-12-31", taken from the digits.
+const dayOf = (v) => {
+  if (!has(v)) return "";
+  const s = String(Math.round(v));
+  return s.slice(0, 4) + "-" + s.slice(4, 6) + "-" + s.slice(6, 8);
+};
+
+const rows = runs.rows.slice(-20).reverse().map((r) => {
+  // A failed run has no readings; the table cannot dim a row, so each reading says so.
+  const failed = r.error === 1;
+  const reading = (text, blank) => (failed ? NONE : text || blank);
+  const market = Object.keys(r).find((k) => k.startsWith("m_") && r[k] === 1);
+  const from = dayOf(r.bars_from);
+  const to = dayOf(r.bars_to);
+  const costs = r.costs_on === 0 ? "off" : has(r.cost_pct) ? fixed(r.cost_pct, 2) + "% a side" : "";
+  return {
+    run: r.run,
+    kind: KINDS[r.kind] || NONE,
+    market: market ? market.slice(2).toUpperCase() : NONE,
+    bars: from && to ? from + " to " + to : NONE,
+    sharpe: failed ? "failed" : fixed(r.sharpe, 2) || NONE,
+    deflated: reading(has(r.dsr) ? fixed(r.dsr * 100, 0) + "%" : "", NONE),
+    trials: reading(has(r.trials) ? String(Math.round(r.trials)) : "", NONE),
+    costs: reading(costs, NONE),
+    lookahead: reading(has(r.lookahead) ? (r.lookahead > 0 ? "suspected" : "none") : "", NONE),
+    earlier: reading(fixed(r.earlier_sharpe, 2), ""),
+    recent: reading(fixed(r.recent_sharpe, 2), ""),
+  };
+});
+
+alphaRows(ui, rows, {
+  columns: alphaColumns(rows, [
+    { key: "run", label: "Run" },
+    { key: "kind", label: "Kind" },
+    { key: "market", label: "Market" },
+    { key: "bars", label: "Bars" },
+    { key: "sharpe", label: "Sharpe" },
+    { key: "deflated", label: "Deflated" },
+    { key: "trials", label: "Trials" },
+    { key: "costs", label: "Costs" },
+    { key: "lookahead", label: "Look-ahead", tone: (v) => (v === "suspected" ? "down" : null) },
+    { key: "earlier", label: "Earlier" },
+    { key: "recent", label: "Recent" },
+  ]),
+}, "No research runs yet. Run a backtest in the IDE, or ask the assistant to test an idea.");
+ui.text(
+  "Readings, not verdicts. Trial counts are a lower bound: earlier ALPHA tests are not counted yet. " +
+    "Deflated = the chance the Sharpe beats the best of that many no-skill tries.",
+  { dim: true, small: true },
+);

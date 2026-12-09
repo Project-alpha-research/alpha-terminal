@@ -17,6 +17,8 @@ import pandas as pd
 import pytest
 from alpha_terminal import cli
 from alpha_terminal.cli import main
+from alpha_terminal.engine.ledger import ledger_path
+from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home import universe as universe_module
 from alpha_terminal.home.bars import Pacer
@@ -139,6 +141,29 @@ def test_a_second_scan_changes_nothing(http: TestClient, state: Path) -> None:
     again = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
     assert again.seed.action == "unchanged"
     assert api.get("/api/data/alpha_universe/rows")["nrows"] == 1
+
+
+def test_a_scan_writes_the_research_runs_table_but_does_not_report_it_as_a_reading(
+    http: TestClient, state: Path, f10
+) -> None:
+    AlphaEngine().run("trades = []", f10(), "T", "1d")
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert api.get("/api/data/alpha_runs/rows")["nrows"] == 1
+    assert "alpha_runs" not in report.tables
+    assert not [text for text in report.unwritten if "ledger" in text]
+
+
+def test_a_scan_with_a_damaged_ledger_says_so_and_still_writes_the_other_tables(
+    http: TestClient, state: Path
+) -> None:
+    ledger_path().parent.mkdir(parents=True)
+    ledger_path().write_text("not json\n")
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert "alpha_universe" in report.tables
+    (sentence,) = [text for text in report.unwritten if "ledger" in text]
+    assert "is damaged at line 1" in sentence
 
 
 @pytest.fixture()

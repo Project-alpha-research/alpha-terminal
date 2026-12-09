@@ -1,0 +1,101 @@
+// The Home research runs widget on fake `alpha_runs` answers.
+// Why: it only picks and formats the fields of the table the ledger writes; each test feeds one
+// exact shape and checks what is drawn, and that a missing table says how to make one.
+import fs from 'node:fs';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadDash, runWidget } from './harness.mjs';
+import { answers, tableOf } from './fixtures.mjs';
+
+const board = JSON.parse(fs.readFileSync(process.env.ALPHA_BOARD_JSON, 'utf8'));
+const code = board.widgets.find((w) => w.id === 'alpha-home-runs').code;
+const plain = (v) => JSON.parse(JSON.stringify(v));
+const texts = (r) => r.draws.filter((d) => d.kind === 'text').map((d) => d.args[0]);
+
+// Run 9 a walk-forward on BTC/USD that flags look-ahead; run 8 with costs off; run 7 failed.
+const three = tableOf([
+  { time: '2000-01-08', run: 7, kind: 1, bars_from: 20200101, bars_to: 20221231, error: 1,
+    m_aapl: 1, m_btc_usd: null },
+  { time: '2000-01-09', run: 8, kind: 2, bars_from: 20200101, bars_to: 20221231, sharpe: 0.3,
+    dsr: 0.5, trials: 4, costs_on: 0, lookahead: 0, m_aapl: 1, m_btc_usd: null },
+  { time: '2000-01-10', run: 9, kind: 3, bars_from: 20200101, bars_to: 20221231, sharpe: 1.234,
+    dsr: 0.414, trials: 12, costs_on: 1, cost_pct: 0.1, lookahead: 2, earlier_sharpe: 0.5,
+    recent_sharpe: 1.4, m_aapl: null, m_btc_usd: 1 },
+]);
+const withRuns = { ...answers, '/api/data/alpha_runs/rows': three };
+
+test('10: it draws the latest runs newest first, with the readings and no verdict', async () => {
+  const { draws, error } = await runWidget(loadDash(withRuns), code);
+  assert.equal(error, null);
+  const tables = draws.filter((d) => d.kind === 'table');
+  assert.equal(tables.length, 1);
+  const rows = plain(tables[0].args[0]);
+  assert.deepEqual(rows.map((r) => r.run), [9, 8, 7]);
+  const [nine, eight, seven] = rows;
+  assert.deepEqual([nine.kind, nine.market, nine.bars], ['Walk-forward', 'BTC_USD', '2020-01-01 to 2022-12-31']);
+  assert.deepEqual([nine.sharpe, nine.deflated, nine.trials, nine.costs],
+    ['1.23', '41%', '12', '0.10% a side']);
+  assert.deepEqual([nine.lookahead, nine.earlier, nine.recent], ['suspected', '0.50', '1.40']);
+  assert.equal(eight.kind, 'Monte Carlo');
+  assert.equal(eight.costs, 'off');
+  assert.equal(eight.lookahead, 'none');
+  assert.deepEqual([eight.earlier, eight.recent], ['', '']);
+  assert.equal(seven.sharpe, 'failed');
+  for (const key of ['deflated', 'trials', 'costs', 'lookahead', 'earlier', 'recent']) {
+    assert.equal(seven[key], '–', key);
+  }
+  const columns = tables[0].args[1].columns;
+  assert.deepEqual(plain(columns.map((c) => c.label)), ['Run', 'Kind', 'Market', 'Bars', 'Sharpe',
+    'Deflated', 'Trials', 'Costs', 'Look-ahead', 'Earlier', 'Recent']);
+  const tone = columns.find((c) => c.key === 'lookahead').tone;
+  assert.equal(tone('suspected'), 'down');
+  assert.equal(tone('none'), null);
+  assert.ok(columns.filter((c) => c.key !== 'lookahead').every((c) => !c.tone));
+  const last = texts({ draws }).at(-1);
+  assert.ok(last.includes('Readings, not verdicts'));
+  assert.ok(last.includes('lower bound'));
+});
+
+test('10b: only the last 20 runs are drawn', async () => {
+  const many = tableOf(Array.from({ length: 25 }, (_, i) => ({
+    time: '2000-01-02', run: i + 1, kind: 1, sharpe: 0.1, m_aapl: 1 })));
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': many }), code);
+  assert.equal(error, null);
+  assert.deepEqual(plain(draws.find((d) => d.kind === 'table').args[0].map((r) => r.run)),
+    Array.from({ length: 20 }, (_, i) => 25 - i));
+});
+
+test('11: with no runs table it says so and draws no error', async () => {
+  const missing = { ...answers, '/api/data/alpha_runs/rows': { __error: 'no dataset named alpha_runs' } };
+  const { draws, error } = await runWidget(loadDash(missing), code);
+  assert.equal(error, null);
+  assert.deepEqual(texts({ draws }), [
+    'No research runs yet. Run a backtest in the IDE, or ask the assistant to test an idea.']);
+  assert.equal(draws.filter((d) => d.kind !== 'text').length, 0);
+});
+
+test('11b: any other failure of the table call is not hidden', async () => {
+  const broken = { ...answers, '/api/data/alpha_runs/rows': { __error: 'the disk is gone' } };
+  const { error } = await runWidget(loadDash(broken), code);
+  assert.equal(error, 'the disk is gone');
+});
+
+test('14: the status widget lists no alpha_runs and its footer date ignores that table', async () => {
+  const status = board.widgets.find((w) => w.id === 'alpha-home-status').code;
+  const entry = (name, last_ts) => ({ symbol: name, name, kind: 'series', rows: 1,
+    first_ts: 946771200, last_ts, folder: 'ALPHA Home' });
+  const trend = entry('alpha_trend', 1796515200);
+  const runs = entry('alpha_runs', 946857600); // 2000-01-03
+  const list = (entries) => ({ ...answers, '/api/data': entries });
+  const withRunsListed = await runWidget(loadDash(list([trend, runs])), status);
+  assert.equal(withRunsListed.error, null);
+  const tables = withRunsListed.draws.filter((d) => d.kind === 'table');
+  assert.equal(tables.length, 1);
+  assert.deepEqual(plain(tables[0].args[0].map((r) => r.table)), ['alpha_trend']);
+  const cells = JSON.stringify(plain(tables[0].args[0]));
+  assert.ok(!cells.includes('alpha_runs') && !cells.includes('2000-'));
+  // The page footer is what the same listing gives without the runs table.
+  const alone = await runWidget(loadDash(list([trend])), status);
+  assert.deepEqual(texts(withRunsListed), texts(alone));
+  assert.ok(!texts(withRunsListed).some((t) => t.includes('2000-')));
+});

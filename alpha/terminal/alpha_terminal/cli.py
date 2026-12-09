@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import logging
+import os
 import sys
 import threading
 import webbrowser
@@ -22,6 +23,8 @@ from fastapi.testclient import TestClient
 from lse_terminal.cli import _enable_user_packages
 
 from alpha_terminal.ai_rules import RulesError, seed_rules
+from alpha_terminal.engine.ledger import LedgerError
+from alpha_terminal.engine.runs_table import write_runs_table
 from alpha_terminal.home.board import BoardError
 from alpha_terminal.home.scan import ScanError, scan
 from alpha_terminal.home.seed import SeedError, seed_home
@@ -74,6 +77,22 @@ def _scan(args: argparse.Namespace) -> int:
         print(sentence)
     if report.brief_id:
         print(f"Wrote the daily brief: Home brief {report.tables['alpha_universe'].last}.")
+    return 0
+
+
+def _runs_table(args: argparse.Namespace) -> int:
+    api = TerminalApi(args.url)
+    try:
+        receipt = write_runs_table(api)
+    except (TerminalApiError, TableError, LedgerError) as err:
+        print(err, file=sys.stderr)
+        return 1
+    finally:
+        api.close()
+    if receipt is None:
+        print("No research runs in the ledger yet.")
+    else:
+        print(f"Research runs table: {receipt.rows} runs written.")
     return 0
 
 
@@ -136,6 +155,8 @@ def main(argv: list[str] | None = None) -> int:
     scan_cmd.add_argument(
         "--no-brief", action="store_true", help="do not write the day's page in your Notebooks"
     )
+    runs = commands.add_parser("runs-table", help="write the Research runs table for Home")
+    runs.add_argument("--url", default=default_url(), help="where the terminal answers")
     args = ap.parse_args(argv)
     if args.command == "seed-home":
         return _seed_home(args)
@@ -143,7 +164,12 @@ def main(argv: list[str] | None = None) -> int:
         return _seed_rules(args)
     if args.command == "scan":
         return _scan(args)
+    if args.command == "runs-table":
+        return _runs_table(args)
 
+    # The runs table is written from a thread of this process, which must reach this terminal.
+    if not os.environ.get("ALPHA_TERMINAL_URL"):
+        os.environ["ALPHA_TERMINAL_URL"] = f"http://{args.host}:{args.port}"
     # Libraries the user installed from the ML tab live outside the environment.
     _enable_user_packages(sys)
     try:
