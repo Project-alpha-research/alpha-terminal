@@ -9,7 +9,8 @@ they are; no middleware is added, because their local-only guard already wraps t
 
 The manifest is read at each request: the owner imports data while the terminal runs.
 `options["alpha_data_source"]` is only carried here; their route passes `options` to the engine
-unchanged, and the engine can print it in its notes.
+unchanged, and the engine can print it in its notes. A test that stays in My Data is labelled the
+same way, because the sample files there carry market names and end months before today.
 """
 
 from __future__ import annotations
@@ -24,21 +25,30 @@ from starlette.concurrency import run_in_threadpool
 from starlette.routing import Route
 from starlette.types import Message, Receive, Scope, Send
 
+KEPT = (
+    "My Data file '{symbol}', a local file and not LSE market data "
+    "(send provider lse for LSE market data)"
+)
 TEST_PATHS = ("/api/backtest", "/api/backtest/montecarlo", "/api/backtest/walkforward")
 
 
 def choose_provider(body: dict, datasets: Collection[str]) -> dict:
-    """Move a `userdata` test on a symbol outside My Data to `lse`; any other body is as given."""
+    """Move a `userdata` test on a symbol outside My Data to `lse`; label one that stays in it.
+
+    Any other body is as given. The given body is never changed in place.
+    """
     symbol = body.get("symbol")
     options = body.get("options", {})
     if (
         body.get("provider") != "userdata"
         or not isinstance(symbol, str)
         or not symbol
-        or symbol in datasets
         or not isinstance(options, dict)  # their route says what is wrong with it
     ):
         return body
+    if symbol in datasets:
+        label = KEPT.format(symbol=symbol)
+        return {**body, "options": {**options, "alpha_data_source": label}}
     note = f"LSE market data (My Data has no dataset named '{symbol}')"
     return {**body, "provider": "lse", "options": {**options, "alpha_data_source": note}}
 
@@ -56,7 +66,7 @@ async def _read_body(receive: Receive) -> bytes:
 
 
 def _decide(raw: bytes) -> bytes:
-    """The body to hand on: new only when `choose_provider` moves it, else as it came."""
+    """The body to hand on: new only when `choose_provider` moves or labels it, else as it came."""
     try:
         body = json.loads(raw)
         datasets = userdata.load_manifest().keys()

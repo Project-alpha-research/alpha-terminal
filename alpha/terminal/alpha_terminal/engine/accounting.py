@@ -23,7 +23,10 @@ from lse_terminal.backtest.contract import Trade
 
 from alpha_terminal.engine.state import note
 
-LEVERAGE_TOLERANCE = 1e-9
+# A whole-account position sits just above 1 times equity once it has paid its entry cost; that is
+# not borrowing, so the flag waits for 2 percent above equity. The maximum is still reported as
+# measured.
+LEVERAGE_TOLERANCE = 0.02
 FILL_TOLERANCE = 1e-9  # relative to the price
 
 

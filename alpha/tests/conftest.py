@@ -9,6 +9,7 @@ The check script already sets temporary folders for a full run; this fixture cov
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +34,18 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("ALPHA_TERMINAL_URL", "")
     monkeypatch.delenv("ALPHA_TERMINAL_URL")
     return home
+
+
+@pytest.fixture(autouse=True)
+def clean_seams(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test asks the terminal for a market's class, and the clock of the bar cleaning is fixed.
+
+    A test that needs a class sets its own `lookup`; this guards against any network call.
+    """
+    from alpha_terminal.engine import clean
+
+    monkeypatch.setattr(clean, "lookup", lambda symbol: None)
+    monkeypatch.setattr(clean, "clock", lambda: datetime(2026, 12, 9, 12, tzinfo=UTC))
 
 
 @pytest.fixture

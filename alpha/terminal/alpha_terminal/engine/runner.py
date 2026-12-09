@@ -32,6 +32,7 @@ from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, lookahead
 from alpha_terminal.engine.accounting import account, account_readings, check_fills
+from alpha_terminal.engine.clean import DROPS, prepare
 from alpha_terminal.engine.costs import cost_note, cost_pct, cost_readings, detail_line
 from alpha_terminal.engine.datastore import RecordedDatasets
 from alpha_terminal.engine.montecarlo import monte_carlo
@@ -67,9 +68,12 @@ def _readings(state: CallState) -> dict:
         "alphaBarsTo": bars_to,
         "alphaBarCount": state.bar_count,
         "alphaNotes": "; ".join(state.notes),
+        **{f"alphaBarsDropped{suffix}": state.dropped.get(key, 0) for key, suffix, _ in DROPS},
         **state.split,
         **state.cost,
     }
+    if state.data_source:
+        readings["alphaDataSource"] = state.data_source
     if state.cost:
         readings["alphaDetail"] = detail_line(
             ENGINE_VERSION,
@@ -137,6 +141,8 @@ class AlphaEngine(PythonRunner):
         options: dict,
         data_files: dict | None,
     ) -> AlphaResult:
+        if state.depth == 0:
+            candles = prepare(candles, symbol, script)
         if candles is None or len(candles) == 0:
             raise BacktestError("no candles to backtest on")
         df = self._window(candles, options)
@@ -234,7 +240,8 @@ class AlphaEngine(PythonRunner):
         data_files: dict | None = None,
     ) -> dict:
         def work(state: CallState) -> dict:
-            base = self.run(script, candles, "", "", options, data_files)
+            cleaned = prepare(candles, "", script)
+            base = self.run(script, cleaned, "", "", options, data_files)
             _single_variant(state)
             note(lookahead.PLAIN_ONLY_NOTE)
             answer = monte_carlo(self, script, base, runs, seed, options or {}, data_files)
@@ -255,9 +262,10 @@ class AlphaEngine(PythonRunner):
         data_files: dict | None = None,
     ) -> dict:
         def work(state: CallState) -> dict:
-            if candles is None or len(candles) == 0:
+            cleaned = prepare(candles, "", script)
+            if cleaned is None or len(cleaned) == 0:
                 raise BacktestError("no candles to backtest on")
-            df = self._window(candles, options or {})
+            df = self._window(cleaned, options or {})
             if len(df) == 0:
                 raise BacktestError("the from/to window leaves no candles")
             # The window is cut once, here; folds are built inside it.
@@ -288,6 +296,9 @@ class AlphaEngine(PythonRunner):
         return _outside("walkforward", script, "", "", row_options, work)
 
 
+_SOURCE_CHARS = 200
+
+
 def _single_variant(state: CallState) -> None:
     state.variants = 1
     shown = state.per_bar_sharpe
@@ -306,6 +317,10 @@ def _outside[T](
     with call(kind) as state:
         if state.depth:
             return work(state)
+        source = options.get("alpha_data_source")
+        if isinstance(source, str) and source:
+            state.data_source = source[:_SOURCE_CHARS]
+            note(f"Data: {state.data_source}.")
         try:
             answer = work(state)
         except BacktestError as error:
