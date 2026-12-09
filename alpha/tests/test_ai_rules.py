@@ -137,6 +137,10 @@ def test_the_rules_text_holds_the_agreed_words() -> None:
         "no-skill tries",
         "Never refuse or hide a result because it is poor",
         "Lost money after costs",
+        "alpha_terminal.sweep",
+        "seconds=540",
+        "survivors only",
+        "one try",
     ):
         assert word in text
     for word in ("never send 0", "2024", "reserved", "Send `provider` `lse` to test"):
