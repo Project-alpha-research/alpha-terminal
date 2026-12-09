@@ -13,21 +13,33 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 
+from alpha_core import DataError
+from alpha_terminal.engine.checks import (
+    break_even_cost,
+    concentration,
+    sharpe_kit,
+    trade_streaks,
+)
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.notebook import Line, ink_line, layout
 from alpha_terminal.reports.ideas import ACTIVE, STATUS_WORDS
 from alpha_terminal.reports.words import (
+    CHECKS_MISSING,
     CONFIRMATION_LINE,
     KIND_WORDS,
     SPLIT_NOTE,
+    break_even_line,
+    concentration_line,
     day,
     footer_line,
     format_value,
     headline_lines,
+    kit_lines,
     market_parts,
     plain_reading,
     reading_lines,
     split_table,
+    streaks_line,
     text_table,
 )
 
@@ -138,6 +150,43 @@ def _equity(newest: Mapping, first_id: int, y: int) -> tuple[list[dict], int, in
     return [*blocks, line], y + LINE_HEIGHT + 16, first_id + 1
 
 
+def _break_even(newest: Mapping) -> float | None:
+    """From the row's net profit and its costs; a row that lacks one of the three has none."""
+    costs = newest.get("costs") or {}
+    net = (newest.get("readings") or {}).get("netProfit")
+    total, pct = costs.get("total"), costs.get("pct")
+    if net is None or total is None or pct is None:
+        return None
+    return break_even_cost(net, total, pct)
+
+
+def _checks(newest: Mapping) -> list[Line]:
+    """The deep view's checks, computed from the stored result of the newest run."""
+    lines = [Line("Checks", 18, bold=True)]
+    try:
+        result = load_result(newest.get("result_sha256") or "")
+    except RunStoreError:
+        return [*lines, Line(CHECKS_MISSING)]
+    returns = np.asarray(result.get("returns") or [], dtype=float)
+    pnls = [t["pnl"] for t in result.get("trades") or [] if t.get("pnl") is not None]
+    per_year = result.get("bars_per_year") or newest.get("bars_per_year") or 0.0
+    try:
+        kit = sharpe_kit(returns, per_year)
+    except DataError:
+        kit = None
+    try:
+        streaks = trade_streaks(pnls)
+    except DataError:
+        streaks = None
+    sentences = [
+        *kit_lines(kit, newest.get("bar_count") or len(returns) + 1),
+        streaks_line(streaks),
+        concentration_line(concentration(pnls)),
+        break_even_line(_break_even(newest)),
+    ]
+    return lines + [Line(text) for text in sentences]
+
+
 def _deep(rows: Sequence[Mapping], newest: Mapping | None) -> list[Line]:
     shown = list(reversed(rows))[:MAX_TABLE_RUNS]
     table = text_table([RUN_HEADER, *(_run_cells(row) for row in shown)])
@@ -147,6 +196,7 @@ def _deep(rows: Sequence[Mapping], newest: Mapping | None) -> list[Line]:
         Line(table, mono=True),
     ]
     if newest is not None:
+        lines += _checks(newest)
         lines.append(Line(f"All readings of run {newest.get('run_index')}", 18, bold=True))
         lines += [Line(text) for text in reading_lines(newest.get("readings") or {})]
         notes = _notes(newest.get("readings") or {})

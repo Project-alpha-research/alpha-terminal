@@ -137,6 +137,8 @@ def test_the_rules_text_holds_the_agreed_words() -> None:
         "no-skill tries",
         "Never refuse or hide a result because it is poor",
         "Lost money after costs",
+        "Sharpe range",
+        "Cannot be told apart from no edge",
         "alpha_terminal.sweep",
         "seconds=540",
         "survivors only",
@@ -151,3 +153,10 @@ def test_the_block_tells_the_assistant_to_test_a_market_without_an_import() -> N
     for word in ("import_lse_data", "`Data:` note", "no-skill tries", "LSE market data", "BTC/USD"):
         assert word in B
     assert "Send `provider` `lse` to test" not in B
+
+
+def test_20_the_block_names_the_sharpe_range_and_the_two_plain_facts() -> None:
+    for word in ("Sharpe range", "alphaSharpeLow", "alphaSharpeHigh", "Lost money after costs."):
+        assert word in B
+    assert "Cannot be told apart from no edge." in B
+    assert "Order `judge-checks`" not in B
