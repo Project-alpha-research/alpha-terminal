@@ -30,7 +30,10 @@ from alpha_terminal.home.scan import ScanError, scan
 from alpha_terminal.home.seed import SeedError, seed_home
 from alpha_terminal.home.tables import TableError, write_table
 from alpha_terminal.launcher import EngineState, build_app
+from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError, default_url
+
+COUNTED = ("written", "updated", "unchanged")
 
 
 def _seed_home(args: argparse.Namespace) -> int:
@@ -96,6 +99,26 @@ def _runs_table(args: argparse.Namespace) -> int:
     return 0
 
 
+def _report(args: argparse.Namespace) -> int:
+    api = TerminalApi(args.url)
+    try:
+        receipts = write_reports(api, idea=args.idea)
+    except (TerminalApiError, ReportError) as err:
+        print(err, file=sys.stderr)
+        return 1
+    finally:
+        api.close()
+    if not receipts:
+        print("No runs in the ledger yet.")
+        return 0
+    count = {action: sum(r.action == action for r in receipts) for action in COUNTED}
+    print(
+        f"Report pages: {count['written']} new, {count['updated']} updated, "
+        f"{count['unchanged']} unchanged. Open Notebooks › ALPHA reports."
+    )
+    return 0
+
+
 def _say_engine_state(state: EngineState) -> None:
     """Print the engine line, or the warnings, before the server starts."""
     # The message is empty only when all is well, so the two kinds of line never both appear.
@@ -157,7 +180,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     runs = commands.add_parser("runs-table", help="write the Research runs table for Home")
     runs.add_argument("--url", default=default_url(), help="where the terminal answers")
+    report = commands.add_parser("report", help="write one Notebook page per tested idea")
+    report.add_argument("--idea", help="write only this idea, for example script-1a2b3c4d")
+    report.add_argument("--url", default=default_url(), help="where the terminal answers")
     args = ap.parse_args(argv)
+    if args.command == "report":
+        return _report(args)
     if args.command == "seed-home":
         return _seed_home(args)
     if args.command == "seed-rules":

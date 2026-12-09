@@ -35,6 +35,7 @@ from alpha_terminal.home.things import things_tables
 from alpha_terminal.home.trend import trend_tables
 from alpha_terminal.home.universe import Market, build_universe, universe_table
 from alpha_terminal.home.volatility import volatility_tables
+from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # A reading gets the panel and the full-history tables the readings before it returned.
@@ -132,10 +133,18 @@ def scan(
                 notes.append(f"{name}: no market has enough history yet; table not written.")
                 continue
             tables[name] = write_table(api, name, recent)
+    # The pages read the same ledger, so a damaged ledger is said once, by the runs table's note.
+    ledger_usable = True
     try:
         write_runs_table(api)
     except (TableError, LedgerError) as error:
         notes.append(f"Research runs: table not written. {error}")
+        ledger_usable = not isinstance(error, LedgerError)
+    if ledger_usable:
+        try:
+            write_reports(api)
+        except ReportError as error:
+            notes.append(f"Report pages: not written. {error}")
     # Written last: the page is a record of the tables above, so it never holds a half-made scan.
     findings = {m.symbol: c.findings for m, c in cleaned.items() if c.findings}
     brief_id = write_daily_brief(api, done, findings, day) if brief and done else None

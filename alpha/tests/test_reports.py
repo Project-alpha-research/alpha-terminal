@@ -1,0 +1,727 @@
+"""The report page of an idea: its sentences, its blocks, and the rule that the owner's page stays.
+
+Expected values are literals written from the order, never recomputed by the code under test. The
+real-terminal cases drive real engine calls and read the pages back through the terminal's own
+notebook routes, as the owner's screen does.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import threading
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+import pandas as pd
+import pytest
+from alpha_terminal.cli import main
+from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
+from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.home import scan as scan_module
+from alpha_terminal.home import universe as universe_module
+from alpha_terminal.home.bars import Pacer
+from alpha_terminal.home.scan import scan
+from alpha_terminal.home.universe import Market
+from alpha_terminal.launcher import build_app
+from alpha_terminal.reports.ideas import group_ideas, idea_of, page_name
+from alpha_terminal.reports.page import idea_document
+from alpha_terminal.reports.words import (
+    CONFIRMATION_LINE,
+    FORBIDDEN_WORDS,
+    READING_LABELS,
+    SPLIT_NOTE,
+    day,
+    footer_line,
+    format_value,
+    headline_lines,
+    plain_reading,
+    reading_lines,
+    split_table,
+)
+from alpha_terminal.reports.write import ReportError, write_reports
+from alpha_terminal.terminal_api import TerminalApi
+from fastapi.testclient import TestClient
+
+R1 = {
+    "source": "engine",
+    "kind": "run",
+    "run_index": 3,
+    "script_hash": "abcdef0123456789",
+    "market": "AAPL|1d",
+    "timeframe": "1d",
+    "bars_from": 1577923200,
+    "bars_to": 1703808000,
+    "bar_count": 1006,
+    "labels": [],
+    "costs": {"on": True, "pct": 0.1, "from": "default", "total": 142.0},
+    "readings": {
+        "sharpeRatio": 0.84,
+        "netProfit": 1200.0,
+        "totalTrades": 42,
+        "alphaDeflatedSharpe": 0.41,
+        "alphaTrialCount": 3,
+        "alphaTrialCountNote": "lower bound: earlier ALPHA tests are not counted yet",
+        "alphaLookaheadFlags": 0,
+        "alphaLookaheadChecked": 8,
+        "alphaLookaheadReruns": 16,
+        "alphaFillsOutsideBar": 0,
+        "alphaDetail": "our engine v9; bars 2020-01-02 00:00 to 2023-12-29 00:00 (1006); "
+        "commission 0.1% (default)",
+        "alphaSplitDate": "2022-09-02",
+        "alphaEarlierBars": 670,
+        "alphaRecentBars": 336,
+        "alphaEarlierReturnPerYearPct": 8.4,
+        "alphaRecentReturnPerYearPct": -2.5,
+        "alphaEarlierSharpe": 0.9,
+        "alphaRecentSharpe": -0.2,
+        "alphaEarlierTrades": 30,
+        "alphaRecentTrades": 12,
+        "alphaEarlierMaxDrawdownPct": 6.1,
+        "alphaRecentMaxDrawdownPct": 9.8,
+        "alphaNotes": "A note with $5 in it.",
+    },
+}
+
+
+def r1(change: dict | None = None, **fields: object) -> dict:
+    """R1 with changed fields; `change` sets readings, and a reading set to `DROP` is removed."""
+    row = copy.deepcopy(R1)
+    row.update(copy.deepcopy(fields))
+    for key, value in (change or {}).items():
+        if value == "DROP":
+            row["readings"].pop(key)
+        else:
+            row["readings"][key] = value
+    return row
+
+
+def test_1_the_headline_is_six_plain_sentences() -> None:
+    assert headline_lines(R1) == [
+        "Last run: run 3, Backtest, AAPL 1d.",
+        "Details: our engine v9; bars 2020-01-02 00:00 to 2023-12-29 00:00 (1006); "
+        "commission 0.1% (default).",
+        "Sharpe 0.84 a year, after costs of 0.10% a side.",
+        "Deflated Sharpe 41%: the chance this Sharpe beats the best of 3 no-skill tries. "
+        "Lower bound: earlier ALPHA tests are not counted yet.",
+        "Trades: 42.",
+        "Look-ahead: none found in 16 reruns.",
+    ]
+
+
+def test_2_a_line_changes_or_drops_with_its_reading() -> None:
+    off = headline_lines(r1(costs={"on": False, "pct": 0.0, "from": "default", "total": 0.0}))
+    assert off[2] == "Sharpe 0.84 a year, not after costs."
+    suspected = headline_lines(r1({"alphaLookaheadFlags": 2}))
+    assert (
+        "Look-ahead suspected at 2 cut points: may read future bars; "
+        "a stop inside the bar or unseeded random numbers can also cause this."
+    ) in suspected
+    unchecked = headline_lines(r1({"alphaLookaheadChecked": 0, "alphaLookaheadReruns": 0}))
+    assert "Look-ahead: not checked." in unchecked
+    fills = headline_lines(r1({"alphaFillsOutsideBar": 3}))
+    assert (
+        "3 fills lie outside their bar's low to high: such trades could not have happened." in fills
+    )
+    assert not [t for t in headline_lines(r1({"alphaLookaheadFlags": "DROP"})) if "Look-ahead" in t]
+    assert not [t for t in headline_lines(r1({"alphaDetail": "DROP"})) if t.startswith("Details")]
+    walk = headline_lines(r1({"alphaDeflatedSharpe": None}, kind="walkforward", timeframe=""))
+    assert walk[0] == "Last run: run 3, Walk-forward, AAPL 1d."
+    assert not [t for t in walk if t.startswith("Deflated")]
+
+
+def test_a_walk_forward_row_reads_its_out_of_sample_sharpe_and_an_empty_row_never_raises() -> None:
+    row = r1({"sharpeRatio": "DROP", "alphaOosSharpe": 1.2}, kind="walkforward", market="|")
+    assert headline_lines(row)[0] == "Last run: run 3, Walk-forward, UNKNOWN."
+    assert "Out-of-sample Sharpe 1.20 a year, after costs of 0.10% a side." in headline_lines(row)
+    assert headline_lines({"readings": None, "costs": None}) == []
+
+
+def test_3_the_split_reading_sets_the_earlier_part_beside_the_recent_part() -> None:
+    table = split_table(R1)
+    assert table is not None
+    lines = table.split("\n")
+    assert len(lines) == 7
+    assert lines[0].startswith("Split reading")
+    assert "Earlier part" in lines[0]
+    assert "Recent part" in lines[0]
+    expected = {
+        "Dates": ["2020-01-02 to 2022-09-02", "2022-09-02 to 2023-12-29"],
+        "Bars": ["670", "336"],
+        "Return a year": ["8.4%", "-2.5%"],
+        "Sharpe": ["0.90", "-0.20"],
+        "Trades": ["30", "12"],
+        "Worst fall": ["6.1%", "9.8%"],
+    }
+    for line, (label, cells) in zip(lines[1:], expected.items(), strict=True):
+        assert line.startswith(label)
+        assert line.split("  ")[0] == label
+        assert [c.strip() for c in line.removeprefix(label).split("  ") if c.strip()] == cells
+    assert split_table(r1({"alphaSplitDate": ""})) == (
+        "Split reading: not computed (it needs at least 2 bars with time between them)."
+    )
+    assert split_table(r1({"alphaSplitDate": "DROP"})) is not None
+    assert split_table(r1(kind="walkforward")) is None
+
+
+def test_4_two_plain_facts_and_no_other_sentence() -> None:
+    assert plain_reading(R1) == []
+    assert plain_reading(r1({"netProfit": -50})) == ["Lost money after costs."]
+    inside = r1({"alphaSharpeLow": -0.3, "alphaSharpeHigh": 1.2})
+    assert plain_reading(inside) == ["Cannot be told apart from no edge."]
+    assert plain_reading(r1({"alphaSharpeLow": 0.2, "alphaSharpeHigh": 1.5})) == []
+    assert plain_reading(r1({"alphaSharpeLow": 0.0, "alphaSharpeHigh": 0.0})) == []
+    poor = r1({"sharpeRatio": 0.1, "totalTrades": 12, "alphaDeflatedSharpe": 0.1})
+    assert plain_reading(poor) == []
+    both = r1({"netProfit": -1, "alphaSharpeLow": -1.0, "alphaSharpeHigh": 1.0})
+    assert plain_reading(both) == ["Lost money after costs.", "Cannot be told apart from no edge."]
+
+
+def texts(blocks: list[dict]) -> list[str]:
+    return [b["text"] for b in blocks]
+
+
+def test_5_the_page_of_one_run_has_both_views_and_the_footer() -> None:
+    blocks = idea_document("script-abcdef01", [R1])
+    shown = texts(blocks)
+    assert shown[0] == "script-abcdef01"
+    assert "Status: active." in shown
+    assert "Last run: run 3, Backtest, AAPL 1d." in shown
+    note_at = shown.index(SPLIT_NOTE)
+    assert shown[note_at] == "The recent part is the last third of the bars by time."
+    assert blocks[note_at + 1].get("mono") is True
+    assert shown[note_at + 1].startswith("Split reading")
+    assert "Confirmation: the forward test on new data. Not started." in shown
+    runs = [b["text"].split("\n") for b in blocks if b.get("mono") and b["text"].startswith("Run")]
+    assert runs[0][0].startswith("Run")
+    assert runs[0][1].startswith("3")
+    assert "Notes: A note with ＄5 in it." in shown
+    assert (
+        shown[-1]
+        == "Readings; no tested edge. UTC daily bars; last bar 2023-12-29; survivors only."
+    )
+    assert not [t for t in shown if "$" in t]
+    assert not [t for t in shown if "Readings, not verdicts" in t]
+    assert shown[-2] == "Notes: A note with ＄5 in it."
+
+
+def test_the_run_table_lists_every_run_newest_first_and_marks_an_error_row() -> None:
+    failed = r1(
+        None,
+        run_index=2,
+        labels=["error"],
+        readings={},
+        costs={"on": None, "pct": None, "from": None, "total": None},
+        bars_from=None,
+        bars_to=None,
+    )
+    off = r1(None, run_index=1, costs={"on": False, "pct": 0.0, "from": "x", "total": 0.0})
+    shown = texts(idea_document("script-abcdef01", [off, failed, R1]))
+    table = next(t for t in shown if t.startswith("Run  "))
+    lines = table.split("\n")
+    assert lines[0].split() == [
+        "Run",
+        "Kind",
+        "Market",
+        "Bars",
+        "Sharpe",
+        "Deflated",
+        "Trials",
+        "Costs",
+        "Look-ahead",
+    ]
+    assert [line.split()[0] for line in lines[1:]] == ["3", "2", "1"]
+    assert "error" in lines[2]
+    assert "2020-01-02..2023-12-29" in lines[1]
+    assert "0.10%" in lines[1]
+    assert " off" in lines[3]
+    assert "Runs of this idea: 3 (1 with an error). Markets: AAPL 1d." in shown
+    assert "Last run: run 3, Backtest, AAPL 1d." in shown
+
+
+def test_only_the_newest_fifty_runs_are_in_the_table() -> None:
+    rows = [r1(None, run_index=n) for n in range(1, 61)]
+    table = next(t for t in texts(idea_document("script-abcdef01", rows)) if t.startswith("Run  "))
+    numbers = [line.split()[0] for line in table.split("\n")[1:]]
+    assert numbers[0] == "60"
+    assert len(numbers) == 50
+
+
+def test_an_idea_with_only_error_runs_still_has_a_page() -> None:
+    failed = r1(None, labels=["error"], readings={}, bars_from=None, bars_to=None)
+    shown = texts(idea_document("script-abcdef01", [failed]))
+    assert "No run of this idea finished without an error." in shown
+    assert shown[-1].endswith("last bar unknown; survivors only.")
+    assert CONFIRMATION_LINE in shown
+
+
+def test_notes_as_a_list_are_joined_and_an_empty_note_is_left_out() -> None:
+    listed = texts(idea_document("script-abcdef01", [r1({"alphaNotes": ["a", "b"]})]))
+    assert "Notes: a; b" in listed
+    empty = texts(idea_document("script-abcdef01", [r1({"alphaNotes": ""})]))
+    assert not [t for t in empty if t.startswith("Notes")]
+
+
+def test_6_no_sentence_of_ours_grades_a_result() -> None:
+    whole = re.compile(r"\b(?:" + "|".join(FORBIDDEN_WORDS) + r")\b", re.IGNORECASE)
+    written = [*READING_LABELS.values(), SPLIT_NOTE, CONFIRMATION_LINE]
+    for row in (
+        R1,
+        r1(
+            {
+                "netProfit": -5,
+                "alphaSharpeLow": -1.0,
+                "alphaSharpeHigh": 1.0,
+                "alphaLookaheadFlags": 2,
+            }
+        ),
+        r1({"alphaFillsOutsideBar": 3, "alphaLookaheadChecked": 0}),
+        r1(kind="walkforward"),
+    ):
+        written += headline_lines(row) + plain_reading(row) + [footer_line(row)]
+        written += [split_table(row) or ""]
+        # The row's own note is data, not our words.
+        written += [t for t in texts(idea_document("script-abcdef01", [row])) if "A note" not in t]
+    for text in written:
+        assert not whole.search(text), text
+        assert "$" not in text
+
+
+# The reading keys of the engine's answers that the ledger stores, as the phase 2 index lists them.
+LABELLED = [
+    "netProfit",
+    "sharpeRatio",
+    "totalTrades",
+    "maxDrawdownPct",
+    "profitFactor",
+    "alphaBarCount",
+    "alphaBarsDroppedBadClose",
+    "alphaBarsDroppedDuplicate",
+    "alphaBarsDroppedForming",
+    "alphaBarsDroppedMisplaced",
+    "alphaBarsDroppedWeekend",
+    "alphaBarsFrom",
+    "alphaBarsPerPath",
+    "alphaBarsPerYear",
+    "alphaBarsTo",
+    "alphaBestParams",
+    "alphaCostFrom",
+    "alphaCostPct",
+    "alphaCostTotal",
+    "alphaCostsOn",
+    "alphaDataHash",
+    "alphaDataSource",
+    "alphaDeflatedSharpe",
+    "alphaDetail",
+    "alphaEarlierBars",
+    "alphaEarlierLooks",
+    "alphaEarlierMaxDrawdownPct",
+    "alphaEarlierReturnPerYearPct",
+    "alphaEarlierSharpe",
+    "alphaEarlierTrades",
+    "alphaEngine",
+    "alphaEngineVersion",
+    "alphaExpectedMaxSharpe",
+    "alphaFillsOutsideBar",
+    "alphaFlatTrades",
+    "alphaGrossLeverageMax",
+    "alphaLeverageFlag",
+    "alphaLookaheadChecked",
+    "alphaLookaheadErrors",
+    "alphaLookaheadFirstBar",
+    "alphaLookaheadFlags",
+    "alphaLookaheadReruns",
+    "alphaMeanBlock",
+    "alphaOosBars",
+    "alphaOosSharpe",
+    "alphaPboSplits",
+    "alphaPermutationErrors",
+    "alphaPermutationP",
+    "alphaPermutationSharpe",
+    "alphaPermutations",
+    "alphaProbOverfit",
+    "alphaProbSharpePositive",
+    "alphaProfitFactorCapped",
+    "alphaRankedBy",
+    "alphaRecentBars",
+    "alphaRecentMaxDrawdownPct",
+    "alphaRecentReturnPerYearPct",
+    "alphaRecentSharpe",
+    "alphaRecentTrades",
+    "alphaResampled",
+    "alphaRuinDrawdownPct",
+    "alphaRunId",
+    "alphaSameBarTrades",
+    "alphaScriptHash",
+    "alphaSharpeBasis",
+    "alphaSplitDate",
+    "alphaTrialCount",
+    "alphaTrialCountNote",
+    "alphaVariants",
+    "alphaVariantsFailed",
+]
+
+
+def test_7_every_stored_reading_has_a_label_and_the_note_is_shown_once() -> None:
+    assert [key for key in LABELLED if key not in READING_LABELS] == []
+    everything = {key: 1 for key in [*LABELLED, "alphaNotes"]}
+    lines = reading_lines(everything)
+    assert not [line for line in lines if line.startswith("Notes")]
+    assert len(lines) == len(LABELLED)
+    assert "Details of the run: 1" in lines
+
+
+def test_a_reading_is_a_label_a_value_and_an_unlabelled_one_follows_by_key() -> None:
+    lines = reading_lines(
+        {"alphaZed": 1, "alphaProbOverfit": 0.41, "alphaCostPct": 0.1, "alphaEarlierLooks": None}
+    )
+    assert lines == [
+        "Cost per side, percent of traded value: 0.10%",
+        "Earlier tests counted on this market: not defined",
+        "Probability that the best variant is overfitted: 41%",
+        "alphaZed: 1",
+    ]
+
+
+def test_values_are_shown_by_their_kind() -> None:
+    assert format_value("totalTrades", 42) == "42"
+    assert format_value("sharpeRatio", 0.836) == "0.84"
+    assert format_value("alphaDeflatedSharpe", 0.41) == "41%"
+    assert format_value("alphaProbSharpePositive", 1) == "100%"
+    assert format_value("maxDrawdownPct", 12.345) == "12.35%"
+    assert format_value("alphaSplitDate", "2022-09-02") == "2022-09-02"
+    assert format_value("x", True) == "yes"
+    assert format_value("x", False) == "no"
+    assert day(None) == ""
+    assert day(1577923200) == "2020-01-02"
+
+
+def test_8_ideas_are_scripts_in_the_order_of_their_first_run() -> None:
+    rows = [
+        {"source": "engine", "kind": "run", "script_hash": "a" * 16},
+        {"source": "engine", "kind": "montecarlo", "script_hash": "b" * 16},
+        {"source": "engine", "kind": "walkforward", "script_hash": "a" * 16},
+        {"source": "other", "kind": "run", "script_hash": "c" * 16},
+        {"source": "engine", "kind": "sweep", "script_hash": "d" * 16},
+    ]
+    ideas = group_ideas(rows)
+    assert {name: len(found) for name, found in ideas.items()} == {
+        "script-aaaaaaaa": 2,
+        "script-bbbbbbbb": 1,
+    }
+    assert list(ideas) == ["script-aaaaaaaa", "script-bbbbbbbb"]
+
+
+def test_an_idea_is_named_by_its_name_or_its_script_and_a_page_says_what_it_is() -> None:
+    assert idea_of({"idea": "momentum", "script_hash": "ab" * 8}) == "momentum"
+    assert idea_of({"idea": "", "script_hash": "abcdef0123456789"}) == "script-abcdef01"
+    assert idea_of({}) == "script-unknown"
+    row = {**R1, "recorded_at": "2026-12-09T14:35:59+00:00"}
+    assert page_name("script-abcdef01", [row]) == (
+        "script-abcdef01 report (AAPL 1d, first run 2026-12-09)"
+    )
+    assert page_name("script-abcdef01", [row], 2) == (
+        "script-abcdef01 report 2 (AAPL 1d, first run 2026-12-09)"
+    )
+    assert page_name("momentum", [row]) == "momentum report"
+
+
+# --- over HTTP, against the real terminal in process ---------------------------------------------
+
+S1 = '# run: AAPL 1d\ntrades = [{"entry_i": 2, "exit_i": 5}]'
+S2 = '# run: AAPL 1d\ntrades = [{"entry_i": 3, "exit_i": 6}]'
+
+
+@pytest.fixture(autouse=True)
+def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    folder = tmp_path / "state"
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
+    return folder
+
+
+@pytest.fixture
+def client() -> TestClient:
+    return TestClient(build_app(), base_url="http://127.0.0.1")
+
+
+@pytest.fixture
+def api(client: TestClient) -> TerminalApi:
+    return TerminalApi(client=client)
+
+
+def listed(api: TerminalApi) -> list[dict]:
+    return sorted(api.get("/api/notebooks"), key=lambda page: page["name"])
+
+
+@pytest.fixture
+def two_ideas(f10) -> tuple[str, str]:
+    """Two runs of one pinned script and one of another; returns the two idea names."""
+    engine = AlphaEngine()
+    engine.run(S1, f10(), "T", "1d")
+    engine.run(S1, f10(), "T", "1d")
+    engine.run(S2, f10(), "T", "1d")
+    first, second = group_ideas(read_rows())
+    return first, second
+
+
+def expected_blocks(idea: str) -> list[dict]:
+    return idea_document(idea, group_ideas(read_rows())[idea])
+
+
+def test_9_a_page_is_written_for_each_idea(api: TerminalApi, two_ideas: tuple[str, str]) -> None:
+    receipts = write_reports(api)
+    assert [r.action for r in receipts] == ["written", "written"]
+    pages = listed(api)
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
+    assert {p["folder"] for p in pages} == {"ALPHA reports"}
+    assert [p["name"] for p in pages] == sorted(
+        f"{idea} report (AAPL 1d, first run {today})" for idea in two_ideas
+    )
+    for receipt in receipts:
+        assert api.get(f"/api/notebooks/{receipt.page_id}")["blocks"] == expected_blocks(
+            receipt.idea
+        )
+
+
+def count_puts(api: TerminalApi, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    puts: list[str] = []
+    real_put = api.put
+    monkeypatch.setattr(
+        api, "put", lambda path, *a, **k: (puts.append(path), real_put(path, *a, **k))[1]
+    )
+    return puts
+
+
+def test_10_a_second_write_changes_nothing(
+    api: TerminalApi, two_ideas: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write_reports(api)
+    puts = count_puts(api, monkeypatch)
+    again = write_reports(api)
+    assert [r.action for r in again] == ["unchanged", "unchanged"]
+    assert len(listed(api)) == 2
+    assert puts == []
+
+
+def test_11_a_new_run_updates_the_same_page(
+    api: TerminalApi, two_ideas: tuple[str, str], f10
+) -> None:
+    first = write_reports(api)
+    AlphaEngine().run(S1, f10(), "T", "1d")
+    second = write_reports(api)
+    assert [r.action for r in second] == ["updated", "unchanged"]
+    assert second[0].page_id == first[0].page_id
+    assert len(listed(api)) == 2
+    assert api.get(f"/api/notebooks/{first[0].page_id}")["blocks"] == expected_blocks(two_ideas[0])
+
+
+def test_12_a_page_the_owner_wrote_on_is_never_touched(
+    api: TerminalApi, client: TestClient, two_ideas: tuple[str, str], f10
+) -> None:
+    first = write_reports(api)[0]
+    doc = api.get(f"/api/notebooks/{first.page_id}")
+    doc["blocks"] = [*doc["blocks"], {"id": "mine", "type": "text", "x": 0, "y": 0, "w": 9, "h": 9}]
+    doc["blocks"][-1].update(text="my idea", size=16)
+    api.put(f"/api/notebooks/{first.page_id}", doc)
+    left = client.get(f"/api/notebooks/{first.page_id}").content
+    AlphaEngine().run(S1, f10(), "T", "1d")
+    receipts = write_reports(api)
+    assert [r.action for r in receipts] == ["written", "unchanged"]
+    assert receipts[0].page_id != first.page_id
+    assert receipts[0].name is not None
+    assert " report 2 (AAPL 1d, first run " in receipts[0].name
+    assert client.get(f"/api/notebooks/{first.page_id}").content == left
+    assert len(listed(api)) == 3
+    # The next write follows the new page, not the owner's.
+    AlphaEngine().run(S1, f10(), "T", "1d")
+    assert [r.action for r in write_reports(api)] == ["updated", "unchanged"]
+    assert len(listed(api)) == 3
+
+
+def test_13_a_deleted_page_is_written_again_as_a_new_page(
+    api: TerminalApi, client: TestClient, two_ideas: tuple[str, str], f10
+) -> None:
+    first = write_reports(api)[0]
+    assert client.delete(f"/api/notebooks/{first.page_id}").status_code < 300
+    AlphaEngine().run(S1, f10(), "T", "1d")
+    receipts = write_reports(api)
+    assert [r.action for r in receipts] == ["written", "unchanged"]
+    assert receipts[0].page_id != first.page_id
+    assert len(listed(api)) == 2
+
+
+def test_14_two_writers_at_once_make_one_page_per_idea(
+    api: TerminalApi, two_ideas: tuple[str, str], state: Path
+) -> None:
+    results: list[list] = []
+    failures: list[BaseException] = []
+
+    def work() -> None:
+        try:
+            results.append(write_reports(api))
+        except Exception as error:  # noqa: BLE001 - shown by the assertion below
+            failures.append(error)
+
+    threads = [threading.Thread(target=work) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=60)
+    assert failures == []
+    assert len(listed(api)) == 2
+    index = json.loads((state / "reports" / "index.json").read_text())
+    assert sorted(index) == sorted(two_ideas)
+    assert [len(entries) for entries in index.values()] == [1, 1]
+
+
+def test_only_the_named_idea_is_written(api: TerminalApi, two_ideas: tuple[str, str]) -> None:
+    receipts = write_reports(api, idea=two_ideas[1])
+    assert [(r.idea, r.action) for r in receipts] == [(two_ideas[1], "written")]
+    assert len(listed(api)) == 1
+
+
+def test_15_an_unknown_idea_is_one_plain_sentence(api: TerminalApi) -> None:
+    with pytest.raises(ReportError, match=r"^No idea named nope in the run ledger\.$"):
+        write_reports(api, idea="nope")
+
+
+def test_no_runs_write_nothing_and_ask_the_terminal_nothing() -> None:
+    class Silent(TerminalApi):
+        def _send(self, *a, **k):  # type: ignore[no-untyped-def]
+            raise AssertionError("the terminal was asked")
+
+    assert write_reports(Silent(client=httpx.Client())) == []
+
+
+def one_row() -> None:
+    append_row({**R1, "recorded_at": "x"})
+
+
+def test_16_the_command_says_when_the_terminal_does_not_answer(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    one_row()
+    assert main(["report", "--url", "http://127.0.0.1:9"]) == 1
+    assert "does not answer" in capsys.readouterr().err
+
+
+def test_17_a_damaged_ledger_is_one_sentence_and_no_traceback(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ledger_path().parent.mkdir(parents=True)
+    ledger_path().write_text("not json\n")
+    assert main(["report"]) == 1
+    err = capsys.readouterr().err
+    assert "is damaged at line 1" in err
+    assert err.count("\n") == 1
+    assert "Traceback" not in err
+
+
+def test_the_command_counts_new_updated_and_unchanged_pages(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], f10
+) -> None:
+    from alpha_terminal import cli
+
+    app = build_app()
+    monkeypatch.setattr(
+        cli,
+        "TerminalApi",
+        lambda url: TerminalApi(client=TestClient(app, base_url="http://127.0.0.1")),
+    )
+    assert main(["report"]) == 0
+    assert capsys.readouterr().out == "No runs in the ledger yet.\n"
+    AlphaEngine().run(S1, f10(), "T", "1d")
+    AlphaEngine().run(S2, f10(), "T", "1d")
+    assert main(["report"]) == 0
+    assert capsys.readouterr().out == (
+        "Report pages: 2 new, 0 updated, 0 unchanged. Open Notebooks › ALPHA reports.\n"
+    )
+    AlphaEngine().run(S2, f10(), "T", "1d")
+    assert main(["report", "--idea", group_ideas(read_rows()).popitem()[0]]) == 0
+    assert capsys.readouterr().out == (
+        "Report pages: 0 new, 1 updated, 0 unchanged. Open Notebooks › ALPHA reports.\n"
+    )
+    assert main(["report", "--idea", "nope"]) == 1
+    assert capsys.readouterr().err == "No idea named nope in the run ledger.\n"
+
+
+def test_a_held_lock_is_one_plain_sentence(
+    api: TerminalApi, two_ideas: tuple[str, str], monkeypatch: pytest.MonkeyPatch, state: Path
+) -> None:
+    import filelock
+    from alpha_terminal.reports import write
+
+    monkeypatch.setattr(write, "LOCK_TIMEOUT", 0.2)
+    with filelock.FileLock(str(state / "reports" / "index.json.lock")):
+        pass  # creates the folder's lock file
+    holder = filelock.FileLock(str(state / "reports" / "index.json.lock"))
+    with holder, pytest.raises(ReportError, match="index.json.lock is held by another program"):
+        write_reports(api)
+
+
+def test_a_damaged_index_is_one_plain_sentence(
+    api: TerminalApi, two_ideas: tuple[str, str], state: Path
+) -> None:
+    (state / "reports").mkdir(parents=True)
+    (state / "reports" / "index.json").write_text("{not json")
+    with pytest.raises(ReportError, match="report index .* cannot be used"):
+        write_reports(api)
+    assert listed(api) == []
+
+
+# --- the scan ------------------------------------------------------------------------------------
+
+NOW = datetime(2026, 12, 8, 0, 30, tzinfo=UTC)
+
+
+def scan_terminal(client: TestClient) -> TerminalApi:
+    """A terminal that answers candles itself and everything else through the real app."""
+    days = pd.bdate_range(end="2026-12-07", periods=320)
+    rows = [[d.timestamp(), 10.0, 11.0, 9.0, 10.0, 1.0] for d in days]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/candles":
+            return httpx.Response(200, json={"candles": rows})
+        real = client.request(
+            request.method,
+            request.url.raw_path.decode(),
+            content=request.content,
+            headers={
+                k: v for k, v in request.headers.items() if k not in ("host", "content-length")
+            },
+        )
+        return httpx.Response(real.status_code, content=real.content, headers=real.headers)
+
+    http = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://127.0.0.1")
+    return TerminalApi(client=http)
+
+
+def run_scan(client: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
+    monkeypatch.setattr(
+        universe_module, "default_markets", lambda: [Market("AAA", "stock"), Market("BBB", "stock")]
+    )
+    pacer = Pacer(clock=lambda: 0.0, sleep=lambda _s: None)
+    api = scan_terminal(client)
+    return api, scan(api, now=NOW, state=state, pacer=pacer, brief=False)
+
+
+def test_a_scan_writes_the_report_pages_after_the_runs_table(
+    client: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch, two_ideas: tuple[str, str]
+) -> None:
+    api, report = run_scan(client, state, monkeypatch)
+    assert len(listed(api)) == 2
+    assert not [text for text in report.unwritten if "Report pages" in text]
+
+
+def test_a_scan_says_in_one_sentence_when_the_pages_cannot_be_written(
+    client: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(api: TerminalApi) -> None:
+        raise ReportError("The report index is broken.")
+
+    monkeypatch.setattr(scan_module, "write_reports", refuse)
+    _, report = run_scan(client, state, monkeypatch)
+    assert report.unwritten[-1] == "Report pages: not written. The report index is broken."
+    assert len([text for text in report.unwritten if "Report pages" in text]) == 1
