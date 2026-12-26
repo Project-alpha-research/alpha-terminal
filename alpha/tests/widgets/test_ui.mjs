@@ -1,6 +1,7 @@
 // Our one script in their page (widgets/ui/ui.js), with a fake `TerminalModels` and page.
 // Why: their `app.js` keeps the chosen assistant to itself, so the script works through the two
-// calls it makes and the row its model menu marks as chosen; the fakes stand for exactly those.
+// calls it makes and the rows of its model menu; the fakes stand for those, the list's status and
+// the welcome text of an empty chat.
 import fs from 'node:fs';
 import vm from 'node:vm';
 import test from 'node:test';
@@ -126,8 +127,9 @@ test('list offline, a choice or a chat the owner already started stays', async (
 
 test('a list that loaded first and is lost later clicks nothing', async () => {
   const { TerminalModels, choose, clicks, lse } = load();
-  assert.equal(await firstChoice(TerminalModels), 'claude');
   choose('deepseek-x');
+  assert.equal(await firstChoice(TerminalModels), 'claude');
+  assert.deepEqual(clicks, []);
   lse.status = 'offline';
   await TerminalModels.refreshCatalogue();
   assert.deepEqual(clicks, []);
