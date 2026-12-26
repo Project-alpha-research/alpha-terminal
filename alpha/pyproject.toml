@@ -17,6 +17,9 @@ alpha-terminal = "alpha_terminal.cli:main"
 [project.entry-points."lse_terminal.engines"]
 alpha-honest = "alpha_terminal.engine.runner:AlphaEngine"
 
+[project.entry-points."lse_terminal.indicators"]
+alpha-chart-patterns = "alpha_terminal.chart_patterns"
+
 [dependency-groups]
 dev = ["pytest>=8", "pytest-xdist>=3", "ruff>=0.9", "hypothesis>=6.100"]
 
