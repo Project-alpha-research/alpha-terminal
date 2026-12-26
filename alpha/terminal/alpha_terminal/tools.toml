@@ -180,6 +180,14 @@ prompt = "How random is the order of the recent daily closes of SPY? Use alpha_e
 call = "alpha_terminal.chart_patterns_more:alpha_entropy"
 
 [[tool]]
+id = "idea-card"
+group = "Test it"
+name = "Idea card"
+what = "Writes down what an idea claims and what would show it wrong, before you test it; it is always optional."
+prompt = "Write a card for this idea, then test it: use idea_card from alpha_terminal.ideas.card."
+call = "alpha_terminal.ideas.card:idea_card"
+
+[[tool]]
 id = "setup-lab"
 group = "Test it"
 name = "Setup Lab"
@@ -322,6 +330,22 @@ name = "My saved ideas"
 what = "Lists the ideas you saved: the name, market, kind, run and day of each."
 prompt = "List the ideas I have saved: use saved_ideas from alpha_terminal.ideas.saved."
 call = "alpha_terminal.ideas.saved:saved_ideas"
+
+[[tool]]
+id = "idea-cards"
+group = "Follow it"
+name = "My idea cards"
+what = "Lists your idea cards: the name, the claim, the number of runs and the day of the last change of each."
+prompt = "List my idea cards: use cards from alpha_terminal.ideas.card."
+call = "alpha_terminal.ideas.card:cards"
+
+[[tool]]
+id = "add-run"
+group = "Follow it"
+name = "Reason for a run"
+what = "Writes down why you made a test, on the card of its idea."
+prompt = "Add my newest test to the card of its idea with the reason for it: use add_run from alpha_terminal.ideas.card. Ask me for the name and the reason."
+call = "alpha_terminal.ideas.card:add_run"
 
 [[tool]]
 id = "report-pages"
