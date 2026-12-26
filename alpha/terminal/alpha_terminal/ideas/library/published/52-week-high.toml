@@ -18,3 +18,16 @@ year = 2004
 title = "The 52-week high and momentum investing"
 venue = "Journal of Finance 59(5)"
 url = "https://doi.org/10.1111/j.1540-6261.2004.00695.x"
+
+[run]
+rule = "Rank the stocks by the close divided by the highest high of the last 252 days. A stock near its high ranks first."
+differs = "The paper ranks once a month and holds for six months; our version ranks every 20 days and holds for 20 days."
+run_with = "panel_test"
+data_held = "partly"
+data_note = "Daily bars are held for today's names only; delisted stocks are absent."
+horizon = 20
+code = '''
+def factor(p):
+    # The panel's days are the union of all markets' days, so most stocks lack a few of them.
+    return p.close / p.high.rolling(252, min_periods=200).max()
+'''
