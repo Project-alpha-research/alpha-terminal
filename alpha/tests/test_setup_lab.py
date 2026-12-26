@@ -1,0 +1,338 @@
+"""Setup Lab: what happened after a setup, beside random dates. Cases 1-22 of the order."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+import numpy as np
+import pandas as pd
+import pytest
+from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.runs_table import runs_frame
+from alpha_terminal.setup_lab import SetupLabError, SetupLabResult, load_bars, setup_lab, study
+from alpha_terminal.setup_lab.controls import (
+    CLUSTER_GAP_BARS,
+    eligible_returns,
+    sample_dates,
+    separate_matches,
+)
+from alpha_terminal.terminal_api import TerminalApi
+
+
+def test_drift_uses_next_open_and_bar_positions() -> None:  # 1
+    opened = [100.0 * 1.01**i for i in range(40)]
+    closed = [p * 1.005 for p in opened]
+    positions, returns = eligible_returns(opened, closed, 3, 5, 0.0006)
+    assert positions.tolist() == list(range(3, 35))
+    assert returns == pytest.approx([1.005 * 1.01**4 - 1 - 0.0006] * 32)
+
+
+def test_random_dates_spacing_determinism_and_impossible() -> None:  # 2
+    eligible = np.arange(100)
+    left, right = np.random.default_rng(123), np.random.default_rng(123)
+    for _ in range(100):
+        selected = sample_dates(eligible, 4, left)
+        assert selected.tolist() == sample_dates(eligible, 4, right).tolist()
+        assert len(set(selected)) == 4
+        assert np.all(np.diff(np.sort(selected)) > CLUSTER_GAP_BARS)
+    with pytest.raises(ValueError, match="spacing"):
+        sample_dates(np.arange(11), 2, left)
+
+
+def test_3_twelve_positions_hold_one_spaced_pair() -> None:
+    picked = sample_dates(np.arange(12), 2, np.random.default_rng(1), 3)
+    assert picked.tolist() == [[0, 11]] * 3
+
+
+@pytest.mark.parametrize(
+    ("given", "kept"),
+    [([0, 8, 16, 30, 41], [0, 30, 41]), ([0, 10], [0]), ([0, 11], [0, 11]), ([], [])],
+)
+def test_4_a_match_within_ten_bars_of_the_previous_one_joins_it(
+    given: list[int], kept: list[int]
+) -> None:
+    assert separate_matches(given) == kept
+
+
+def test_5_later_matches_do_not_change_earlier_ones() -> None:
+    assert separate_matches([0, 8, 16, 30]) == [0, 30]
+    assert separate_matches([0, 8, 16, 30, 41, 50]) == [0, 30, 41]
+
+
+def test_6_later_closes_do_not_change_earlier_returns() -> None:
+    opened = [100.0] * 40
+    closed = [100.0 + i for i in range(40)]
+    _, before = eligible_returns(opened, closed, 0, 3, 0.002)
+    assert before[5] == pytest.approx(0.078)
+    assert before[20] == pytest.approx(0.228)
+    _, after = eligible_returns(opened, closed[:26] + [999.0] * 14, 0, 3, 0.002)
+    assert after[:23].tolist() == before[:23].tolist()
+    assert after[23] != before[23]
+
+
+FRI = 1796342400  # 2026-12-04 00:00 UTC
+DAY = 86400
+MONDAY_NOON = datetime(2026, 12, 7, 12, tzinfo=UTC)
+
+
+def terminal(stamps: list[int], category: str | None) -> TerminalApi:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/instruments":
+            rows = [] if category is None else [{"symbol": "SPY", "category": category}]
+            return httpx.Response(200, json=rows)
+        candles = [[t, 100.0, 101.0, 99.0, 100.0, 1000.0] for t in stamps]
+        return httpx.Response(200, json={"candles": candles})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://127.0.0.1")
+    return TerminalApi(client=client)
+
+
+FRI_TO_MON = [FRI, FRI + DAY, FRI + 2 * DAY, FRI + 3 * DAY]
+
+
+def test_18_a_stock_loses_its_weekend_and_unfinished_bars() -> None:
+    frame = load_bars("SPY", api=terminal(FRI_TO_MON, "Stocks"), now=MONDAY_NOON)
+    assert list(frame.columns) == ["ts", "open", "high", "low", "close", "volume"]
+    assert frame.index.equals(pd.RangeIndex(1))
+    assert frame["ts"].tolist() == [FRI]
+    assert frame["ts"].dtype == np.int64
+    assert frame.attrs["note"] == "Dropped 2 weekend stub bars and 1 unfinished bar."
+
+
+def test_19_an_unknown_class_keeps_the_weekend_and_says_so() -> None:
+    frame = load_bars("SPY", api=terminal(FRI_TO_MON, None), now=MONDAY_NOON)
+    assert frame["ts"].tolist() == [FRI, FRI + DAY, FRI + 2 * DAY]
+    assert frame.attrs["note"] == (
+        "Dropped 1 unfinished bar. The market's class is not known, so its weekend bars were kept."
+    )
+
+
+def test_19_a_repeated_day_is_counted() -> None:
+    frame = load_bars("SPY", api=terminal([FRI, FRI], "Stocks"), now=MONDAY_NOON)
+    assert frame.attrs["note"] == "Dropped 1 repeated day."
+
+
+@pytest.mark.parametrize("stamps", [[], [FRI + 3 * DAY]])
+def test_19_no_bars_is_a_plain_sentence(stamps: list[int]) -> None:
+    with pytest.raises(SetupLabError, match="LSE sent no daily bars for SPY"):
+        load_bars("SPY", api=terminal(stamps, "Stocks"), now=MONDAY_NOON)
+
+
+VERDICTS = ("passed", "failed", "supported", "rejected", "significant", "proven", "validated")
+
+
+@pytest.fixture(autouse=True)
+def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
+
+
+def b13(close_1: float = 110.0, close_12: float = 95.0) -> pd.DataFrame:
+    close = [100.0] * 13
+    close[1], close[12] = close_1, close_12
+    return pd.DataFrame(
+        {
+            "ts": 1577836800 + np.arange(13) * DAY,
+            "open": 100.0,
+            "high": 101.0,
+            "low": 99.0,
+            "close": close,
+            "volume": 1000.0,
+        }
+    )
+
+
+def true_at(*bars: int):
+    return lambda df: pd.Series(df.index.isin(bars))
+
+
+R2 = true_at(0, 11)
+
+
+def one_day(df: pd.DataFrame, rule=R2, **options) -> SetupLabResult:
+    options.setdefault("commission_pct", 0.1)
+    return setup_lab(df, rule, symbol="SPY", horizons=(1,), **options)
+
+
+def seeded(count: int) -> pd.DataFrame:
+    rng = np.random.default_rng(3)
+    close = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, count)))
+    opened = np.r_[close[0], close[:-1]]
+    return pd.DataFrame(
+        {
+            "ts": 1262304000 + np.arange(count) * DAY,
+            "open": opened,
+            "high": np.maximum(opened, close),
+            "low": np.minimum(opened, close),
+            "close": close,
+            "volume": 1000.0,
+        }
+    )
+
+
+def above_its_mean(df: pd.DataFrame) -> pd.Series:
+    return df.close > df.close.rolling(3).mean()
+
+
+def test_7_two_matches_beside_random_dates() -> None:
+    result = one_day(b13())
+    row = result.data["horizons"][1]
+    assert (row["n"], row["too_recent"], row["share_gain"]) == (2, 0, 0.5)
+    for key, value in (("mean", 0.023), ("median", 0.023), ("random_mean", 0.023), ("diff", 0)):
+        assert row[key] == pytest.approx(value, abs=1e-9)
+    assert row["range"] == pytest.approx((-0.075, 0.075), abs=1e-9)
+    assert (row["earlier"]["n"], row["recent"]["n"]) == (1, 1)
+    assert row["earlier"]["mean"] == pytest.approx(0.098)
+    assert row["recent"]["mean"] == pytest.approx(-0.052)
+    text = str(result)
+    assert text == result.text
+    assert "Setup Lab: SPY daily bars 2020-01-01 to 2020-01-13 (13 bars)." in text
+    assert "UTC days; stock lists hold survivors only." in text
+    assert "mean +2.30%" in text
+    assert "cannot be told apart from random dates" in text
+    assert "lost money" not in text
+
+
+def test_8_a_loss_is_said_plainly() -> None:
+    result = one_day(b13(close_1=95.0))
+    assert result.data["horizons"][1]["mean"] == pytest.approx(-0.052)
+    assert "h=1: lost money after costs" in result.text
+
+
+def test_9_the_commission_is_stated() -> None:
+    free = one_day(b13(), commission_pct=0)
+    assert "not after costs" in free.text
+    default = one_day(b13(), commission_pct=None)
+    assert default.data["commission_pct"] == 0.10
+    assert "0.10% a side (default)" in default.text
+    for bad, named in ((-1, "-1"), ("x", "'x'")):
+        result = one_day(b13(), commission_pct=bad)
+        assert result.data["commission_pct"] == 0.10
+        assert any(f"commission_pct was {named}" in n for n in result.data["notes"])
+        assert f"commission_pct was {named}" in result.text
+
+
+def test_10_a_match_too_recent_is_counted_apart() -> None:
+    result = one_day(b13(), true_at(0, 12))
+    row = result.data["horizons"][1]
+    assert (row["n"], row["too_recent"]) == (1, 1)
+    assert "1 match too recent for h=1" in result.text
+    assert "h=1 n=1 " in result.text
+
+
+def test_11_no_match_is_still_a_recorded_answer() -> None:
+    result = setup_lab(b13(), true_at(), symbol="SPY")
+    assert len(result.data["match_bars"]) == 0
+    assert all(r["n"] == 0 and r["mean"] is None for r in result.data["horizons"].values())
+    assert "no complete matches" in result.text
+    (row,) = read_rows()
+    assert row["variants"] == 5
+
+
+def test_12_every_horizon_is_shown_without_a_verdict() -> None:
+    result = setup_lab(seeded(300), above_its_mean, symbol="SPY", warmup=3)
+    assert list(result.data["horizons"]) == [1, 3, 5, 10, 20]
+    for h in (1, 3, 5, 10, 20):
+        assert f"\nh={h} n=" in result.text
+    empty = setup_lab(b13(), true_at(), symbol="SPY")
+    assert sum(line.startswith("h=") for line in empty.text.splitlines()) == 5
+    for word in (*VERDICTS, "grade"):
+        assert word not in result.text.lower()
+
+
+def test_12_matches_closer_than_the_horizon_are_said_to_overlap() -> None:
+    result = setup_lab(seeded(60), true_at(0, 12), symbol="SPY")
+    assert "h=20: matches overlap, so they are not independent" in result.text
+    assert "h=10: matches overlap" not in result.text
+
+
+def test_13_the_same_call_gives_the_same_answer_and_two_rows() -> None:
+    first, second = one_day(b13()), one_day(b13())
+    assert (first.data.pop("run_id"), second.data.pop("run_id")) == (1, 2)
+    assert first.data == second.data
+    one, two = read_rows()
+    assert one["look_key"] == two["look_key"]
+    assert len(one["look_key"]) == 64
+
+
+def test_14_the_ledger_row() -> None:
+    df = b13()
+    one_day(df)
+    one_day(df, commission_pct=0)
+    row, free = read_rows()
+    assert (row["source"], row["kind"], row["market"]) == ("setup_lab", "setup_lab", "SPY|1d")
+    assert (row["variants"], row["costs"]["pct"], row["labels"]) == (1, 0.1, [])
+    assert row["bars_from"] == int(df.ts.iloc[0])
+    assert row["bars_to"] == int(df.ts.iloc[-1])
+    assert free["labels"] == ["costs-off"]
+
+
+def test_15_a_ledger_that_fails_still_returns_the_result(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(_row: dict) -> dict:
+        raise LedgerError("x")
+
+    monkeypatch.setattr(study, "append_row", refuse)
+    result = one_day(b13())
+    assert result.data["notes"][0].startswith("Not recorded; not in the try count")
+    assert result.data["run_id"] == 0
+    assert result.data["notes"][0] in result.text
+    assert "counted as one try" not in result.text
+
+
+def test_16_a_rule_that_reads_the_next_bar_is_flagged() -> None:
+    df = seeded(60)
+    cheat = one_day(df, lambda d: d.close.shift(-1) > d.close)
+    assert cheat.data["lookahead"]["flags"]
+    assert "Look-ahead suspected at bar " in cheat.text
+    clean = one_day(df, above_its_mean)
+    assert clean.data["lookahead"]["flags"] == []
+    assert clean.data["lookahead"]["checked"] == min(8, len(clean.data["match_bars"]))
+
+
+def test_16_a_rerun_that_raises_is_counted_and_said() -> None:
+    def needs_every_bar(df: pd.DataFrame) -> pd.Series:
+        df.close.iloc[12]
+        return R2(df)
+
+    result = one_day(b13(), needs_every_bar)
+    assert result.data["lookahead"] == {"checked": 2, "flags": [], "errors": 2}
+    assert "raised an error on 2 of 2 cut copies" in result.text
+
+
+def test_17_later_closes_do_not_move_earlier_matches() -> None:
+    before = seeded(60)
+    after = before.copy()
+    after.loc[41:, "close"] *= 3
+    one, two = (one_day(df, above_its_mean).data["match_bars"] for df in (before, after))
+    assert [p for p in one if p <= 38] == [p for p in two if p <= 38]
+
+
+@pytest.mark.parametrize(
+    ("df", "rule", "words"),
+    [
+        (b13(), lambda df: [True] * 5, "one True or False per bar"),
+        (b13(), lambda df: [np.nan] + [True] * 12, "one True or False per bar"),
+        (b13().assign(open=[100.0] * 3 + [0.0] + [100.0] * 9), R2, "missing or zero open"),
+    ],
+)
+def test_21_an_answer_that_cannot_be_used_writes_no_row(df, rule, words: str) -> None:
+    with pytest.raises(SetupLabError, match=words):
+        one_day(df, rule)
+    assert read_rows() == []
+
+
+@pytest.mark.parametrize("options", [{"warmup": -1}, {"horizons": (0,)}])
+def test_21_an_impossible_window_is_named(options: dict) -> None:
+    with pytest.raises(SetupLabError, match="warmup"):
+        setup_lab(b13(), R2, symbol="SPY", **options)
+    assert read_rows() == []
+
+
+def test_22_the_runs_table_takes_a_setup_lab_row() -> None:
+    one_day(b13())
+    (row,) = read_rows()
+    engine = {**row, "run_index": 2, "kind": "run", "source": "engine"}
+    frame = runs_frame([engine, row | {"run_index": 3}])
+    assert frame["kind"].tolist() == [1, 4]
+    assert frame["bars_from"].tolist() == [20200101, 20200101]

@@ -67,7 +67,7 @@ def _plural(words: str, count: int) -> str:
     return words if count == 1 else re.sub(r"\b(bar|day)\b", r"\1s", words, count=1)
 
 
-def _drop_sentence(dropped: dict[str, int]) -> str:
+def drop_sentence(dropped: dict[str, int]) -> str:
     items = [
         f"{dropped[key]} {_plural(words, dropped[key])}" for key, _, words in DROPS if dropped[key]
     ]
@@ -91,7 +91,7 @@ def prepare(candles: pd.DataFrame, symbol: str, script: str) -> pd.DataFrame:
         indexed, asset_class if asset_class in WEEKEND_DROPPED else "", clock()
     )
     current().dropped = {key: cleaned.dropped[key] for key, _, _ in DROPS}
-    sentences = [_drop_sentence(cleaned.dropped)]
+    sentences = [drop_sentence(cleaned.dropped)]
     if has_weekend and asset_class is None:
         sentences.append(UNKNOWN_CLASS)
     if any(sentences):
