@@ -31,6 +31,7 @@ KIND_WORDS = {
     "montecarlo": "Monte Carlo",
     "walkforward": "Walk-forward",
     "setup_scan": "Setup scan",
+    "setup_trade": "Setup trade",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 CONFIRMATION_LINE = "Confirmation: the forward test on new data. Not started."

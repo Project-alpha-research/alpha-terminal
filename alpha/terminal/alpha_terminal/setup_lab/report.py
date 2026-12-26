@@ -1,4 +1,4 @@
-"""The text of a Setup Lab result or a setup scan, short enough for the assistant to quote whole.
+"""The text of a Setup Lab result, a setup trade or a setup scan, short enough to quote whole.
 
 Every horizon gets its row, also an empty one, so a poor horizon cannot be left out by shortening.
 A scan is cut by whole markets, never by a poor figure, and says how many it left out.
@@ -37,34 +37,93 @@ def _row_lines(horizon: int, row: dict) -> list[str]:
     ]
 
 
-def render(data: dict) -> str:
+def _costs(data: dict) -> str:
     pct = data["commission_pct"]
     source = "default" if data["commission_from"] == "default" else "as sent"
-    costs = f"{pct:.2f}% a side ({source})" + ("" if pct > 0 else ", not after costs")
+    return f"Costs: {pct:.2f}% a side ({source})" + ("." if pct > 0 else ", not after costs.")
+
+
+def _head(title: str, data: dict) -> list[str]:
     lines = [
-        f"Setup Lab: {data['symbol']} daily bars {_day(data['bars_from'])} to "
+        f"{title}: {data['symbol']} daily bars {_day(data['bars_from'])} to "
         f"{_day(data['bars_to'])} ({data['bar_count']} bars). "
         "UTC days; stock lists hold survivors only.",
     ]
     if data["bars_note"]:
         lines.append(data["bars_note"])
-    lines.append(
+    return lines
+
+
+def _matches(data: dict) -> str:
+    return (
         f"Matches: {data['match_days']} bars met the rule; {len(data['match_bars'])} separate "
-        f"matches (a bar within {CLUSTER_GAP_BARS} bars of the previous one joins it). "
-        f"Entry: next bar's open. Costs: {costs}."
+        f"matches (a bar within {CLUSTER_GAP_BARS} bars of the previous one joins it)."
     )
-    for horizon, row in data["horizons"].items():
-        lines += _row_lines(horizon, row)
-    lines += data["notes"]
+
+
+def _tail(counted: str, dates: str, data: dict) -> str:
     recorded = (
-        f"Each horizon counted as one try (run {data['run_id']})."
+        f"{counted} counted as one try (run {data['run_id']})."
         if data["run_id"]
         else "Not recorded; not in the try count."
     )
-    lines.append(
-        f"{recorded} Random dates: same market, same count, more than {CLUSTER_GAP_BARS} bars "
+    return (
+        f"{recorded} Random dates: {dates}, more than {CLUSTER_GAP_BARS} bars "
         f"apart, {RANDOM_DRAWS} draws, seed {data['seed']}."
     )
+
+
+def render(data: dict) -> str:
+    lines = _head("Setup Lab", data)
+    lines.append(f"{_matches(data)} Entry: next bar's open. {_costs(data)}")
+    for horizon, row in data["horizons"].items():
+        lines += _row_lines(horizon, row)
+    lines += data["notes"]
+    lines.append(_tail("Each horizon", "same market, same count", data))
+    return "\n".join(lines)
+
+
+def _r(value: float | None) -> str:
+    return "none" if value is None else f"{value:+.2f}R"
+
+
+def _exit_words(exits: dict) -> str:
+    if exits["stop_pct"] is not None:
+        stop = f"{exits['stop_pct']:g}% from the entry"
+    else:
+        stop = f"{exits['stop_atr']:g} times the 14-bar average true range at the match"
+    target = "none" if exits["target_r"] is None else f"{exits['target_r']:g}R"
+    return (
+        f"Trade: {exits['direction']} at the next bar's open. Stop: {stop} (that risk is 1R). "
+        f"Target: {target}. Time limit: the close of bar {exits['max_bars']}."
+    )
+
+
+def _trade_lines(row: dict, after: str) -> list[str]:
+    if not row["n"]:
+        return ["n=0 no complete trades"]
+    low, high = row["range"]
+    earlier, recent, ended = row["earlier"], row["recent"], row["ended"]
+    return [
+        f"Trades n={row['n']} gains {row['share_gain']:.0%} mean {_r(row['mean'])} "
+        f"median {_r(row['median'])} mean {_pct(row['mean_pct'])} ({after})",
+        f"  worst run of losses {row['losing_run']}; ended by stop {ended['stop']}, "
+        f"target {ended['target']}, time {ended['time']}; mean bars held {row['mean_held']:.1f}",
+        f"  earlier {_r(earlier['mean'])} (n={earlier['n']}) | "
+        f"recent {_r(recent['mean'])} (n={recent['n']})",
+        f"Same exits on random dates: mean {_r(row['random_mean'])} "
+        f"diff {_r(row['diff'])} (95% range {_r(low)} to {_r(high)})",
+    ]
+
+
+def render_trade(data: dict) -> str:
+    lines = _head("Setup trade", data)
+    lines.append(f"{_exit_words(data['exits'])} {_costs(data)}")
+    lines.append(f"{_matches(data)} {data['dropped_open']} dropped because a trade was still open.")
+    after = "after costs" if data["commission_pct"] > 0 else "not after costs"
+    lines += _trade_lines(data["trades"], after)
+    lines += data["notes"]
+    lines.append(_tail("This call", "same market, same count, same exits", data))
     return "\n".join(lines)
 
 

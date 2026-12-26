@@ -63,7 +63,7 @@ def forward_returns(df: pd.DataFrame, warmup: int, horizon: int, pct: float) -> 
         ) from None
 
 
-def _lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, matches: list[int]) -> dict:
+def lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, matches: list[int]) -> dict:
     """Rerun the rule with the later bars removed, at cut points spread over the matches."""
     picks = np.linspace(0, len(matches) - 1, min(CUTS, len(matches))).round().astype(int)
     found: dict = {"checked": 0, "flags": [], "errors": 0}
@@ -130,12 +130,12 @@ def _spans(ts: np.ndarray, matches: list[int], horizons: Sequence[int]) -> list[
     return [(int(ts[p + 1]), int(ts[p + h])) for p, h in longest.items() if h]
 
 
-def _look_key(df: pd.DataFrame, data: dict) -> str:
+def look_identity(df: pd.DataFrame, data: dict, options: Any) -> str:
     """One identity per look: the same market, bars, matches and settings are the same try."""
     settings = [
         data["symbol"],
         data["match_bars"],
-        list(data["horizons"]),
+        options,
         data["commission_pct"],
         data["warmup"],
         data["seed"],
@@ -146,11 +146,21 @@ def _look_key(df: pd.DataFrame, data: dict) -> str:
     return digest.hexdigest()
 
 
-def record(kind: str, data: dict, variants: int, options: dict, look_key: str | None) -> None:
-    """Write the ledger row and number the result; a ledger that fails never withholds it."""
+def record(
+    kind: str,
+    data: dict,
+    variants: int,
+    options: dict,
+    look_key: str | None,
+    source: str | None = None,
+) -> None:
+    """Write the ledger row and number the result; a ledger that fails never withholds it.
+
+    `source` is the kind itself unless the caller names another.
+    """
     pct = data["commission_pct"]
     row = {
-        "source": kind,
+        "source": source or kind,
         "kind": kind,
         "engine": ENGINE_NAME,
         "engine_version": ENGINE_VERSION,
@@ -182,24 +192,18 @@ def record(kind: str, data: dict, variants: int, options: dict, look_key: str | 
         )
 
 
-def _facts(data: dict) -> list[str]:
-    """The plain facts of each horizon, then what the look-ahead check saw."""
+def result_facts(row: dict, pct: float) -> list[str]:
+    """The two plain facts about the figures of `horizon_figures`."""
     facts = []
-    lost = "lost money after costs"
-    if data["commission_pct"] == 0:
-        lost = "lost money, not after costs"
-    for h, row in data["horizons"].items():
-        if row["mean"] is not None and row["mean"] < 0:
-            facts.append(f"h={h}: {lost}")
-        if row["range"] is not None and row["range"][0] <= 0 <= row["range"][1]:
-            facts.append(f"h={h}: cannot be told apart from random dates")
-        if row["too_recent"]:
-            word = "match" if row["too_recent"] == 1 else "matches"
-            facts.append(f"{row['too_recent']} {word} too recent for h={h}")
-        if row["overlap"]:
-            facts.append(f"h={h}: matches overlap, so they are not independent")
-    check = data["lookahead"]
-    facts += [
+    if row["mean"] is not None and row["mean"] < 0:
+        facts.append("lost money after costs" if pct > 0 else "lost money, not after costs")
+    if row["range"] is not None and row["range"][0] <= 0 <= row["range"][1]:
+        facts.append("cannot be told apart from random dates")
+    return facts
+
+
+def lookahead_facts(check: dict) -> list[str]:
+    facts = [
         f"Look-ahead suspected at bar {t}: the rule gave a different answer when later bars "
         "were removed (a rule that reads the clock or random numbers does this too)."
         for t in check["flags"]
@@ -210,6 +214,52 @@ def _facts(data: dict) -> list[str]:
             f"{check['checked']} cut copies of the bars, so it was not checked there."
         )
     return facts
+
+
+def _facts(data: dict) -> list[str]:
+    """The plain facts of each horizon, then what the look-ahead check saw."""
+    facts = []
+    for h, row in data["horizons"].items():
+        facts += [f"h={h}: {fact}" for fact in result_facts(row, data["commission_pct"])]
+        if row["too_recent"]:
+            word = "match" if row["too_recent"] == 1 else "matches"
+            facts.append(f"{row['too_recent']} {word} too recent for h={h}")
+        if row["overlap"]:
+            facts.append(f"h={h}: matches overlap, so they are not independent")
+    return facts + lookahead_facts(data["lookahead"])
+
+
+def read_matches(
+    df: pd.DataFrame,
+    rule: Rule,
+    symbol: str,
+    warmup: int,
+    first: int,
+    commission_pct: float | None,
+    seed: int,
+) -> dict:
+    """The separate matches from bar `first` on, the cost, and what the look-ahead check saw."""
+    mask = answers(df, rule)
+    with call("setup_lab") as state:
+        pct, source = cost_pct({"commission_pct": commission_pct})
+    true_bars = [int(p) for p in np.flatnonzero(mask) if p >= first]
+    matches = separate_matches(true_bars)
+    ts = df["ts"].to_numpy(dtype=np.int64)
+    return {
+        "symbol": symbol,
+        "bars_from": int(ts[0]),
+        "bars_to": int(ts[-1]),
+        "bar_count": len(df),
+        "bars_note": df.attrs.get("note", ""),
+        "commission_pct": pct,
+        "commission_from": source,
+        "warmup": warmup,
+        "seed": seed,
+        "match_days": len(true_bars),
+        "match_bars": matches,
+        "lookahead": lookahead(df, rule, mask, matches),
+        "notes": list(state.notes),
+    }
 
 
 def setup_lab(
@@ -230,32 +280,14 @@ def setup_lab(
     horizons = tuple(dict.fromkeys(horizons))
     if warmup < 0 or any(h < 1 for h in horizons):
         raise SetupLabError("warmup must be 0 or more and every horizon 1 or more.")
-    mask = answers(df, rule)
-    with call("setup_lab") as state:
-        pct, source = cost_pct({"commission_pct": commission_pct})
-    eligible = {h: forward_returns(df, warmup, h, pct) for h in horizons}
-    true_bars = [int(p) for p in np.flatnonzero(mask) if p >= warmup]
-    matches = separate_matches(true_bars)
-    ts = df["ts"].to_numpy(dtype=np.int64)
-    data: dict = {
-        "symbol": symbol,
-        "bars_from": int(ts[0]),
-        "bars_to": int(ts[-1]),
-        "bar_count": len(df),
-        "bars_note": df.attrs.get("note", ""),
-        "commission_pct": pct,
-        "commission_from": source,
-        "warmup": warmup,
-        "seed": seed,
-        "match_days": len(true_bars),
-        "match_bars": matches,
-        "lookahead": _lookahead(df, rule, mask, matches),
-        "horizons": {
-            h: horizon_figures(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}")
-            for h in horizons
-        },
+    data = read_matches(df, rule, symbol, warmup, warmup, commission_pct, seed)
+    matches, ts = data["match_bars"], df["ts"].to_numpy(dtype=np.int64)
+    eligible = {h: forward_returns(df, warmup, h, data["commission_pct"]) for h in horizons}
+    data["horizons"] = {
+        h: horizon_figures(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}") for h in horizons
     }
     _, flagged = data_flags(df, _spans(ts, matches, horizons))
-    data["notes"] = [*state.notes, *flagged, *_facts(data)]
-    record("setup_lab", data, len(horizons), {"horizons": list(horizons)}, _look_key(df, data))
+    data["notes"] += [*flagged, *_facts(data)]
+    options = {"horizons": list(horizons)}
+    record("setup_lab", data, len(horizons), options, look_identity(df, data, list(horizons)))
     return SetupLabResult(text=render(data), data=data)
