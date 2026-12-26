@@ -1,0 +1,112 @@
+"""What the stored runs say, as a flat list of facts a written number can be compared with.
+
+Why it is built this way: a ledger row holds figures in three units (a percent, a share from 0 to 1,
+a plain number) under names no answer uses. Here each becomes one `Fact` with its unit, its plain
+label and the word an answer would use for it, so the checker compares like with like. The labels
+are those of the report page. Nothing is worked out here.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+
+from alpha_terminal.reports.words import _PERCENT_OF_ONE, READING_LABELS, day
+
+# The word an answer uses, to the part of a reading's name that carries it. The first that fits.
+TOPICS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("deflated", ("alphaDeflatedSharpe",)),
+    ("sharpe", ("Sharpe", "sharpeRatio")),
+    ("fall", ("rawdownPct",)),
+    ("factor", ("profitFactor",)),
+    ("profit", ("netProfit",)),
+    ("return", ("ReturnPerYearPct", "alphaRandomLowPct", "alphaRandomHighPct")),
+    ("trades", ("totalTrades", "EarlierTrades", "RecentTrades", "SameBarTrades")),
+    ("tries", ("alphaTrialCount", "alphaEarlierLooks")),
+    ("commission", ("alphaCostPct", "alphaCostTotal")),
+    ("bars", ("Bars", "BarCount")),
+)
+TOPIC_WORDS = {
+    "deflated": "the deflated Sharpe",
+    "sharpe": "a Sharpe ratio",
+    "fall": "a worst fall",
+    "factor": "a profit factor",
+    "profit": "a net profit",
+    "return": "a return",
+    "trades": "a number of trades",
+    "tries": "a number of tries",
+    "commission": "a commission",
+    "bars": "a number of bars",
+}
+DEFAULT_CAPITAL = 100_000  # of `engine.runner`
+_NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.])")
+
+
+@dataclass(frozen=True)
+class Fact:
+    value: float
+    unit: str  # "percent" (8.4 is 8.4%), "share" (0.41 is 41%) or "number"
+    topic: str  # a key of TOPIC_WORDS, or "" when only the plain label is known
+    label: str
+    run: int
+
+
+def _topic(key: str) -> str:
+    return next((name for name, parts in TOPICS if any(p in key for p in parts)), "")
+
+
+def _unit(key: str) -> str:
+    if key in _PERCENT_OF_ONE:
+        return "share"
+    return "percent" if key.endswith("Pct") else "number"
+
+
+def _flat(readings: Mapping, prefix: str = "") -> Iterator[tuple[str, float]]:
+    """Every number in the readings, also those of a Setup Lab row's horizons."""
+    for key, value in readings.items():
+        name = f"{prefix}{key}"
+        if isinstance(value, Mapping):
+            yield from _flat(value, f"{name} ")
+        elif isinstance(value, list):
+            yield from _flat(dict(enumerate(value)), f"{name} ")
+        elif isinstance(value, int | float) and not isinstance(value, bool):
+            yield name, float(value)
+
+
+def run_facts(row: Mapping, script: str = "") -> list[Fact]:
+    """The facts of one ledger row, and the numbers written in its script."""
+    run = int(row["run_index"])
+    found = []
+    for key, value in _flat(row.get("readings") or {}):
+        nested = " " in key
+        # A Setup Lab horizon holds shares of 1 (its mean 0.012 is 1.2%) and plain counts.
+        unit = ("number" if value == int(value) else "share") if nested else _unit(key)
+        label = READING_LABELS.get(key, key)
+        found.append(Fact(value, unit, "" if nested else _topic(key), label, run))
+    costs = row.get("costs") or {}
+    if costs.get("pct") is not None:
+        found.append(Fact(float(costs["pct"]), "percent", "commission", "Commission a side", run))
+    for name in ("bar_count", "variants"):
+        if row.get(name) is not None:
+            topic = "bars" if name == "bar_count" else "tries"
+            found.append(Fact(float(row[name]), "number", topic, name.replace("_", " "), run))
+    options, net = row.get("options") or {}, (row.get("readings") or {}).get("netProfit")
+    if net is not None:
+        # An answer may name the money at the start and at the end. A row without the option ran on
+        # the engine's own default.
+        capital = float(options.get("capital") or DEFAULT_CAPITAL)
+        found.append(Fact(capital, "number", "profit", "Account at the start", run))
+        found.append(Fact(capital + net, "number", "profit", "Account at the end", run))
+    settings = [value for _, value in _flat(options)]
+    settings += [float(text) for text in _NUMBER.findall(script)]
+    # "after 5 bars" and "a 20-bar average" are settings, so a setting also answers to `bars`.
+    found += [Fact(v, "number", "bars", "a setting of the rule", run) for v in settings]
+    return found
+
+
+def run_days(row: Mapping) -> set[str]:
+    """The days an answer about this run may name: its first and last bar, its split, its record."""
+    split = (row.get("readings") or {}).get("alphaSplitDate")
+    known = {day(row.get("bars_from")), day(row.get("bars_to")), str(split or "")}
+    return (known | {str(row.get("recorded_at") or "")[:10]}) - {""}

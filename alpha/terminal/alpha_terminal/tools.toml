@@ -308,6 +308,14 @@ prompt = "Run my last backtest again. What is its Sharpe range, and does the ran
 call = "alpha_terminal.engine.checks:sharpe_kit"
 
 [[tool]]
+id = "check-answer"
+group = "Can I trust it?"
+name = "Check an answer"
+what = "Compares the numbers, names, days and markets of an answer with your stored runs and lists what does not fit."
+prompt = "Check that answer."
+call = "alpha_terminal.answers.check:check_answer"
+
+[[tool]]
 id = "position-size"
 group = "Trade plan"
 name = "Position size"
