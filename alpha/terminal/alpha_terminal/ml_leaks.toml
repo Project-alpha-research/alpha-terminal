@@ -1,0 +1,175 @@
+# One leak check per script of LSE's Machine Learning tab, read by ml_leaks.py.
+# Every script was read in full, with utils.py, which gives them their data and features: every
+# feature there uses only the bar itself and earlier bars.
+# result: leak, no_leak or no_test_score. line and code: the line of the script that shows it.
+# When a test names a changed file, read that file again in full before you update its entry.
+
+utils_sha256 = "5816bd4dfe32f095df9a03bec5e86da7bcd4258ac65562b87b7a57fbb78d6f24"
+
+[scripts.lstm_forecast]
+path = "forecasting/lstm_forecaster.py"
+sha256 = "41afdc68ae6df288b7b278fa845306ea79efdd17d9f83274994a165e17d25bbe"
+result = "leak"
+reason = "The price scaler is fitted on all rows, the test rows included, the test loss decides when training stops, and the last training targets overlap the test part."
+line = 262
+code = "scaled = scaler.fit_transform(data)"
+
+[scripts.arima_forecast]
+path = "forecasting/arima_forecaster.py"
+sha256 = "a1c1f06385f34b9c0ba5e7d532d4e0c2d300eb6ee23995025187c28e078bf460"
+result = "no_leak"
+reason = "The order and the model are fitted on the first part only, and each test price joins the history only after its own forecast is made."
+line = 166
+code = "history.append(test[i])"
+
+[scripts.transformer_forecast]
+path = "forecasting/transformer_forecaster.py"
+sha256 = "5b50eb85d55a2650b17f8c06a4296e403f08526be506f1d4ebf19e3bd12d5092"
+result = "leak"
+reason = "The mean and spread used for scaling come from all bars, the test bars included, the test loss decides when training stops, and the last training targets overlap the test part."
+line = 35
+code = "mu, sigma = close.mean(), close.std() + 1e-8"
+
+[scripts.prophet_forecast]
+path = "forecasting/prophet_forecaster.py"
+sha256 = "c230662139d54744512af22af53de2716b925f0f464cfd2b1f9649c3b8b0a16b"
+result = "no_leak"
+reason = "The trend behind the MAE and MAPE is fitted only on the bars before the held-out ones; the other numbers come from all bars and are not test scores."
+line = 69
+code = "t_train = np.convolve(train_close, np.ones(window)/window, mode=\"same\")"
+
+[scripts.xgboost_price]
+path = "xgboost_classifier.py"
+sha256 = "38409880d3ea6cc3561e98ebafa0d40751742e18d66d1450411bf9d81878fd81"
+result = "leak"
+reason = "The split leaves no gap, so the last training labels, as many as the prediction horizon, are set by closing prices inside the test part."
+line = 625
+code = "X, y, test_size=test_size, shuffle=False  # Time series: don't shuffle!"
+
+[scripts.random_forest]
+path = "classification/random_forest_classifier.py"
+sha256 = "5ddf2d8a547372ba5442479e91f9854f4081b909d8555519d271452b5d01ea54"
+result = "leak"
+reason = "The split leaves no gap, so the last training labels, as many as the prediction horizon, are set by closing prices inside the test part."
+line = 109
+code = "X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size_pct, shuffle=False)"
+
+[scripts.lightgbm]
+path = "classification/lightgbm_classifier.py"
+sha256 = "fe57de421a1b7826fa3eb7634db150590529b6d25ce87fc062339bc33c3ecef9"
+result = "leak"
+reason = "The split leaves no gap, so the last training labels, as many as the prediction horizon, are set by closing prices inside the test part."
+line = 26
+code = "X_train, X_test = X[:split], X[split:]"
+
+[scripts.catboost]
+path = "classification/catboost_predictor.py"
+sha256 = "9bb24916145a5f57e0cc123af5d9868001207038535839d2c0805c97bcf420df"
+result = "leak"
+reason = "The split leaves no gap, so the last training labels, as many as the prediction horizon, are set by closing prices inside the test part."
+line = 23
+code = "X_train, X_test = X[:split], X[split:]"
+
+[scripts.mlp]
+path = "classification/mlp_classifier.py"
+sha256 = "96dae0842c998a0634a3ccedff2690df5259ec5733f5ff2c1317484b4463ad33"
+result = "leak"
+reason = "The mean and spread used for scaling come from all rows, the test rows included, and the last training labels are set by closing prices inside the test part."
+line = 21
+code = "mu, std = X.mean(axis=0), X.std(axis=0) + 1e-8"
+
+[scripts.garch_volatility]
+path = "risk_analysis/garch_volatility.py"
+sha256 = "7747dd8c377f4e2476bf0ee1bfe032d0d783b144411d0dcf03e987ec40d88466"
+result = "no_leak"
+reason = "The model is fitted on the first part, and each refit during the test adds only returns from before the forecast one."
+line = 125
+code = "history = np.concatenate([train_returns[-(window - i):], test_returns[:i]]) if i > 0 else train_returns[-window:]"
+
+[scripts.monte_carlo]
+path = "risk_analysis/monte_carlo_simulation.py"
+sha256 = "2aacf78041818a9e93a908be9f7e8a40c8d3c4788515ec046d895d6a596c5a0b"
+result = "no_test_score"
+reason = "It measures drift and volatility on the latest bars and simulates from the last price, and no simulated path is compared with a real one."
+line = 88
+code = "sigma = float(np.std(log_returns))"
+
+[scripts.var]
+path = "risk_analysis/var_calculator.py"
+sha256 = "e8f0cf2848689e0ab5350217dc5d93a77d7c7348ee16b410e79c3e568a21de11"
+result = "no_test_score"
+reason = "The loss levels are read from all the returns at once, so for any past bar they also use later bars."
+line = 35
+code = "var_hist = -np.percentile(scaled_returns, (1 - confidence) * 100)"
+
+[scripts.copula]
+path = "risk_analysis/copula_dependency.py"
+sha256 = "288ee71079e777a6c470bb9f510ceee785379e5a8e921c09919f77499004c00b"
+result = "no_test_score"
+reason = "Each return is ranked among all the returns, so its rank also uses later bars."
+line = 43
+code = "ranks = stats.rankdata(x)"
+
+[scripts.hmm]
+path = "risk_analysis/regime_switching_hmm.py"
+sha256 = "972940118a66651f0e02bb3547009cececda71271ca4f49ff0208115c819036f"
+result = "no_test_score"
+reason = "The regimes are fitted on all bars at once, so the regime of a past bar also uses later bars."
+line = 41
+code = "labels = kmeans.fit_predict(X)"
+
+[scripts.pca_analysis]
+path = "risk_analysis/pca_analysis.py"
+sha256 = "d49e2fdd355d186f103efa81b4fa49eaa1a63442060bc9f3936a5e55934d4663"
+result = "no_test_score"
+reason = "The factors are fitted on all bars at once, and the default point colour is the return over later bars."
+line = 108
+code = "fwd[:-horizon] = (close[horizon:] / close[:-horizon] - 1.0) * 100.0"
+
+[scripts.cnn_pattern]
+path = "deep_learning/cnn_pattern_recognition.py"
+sha256 = "ed745ea0593684a11f8b3d1607f4fef49693355687e5df3910a43c0810e9553a"
+result = "leak"
+reason = "The split leaves no gap, so the last training labels are set by closing prices inside the test part, and the reported best accuracy is the best test score of all the training rounds."
+line = 39
+code = "labels.append(1 if close[i + horizon] > close[i] else 0)"
+
+[scripts.autoencoder]
+path = "deep_learning/autoencoder_anomaly.py"
+sha256 = "648d5d39cb69decc0c703e0d2e6b0556c37c88379501526f224250cb2e235ff3"
+result = "no_test_score"
+reason = "The network and its anomaly cut-off are fitted on all windows at once, so the flag of a past window also uses later bars."
+line = 151
+code = "threshold = np.percentile(recon_errors, args.threshold_percentile)"
+
+[scripts.gan_price]
+path = "deep_learning/gan_price_simulation.py"
+sha256 = "697dbb34be51dc4dacc98e822142c9f3eb8c04d59a750d3ecef0d77a39b7a6c6"
+result = "no_test_score"
+reason = "The network trains on all return sequences at once, and no simulated path is compared with a real one."
+line = 37
+code = "real_data = np.array(seqs)"
+
+[scripts.wavelet]
+path = "time_series/wavelet_decomposition.py"
+sha256 = "4f7be8246897f247ae0411fb720345a1dc7e28d2561b30bec81e4db48e4755c1"
+result = "no_test_score"
+reason = "Its moving averages are centred, so the smoothed value of a bar also uses later bars."
+line = 40
+code = "approx = np.convolve(signal, np.ones(kernel_size)/kernel_size, mode=\"same\")"
+
+[scripts.kalman]
+path = "time_series/kalman_filter.py"
+sha256 = "f7c0fa19d944d556aa0e63f3e1fa6b4d8e754c14adad5a49625901fd63e4c086"
+result = "no_test_score"
+reason = "Its errors compare each filtered price with the same close that the filter has just read, and its smoothing step uses later bars, though no reported number comes from that step."
+line = 89
+code = "mae = float(np.mean(np.abs(filtered_level - close)))"
+
+[scripts.sentiment]
+path = "sentiment/sentiment_analyzer.py"
+sha256 = "397a81e2a9f27c2c0a2f7e89625653af4260b196c3b5f510599a6753dd456b94"
+result = "no_test_score"
+reason = "It counts words in headlines and sets the result beside one recent price change, so nothing is trained or tested."
+line = 226
+code = "recent_return = float((prices_df[\"close\"].iloc[0] - prices_df[\"close\"].iloc[-1]) / prices_df[\"close\"].iloc[-1]) * 100"
