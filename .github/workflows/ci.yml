@@ -19,7 +19,12 @@ concurrency:
 jobs:
   ours:
     # Our code: ruff, our tests, and the proof that their files still equal the upstream release.
-    runs-on: ubuntu-latest
+    # On macOS too: the owner's terminal runs on a Mac and takes in each landing by itself.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6.0.3
