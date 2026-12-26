@@ -24,17 +24,29 @@ UNIVERSE_NOTE = (
 )
 
 
-def research_markets(api: TerminalApi, home: Sequence[Market]) -> tuple[list[Market], list[str]]:
-    """The markets to keep, and a sentence when the screener gave no list."""
+def screener_answer(api: TerminalApi) -> tuple[dict, list[str]]:
+    """Today's screener, or an empty answer and a sentence when the terminal refused it."""
     # No wait on the pacer: it is full of the Home calls, and one call is within the plan.
     try:
-        answer = api.get("/api/screener", {"provider": "lse"})
+        return api.get("/api/screener", {"provider": "lse"}), []
     except TerminalApiError as error:
         if error.status is None:
             raise
-        return list(home), [
+        return {}, [
             f"The screener gave no list ({error}), so the research list is the Home list only."
         ]
+
+
+def research_markets(
+    api: TerminalApi, home: Sequence[Market], answer: dict | None = None
+) -> tuple[list[Market], list[str]]:
+    """The markets to keep, and a sentence when the screener gave no list.
+
+    `answer` is a screener answer the caller has; without it the screener is asked here.
+    """
+    notes: list[str] = []
+    if answer is None:
+        answer, notes = screener_answer(api)
     traded = []
     for row in answer.get("data") or []:
         value = _traded_value(row)
@@ -42,7 +54,7 @@ def research_markets(api: TerminalApi, home: Sequence[Market]) -> tuple[list[Mar
             traded.append((-value, row["symbol"]))
     known = {market.symbol for market in home}
     picked = [symbol for _, symbol in sorted(traded)[:RESEARCH_STOCKS]]
-    return [*home, *(Market(s, "stock") for s in picked if s not in known)], []
+    return [*home, *(Market(s, "stock") for s in picked if s not in known)], notes
 
 
 def _traded_value(row: dict) -> float | None:

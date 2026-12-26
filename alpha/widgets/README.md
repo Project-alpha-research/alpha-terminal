@@ -15,8 +15,11 @@ fields with constants and shows no number it made. Do not copy it for anything t
 computed number.
 
 `ui/ui.js` is not a widget. It is the one script ALPHA adds to their page (see
-`alpha/terminal/alpha_terminal/assistant_claude.py`): it chooses Claude on a fresh page and warns
-when an assistant on LSE's servers is chosen.
+`alpha/terminal/alpha_terminal/assistant_claude.py`): it chooses Claude on a fresh page, warns when
+an assistant on LSE's servers is chosen, adds the ALPHA button with its panel to the top bar, and
+puts five start buttons above the message box of an empty chat. The panel's list is
+`alpha/terminal/alpha_terminal/tools.toml` and its routes are in `alpha_panel.py` beside it. A click
+fills the message box and never sends.
 
 ## Numbers and times
 
