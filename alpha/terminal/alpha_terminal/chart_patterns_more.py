@@ -45,8 +45,8 @@ from alpha_patterns import (
 from alpha_terminal.chart_bars import draw_levels, empty, need_volume, read_bars
 
 HOLD = 60
-#: Head and shoulders and support and resistance would take over 1.5 seconds on 5,000 bars, so they
-#: draw this many. Their titles say so: the terminal's list shows a title and no description.
+#: Support and resistance, and head and shoulders with a short lookback, are too slow on 5,000 bars,
+#: so both draw this many. Their titles say so: the terminal's list shows a title, no description.
 NEWEST = 1500
 
 
@@ -80,15 +80,25 @@ def _head_shoulders_as_seen(bars: OHLCV, cfg: HSConfig) -> Iterator[tuple[int, H
 
     The detector keeps the most symmetric pair of shoulders for each head, so a later right
     shoulder replaces the one a trader saw first. For each head it finds, it is asked again with
-    only the bars up to each possible right shoulder in turn, until it finds that head.
+    only the bars up to each possible right shoulder in turn, until it finds that head. Asking is
+    the slow part, so it is not asked where the answer is known: a shoulder too close to the
+    head's price can never count, and at the last right shoulder the answer is the first one.
     """
-    anchors = [s.index for s in find_swings(bars, lookback=cfg.lookback, kind=cfg.anchor_kind)]
+    anchors = find_swings(bars, lookback=cfg.lookback, kind=cfg.anchor_kind)
+    bullish = cfg.direction == "bullish"
+    margin = 1.0 - cfg.head_prominence if bullish else 1.0 + cfg.head_prominence
     # In head order: of two heads that share a right shoulder, the newer one is always drawn.
     for last in sorted(detect_head_shoulders(bars, cfg), key=lambda event: event.head_index):
         head = last.head_index
-        for right in anchors:
+        for shoulder in anchors:
+            right, limit = shoulder.index, shoulder.price * margin
             if not head + cfg.gap_min <= right <= last.rs_index:
                 continue
+            if last.head_price > limit if bullish else last.head_price < limit:
+                continue
+            if right == last.rs_index:
+                yield 0, last
+                break
             # The left leg is at most the right leg over the time symmetry: older bars cannot count.
             left = min(cfg.gap_max, int((right - head) / cfg.time_symmetry_tol))
             start = max(0, head - left - cfg.lookback)
