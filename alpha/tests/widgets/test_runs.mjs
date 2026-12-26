@@ -72,6 +72,13 @@ test('10c: a Setup Lab row is named', async () => {
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Setup Lab');
 });
 
+test('20: a panel row is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 5, m_panel_stock: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Panel');
+});
+
 test('11: with no runs table it says so and draws no error', async () => {
   const missing = { ...answers, '/api/data/alpha_runs/rows': { __error: 'no dataset named alpha_runs' } };
   const { draws, error } = await runWidget(loadDash(missing), code);
