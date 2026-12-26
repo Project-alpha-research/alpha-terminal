@@ -13,6 +13,7 @@ is the one running, and the log, the health answer and the Home table all read i
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,14 +23,18 @@ import lse_terminal
 from fastapi import FastAPI
 from lse_terminal.engine import server
 from starlette.datastructures import QueryParams
-from starlette.responses import RedirectResponse
+from starlette.responses import RedirectResponse, Response
 from starlette.routing import Mount, Route
 from starlette.types import Receive, Scope, Send
 
 import alpha_terminal
+from alpha_terminal import assistant_claude
+from alpha_terminal.assistant_claude import add_script
 from alpha_terminal.assistant_data import front_routes
 
 DEFAULT_HOME_VIEW = "workspace/sub-ws-dash"
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -69,18 +74,34 @@ def engine_state(app: FastAPI) -> EngineState:
 
 
 class _Root:
-    """`GET /`: send a bare visit to the home view, give everything else to their page."""
+    """`GET /`: send a bare visit to the home view, give everything else their page and our script.
+
+    The page goes without their file's ETag: a browser that kept the page without our script would
+    otherwise be told it is unchanged.
+    """
 
     def __init__(self, ui_app, home_view: str) -> None:
-        self._ui_app = ui_app
+        self._index = Path(ui_app.directory) / "index.html"
         self._location = f"/?view={quote(home_view, safe='/')}"
+        self._warned = False
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         query = QueryParams(scope.get("query_string", b""))
         if "view" in query or "win" in query:
-            await self._ui_app(scope, receive, send)
+            await self._page()(scope, receive, send)
             return
         await RedirectResponse(self._location, status_code=307)(scope, receive, send)
+
+    def _page(self) -> Response:
+        theirs = self._index.read_bytes()
+        page = add_script(theirs)
+        if page == theirs and not self._warned:
+            self._warned = True
+            log.warning(
+                "Their page no longer loads ./app.js the way ALPHA knows, so ALPHA's page script "
+                "is not in it: the assistant is not set to Claude and shows no warning."
+            )
+        return Response(page, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 def _read_upstream_base() -> str:
@@ -109,7 +130,7 @@ def build_app() -> FastAPI:
     app.state.alpha_engine = state = engine_state(app)
     upstream_base = _read_upstream_base()
     home_view = os.environ.get("ALPHA_TERMINAL_HOME_VIEW") or DEFAULT_HOME_VIEW
-    fronts = front_routes(app)
+    fronts = [*front_routes(app), *assistant_claude.front_routes(app)]
     root = Route("/", endpoint=_Root(_ui_app(app), home_view), methods=["GET"])
 
     def health() -> dict[str, object]:
