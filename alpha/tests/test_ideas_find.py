@@ -7,15 +7,17 @@ code later is tested without a new test.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
-from threading import Barrier
 from types import SimpleNamespace
 
 import alpha_terminal.setup_lab.load as load_module
+import filelock
 import httpx
 import numpy as np
 import pandas as pd
@@ -222,11 +224,12 @@ def one_market(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 @pytest.fixture
 def swept(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
-    """A terminal whose backtest route answers run 5, 6, ...; the list holds each body sent."""
+    """A terminal whose backtest route answers run 5, 6, ...; the list holds each body sent
+    and the seconds it was given."""
     bodies: list[dict] = []
 
     def post(path: str, body: dict, *, timeout: float | None = None) -> dict:
-        bodies.append(body)
+        bodies.append({**body, "timeout": timeout})
         if body["symbol"] == "GLD":
             raise sweep_module.TerminalApiError("candles failed", 502)
         run_id = 0 if body["symbol"] == "TLT" else 4 + len(bodies)
@@ -261,6 +264,7 @@ def test_a_setup_record_is_one_run_one_row_and_one_note(state: Path, one_market)
     (row,) = read_rows()
     (note,) = noted(state)["high-volume-premium"]
     assert note["run"] == row["run_index"] == 1
+    assert row["options"]["warmup"] == 50
     assert before <= note["day"] <= today()
     assert "high-volume-premium" not in ids(find_ideas(tested=False, limit=50))
     listed = find_ideas(tested=True)
@@ -301,7 +305,9 @@ def test_a_sweep_goes_to_the_records_markets_and_prints_once(
 
 def test_a_sweep_of_one_symbol(swept: list[dict]) -> None:
     run_idea("moving-average-trend", symbol="IWM", seconds=100)
-    assert [b["symbol"] for b in swept] == ["IWM"]
+    (sent,) = swept
+    assert sent["symbol"] == "IWM"
+    assert 0 < sent["timeout"] <= 95  # the sweep keeps 5 of the 100 seconds for itself
 
 
 def test_a_ranking_is_recorded_under_the_ideas_name(
@@ -313,6 +319,8 @@ def test_a_ranking_is_recorded_under_the_ideas_name(
     assert "SPY was not used" in text
     (row,) = read_rows()
     assert (row["options"]["name"], row["options"]["horizon"]) == ("52-week-high", 20)
+    code = find_record("52-week-high").run.code
+    assert row["script_hash"] == hashlib.sha256(code.encode()).hexdigest()
     assert row["readings"]["alphaPanelLookaheadFlags"] == 0
     assert [note["run"] for note in noted(state)["52-week-high"]] == [1]
     assert len(text) < 3000
@@ -335,15 +343,25 @@ def test_an_unknown_id_and_a_record_without_code_are_sentences() -> None:
 
 
 def test_two_runs_at_once_are_both_kept(state: Path, one_market) -> None:
-    gate = Barrier(2)
-
-    def one(symbol: str) -> str:
-        gate.wait()
-        return run_idea("high-volume-premium", symbol=symbol)
-
-    with ThreadPoolExecutor(2) as pool:
-        list(pool.map(one, ["SPY", "IWM"]))
-    assert sorted(note["run"] for note in noted(state)["high-volume-premium"]) == [1, 2]
+    # The test is the other writer: it holds the lock, so the two runs are sure to overlap.
+    state.mkdir()
+    path = state / "idea-runs.json"
+    other = {"run": 99, "day": "2026-01-02"}
+    with ThreadPoolExecutor(1) as pool:
+        with filelock.FileLock(f"{path}.lock"):
+            running = pool.submit(run_idea, "high-volume-premium")
+            deadline = time.monotonic() + 60
+            while not read_rows() and not running.done() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert len(read_rows()) == 1
+            time.sleep(0.5)
+            assert not running.done()
+            assert noted(state) == {}
+            path.write_text(json.dumps({"high-volume-premium": [other]}), encoding="utf-8")
+        assert "not noted" not in running.result(timeout=60)
+    first, second = noted(state)["high-volume-premium"]
+    assert first == other
+    assert second["run"] == 1
 
 
 def test_a_damaged_note_file_never_withholds_the_result(state: Path, one_market) -> None:
