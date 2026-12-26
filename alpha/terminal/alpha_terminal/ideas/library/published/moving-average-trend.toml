@@ -18,3 +18,24 @@ year = 1992
 title = "Simple technical trading rules and the stochastic properties of stock returns"
 venue = "Journal of Finance 47(5)"
 url = "https://doi.org/10.1111/j.1540-6261.1992.tb04681.x"
+
+[run]
+rule = "Hold the market while its close is above its 200-bar average, and stay out while it is not. Buy and sell at the next open."
+differs = "The paper tests several rules on one stock index and compares its buy days with its sell days; our version uses one length, is long or out, and reads four funds."
+run_with = "sweep"
+data_held = "yes"
+data_note = "The prices hold no dividends, so a fund that pays much, such as TLT, looks worse than it was."
+markets = ["SPY", "QQQ", "GLD", "TLT"]
+code = '''
+n = int(params.get("average_bars", 200))
+inside = (df["close"] > df["close"].rolling(n).mean()).to_numpy()
+trades, entry = [], None
+for i in range(len(df) - 1):
+    if inside[i] and entry is None:
+        entry = i + 1
+    elif not inside[i] and entry is not None:
+        trades.append({"entry_i": entry, "exit_i": i + 1})
+        entry = None
+if entry is not None and entry < len(df) - 1:
+    trades.append({"entry_i": entry, "exit_i": len(df) - 1})
+'''

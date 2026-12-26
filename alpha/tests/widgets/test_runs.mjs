@@ -81,7 +81,7 @@ test('10d: a setup scan row is named', async () => {
 });
 
 test('10e: a when-it-works row is named', async () => {
-  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 7, m_spy: 1 }]);
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 8, m_spy: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
   assert.equal(error, null);
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'When it works');
@@ -92,6 +92,13 @@ test('20: a panel row is named', async () => {
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
   assert.equal(error, null);
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Panel');
+});
+
+test('21: a harder look is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 7, m_spy: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Harder look');
 });
 
 test('11: with no runs table it says so and draws no error', async () => {

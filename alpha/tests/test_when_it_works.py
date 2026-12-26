@@ -299,7 +299,7 @@ def test_one_call_is_one_row_that_counts_its_slices() -> None:
     assert len(one["look_key"]) == 64
     assert one["options"]["horizons"] == [5]
     assert (one["costs"]["pct"], one["costs"]["from"]) == (0.1, "default")
-    assert runs_frame([one])["kind"].tolist() == [7]
+    assert runs_frame([one])["kind"].tolist() == [8]
     assert headline_lines(one)[0].startswith("Last run: run 1, When it works, ")
 
 

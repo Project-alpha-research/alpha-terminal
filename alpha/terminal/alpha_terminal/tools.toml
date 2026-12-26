@@ -284,6 +284,14 @@ prompt = "Run my last backtest again. Did the look-ahead check find anything, an
 call = "alpha_terminal.engine.lookahead:check"
 
 [[tool]]
+id = "stress"
+group = "Can I trust it?"
+name = "Harder look"
+what = "Runs a recorded backtest again in the opposite direction, on slightly changed prices and with nearby settings."
+prompt = "Look harder at my last recorded plain backtest: print stress(run) from alpha_terminal.stress with its run number, and explain it in plain words."
+call = "alpha_terminal.stress:stress"
+
+[[tool]]
 id = "ml-leaks"
 group = "Can I trust it?"
 name = "Leak check of the Machine Learning scripts"
@@ -306,6 +314,14 @@ name = "Sharpe range"
 what = "Shows the range in which the real Sharpe of a test may lie."
 prompt = "Run my last backtest again. What is its Sharpe range, and does the range include 0?"
 call = "alpha_terminal.engine.checks:sharpe_kit"
+
+[[tool]]
+id = "position-size"
+group = "Trade plan"
+name = "Position size"
+what = "Says how many shares fit your account, entry and stop, and what a price gap beyond the stop would cost."
+prompt = "How many shares can I buy with 5,000 dollars, entry 100, stop 96, 1% risk? Use position_size from alpha_terminal.sizing."
+call = "alpha_terminal.sizing:position_size"
 
 [[tool]]
 id = "my-ideas"
