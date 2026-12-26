@@ -33,7 +33,7 @@
 
   // Why: their page always starts on an assistant that runs on LSE's servers, which never reaches
   // ALPHA's engine or ledger. app.js keeps the chosen assistant to itself, so we work through the
-  // two calls it makes for its first choice and the row its model menu marks as chosen.
+  // two calls it makes for its first choice and the rows of its model menu.
   function assistant() {
     const LIMIT_MS = 6000;
     const WARNING = "This assistant runs on LSE's servers. Its tests do not use ALPHA's engine " +
@@ -48,23 +48,41 @@
       asked,
       new Promise((done) => setTimeout(done, LIMIT_MS, false)),
     ]);
-    let claude = false;
+    const menu = $('air-picker-menu');
+    const chosen = () => menu.querySelector('[aria-current][data-provider]')?.dataset.provider;
+    let claude = false, answered = false, clicked = false;
+    // Their page makes no first choice while LSE's list is offline, so we click Claude's row. Only
+    // the first answer counts: after it, an LSE model on an empty chat is the owner's own choice.
+    const chooseOffline = () => {
+      const status = models.state.catalogueStatus;
+      if (answered || !status) return;
+      answered = true;
+      if (status !== 'offline' || !claude || chosen() !== models.deepseek) return;
+      if (!$('air-welcome')) return;
+      clicked = true;
+      menu.querySelector('[data-pick-id="claude"]')?.click();
+    };
     const refresh = models.refreshCatalogue;
     const theirs = models.defaultManaged;
     models.refreshCatalogue = async (...args) => {
       claude = await signedIn;
-      return refresh(...args);
+      const changed = await refresh(...args);
+      chooseOffline();
+      return changed;
     };
-    models.defaultManaged = () => (claude ? 'claude' : theirs());
+    models.defaultManaged = () => {
+      // They ask late when the list comes back, and only while this model is chosen: it stays.
+      if (clicked) return models.deepseek;
+      return claude ? 'claude' : theirs();
+    };
 
-    const menu = $('air-picker-menu');
     const line = make('div', { text: WARNING });
     line.hidden = true;
     line.setAttribute('role', 'note');
     line.style.cssText = 'flex:none;margin:0 14px;font-size:12px;line-height:1.4;color:var(--text)';
     $('air-composer').before(line);
     new MutationObserver(() => {
-      const id = menu.querySelector('[aria-current][data-provider]')?.dataset.provider;
+      const id = chosen();
       line.hidden = !(id && models.managed(id));
     }).observe(menu, { childList: true });
   }
