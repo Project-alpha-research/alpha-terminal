@@ -32,6 +32,8 @@ from alpha_terminal.home.tables import TableError, write_table
 from alpha_terminal.ideas.library import LibraryError, library_page, load_records
 from alpha_terminal.launcher import EngineState, build_app
 from alpha_terminal.reports.write import ReportError, write_reports
+from alpha_terminal.research.bars_store import BarsStoreError
+from alpha_terminal.research.universe import UNIVERSE_NOTE
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError, default_url
 
 COUNTED = ("written", "updated", "unchanged")
@@ -89,8 +91,8 @@ def _seed_library(args: argparse.Namespace) -> int:
 def _scan(args: argparse.Namespace) -> int:
     api = TerminalApi(args.url)
     try:
-        report = scan(api, brief=not args.no_brief)
-    except (TerminalApiError, TableError, SeedError, BoardError, ScanError) as err:
+        report = scan(api, brief=not args.no_brief, library=True)
+    except (TerminalApiError, TableError, SeedError, BoardError, ScanError, BarsStoreError) as err:
         print(err, file=sys.stderr)
         return 1
     finally:
@@ -102,6 +104,9 @@ def _scan(args: argparse.Namespace) -> int:
             f"Wrote {table.name}: {table.rows} rows, {len(table.columns)} columns, "
             f"last UTC day {table.last}."
         )
+    if report.library is not None:
+        print(report.library.notes()[0])
+        print(UNIVERSE_NOTE)
     for sentence in [*report.skipped, *report.unwritten]:
         print(sentence)
     if report.brief_id:
