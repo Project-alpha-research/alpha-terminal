@@ -36,7 +36,8 @@ Counts of instruments per asset class:
 ## Prices and corporate actions
 
 - Stock prices are split-adjusted backward to today.
-- Dividend adjustment is not confirmed.
+- Stock and fund prices leave dividends out. Measured on 2026-12-26 on 118 ex-dates of HYG: the
+  close fell 0.38% on average, the dividend was 0.44%, and the average other day was +0.01%.
 - The split call and the dividend call answer "gone" (HTTP 410).
 - A raw candle row has only open, high, low, close, volume, symbol and timestamp. No row carries
   an as-known date.
@@ -47,6 +48,21 @@ Counts of instruments per asset class:
   (00:00 UTC).
 - Stocks have weekend stub bars (some Saturdays carry a bar).
 - The newest bar is still forming: its day has not ended.
+
+## Long history on the owner's Mac
+
+These bars come from files on the owner's Mac, not from LSE. `import_long("SPY")` puts them into My
+Data as `SPY_LONG`.
+
+- 29 names: AAPL AMZN DIA EEM EFA GLD GOOGL HYG IEF IWM JNJ JPM LQD META MSFT NVDA QQQ SLV SPY TLT
+  USO XLE XLF XLI XLK XLP XLU XLV XOM.
+- First days: AAPL 1990-01-02, SPY 1993-01-29, the sector funds (XL...) 1998-12-22, QQQ 1999-03-10,
+  TLT 2002-07-30, GLD 2004-11-18.
+- They end in November 2026. There are no updates.
+- The source is Yahoo Finance. The bars hold regular trading hours only, while LSE's bars also hold
+  the hours before and after.
+- Prices are adjusted for splits and leave dividends out.
+- All 29 names exist today (survivors only).
 
 ## Screener
 
