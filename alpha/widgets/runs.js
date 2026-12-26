@@ -11,6 +11,7 @@ if (!runs) {
 const NONE = "–";
 const KINDS = {
   1: "Backtest", 2: "Monte Carlo", 3: "Walk-forward", 4: "Setup Lab", 5: "Panel", 6: "Setup scan",
+  7: "Harder look",
 };
 const has = (v) => typeof v === "number" && Number.isFinite(v);
 const fixed = (v, digits) => (has(v) ? v.toFixed(digits) : "");

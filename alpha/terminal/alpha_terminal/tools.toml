@@ -276,6 +276,14 @@ prompt = "Run my last backtest again. Did the look-ahead check find anything, an
 call = "alpha_terminal.engine.lookahead:check"
 
 [[tool]]
+id = "stress"
+group = "Can I trust it?"
+name = "Harder look"
+what = "Runs a recorded backtest again in the opposite direction, on slightly changed prices and with nearby settings."
+prompt = "Look harder at my last recorded plain backtest: print stress(run) from alpha_terminal.stress with its run number, and explain it in plain words."
+call = "alpha_terminal.stress:stress"
+
+[[tool]]
 id = "ml-leaks"
 group = "Can I trust it?"
 name = "Leak check of the Machine Learning scripts"
