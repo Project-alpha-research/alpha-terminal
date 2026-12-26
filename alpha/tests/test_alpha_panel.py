@@ -113,7 +113,7 @@ def test_every_function_the_rules_name_has_an_entry() -> None:
         )
         for name in names.split(",")
     }
-    assert {f.__name__ for f in named} == {"sweep", "setup_lab", "load_bars"}
+    assert {f.__name__ for f in named} == {"sweep", "setup_lab", "load_bars", "panel_test"}
     calls = [t.call for t in load_tools() if not t.call.startswith("page:")]
     assert named <= {pkgutil.resolve_name(call) for call in calls}
 

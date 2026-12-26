@@ -132,6 +132,14 @@ prompt = "Test the last idea I backtested on all my Home markets with the sweep.
 call = "alpha_terminal.sweep:sweep"
 
 [[tool]]
+id = "panel-test"
+group = "Test it"
+name = "Ranking across stocks"
+what = "Ranks many stocks by one number and shows how the top and bottom thirds did next; the stock list holds survivors only."
+prompt = "If I rank the stocks by their 20-day return, do the top ones beat the bottom ones over the next week? Use panel_test."
+call = "alpha_terminal.research.panel_test:panel_test"
+
+[[tool]]
 id = "algo-development"
 group = "Test it"
 name = "Algo Development"
