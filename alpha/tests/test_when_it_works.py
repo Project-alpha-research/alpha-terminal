@@ -125,6 +125,14 @@ def test_all_bars_of_a_slice_are_no_surprise() -> None:
     assert surprise(ordinary[::-1], ordinary, np.random.default_rng(1)) == 1.0
 
 
+def test_no_bar_is_drawn_twice() -> None:
+    # Nine of 10 bars are drawn: only leaving out the 1 gets as far from the mean as the nine zeros.
+    # With a bar put back after each draw, p would be about 0.6.
+    ordinary = np.array([0.0] * 9 + [1.0])
+    p = surprise(np.zeros(9), ordinary, np.random.default_rng(1))
+    assert p == pytest.approx(0.1, abs=0.03)
+
+
 def test_a_low_mean_surprises_as_much_as_a_high_one() -> None:
     # One of 10 bars is drawn; the largest and the smallest are equally far from the mean of 0.
     ordinary = np.array([-5.0, 5.0, *[0.0] * 8])
@@ -261,6 +269,7 @@ def test_a_slice_without_a_match_is_named_and_not_counted() -> None:
     printed = slice_lines(result.text)
     assert len(printed) + line.count(", ") + 1 == 24  # the 27 without the three of volume
     assert f"{len(printed)} slices were looked at." in result.text
+    assert read_rows()[-1]["variants"] == len(printed)
 
 
 def test_bars_after_the_horizon_move_no_earlier_match() -> None:
