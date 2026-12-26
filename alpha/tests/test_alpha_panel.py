@@ -129,6 +129,14 @@ def test_every_command_has_an_entry(capsys: pytest.CaptureFixture[str]) -> None:
     assert wanted <= {t.id for t in load_tools()}
 
 
+def test_every_chart_indicator_of_ours_has_an_entry(client: TestClient) -> None:
+    listed = {i["name"] for i in client.get("/api/indicators").json()}
+    ours = {name for name in listed if name.startswith("alpha_")}
+    assert {"alpha_swings", "alpha_flags"} <= ours  # one from each of our two chart modules
+    calls = [t.call for t in load_tools() if t.call.startswith("alpha_terminal.chart_patterns")]
+    assert ours == {call.partition(":")[2] for call in calls}
+
+
 def test_the_library_prompt_names_the_command_that_writes_the_pages() -> None:
     tool = next(t for t in load_tools() if t.id == "seed-library")
     assert pkgutil.resolve_name(tool.call) is main

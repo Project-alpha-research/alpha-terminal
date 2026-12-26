@@ -100,6 +100,86 @@ prompt = "What are the Fib levels of SPY on daily bars now? Use alpha_fib from a
 call = "alpha_terminal.chart_patterns:alpha_fib"
 
 [[tool]]
+id = "chart-flags"
+group = "Find an idea"
+name = "ALPHA Flags"
+what = "Draws the close that broke out of a flag or pennant, up or down; add it with the Indicators button."
+prompt = "When did SPY last break out of a flag or pennant on daily bars? Use alpha_flags from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_flags"
+
+[[tool]]
+id = "chart-head-shoulders"
+group = "Find an idea"
+name = "ALPHA Head and Shoulders"
+what = "Draws the neckline of each head and shoulders shape on the newest 1,500 bars, from the bar that confirmed it; add it with the Indicators button."
+prompt = "When was the last head and shoulders of SPY confirmed on daily bars, and where was its neckline? Use alpha_head_shoulders from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_head_shoulders"
+
+[[tool]]
+id = "chart-harmonics"
+group = "Find an idea"
+name = "ALPHA Harmonics"
+what = "Draws the last point of each harmonic (XABCD) pattern, from the bar that completed it; add it with the Indicators button."
+prompt = "When did SPY last complete a harmonic pattern on daily bars, and at which price? Use alpha_harmonics from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_harmonics"
+
+[[tool]]
+id = "chart-wedges"
+group = "Find an idea"
+name = "ALPHA Wedges"
+what = "Draws the line that price must close beyond to leave a wedge, from the bar that confirmed the wedge; add it with the Indicators button."
+prompt = "When was the last wedge of SPY confirmed on daily bars, and at which price was its line? Use alpha_wedges from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_wedges"
+
+[[tool]]
+id = "chart-triple-tap"
+group = "Find an idea"
+name = "ALPHA Triple Tap"
+what = "Draws a level that three swing lows or three swing highs defended; add it with the Indicators button."
+prompt = "Which level did SPY last defend three times on daily bars? Use alpha_triple_tap from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_triple_tap"
+
+[[tool]]
+id = "chart-support-resistance"
+group = "Find an idea"
+name = "ALPHA Support and Resistance"
+what = "Draws the nearest prices below and above the close where recent closes gathered, on the newest 1,500 bars; add it with the Indicators button."
+prompt = "At which prices near the last close of SPY did its daily closes gather? Use alpha_support_resistance from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_support_resistance"
+
+[[tool]]
+id = "chart-cmma"
+group = "Find an idea"
+name = "ALPHA CMMA"
+what = "Shows how far the close is from its average, measured in usual bar ranges; add it with the Indicators button."
+prompt = "How far is SPY from its average on daily bars, in usual bar ranges? Use alpha_cmma from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_cmma"
+
+[[tool]]
+id = "chart-hawkes"
+group = "Find an idea"
+name = "ALPHA Hawkes Volatility"
+what = "Adds up the bar ranges, with older ones fading, to show when large moves cluster; add it with the Indicators button."
+prompt = "Are large daily moves of SPY clustering now, beside its past year? Use alpha_hawkes from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_hawkes"
+
+[[tool]]
+id = "chart-volume-spread"
+group = "Find an idea"
+name = "ALPHA Volume Spread"
+what = "Shows how much wider or narrower a bar is than its volume predicts; add it with the Indicators button."
+prompt = "Which recent daily bars of SPY were much wider or narrower than their volume predicts? Use alpha_volume_spread from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_volume_spread"
+
+[[tool]]
+id = "chart-entropy"
+group = "Find an idea"
+name = "ALPHA Permutation Entropy"
+what = "Shows how random the order of recent closes is, from 0 for regular to 1 for random; add it with the Indicators button."
+prompt = "How random is the order of the recent daily closes of SPY? Use alpha_entropy from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_entropy"
+
+[[tool]]
 id = "setup-lab"
 group = "Test it"
 name = "Setup Lab"
@@ -186,6 +266,14 @@ name = "Look-ahead check"
 what = "Hides later bars at a few cut points and flags a script whose earlier trades then change."
 prompt = "Run my last backtest again. Did the look-ahead check find anything, and what does it not show?"
 call = "alpha_terminal.engine.lookahead:check"
+
+[[tool]]
+id = "ml-leaks"
+group = "Can I trust it?"
+name = "Leak check of the Machine Learning scripts"
+what = "Says for each script of the Machine Learning tab whether test data leaks into its training."
+prompt = "Which scripts of the Machine Learning tab let test data leak into their training? Use leak_table from alpha_terminal.ml_leaks."
+call = "alpha_terminal.ml_leaks:leak_table"
 
 [[tool]]
 id = "try-count"
