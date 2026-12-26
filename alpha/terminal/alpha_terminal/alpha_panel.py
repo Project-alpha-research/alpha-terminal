@@ -1,0 +1,173 @@
+"""What the ALPHA panel in the page shows and starts: the tools, the system status, two jobs.
+
+Why it is built this way: the terminal is the owner's only interface, so the list of what ALPHA can
+do is a data file that each new feature adds to, and a test proves that every entry leads to real
+code. The jobs themselves belong to the program named by `ALPHA_OPS`, outside this repository: we
+only start it with one of two fixed words, never through a shell, and we read the status file it
+keeps. Who may start a job is decided by their own rule for a request from the terminal's window,
+taken from their app and not copied, so that it changes when theirs does.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import tomllib
+from collections.abc import Callable
+from pathlib import Path
+from typing import Literal
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.routing import APIRoute
+from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
+
+TOOLS_FILE = Path(__file__).parent / "tools.toml"
+ACTIONS = ("scan", "backup")
+PROMPT_LIMIT = 200
+NOT_SET_UP = "System status is not set up here."
+_PAGE = "page:"
+_WINDOW_RULE = "own_origin_only"
+
+
+class ToolsError(RuntimeError):
+    """The list of tools holds a mistake; the message names it."""
+
+
+class Tool(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    id: str
+    group: Literal[
+        "Find an idea",
+        "Test it",
+        "Can I trust it?",
+        "Trade plan",
+        "Follow it",
+        "Learn",
+        "System",
+    ]
+    name: str
+    what: str
+    prompt: str
+    call: str
+
+    @field_validator("id", "name", "what", "call")
+    @classmethod
+    def _filled(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be empty")
+        return value
+
+    @model_validator(mode="after")
+    def _one_way_to_use_it(self) -> Tool:
+        if self.call.startswith(_PAGE) == bool(self.prompt):
+            raise ValueError("a function needs a prompt, and a page has none")
+        if len(self.prompt) >= PROMPT_LIMIT:
+            raise ValueError(f"the prompt must be under {PROMPT_LIMIT} characters")
+        return self
+
+
+def load_tools(path: Path = TOOLS_FILE) -> list[Tool]:
+    """The entries in file order."""
+    try:
+        entries = tomllib.loads(path.read_text(encoding="utf-8")).get("tool", [])
+        tools = [Tool.model_validate(entry) for entry in entries]
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, ValidationError) as error:
+        raise ToolsError(f"The list of tools {path} cannot be read: {error}") from error
+    ids = [tool.id for tool in tools]
+    twice = sorted({i for i in ids if ids.count(i) > 1})
+    if twice:
+        raise ToolsError(f"The list of tools {path} names these ids twice: {', '.join(twice)}.")
+    return tools
+
+
+def _tools() -> list[dict]:
+    try:
+        return [tool.model_dump() for tool in load_tools()]
+    except ToolsError as error:
+        raise HTTPException(500, str(error)) from error
+
+
+def _system() -> dict:
+    named = os.environ.get("ALPHA_SYSTEM_STATUS")
+    if not named:
+        raise HTTPException(404, NOT_SET_UP)
+    damaged = HTTPException(500, f"The system status file {named} cannot be read.")
+    try:
+        status = json.loads(Path(named).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise HTTPException(404, NOT_SET_UP) from None
+    except (OSError, ValueError) as error:
+        raise damaged from error
+    if not isinstance(status, dict):
+        raise damaged
+    return status
+
+
+class _Runs:
+    """Starts a job, one run of each at a time. It runs on the server's one event loop, with no
+    wait between the look and the start, so two clicks cannot both start it."""
+
+    def __init__(self) -> None:
+        self._started: dict[str, subprocess.Popen] = {}
+
+    async def __call__(self, request: Request) -> dict:
+        try:
+            body = json.loads(await request.body())
+        except ValueError:
+            body = None
+        action = body.get("action") if isinstance(body, dict) else None
+        if action not in ACTIONS:
+            raise HTTPException(400, 'The action must be "scan" or "backup".')
+        program = os.environ.get("ALPHA_OPS")
+        if not program:
+            raise HTTPException(503, "Scan and backup are not set up here.")
+        running = self._started.get(action)
+        if running is not None and running.poll() is None:
+            raise HTTPException(409, f"A {action} is already running.")
+        try:
+            # A session of its own is a process group of its own, which a stop of the terminal
+            # does not reach.
+            self._started[action] = subprocess.Popen(
+                [program, action],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except OSError as error:
+            raise HTTPException(
+                503,
+                f"The {action} could not be started: {program} does not run ({error.strerror}).",
+            ) from error
+        return {"started": action}
+
+
+def _their_window_rule(app: FastAPI) -> Callable:
+    for route in app.routes:
+        if isinstance(route, APIRoute):
+            for needed in route.dependencies:
+                if getattr(needed.dependency, "__name__", "") == _WINDOW_RULE:
+                    return needed.dependency
+    raise RuntimeError(
+        f"ALPHA Terminal did not start: their app has no route guarded by {_WINDOW_RULE}, "
+        "so a scan or a backup could be started by another page."
+    )
+
+
+def _not_hosted() -> None:
+    # Their rule lets every request through on a hosted page, because their routes refuse those
+    # before they ask it. So do we.
+    if os.environ.get("LSE_TERMINAL_HOSTED") == "1":
+        raise HTTPException(403, "Scan and backup are not available in the hosted terminal.")
+
+
+def front_routes(app: FastAPI) -> list[APIRoute]:
+    """The three routes of the panel, to put at the front of the router."""
+    guards = [Depends(_not_hosted), Depends(_their_window_rule(app))]
+    return [
+        APIRoute("/api/alpha/tools", _tools, methods=["GET"]),
+        APIRoute("/api/alpha/system", _system, methods=["GET"]),
+        APIRoute("/api/alpha/system/run", _Runs(), methods=["POST"], dependencies=guards),
+    ]
