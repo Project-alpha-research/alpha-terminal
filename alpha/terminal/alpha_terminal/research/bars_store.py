@@ -193,10 +193,12 @@ def load_panel(
     )
 
 
-def _read_bars(symbol: str) -> pd.DataFrame:
+def stored_bars(symbol: str) -> pd.DataFrame:
+    """One market's bars in the shape of `setup_lab.load_bars`: `ts` in seconds, a RangeIndex."""
     try:
-        table = pd.read_csv(_file(symbol))
+        return pd.read_csv(_file(symbol))
     except (
+        FileNotFoundError,
         gzip.BadGzipFile,
         zlib.error,
         pd.errors.ParserError,
@@ -206,6 +208,10 @@ def _read_bars(symbol: str) -> pd.DataFrame:
         raise BarsStoreError(
             f"The bars file for {symbol} cannot be read. Run alpha-terminal scan to write it again."
         ) from error
+
+
+def _read_bars(symbol: str) -> pd.DataFrame:
+    table = stored_bars(symbol)
     table.index = pd.to_datetime(table.pop("ts"), unit="s").rename(None)
     return table
 

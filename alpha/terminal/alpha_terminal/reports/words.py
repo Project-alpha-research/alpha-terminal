@@ -26,7 +26,12 @@ FORBIDDEN_WORDS = (
     "pass",
     "fail",
 )
-KIND_WORDS = {"run": "Backtest", "montecarlo": "Monte Carlo", "walkforward": "Walk-forward"}
+KIND_WORDS = {
+    "run": "Backtest",
+    "montecarlo": "Monte Carlo",
+    "walkforward": "Walk-forward",
+    "setup_scan": "Setup scan",
+}
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 CONFIRMATION_LINE = "Confirmation: the forward test on new data. Not started."
 NOT_DEFINED = "not defined"

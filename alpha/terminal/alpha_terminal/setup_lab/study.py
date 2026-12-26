@@ -43,7 +43,7 @@ class SetupLabResult:
         return self.text
 
 
-def _answers(df: pd.DataFrame, rule: Rule) -> np.ndarray:
+def answers(df: pd.DataFrame, rule: Rule) -> np.ndarray:
     mask = np.asarray(rule(df.copy()))
     if mask.shape != (len(df),) or not all(isinstance(v, bool | np.bool_) for v in mask.tolist()):
         raise SetupLabError(
@@ -53,7 +53,7 @@ def _answers(df: pd.DataFrame, rule: Rule) -> np.ndarray:
     return mask.astype(bool)
 
 
-def _returns(df: pd.DataFrame, warmup: int, horizon: int, pct: float) -> tuple[Any, Any]:
+def forward_returns(df: pd.DataFrame, warmup: int, horizon: int, pct: float) -> tuple[Any, Any]:
     try:
         return eligible_returns(df["open"], df["close"], warmup, horizon, 2 * pct / 100)
     except ValueError:
@@ -82,7 +82,7 @@ def _part(returns: np.ndarray) -> dict:
     return {"n": len(returns), "mean": float(returns.mean()) if len(returns) else None}
 
 
-def _horizon(
+def horizon_figures(
     ts: np.ndarray, matches: list[int], eligible: tuple[Any, Any], horizon: int, seed_text: str
 ) -> dict:
     """One horizon's figures. `eligible` is the positions and returns of every usable bar."""
@@ -139,12 +139,12 @@ def _look_key(df: pd.DataFrame, data: dict) -> str:
     return digest.hexdigest()
 
 
-def _record(df: pd.DataFrame, data: dict) -> None:
+def record(kind: str, data: dict, variants: int, options: dict, look_key: str | None) -> None:
     """Write the ledger row and number the result; a ledger that fails never withholds it."""
-    pct, horizons = data["commission_pct"], list(data["horizons"])
+    pct = data["commission_pct"]
     row = {
-        "source": "setup_lab",
-        "kind": "setup_lab",
+        "source": kind,
+        "kind": kind,
         "engine": ENGINE_NAME,
         "engine_version": ENGINE_VERSION,
         "symbol": data["symbol"],
@@ -155,16 +155,16 @@ def _record(df: pd.DataFrame, data: dict) -> None:
         "bar_count": data["bar_count"],
         "options": {
             "commission_pct": pct,
-            "horizons": horizons,
             "warmup": data["warmup"],
             "seed": data["seed"],
+            **options,
         },
         "costs": {"on": pct > 0, "pct": pct, "from": data["commission_from"]},
-        "variants": len(horizons),
+        "variants": variants,
         "variant_sharpes": [],
         "labels": [] if pct > 0 else ["costs-off"],
         "error": None,
-        "look_key": _look_key(df, data),
+        "look_key": look_key,
     }
     try:
         data["run_id"] = append_row(row)["run_index"]
@@ -223,10 +223,10 @@ def setup_lab(
     horizons = tuple(dict.fromkeys(horizons))
     if warmup < 0 or any(h < 1 for h in horizons):
         raise SetupLabError("warmup must be 0 or more and every horizon 1 or more.")
-    mask = _answers(df, rule)
+    mask = answers(df, rule)
     with call("setup_lab") as state:
         pct, source = cost_pct({"commission_pct": commission_pct})
-    eligible = {h: _returns(df, warmup, h, pct) for h in horizons}
+    eligible = {h: forward_returns(df, warmup, h, pct) for h in horizons}
     true_bars = [int(p) for p in np.flatnonzero(mask) if p >= warmup]
     matches = separate_matches(true_bars)
     ts = df["ts"].to_numpy(dtype=np.int64)
@@ -244,9 +244,10 @@ def setup_lab(
         "match_bars": matches,
         "lookahead": _lookahead(df, rule, mask, matches),
         "horizons": {
-            h: _horizon(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}") for h in horizons
+            h: horizon_figures(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}")
+            for h in horizons
         },
     }
     data["notes"] = [*state.notes, *_facts(data)]
-    _record(df, data)
+    record("setup_lab", data, len(horizons), {"horizons": list(horizons)}, _look_key(df, data))
     return SetupLabResult(text=render(data), data=data)
