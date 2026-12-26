@@ -14,6 +14,9 @@ still comes back with a plain note. The same difference also appears for a stop 
 bar (test B hides that bar's range) and for a script that is not repeatable, so the note says to
 check the script rather than that it cheats.
 
+A Monte Carlo is checked on its base run. A walk-forward is checked on one variant, the best over
+all bars, which is run once more for it: checking every variant would take 17 runs for each.
+
 Their `_normalize` reads the rerun trades, not ours: ours would also count a fill on the hidden bar,
 which is not a difference in trades.
 """
@@ -21,26 +24,26 @@ which is not a difference in trades.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from datetime import UTC, datetime
 
 import numpy as np
 import pandas as pd
-from lse_terminal.backtest.contract import BacktestError, Trade
+from lse_terminal.backtest.contract import BacktestError, BacktestResult, Trade
 from lse_terminal.backtest.runner import PythonRunner
 
 from alpha_terminal.engine.datastore import RecordedDatasets
-
-if TYPE_CHECKING:
-    from datetime import datetime
+from alpha_terminal.engine.state import CallState, note
 
 DEFAULT_CHECKS = 8
 # The check runs the script 17 times: a first run near this length would take 85 s, and one twice
 # as long would pass the assistant tool's 150 s wait.
 SKIP_AFTER_SECONDS = 5.0
+# The assistant's tool waits 300 s for a walk-forward or a Monte Carlo. The rest is left for the
+# work that is not a script run (the paths, the ledger row).
+CALL_SECONDS = 260.0
 
-PLAIN_ONLY_NOTE = "Look-ahead is checked in plain runs only."
 SIDE_NOTE = "Side datasets were not cut for the look-ahead check."
 
 
@@ -214,4 +217,100 @@ def skipped_note(seconds: float) -> str:
         f"Look-ahead check skipped: the script took {seconds:.1f} s, more than "
         f"{SKIP_AFTER_SECONDS:g} s, and the check reruns it {2 * DEFAULT_CHECKS} times. "
         "This run is not checked for look-ahead."
+    )
+
+
+def left_out(state: CallState, took: float, made: int = 1) -> str:
+    """Why the check is left out for a script that takes `took` seconds a run; "" when it is not.
+
+    `made` is 0 when the first of the 17 runs is still to be made and 1 when it was just made.
+    """
+    if took > SKIP_AFTER_SECONDS:
+        return skipped_note(took)
+    runs = 1 + 2 * DEFAULT_CHECKS
+    whole_call = state.seconds_used + (runs + state.runs_after) * took
+    if not state.check_inner or whole_call <= CALL_SECONDS:
+        return ""
+    return (
+        f"Look-ahead check skipped: this call took {state.seconds_used + made * took:.0f} s so far "
+        f"and the check would add {(runs - made) * took:.0f} s. "
+        "This call is not checked for look-ahead."
+    )
+
+
+def read(
+    runner: PythonRunner,
+    state: CallState,
+    fed: tuple[str, pd.DataFrame, dict, Mapping, float],
+    trades: list[Trade],
+    took: float,
+) -> dict:
+    """The look-ahead readings of a run; an inner run has them only when its call asks for them."""
+    if state.depth and not state.check_inner:
+        return {}
+    if sentence := left_out(state, took):
+        note(sentence)
+        return readings(NOT_CHECKED, "")
+    script, df, params, datasets, timeout = fed
+    # The script got `df` itself and may have changed it; the check starts from the copy kept
+    # before it ran.
+    original = df if state.fed_candles is None else state.fed_candles
+    found = check(runner, script, original, params, datasets, timeout, trades, DEFAULT_CHECKS, df)
+    shown = ""
+    if found.first_bar is not None:
+        state.lookahead_flagged = True
+        when = datetime.fromtimestamp(int(original["ts"].iloc[found.first_bar]), UTC)
+        note(flagged_note(when))
+        shown = f"{when:%Y-%m-%d %H:%M}"
+    if state.fed_datasets:
+        note(SIDE_NOTE)
+    return readings(found, shown)
+
+
+def found_in(stats: Mapping) -> dict:
+    return {k: v for k, v in stats.items() if k.startswith("alphaLookahead")}
+
+
+def read_best(
+    state: CallState,
+    run: Callable[[dict], BacktestResult],
+    result: Mapping,
+    spent: Sequence[float],
+) -> dict:
+    """The look-ahead readings of a walk-forward: its best variant over all bars, run once more.
+
+    `spent` holds the seconds of each variant's run. A variant too slow to be checked is not run
+    again, so a call that fits the assistant's wait without the check still fits.
+    """
+    variants = result["alpha"]["variants"]
+    ran = [i for i, variant in enumerate(variants) if not variant["error"]]
+    best = max(ran, key=lambda i: variants[i]["perBarSharpe"])  # the first one on a tie
+    # The run overwrites these two, and the ledger row and the deflated Sharpe read them after it.
+    kept = state.returns, state.per_bar_sharpe
+    state.check_inner = True
+    try:
+        if sentence := left_out(state, spent[best], made=0):
+            note(sentence)
+            return readings(NOT_CHECKED, "")
+        looked = found_in(run(dict(variants[best]["params"])).stats)
+    except BacktestError as error:
+        note(
+            f"Look-ahead check not made: the best variant failed when it was run again ({error}). "
+            "This call is not checked for look-ahead."
+        )
+        return readings(NOT_CHECKED, "")
+    finally:
+        state.check_inner = False
+        state.returns, state.per_bar_sharpe = kept
+    if looked["alphaLookaheadChecked"]:
+        note(_best_note(result["alphaBestParams"], len(variants)))
+    return looked
+
+
+def _best_note(name: str, variants: int) -> str:
+    if variants == 1:
+        return "Look-ahead was checked on the one variant that was run."
+    return (
+        f"Look-ahead was checked on one variant, the best over all bars ({name}). "
+        "The other variants were not checked."
     )
