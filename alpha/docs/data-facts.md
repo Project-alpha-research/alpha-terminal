@@ -63,7 +63,8 @@ Counts of instruments per asset class:
 
 - Indices have no long history: their first bars are from 2026. Use ETFs for index history.
 - The screener's earnings fields (next date, days to earnings, last surprise) are current values
-  only. They have no history.
+  only. LSE gives no history of them. The daily scan keeps a dated copy of the screener from its
+  first run on (`alpha_terminal.kept`); nothing exists before that day.
 
 ## What works
 
@@ -78,5 +79,6 @@ Counts of instruments per asset class:
 - State the UTC-day definition beside any daily reading.
 - Label every stock universe "survivors only".
 - Never use current-only screener fields in a test.
+  The kept copies are dated: `kept_on` puts a value only on bars that ended after it came.
 - The usable history starts at the plan window. Tests use all the data up to today. Each result shows the earlier years beside the recent years (the split reading).
 - A larger plan changes these facts. Measure again after an upgrade.
