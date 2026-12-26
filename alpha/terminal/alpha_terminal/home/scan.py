@@ -35,9 +35,10 @@ from alpha_terminal.home.things import things_tables
 from alpha_terminal.home.trend import trend_tables
 from alpha_terminal.home.universe import Market, build_universe, universe_table
 from alpha_terminal.home.volatility import volatility_tables
+from alpha_terminal.kept.store import keep_rows
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.research.bars_store import RefreshSummary, library_frame, refresh
-from alpha_terminal.research.universe import research_markets
+from alpha_terminal.research.universe import research_markets, screener_answer
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # A reading gets the panel and the full-history tables the readings before it returned.
@@ -99,12 +100,21 @@ def _fill_library(
     now: datetime,
     pacer: Pacer,
 ) -> tuple[RefreshSummary | None, list[str]]:
-    """Keep the research bars on disk, and leave Home the one row it draws."""
+    """Keep the screener's day and the research bars on disk; leave Home the one row it draws."""
+    notes: list[str] = []
     try:
-        markets, notes = research_markets(api, home)
+        answer, notes = screener_answer(api)
+        # Not the scan's `now`: the answer comes minutes later, and a value has to carry the time
+        # it was known, not an earlier one.
+        received = datetime.now(UTC)
+        markets, _ = research_markets(api, home, answer)
+        if notes:
+            notes = [f"{notes[0]} Nothing was kept from the screener in this scan."]
+        else:
+            notes = keep_rows(answer, markets, received)
         summary = refresh(api, markets, pacer, today=now.astimezone(UTC).date(), known=known)
     except TerminalApiError as error:
-        return None, [str(error)]  # the Home tables are written and stay
+        return None, [*notes, str(error)]  # the Home tables are written and stay
     notes += summary.notes()[1:]
     frame = library_frame()
     if frame is not None:

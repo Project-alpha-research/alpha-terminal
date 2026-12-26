@@ -30,7 +30,11 @@ class CallState:
     cost: dict = field(default_factory=dict)  # the cost readings of the call's first run
     fills_outside: int = 0  # fills outside their bar, counted by the latest `_normalize`
     fills_flagged: bool = False  # any run of the call had a fill outside its bar
-    lookahead_flagged: bool = False  # the look-ahead check of the call's plain run found a change
+    lookahead_flagged: bool = False  # the call's look-ahead check found a change
+    check_inner: bool = False  # the inner run being made is to be checked for look-ahead
+    # What the time limit of that check counts beside its own runs (`lookahead.left_out`).
+    seconds_used: float = 0.0  # a walk-forward: the time since its start
+    runs_after: int = 0  # a Monte Carlo: the script runs of its permutation test
     fed_candles: pd.DataFrame | None = (
         None  # the first windowed frame of the call, as the script saw it
     )

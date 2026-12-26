@@ -216,16 +216,20 @@ def test_one_variant_has_no_overfitting_probability(f10) -> None:  # 12
     assert "Overfitting probability not computed: fewer than two variants" in got["alphaNotes"]
 
 
-def test_another_metric_is_not_used_and_lookahead_is_not_checked(f10) -> None:  # 13
+def test_another_metric_is_not_used_and_lookahead_is_checked_on_the_best(f10) -> None:  # 13
     got = AlphaEngine().walkforward(
         HOLD, f10(), {"k": "1,2"}, folds=2, train=0.6, metric="profitFactor", options=NO_COST
     )
     assert 'the metric "profitFactor" is not used for ranking' in got["alphaNotes"]
-    assert "Look-ahead is checked in plain runs only." in got["alphaNotes"]
+    assert (
+        "Look-ahead was checked on one variant, the best over all bars (k=1)." in got["alphaNotes"]
+    )
     assert got["metric"] == "sharpe"
 
 
-def test_each_variant_runs_once(f10, monkeypatch: pytest.MonkeyPatch) -> None:  # 14
+def test_each_variant_runs_once_and_the_best_one_once_more(
+    f10, monkeypatch: pytest.MonkeyPatch
+) -> None:  # 14
     from alpha_terminal.engine import state
 
     inner: list[int] = []
@@ -238,7 +242,7 @@ def test_each_variant_runs_once(f10, monkeypatch: pytest.MonkeyPatch) -> None:  
 
     monkeypatch.setattr(AlphaEngine, "run", counting)
     AlphaEngine().walkforward(HOLD, f10(), {"k": "1,2"}, folds=2, train=0.6, options=NO_COST)
-    assert len(inner) == 2
+    assert len(inner) == 3
 
 
 def grid_of(n: int) -> dict[str, str]:

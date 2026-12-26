@@ -10,10 +10,10 @@ from __future__ import annotations
 from itertools import chain, zip_longest
 
 from alpha_terminal.setup_lab.report import (
-    costs_text,
+    costs_line,
     day_text,
     part_text,
-    pct_text,
+    percent,
     skipped_text,
 )
 from alpha_terminal.setup_lab.study import lookahead_facts
@@ -45,11 +45,11 @@ def _horizon_lines(horizon: int, row: dict) -> list[str]:
     limits = "no range: all matches fall in one block of days"
     if row["range"]:
         low, high = row["range"]
-        limits = f"{pct_text(low)} to {pct_text(high)}, {row['blocks']} blocks"
+        limits = f"{percent(low)} to {percent(high)}, {row['blocks']} blocks"
     return [
         f"h={horizon} n={row['n']} ({_count(row['markets'], 'market')}, "
-        f"{_count(row['weeks'], 'week')}) mean {pct_text(row['mean'])} "
-        f"random {pct_text(row['random_mean'])} diff {pct_text(row['diff'])} ({limits}) "
+        f"{_count(row['weeks'], 'week')}) mean {percent(row['mean'])} "
+        f"random {percent(row['random_mean'])} diff {percent(row['diff'])} ({limits}) "
         f"above {row['share_above']:.0%}",
         f"  diff earlier {part_text(row['earlier'])} | recent {part_text(row['recent'])}",
     ]
@@ -118,7 +118,7 @@ def _head(data: dict) -> list[str]:
     return [
         f'Setup on many markets "{data["name"][:60]}": daily bars '
         f"{day_text(data['bars_from'])} to {day_text(data['bars_to'])}, each group apart. "
-        f"Entry: next bar's open. Costs: {costs_text(data)}.",
+        f"{costs_line(data['commission_pct'], data['commission_from'])}",
         "random = mean of random dates on the same markets; diff = mean less random, with its 95% "
         "range; above = share of these markets whose mean is above their own random dates, "
         "about half by luck alone.",

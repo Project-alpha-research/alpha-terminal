@@ -30,10 +30,13 @@ KIND_WORDS = {
     "run": "Backtest",
     "montecarlo": "Monte Carlo",
     "walkforward": "Walk-forward",
+    "setup_lab": "Setup Lab",
     "setup_scan": "Setup scan",
     "setup_many": "Setup on many markets",
+    "stress": "Harder look",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
+SAVED_RUN = "Saved run"
 CONFIRMATION_LINE = "Confirmation: the forward test on new data. Not started."
 NOT_DEFINED = "not defined"
 SPLIT_NOT_COMPUTED = (
@@ -240,18 +243,25 @@ def _fills_sentence(readings: Mapping) -> str | None:
     )
 
 
-def headline_lines(row: Mapping) -> list[str]:
+def error_line(row: Mapping) -> str | None:
+    if "error" not in (row.get("labels") or []):
+        return None
+    return f"Run {row.get('run_index')} ended with an error, so it has no figures."
+
+
+def run_line(row: Mapping, lead: str) -> str:
+    market = " ".join(part for part in market_parts(row) if part)
+    kind = KIND_WORDS.get(row.get("kind"), str(row.get("kind")))
+    return f"{lead}: run {row['run_index']}, {kind}, {market}."
+
+
+def headline_lines(row: Mapping, lead: str = "Last run") -> list[str]:
     """The compact view's sentences. A key the row lacks drops its line."""
     readings = _readings(row)
-    symbol, frame = market_parts(row)
-    market = " ".join(part for part in (symbol, frame) if part)
-    kind = KIND_WORDS.get(row.get("kind"), str(row.get("kind")))
     detail = readings.get("alphaDetail")
     trades = readings.get("totalTrades")
     lines = [
-        None
-        if row.get("run_index") is None
-        else f"Last run: run {row['run_index']}, {kind}, {market}.",
+        None if row.get("run_index") is None else run_line(row, lead),
         f"Details: {detail}." if detail else None,
         _sharpe_sentence(row),
         _range_sentence(readings),

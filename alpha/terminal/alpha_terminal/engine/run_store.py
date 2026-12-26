@@ -87,6 +87,15 @@ def load_result(sha: str) -> dict:
         raise _damaged("result", sha) from None
 
 
+def data_path(sha: str) -> Path:
+    return state_dir() / "data" / f"{sha}.csv.gz"
+
+
+def load_data(sha: str) -> bytes:
+    """The CSV bytes of a data copy `datastore.store_frame` kept."""
+    return _read("data", sha, data_path(sha), packed=True)
+
+
 def _finite(value: float | None) -> float | None:
     return float(value) if value is not None and np.isfinite(value) else None
 
