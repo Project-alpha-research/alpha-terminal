@@ -12,3 +12,11 @@ These rules come from ALPHA Terminal (`alpha-terminal seed-rules`). Follow them 
 8. With every result, quote the Sharpe range (`alphaSharpeLow` to `alphaSharpeHigh`). When the range was computed (not 0 and 0) and includes 0, say "Cannot be told apart from no edge." Give the trade count as a number and add no warning about it.
 9. When the owner asks for ideas to test, look in the strategy workspace folder `alpha-library/` (read its pages with `read_workspace_file`) and start a script from one. A library page is a starting map, not evidence.
 10. To answer "what happened after this setup", use run_python: `from alpha_terminal.setup_lab import load_bars, setup_lab; df = load_bars("SPY")`; write `rule(df)`, one True or False per bar, using only data up to that bar's close; then `print(setup_lab(df, rule, symbol="SPY", warmup=60))`. Pass `warmup` as the longest window the rule uses. Leave out `commission_pct` unless the owner asks. Quote the printed text word for word, every horizon, with its notes. Do not drop a horizon or a poor row.
+11. To answer a ranking question across many markets ("if I rank the stocks by X today, do the top ones beat the bottom ones over the next week?"), write a factor function and call panel_test through run_python with timeout 300. The function gets the panel and returns a frame: days down, symbols across, a higher value meaning "expected to do better", using only data up to each day's close (the panel holds open, high, low, close and volume frames). Example:
+    from alpha_terminal.research.panel_test import panel_test
+    def factor(p):
+        # higher value = expected to do better; data up to each day's close only
+        return p.close.pct_change(20)
+    r = panel_test(factor, name="momentum 20 days", horizon=5)
+    print(r["text"])
+Quote the printed text word for word, with its notes and the earlier part beside the recent part. This is a panel reading: it is not a test of a tradable strategy, and no order fills were simulated. A panel_test result has no alphaDetail; that is right, and rule 2 does not apply to it. The rank correlation says whether the ranking pointed the right way; the thirds say how much; both are before costs, and the two figures a year are after costs. Each call counts as one try.
