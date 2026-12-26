@@ -15,9 +15,10 @@ try {
 }
 // Home tables: our tables (alpha_*) and the last UTC day each one holds.
 // alpha_runs is left out: its rows are keyed by run number written as a day in 2000, so its
-// "Last UTC day" would be a date in 2000.
+// "Last UTC day" would be a date in 2000. alpha_bars_library is left out: it has its own line below.
 const tables = (await lse.mydata.list())
-  .filter((d) => String(d.name).startsWith("alpha_") && d.name !== "alpha_runs")
+  .filter((d) => String(d.name).startsWith("alpha_"))
+  .filter((d) => d.name !== "alpha_runs" && d.name !== "alpha_bars_library")
   .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 if (!tables.length) {
   ui.text("No Home tables yet. Run: alpha-terminal scan", { dim: true });
@@ -34,6 +35,12 @@ ui.table(listed, {
 // The page's two lines live here, the last widget on the board. The date is the last completed UTC
 // day the scan stamped on alpha_universe: alpha_engine is stamped with today, whose bar is still forming.
 const universe = tables.find((d) => d.name === "alpha_universe");
+const library = await alphaTable(lse, "alpha_bars_library");
+const held = library && library.rows.at(-1);
+if (held) {
+  const count = alphaNum(held.markets, "count");
+  ui.text("Bars library: " + count + " markets, to " + alphaDay(held.time), { dim: true, small: true });
+}
 ui.text(ALPHA_NO_EDGE, { small: true });
 ui.text(alphaFooter(universe ? alphaDay(universe.last) : ""), { dim: true, small: true });
 // The movers' long explanation, said once for the page here, not on each of the four widgets.

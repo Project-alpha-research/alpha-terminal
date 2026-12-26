@@ -36,6 +36,8 @@ from alpha_terminal.home.trend import trend_tables
 from alpha_terminal.home.universe import Market, build_universe, universe_table
 from alpha_terminal.home.volatility import volatility_tables
 from alpha_terminal.reports.write import ReportError, write_reports
+from alpha_terminal.research.bars_store import RefreshSummary, library_frame, refresh
+from alpha_terminal.research.universe import research_markets
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # A reading gets the panel and the full-history tables the readings before it returned.
@@ -59,6 +61,7 @@ class ScanReport:
     findings: dict[str, int]
     unwritten: list[str] = field(default_factory=list)
     brief_id: str | None = None
+    library: RefreshSummary | None = None
 
 
 def last_completed_day(now: datetime) -> pd.Timestamp:
@@ -89,6 +92,29 @@ def _read_bars(
     return cleaned, skipped
 
 
+def _fill_library(
+    api: TerminalApi,
+    home: tuple[Market, ...],
+    known: Mapping[Market, CleanBars],
+    now: datetime,
+    pacer: Pacer,
+) -> tuple[RefreshSummary | None, list[str]]:
+    """Keep the research bars on disk, and leave Home the one row it draws."""
+    try:
+        markets, notes = research_markets(api, home)
+        summary = refresh(api, markets, pacer, today=now.astimezone(UTC).date(), known=known)
+    except TerminalApiError as error:
+        return None, [str(error)]  # the Home tables are written and stay
+    notes += summary.notes()[1:]
+    frame = library_frame()
+    if frame is not None:
+        try:
+            write_table(api, "alpha_bars_library", frame, title="Bars library")
+        except TableError as error:
+            notes.append(str(error))
+    return summary, notes
+
+
 def scan(
     api: TerminalApi,
     *,
@@ -96,6 +122,7 @@ def scan(
     state: Path | None = None,
     pacer: Pacer | None = None,
     brief: bool = True,
+    library: bool = False,
 ) -> ScanReport:
     seed = seed_home(api, state)
     universe = build_universe(api)
@@ -111,7 +138,8 @@ def scan(
             title="Home: markets read",
         )
     }
-    cleaned, skipped = _read_bars(api, universe.markets, now, pacer or Pacer())
+    pacer = pacer or Pacer()  # one rate budget for the Home bars and the library
+    cleaned, skipped = _read_bars(api, universe.markets, now, pacer)
     if not cleaned:
         raise ScanError("LSE gave no daily bars for any market. Check the terminal's data key.")
     check = pd.DataFrame(
@@ -145,6 +173,10 @@ def scan(
             write_reports(api)
         except ReportError as error:
             notes.append(f"Report pages: not written. {error}")
+    summary = None
+    if library:
+        summary, more = _fill_library(api, universe.markets, cleaned, now, pacer)
+        notes += more
     # Written last: the page is a record of the tables above, so it never holds a half-made scan.
     findings = {m.symbol: c.findings for m, c in cleaned.items() if c.findings}
     brief_id = write_daily_brief(api, done, findings, day) if brief and done else None
@@ -156,4 +188,5 @@ def scan(
         findings=findings,
         unwritten=notes,
         brief_id=brief_id,
+        library=summary,
     )

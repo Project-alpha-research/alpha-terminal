@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadDash, runWidget } from './harness.mjs';
-import { answers, withEngine } from './fixtures.mjs';
+import { answers, tableOf, withEngine } from './fixtures.mjs';
 
 const board = JSON.parse(fs.readFileSync(process.env.ALPHA_BOARD_JSON, 'utf8'));
 const code = board.widgets.find((w) => w.id === 'alpha-home-status').code;
@@ -55,6 +55,24 @@ test('with no alpha_engine table it draws nothing extra and raises nothing', asy
   const { draws, error } = await runWidget(loadDash(answers), code);
   assert.equal(error, null);
   assert.equal(draws.filter((d) => /Honest engine is OFF/.test(String(d.args[0]))).length, 0);
+});
+
+test('one line says what the bars library holds, before the page lines', async () => {
+  const data = {
+    ...answers,
+    '/api/data': [...answers['/api/data'], { symbol: 'alpha_bars_library', name: 'alpha_bars_library',
+      kind: 'series', rows: 1, first_ts: 1796601600, last_ts: 1796601600, folder: 'ALPHA Home' }],
+    '/api/data/alpha_bars_library/rows': tableOf([{ time: '2026-12-07', markets: 342 }]),
+  };
+  const { draws, error } = await runWidget(loadDash(data), code);
+  assert.equal(error, null);
+  const texts = draws.filter((d) => d.kind === 'text').map((d) => d.args[0]);
+  assert.equal(texts.indexOf('Bars library: 342 markets, to 2026-12-07'), 0);
+  assert.equal(texts.length, 4);
+  const [table] = draws.filter((d) => d.kind === 'table');
+  assert.deepEqual(plain(table.args[0]).map((r) => r.table), ['alpha_universe']);
+  const without = (await runWidget(loadDash(answers), code)).draws;
+  assert.ok(!without.some((d) => String(d.args[0]).startsWith('Bars library')));
 });
 
 test('the footer holds the movers explanation once, only with the page lines', async () => {

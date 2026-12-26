@@ -133,6 +133,8 @@ export const answers = {
       dsr: null, trials: null, costs_on: 0, cost_pct: null, lookahead: 2, earlier_sharpe: null,
       recent_sharpe: null, m_aapl: null, m_btc_usd: 1 },
   ]),
+  // The bars library line (the status widget). Not there until a scan writes it.
+  '/api/data/alpha_bars_library/rows': { __error: 'no dataset named alpha_bars_library' },
   '/api/screener': screenerAnswer(rows),
   '/api/news/feed': {
     events: [
