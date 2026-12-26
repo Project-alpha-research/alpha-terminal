@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
+from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.ledger import LedgerError, append_row
@@ -257,5 +258,7 @@ def setup_lab(
     }
     _, flagged = data_flags(df, _spans(ts, matches, horizons))
     data["notes"] = [*state.notes, *flagged, *_facts(data)]
+    if sentence := dividend_note(symbol, df):
+        data["notes"].append(sentence)
     record("setup_lab", data, len(horizons), {"horizons": list(horizons)}, _look_key(df, data))
     return SetupLabResult(text=render(data), data=data)
