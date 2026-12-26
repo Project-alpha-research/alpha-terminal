@@ -16,6 +16,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from pandas.errors import DataError, IndexingError, InvalidIndexError, SpecificationError
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 from alpha_terminal.engine.costs import cost_pct
@@ -32,6 +33,23 @@ from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import render
 
 CUTS = 8
+# What a rule written by hand can raise. An interrupt or an exit is not in it and stops the scan.
+# The last four are pandas' own: they derive from Exception alone, so no built-in kind covers them.
+RULE_ERRORS = (
+    ArithmeticError,
+    AssertionError,
+    AttributeError,
+    ImportError,
+    LookupError,
+    NameError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    DataError,
+    IndexingError,
+    InvalidIndexError,
+    SpecificationError,
+)
 Rule = Callable[[pd.DataFrame], Any]
 
 
@@ -63,7 +81,7 @@ def forward_returns(df: pd.DataFrame, warmup: int, horizon: int, pct: float) -> 
         ) from None
 
 
-def _lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, matches: list[int]) -> dict:
+def check_lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, matches: list[int]) -> dict:
     """Rerun the rule with the later bars removed, at cut points spread over the matches."""
     picks = np.linspace(0, len(matches) - 1, min(CUTS, len(matches))).round().astype(int)
     found: dict = {"checked": 0, "flags": [], "errors": 0}
@@ -71,7 +89,7 @@ def _lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, matches: list[int
         found["checked"] += 1
         try:
             again = np.asarray(rule(df.iloc[: t + 1].reset_index(drop=True)))
-        except (ValueError, IndexError, KeyError):
+        except RULE_ERRORS:
             found["errors"] += 1
             continue
         if not np.array_equal(again, mask[: t + 1]):
@@ -79,8 +97,17 @@ def _lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, matches: list[int
     return found
 
 
-def _part(returns: np.ndarray) -> dict:
+def part(returns: np.ndarray) -> dict:
     return {"n": len(returns), "mean": float(returns.mean()) if len(returns) else None}
+
+
+def complete_returns(
+    matches: list[int], eligible: tuple[Any, Any], bar_count: int, horizon: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """The matches with all bars of the horizon after them, and what each returned."""
+    positions, returns = eligible
+    complete = np.array([p for p in matches if p < bar_count - horizon], dtype=np.int64)
+    return complete, returns[complete - positions[0]] if len(complete) else np.array([])
 
 
 def horizon_figures(
@@ -88,9 +115,8 @@ def horizon_figures(
 ) -> dict:
     """One horizon's figures. `eligible` is the positions and returns of every usable bar."""
     positions, returns = eligible
-    complete = np.array([p for p in matches if p < len(ts) - horizon], dtype=np.int64)
+    complete, own = complete_returns(matches, eligible, len(ts), horizon)
     n = len(complete)
-    own = returns[complete - positions[0]] if n else np.array([])
     # The split reading: the last third of the bars' own time, by the entry bar.
     earlier = ts[complete + 1] < ts[0] + (ts[-1] - ts[0]) * 2 / 3
     row = {
@@ -102,8 +128,8 @@ def horizon_figures(
         "random_mean": None,
         "diff": None,
         "range": None,
-        "earlier": _part(own[earlier]),
-        "recent": _part(own[~earlier]),
+        "earlier": part(own[earlier]),
+        "recent": part(own[~earlier]),
         "overlap": bool(np.any(np.diff(complete) < horizon)),
     }
     if not n:
@@ -182,24 +208,21 @@ def record(kind: str, data: dict, variants: int, options: dict, look_key: str | 
         )
 
 
-def _facts(data: dict) -> list[str]:
-    """The plain facts of each horizon, then what the look-ahead check saw."""
+def plain_facts(row: dict, commission_pct: float) -> list[str]:
+    """The two plain facts about the figures of one horizon, where they hold."""
     facts = []
-    lost = "lost money after costs"
-    if data["commission_pct"] == 0:
-        lost = "lost money, not after costs"
-    for h, row in data["horizons"].items():
-        if row["mean"] is not None and row["mean"] < 0:
-            facts.append(f"h={h}: {lost}")
-        if row["range"] is not None and row["range"][0] <= 0 <= row["range"][1]:
-            facts.append(f"h={h}: cannot be told apart from random dates")
-        if row["too_recent"]:
-            word = "match" if row["too_recent"] == 1 else "matches"
-            facts.append(f"{row['too_recent']} {word} too recent for h={h}")
-        if row["overlap"]:
-            facts.append(f"h={h}: matches overlap, so they are not independent")
-    check = data["lookahead"]
-    facts += [
+    if row["mean"] is not None and row["mean"] < 0:
+        facts.append(
+            "lost money, not after costs" if commission_pct == 0 else "lost money after costs"
+        )
+    if row["range"] is not None and row["range"][0] <= 0 <= row["range"][1]:
+        facts.append("cannot be told apart from random dates")
+    return facts
+
+
+def lookahead_facts(check: dict) -> list[str]:
+    """What the look-ahead check saw, as sentences; none when it saw nothing."""
+    facts = [
         f"Look-ahead suspected at bar {t}: the rule gave a different answer when later bars "
         "were removed (a rule that reads the clock or random numbers does this too)."
         for t in check["flags"]
@@ -210,6 +233,19 @@ def _facts(data: dict) -> list[str]:
             f"{check['checked']} cut copies of the bars, so it was not checked there."
         )
     return facts
+
+
+def _facts(data: dict) -> list[str]:
+    """The plain facts of each horizon, then what the look-ahead check saw."""
+    facts = []
+    for h, row in data["horizons"].items():
+        facts += [f"h={h}: {fact}" for fact in plain_facts(row, data["commission_pct"])]
+        if row["too_recent"]:
+            word = "match" if row["too_recent"] == 1 else "matches"
+            facts.append(f"{row['too_recent']} {word} too recent for h={h}")
+        if row["overlap"]:
+            facts.append(f"h={h}: matches overlap, so they are not independent")
+    return facts + lookahead_facts(data["lookahead"])
 
 
 def setup_lab(
@@ -249,7 +285,7 @@ def setup_lab(
         "seed": seed,
         "match_days": len(true_bars),
         "match_bars": matches,
-        "lookahead": _lookahead(df, rule, mask, matches),
+        "lookahead": check_lookahead(df, rule, mask, matches),
         "horizons": {
             h: horizon_figures(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}")
             for h in horizons

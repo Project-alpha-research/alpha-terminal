@@ -15,11 +15,11 @@ MAX_MARKETS = 25
 SCAN_CHARS = 3000
 
 
-def _day(ts: int) -> str:
+def day_text(ts: int) -> str:
     return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
 
 
-def _pct(value: float | None) -> str:
+def pct_text(value: float | None) -> str:
     return "none" if value is None else f"{value * 100:+.2f}%"
 
 
@@ -29,21 +29,24 @@ def _row_lines(horizon: int, row: dict) -> list[str]:
     low, high = row["range"]
     earlier, recent = row["earlier"], row["recent"]
     return [
-        f"h={horizon} n={row['n']} mean {_pct(row['mean'])} median {_pct(row['median'])} "
-        f"random {_pct(row['random_mean'])} diff {_pct(row['diff'])} "
-        f"({_pct(low)} to {_pct(high)}) gains {row['share_gain']:.0%}",
-        f"  earlier {_pct(earlier['mean'])} (n={earlier['n']}) | "
-        f"recent {_pct(recent['mean'])} (n={recent['n']})",
+        f"h={horizon} n={row['n']} mean {pct_text(row['mean'])} median {pct_text(row['median'])} "
+        f"random {pct_text(row['random_mean'])} diff {pct_text(row['diff'])} "
+        f"({pct_text(low)} to {pct_text(high)}) gains {row['share_gain']:.0%}",
+        f"  earlier {pct_text(earlier['mean'])} (n={earlier['n']}) | "
+        f"recent {pct_text(recent['mean'])} (n={recent['n']})",
     ]
 
 
-def render(data: dict) -> str:
+def costs_text(data: dict) -> str:
     pct = data["commission_pct"]
     source = "default" if data["commission_from"] == "default" else "as sent"
-    costs = f"{pct:.2f}% a side ({source})" + ("" if pct > 0 else ", not after costs")
+    return f"{pct:.2f}% a side ({source})" + ("" if pct > 0 else ", not after costs")
+
+
+def render(data: dict) -> str:
     lines = [
-        f"Setup Lab: {data['symbol']} daily bars {_day(data['bars_from'])} to "
-        f"{_day(data['bars_to'])} ({data['bar_count']} bars). "
+        f"Setup Lab: {data['symbol']} daily bars {day_text(data['bars_from'])} to "
+        f"{day_text(data['bars_to'])} ({data['bar_count']} bars). "
         "UTC days; stock lists hold survivors only.",
     ]
     if data["bars_note"]:
@@ -51,7 +54,7 @@ def render(data: dict) -> str:
     lines.append(
         f"Matches: {data['match_days']} bars met the rule; {len(data['match_bars'])} separate "
         f"matches (a bar within {CLUSTER_GAP_BARS} bars of the previous one joins it). "
-        f"Entry: next bar's open. Costs: {costs}."
+        f"Entry: next bar's open. Costs: {costs_text(data)}."
     )
     for horizon, row in data["horizons"].items():
         lines += _row_lines(horizon, row)
@@ -68,26 +71,27 @@ def render(data: dict) -> str:
     return "\n".join(lines)
 
 
-def _part(part: dict) -> str:
-    return f"{_pct(part['mean'])} n={part['n']}"
+def part_text(part: dict) -> str:
+    return f"{pct_text(part['mean'])} n={part['n']}"
 
 
 def _match_lines(match: dict) -> str:
     since, past = match["bars_since"], match["past"]
     ago = "1 bar ago" if since == 1 else f"{since} bars ago"
-    line = f"{match['symbol']} {_day(match['ts'])} close {match['close']:.7g}, {ago}\n  "
+    line = f"{match['symbol']} {day_text(match['ts'])} close {match['close']:.7g}, {ago}\n  "
     if isinstance(past, str):
         return line + past
     return line + (
-        f"n={past['n']} mean {_pct(past['mean'])} random {_pct(past['random_mean'])} "
-        f"({_part(past['earlier'])} | {_part(past['recent'])})"
+        f"n={past['n']} mean {pct_text(past['mean'])} random {pct_text(past['random_mean'])} "
+        f"({part_text(past['earlier'])} | {part_text(past['recent'])})"
     )
 
 
-def _skipped(data: dict) -> str:
+def skipped_text(data: dict) -> str:
     reasons = [
         (data["short"], "with too few bars"),
         (data["rule_errors"], "where the rule raised an error"),
+        (data["bad_prices"], "with a missing or zero open price"),
         (
             data["unreadable"],
             "with a bars file that cannot be read (run alpha-terminal scan to write it)",
@@ -111,7 +115,7 @@ def render_scan(data: dict) -> str:
             f"{data['commission_pct']:.2f}% a side ({data['commission_from']}), mean of random "
             "dates (earlier years | recent years)."
         )
-    tail = [f"Markets read: {read}. Skipped: {_skipped(data)}."]
+    tail = [f"Markets read: {read}. Skipped: {skipped_text(data)}."]
     if data["first_error"]:
         tail.append(f"First error, on {data['first_error']}")
     tail += [
