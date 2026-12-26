@@ -4,7 +4,8 @@ Why it is built this way: the owner reads the project through the screen, so the
 answers "what was tested and what did the engine measure" in a few sentences, and the rest holds
 every number for the owner who wants to look closer. The page is a reading and states no verdict.
 It is built whole from the ledger on each write, so the same rows always give the same blocks;
-that is what lets the writer skip a page whose content would not change.
+that is what lets the writer skip a page whose content would not change. The page of an idea the
+owner saved has the same parts, but it holds the figures of the saved run, not of the newest one.
 """
 
 from __future__ import annotations
@@ -28,10 +29,12 @@ from alpha_terminal.reports.words import (
     CHECKS_MISSING,
     CONFIRMATION_LINE,
     KIND_WORDS,
+    SAVED_RUN,
     SPLIT_NOTE,
     break_even_line,
     concentration_line,
     day,
+    error_line,
     footer_line,
     format_value,
     headline_lines,
@@ -39,6 +42,7 @@ from alpha_terminal.reports.words import (
     market_parts,
     plain_reading,
     reading_lines,
+    run_line,
     split_table,
     streaks_line,
     text_table,
@@ -65,7 +69,7 @@ RUN_HEADER = [
 
 
 def _finished(row: Mapping) -> bool:
-    return "error" not in (row.get("labels") or [])
+    return error_line(row) is None
 
 
 def _market(row: Mapping) -> str:
@@ -104,37 +108,22 @@ def _notes(readings: Mapping) -> str:
     return "; ".join(str(n) for n in notes) if isinstance(notes, list) else str(notes or "")
 
 
-def _compact(
-    idea: str, rows: Sequence[Mapping], newest: Mapping | None
-) -> tuple[list[Line], list[Line]]:
-    """The lines up to the confirmation line, and the lines after it."""
-    lines = [Line(idea, 28, bold=True), Line(f"Status: {STATUS_WORDS[ACTIVE]}.")]
-    if newest is None:
-        lines.append(Line(NO_FINISHED_RUN))
-    else:
-        lines += [Line(text) for text in headline_lines(newest)]
-        table = split_table(newest)
-        if table is not None:
-            lines += [Line(SPLIT_NOTE), Line(table, mono=True)]
-        beside, spread = comparison_table(newest), random_line(newest)
-        if beside is not None:
-            lines.append(Line(beside, mono=True))
-        if spread is not None:
-            lines.append(Line(spread))
-    lines.append(Line(CONFIRMATION_LINE))
-    head, lines = lines, []
-    if newest is not None:
-        lines += [Line(text) for text in plain_reading(newest)]
-    errors = sum(not _finished(row) for row in rows)
-    markets = ", ".join(dict.fromkeys(_market(row) for row in rows))
-    lines.append(
-        Line(f"Runs of this idea: {len(rows)} ({errors} with an error). Markets: {markets}.")
-    )
-    return head, lines
+def _measured(row: Mapping, lead: str = "Last run") -> list[Line]:
+    """The sentences and the small tables of the one run the page is about."""
+    lines = [Line(text) for text in headline_lines(row, lead)]
+    table = split_table(row)
+    if table is not None:
+        lines += [Line(SPLIT_NOTE), Line(table, mono=True)]
+    beside, spread = comparison_table(row), random_line(row)
+    if beside is not None:
+        lines.append(Line(beside, mono=True))
+    if spread is not None:
+        lines.append(Line(spread))
+    return lines
 
 
 def _equity(newest: Mapping, first_id: int, y: int) -> tuple[list[dict], int, int]:
-    """The equity line of the newest run, drawn from its stored result; blocks, next y, next id."""
+    """The equity line of the shown run, drawn from its stored result; blocks, next y, next id."""
     drawn: list[float] | None = None
     if newest.get("result_sha256"):
         try:
@@ -167,7 +156,7 @@ def _break_even(newest: Mapping) -> float | None:
 
 
 def _checks(newest: Mapping) -> list[Line]:
-    """The deep view's checks, computed from the stored result of the newest run."""
+    """The deep view's checks, computed from the stored result of the shown run."""
     lines = [Line("Checks", 18, bold=True)]
     try:
         result = load_result(newest.get("result_sha256") or "")
@@ -211,15 +200,47 @@ def _deep(rows: Sequence[Mapping], newest: Mapping | None) -> list[Line]:
     return lines
 
 
+def _document(
+    head: list[Line], after: list[Line], rows: Sequence[Mapping], shown: Mapping | None, last: str
+) -> list[dict]:
+    """The whole page. `shown` is the run whose figures it holds, or None when there are none."""
+    blocks, y = layout([*head, Line(CONFIRMATION_LINE)])
+    if shown is not None:
+        drawn, y, _ = _equity(shown, len(blocks) + 1, y)
+        blocks += drawn
+        after = [*(Line(text) for text in plain_reading(shown)), *after]
+    lines = [*after, *_deep(rows, shown), Line(last)]
+    return blocks + layout(lines, y=y, first_id=len(blocks) + 1)[0]
+
+
+def _errors(rows: Sequence[Mapping]) -> str:
+    return f"{len(rows)} ({sum(not _finished(row) for row in rows)} with an error)"
+
+
 def idea_document(idea: str, rows: Sequence[Mapping]) -> list[dict]:
     finished = [row for row in rows if _finished(row)]
     newest = finished[-1] if finished else None
-    head, after = _compact(idea, rows, newest)
-    blocks, y = layout(head)
-    if newest is not None:
-        drawn, y, _ = _equity(newest, len(blocks) + 1, y)
-        blocks += drawn
-    lines = [*after, *_deep(rows, newest)]
-    lines.append(Line(footer_line(newest if newest is not None else rows[-1])))
-    blocks += layout(lines, y=y, first_id=len(blocks) + 1)[0]
-    return blocks
+    head = [Line(idea, 28, bold=True), Line(f"Status: {STATUS_WORDS[ACTIVE]}.")]
+    head += [Line(NO_FINISHED_RUN)] if newest is None else _measured(newest)
+    markets = ", ".join(dict.fromkeys(_market(row) for row in rows))
+    after = [Line(f"Runs of this idea: {_errors(rows)}. Markets: {markets}.")]
+    return _document(head, after, rows, newest, footer_line(newest or rows[-1]))
+
+
+def saved_document(
+    name: str, saved: Mapping, rows: Sequence[Mapping], remarks: Sequence[str]
+) -> list[dict]:
+    """The page of an idea the owner saved: the figures of the `saved` run, whatever ran later.
+
+    `rows` are the runs of its script on its market; `remarks` are sentences about the saving.
+    """
+    failure = error_line(saved)
+    head = [Line(name, 28, bold=True)]
+    if failure is None:
+        head += _measured(saved, SAVED_RUN)
+    else:
+        head += [Line(run_line(saved, SAVED_RUN)), Line(failure)]
+    after = [Line(text) for text in remarks]
+    after.append(Line(f"Runs of this script on this market: {_errors(rows)}."))
+    shown = None if failure else saved
+    return _document(head, after, rows, shown, footer_line(saved))

@@ -2,11 +2,13 @@
 
 Every horizon gets its row, also an empty one, so a poor horizon cannot be left out by shortening.
 A scan is cut by whole markets, never by a poor figure, and says how many it left out.
-It only formats: every figure is worked out before it gets here.
+It only formats: every figure is worked out before it gets here. The page of a saved Setup Lab idea
+uses the same sentences (`alpha_terminal.reports.setup_page`).
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, RANDOM_DRAWS
@@ -19,7 +21,7 @@ def _day(ts: int) -> str:
     return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
 
 
-def _pct(value: float | None) -> str:
+def percent(value: float | None) -> str:
     return "none" if value is None else f"{value * 100:+.2f}%"
 
 
@@ -29,57 +31,68 @@ def _row_lines(horizon: int, row: dict) -> list[str]:
     low, high = row["range"]
     earlier, recent = row["earlier"], row["recent"]
     return [
-        f"h={horizon} n={row['n']} mean {_pct(row['mean'])} median {_pct(row['median'])} "
-        f"random {_pct(row['random_mean'])} diff {_pct(row['diff'])} "
-        f"({_pct(low)} to {_pct(high)}) gains {row['share_gain']:.0%}",
-        f"  earlier {_pct(earlier['mean'])} (n={earlier['n']}) | "
-        f"recent {_pct(recent['mean'])} (n={recent['n']})",
+        f"h={horizon} n={row['n']} mean {percent(row['mean'])} median {percent(row['median'])} "
+        f"random {percent(row['random_mean'])} diff {percent(row['diff'])} "
+        f"({percent(low)} to {percent(high)}) gains {row['share_gain']:.0%}",
+        f"  earlier {percent(earlier['mean'])} (n={earlier['n']}) | "
+        f"recent {percent(recent['mean'])} (n={recent['n']})",
     ]
 
 
-def _costs(data: dict) -> str:
-    pct = data["commission_pct"]
-    source = "default" if data["commission_from"] == "default" else "as sent"
-    return f"Costs: {pct:.2f}% a side ({source})" + ("." if pct > 0 else ", not after costs.")
-
-
-def _head(title: str, data: dict) -> list[str]:
-    lines = [
-        f"{title}: {data['symbol']} daily bars {_day(data['bars_from'])} to "
-        f"{_day(data['bars_to'])} ({data['bar_count']} bars). "
-        "UTC days; stock lists hold survivors only.",
-    ]
-    if data["bars_note"]:
-        lines.append(data["bars_note"])
-    return lines
-
-
-def _matches(data: dict) -> str:
+def market_line(facts: Mapping, title: str = "Setup Lab") -> str:
+    """`facts` is a result's data or its ledger row: both name the market and the bars alike."""
     return (
-        f"Matches: {data['match_days']} bars met the rule; {len(data['match_bars'])} separate "
+        f"{title}: {facts['symbol']} daily bars {_day(facts['bars_from'])} to "
+        f"{_day(facts['bars_to'])} ({facts['bar_count']} bars). "
+        "UTC days; stock lists hold survivors only."
+    )
+
+
+def matches_line(match_days: int, matches: int) -> str:
+    return (
+        f"Matches: {match_days} bars met the rule; {matches} separate "
         f"matches (a bar within {CLUSTER_GAP_BARS} bars of the previous one joins it)."
     )
 
 
-def _tail(counted: str, dates: str, data: dict) -> str:
-    recorded = (
+def _costs(pct: float, came_from: str) -> str:
+    source = "default" if came_from == "default" else "as sent"
+    return f"Costs: {pct:.2f}% a side ({source})" + ("." if pct > 0 else ", not after costs.")
+
+
+def costs_line(pct: float, came_from: str) -> str:
+    return f"Entry: next bar's open. {_costs(pct, came_from)}"
+
+
+def random_dates_line(seed: int, alike: str = "same market, same count") -> str:
+    return (
+        f"Random dates: {alike}, more than {CLUSTER_GAP_BARS} bars "
+        f"apart, {RANDOM_DRAWS} draws, seed {seed}."
+    )
+
+
+def _head(title: str, data: dict) -> list[str]:
+    return [market_line(data, title), *([data["bars_note"]] if data["bars_note"] else [])]
+
+
+def _recorded(counted: str, data: dict) -> str:
+    return (
         f"{counted} counted as one try (run {data['run_id']})."
         if data["run_id"]
         else "Not recorded; not in the try count."
-    )
-    return (
-        f"{recorded} Random dates: {dates}, more than {CLUSTER_GAP_BARS} bars "
-        f"apart, {RANDOM_DRAWS} draws, seed {data['seed']}."
     )
 
 
 def render(data: dict) -> str:
     lines = _head("Setup Lab", data)
-    lines.append(f"{_matches(data)} Entry: next bar's open. {_costs(data)}")
+    lines.append(
+        f"{matches_line(data['match_days'], len(data['match_bars']))} "
+        f"{costs_line(data['commission_pct'], data['commission_from'])}"
+    )
     for horizon, row in data["horizons"].items():
         lines += _row_lines(horizon, row)
     lines += data["notes"]
-    lines.append(_tail("Each horizon", "same market, same count", data))
+    lines.append(f"{_recorded('Each horizon', data)} {random_dates_line(data['seed'])}")
     return "\n".join(lines)
 
 
@@ -106,7 +119,7 @@ def _trade_lines(row: dict, after: str) -> list[str]:
     earlier, recent, ended = row["earlier"], row["recent"], row["ended"]
     return [
         f"Trades n={row['n']} gains {row['share_gain']:.0%} mean {_r(row['mean'])} "
-        f"median {_r(row['median'])} mean {_pct(row['mean_pct'])} ({after})",
+        f"median {_r(row['median'])} mean {percent(row['mean_pct'])} ({after})",
         f"  worst run of losses {row['losing_run']}; ended by stop {ended['stop']}, "
         f"target {ended['target']}, time {ended['time']}; mean bars held {row['mean_held']:.1f}",
         f"  earlier {_r(earlier['mean'])} (n={earlier['n']}) | "
@@ -118,17 +131,23 @@ def _trade_lines(row: dict, after: str) -> list[str]:
 
 def render_trade(data: dict) -> str:
     lines = _head("Setup trade", data)
-    lines.append(f"{_exit_words(data['exits'])} {_costs(data)}")
-    lines.append(f"{_matches(data)} {data['dropped_open']} dropped because a trade was still open.")
+    lines.append(
+        f"{_exit_words(data['exits'])} {_costs(data['commission_pct'], data['commission_from'])}"
+    )
+    lines.append(
+        f"{matches_line(data['match_days'], len(data['match_bars']))} "
+        f"{data['dropped_open']} dropped because a trade was still open."
+    )
     after = "after costs" if data["commission_pct"] > 0 else "not after costs"
     lines += _trade_lines(data["trades"], after)
     lines += data["notes"]
-    lines.append(_tail("This call", "same market, same count, same exits", data))
+    dates = random_dates_line(data["seed"], "same market, same count, same exits")
+    lines.append(f"{_recorded('This call', data)} {dates}")
     return "\n".join(lines)
 
 
 def _part(part: dict) -> str:
-    return f"{_pct(part['mean'])} n={part['n']}"
+    return f"{percent(part['mean'])} n={part['n']}"
 
 
 def _match_lines(match: dict) -> str:
@@ -138,7 +157,7 @@ def _match_lines(match: dict) -> str:
     if isinstance(past, str):
         return line + past
     return line + (
-        f"n={past['n']} mean {_pct(past['mean'])} random {_pct(past['random_mean'])} "
+        f"n={past['n']} mean {percent(past['mean'])} random {percent(past['random_mean'])} "
         f"({_part(past['earlier'])} | {_part(past['recent'])})"
     )
 

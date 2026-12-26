@@ -8,7 +8,8 @@ own error.
 
 It also reads the ledger for the earlier looks at the answer's market, puts the trial readings on
 the answer before the row is written (so the row keeps them), and writes their tested-run record.
-The price jumps and holes of the bars go on the answer at the same point, for the same reason.
+The price jumps and holes of the bars, and the sentence on dividends, go on the answer at the same
+point, for the same reason.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from lse_terminal.backtest.contract import (
 
 from alpha_core import DataError
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, checks, run_store
+from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.datastore import store_frame
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
@@ -72,9 +74,10 @@ def _row_readings(answer: BacktestResult | dict) -> dict:
 
 
 def _market(pin: dict | None, symbol: str, timeframe: str) -> str:
+    """The key the tries are counted by. SPY_LONG is SPY with older bars, so it is one market."""
     pin = pin or {}
-    name = pin.get("symbol") or symbol or "UNKNOWN"
-    return f"{name.upper()}|{pin.get('timeframe') or timeframe or ''}"
+    name = (pin.get("symbol") or symbol or "UNKNOWN").upper().removesuffix("_LONG")
+    return f"{name}|{pin.get('timeframe') or timeframe or ''}"
 
 
 def _row_options(options: Mapping) -> dict:
@@ -271,7 +274,11 @@ def record(
     if answer is not None:
         # Before the trials: they write the notes on the answer.
         _add_data_flags(state, answer)
-        market = _market(parse_run_pin(script), symbol, timeframe)
+        pin = parse_run_pin(script)
+        name = (pin or {}).get("symbol") or symbol
+        if sentence := dividend_note(name, state.fed_candles, state.data_source):
+            note(sentence)
+        market = _market(pin, symbol, timeframe)
         _add_trials(state, answer, market, key)
     row: dict = {}
     if problem is None:

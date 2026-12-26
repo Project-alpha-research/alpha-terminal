@@ -17,6 +17,7 @@ from alpha_core import DataError
 from alpha_patterns import OHLCV
 from alpha_patterns.series import atr
 from alpha_terminal.chart_bars import ohlcv
+from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import render_trade
@@ -204,5 +205,7 @@ def trade_setup(
     ]
     spans = [(int(ts[p + 1]), int(ts[p + held[p - first]])) for p in taken]
     data["notes"] += [*data_flags(df, spans)[1], *_facts(data)]
+    if sentence := dividend_note(symbol, df):
+        data["notes"].append(sentence)
     record("setup_trade", data, 1, exits, look_identity(df, data, exits), source="setup_lab")
     return SetupLabResult(text=render_trade(data), data=data)

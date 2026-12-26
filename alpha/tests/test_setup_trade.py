@@ -239,7 +239,7 @@ def test_one_call_is_one_row_and_another_stop_is_another_try() -> None:
     exits = {k: other["options"][k] for k in ("direction", "stop_atr", "target_r", "max_bars")}
     assert exits == {"direction": "long", "stop_atr": 3.0, "target_r": 2.0, "max_bars": 5}
     assert "This call counted as one try (run 3)." in result.text
-    assert runs_frame(rows)["kind"].tolist() == [7, 7, 7]
+    assert runs_frame(rows)["kind"].tolist() == [8, 8, 8]
     assert headline_lines(first)[0] == "Last run: run 1, Setup trade, SPY 1d."
 
 

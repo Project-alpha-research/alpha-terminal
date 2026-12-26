@@ -2,9 +2,9 @@
 
 Why it is built this way: the ledger holds runs, and the owner thinks in scripts. An idea is the
 rows that share one `script_hash` (their run-pin hash, which leaves out the `# run:` line, so a
-change of market does not split an idea). Until a later order gives an idea its own name, it is
-named by the first 8 hex digits of that hash, and the page name adds the market and the first day
-so that an unnamed script still says what it is.
+change of market does not split an idea). It is named by the first 8 hex digits of that hash,
+and the page name adds the market and the first day so that an unnamed script still says what it is.
+An idea the owner saved has the owner's name and its own page (`alpha_terminal.ideas.saved`).
 """
 
 from __future__ import annotations
