@@ -38,7 +38,7 @@ from alpha_terminal.engine.benchmarks import compare
 from alpha_terminal.engine.clean import DROPS, prepare
 from alpha_terminal.engine.costs import cost_note, cost_pct, cost_readings, detail_line
 from alpha_terminal.engine.datastore import RecordedDatasets
-from alpha_terminal.engine.montecarlo import monte_carlo
+from alpha_terminal.engine.montecarlo import monte_carlo, permutations_asked
 from alpha_terminal.engine.recording import record
 from alpha_terminal.engine.run_store import result_payload
 from alpha_terminal.engine.runs_table import refresh_in_background
@@ -165,7 +165,7 @@ class AlphaEngine(PythonRunner):
         trades = self._normalize(raw, df)
         state.fills_flagged = state.fills_flagged or state.fills_outside > 0
         # Before `account`: it overwrites qty, pnl and pnl_pct on these same Trade objects.
-        looked = self._look_ahead(state, (script, df, params, datasets, timeout), trades, took)
+        looked = lookahead.read(self, state, (script, df, params, datasets, timeout), trades, took)
         acct = account(trades, df, capital, pct / 100.0)
         equity_curve, final_equity = acct.equity_curve, acct.final_equity
         stats = honest_stats(
@@ -216,36 +216,6 @@ class AlphaEngine(PythonRunner):
             plots=plots,
         )
 
-    def _look_ahead(
-        self,
-        state: CallState,
-        fed: tuple[str, pd.DataFrame, dict, Mapping, float],
-        trades: list[Trade],
-        took: float,
-    ) -> dict:
-        """The look-ahead readings of an outside run; an inner run of a sweep is not checked."""
-        if state.depth:
-            return {}
-        script, df, params, datasets, timeout = fed
-        if took > lookahead.SKIP_AFTER_SECONDS:
-            note(lookahead.skipped_note(took))
-            return lookahead.readings(lookahead.NOT_CHECKED, "")
-        # The script got `df` itself and may have changed it; the check starts from the copy kept
-        # before it ran.
-        original = df if state.fed_candles is None else state.fed_candles
-        found = lookahead.check(
-            self, script, original, params, datasets, timeout, trades, lookahead.DEFAULT_CHECKS, df
-        )
-        first = found.first_bar
-        if first is not None:
-            state.lookahead_flagged = True
-            when = datetime.fromtimestamp(int(original["ts"].iloc[first]), UTC)
-            note(lookahead.flagged_note(when))
-        if state.fed_datasets:
-            note(lookahead.SIDE_NOTE)
-        shown = "" if first is None else _utc_minute(int(original["ts"].iloc[first]))
-        return lookahead.readings(found, shown)
-
     def montecarlo(
         self,
         script: str,
@@ -257,11 +227,15 @@ class AlphaEngine(PythonRunner):
     ) -> dict:
         def work(state: CallState) -> dict:
             cleaned = prepare(candles, symbol, script)
-            base = self.run(script, cleaned, "", "", options, data_files)
+            state.runs_after = permutations_asked(options or {})
+            state.check_inner = True
+            try:
+                base = self.run(script, cleaned, "", "", options, data_files)
+            finally:
+                state.check_inner = False
             _single_variant(state)
-            note(lookahead.PLAIN_ONLY_NOTE)
             answer = monte_carlo(self, script, base, runs, seed, options or {}, data_files)
-            return {**answer, **_readings(state)}
+            return {**answer, **lookahead.found_in(base.stats), **_readings(state)}
 
         symbol, timeframe = _carried_market(options)
         row_options = {**(options or {}), "runs": runs, "seed": seed}
@@ -279,6 +253,7 @@ class AlphaEngine(PythonRunner):
         data_files: dict | None = None,
     ) -> dict:
         def work(state: CallState) -> dict:
+            started = time.monotonic()
             cleaned = prepare(candles, symbol, script)
             if cleaned is None or len(cleaned) == 0:
                 raise BacktestError("no candles to backtest on")
@@ -288,20 +263,27 @@ class AlphaEngine(PythonRunner):
             # The window is cut once, here; folds are built inside it.
             inner = {k: v for k, v in (options or {}).items() if k not in ("from", "to")}
 
+            spent: list[float] = []  # the seconds of each variant's run, in grid order
+
             def one(combo: dict) -> AlphaResult:
-                # A copy each time: a script may change the frame it is given.
-                return self.run(
-                    script,
-                    df.copy(),
-                    symbol="",
-                    timeframe="",
-                    options={**inner, "params": combo},
-                    data_files=data_files,
-                )
+                began = time.monotonic()
+                try:
+                    # A copy each time: a script may change the frame it is given.
+                    return self.run(
+                        script,
+                        df.copy(),
+                        symbol="",
+                        timeframe="",
+                        options={**inner, "params": combo},
+                        data_files=data_files,
+                    )
+                finally:
+                    spent.append(time.monotonic() - began)
 
             result = sweep(one, df, params, folds, train, metric)
-            note(lookahead.PLAIN_ONLY_NOTE)
-            return {**result, **_readings(state)}
+            state.seconds_used = time.monotonic() - started
+            looked = lookahead.read_best(state, one, result, spent)
+            return {**result, **looked, **_readings(state)}
 
         symbol, timeframe = _carried_market(options)
         row_options = {

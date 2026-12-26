@@ -10,6 +10,9 @@ that loses every bar goes on empty and their own empty-input message is the resu
 
 Daily is read from the bars (the median gap is exactly one day), because Monte Carlo and
 walk-forward reach the engine with no label. Other bar lengths go on untouched.
+
+`dividend_note` is here because it too says what the bars of a stock test hold. It goes by the name
+alone and asks the terminal nothing, so it is also there on hourly bars and with no connection.
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ DROPS: tuple[tuple[str, str, str], ...] = (
     ("bad_close", "BadClose", "bar with a missing or zero close"),
 )
 UNKNOWN_CLASS = "The market's class is not known, so its weekend bars were kept."
+DIVIDENDS_OUT = "Prices leave dividends out, for a strategy and for holding alike."
 # The owner's rule: only these two classes lose their weekend bars.
 WEEKEND_DROPPED = ("stock", "etf")
 
@@ -76,6 +80,19 @@ def drop_sentence(dropped: dict[str, int]) -> str:
     return (
         "Dropped " + (", ".join(items[:-1]) + " and " if len(items) > 1 else "") + items[-1] + "."
     )
+
+
+def dividend_note(symbol: str, bars: pd.DataFrame | None, source: str = "") -> str:
+    """The sentence on dividends for a stock or a fund; empty for any other market."""
+    name = symbol.upper()
+    if not name or "/" in name or name.endswith(".F"):
+        return ""
+    if bars is not None and "dividend" in bars.columns:
+        return ""
+    # A file of the owner can hold anything; only our own long histories are known.
+    if source.startswith("My Data file") and not name.endswith("_LONG"):
+        return ""
+    return DIVIDENDS_OUT
 
 
 def prepare(candles: pd.DataFrame, symbol: str, script: str) -> pd.DataFrame:

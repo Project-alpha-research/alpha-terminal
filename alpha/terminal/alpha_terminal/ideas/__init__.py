@@ -1,1 +1,1 @@
-"""Ideas to start a test from: the seed library of published ideas."""
+"""Ideas: the seed library of published ones to start from, and the ones the owner saved."""

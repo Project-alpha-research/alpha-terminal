@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
+from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.ledger import LedgerError, append_row
@@ -141,8 +142,29 @@ def look_key(df: pd.DataFrame, settings: list) -> str:
     return digest.hexdigest()
 
 
-def record(kind: str, data: dict, variants: int, options: dict, look_key: str | None) -> None:
-    """Write the ledger row and number the result; a ledger that fails never withholds it."""
+def _readings(data: dict) -> dict:
+    """What the text prints, so that a saved idea's page needs no rerun."""
+    return {
+        "notes": [note for note in (data["bars_note"], *data["notes"]) if note],
+        "match_days": data["match_days"],
+        "matches": len(data["match_bars"]),
+        "horizons": data["horizons"],
+    }
+
+
+def record(
+    kind: str,
+    data: dict,
+    variants: int,
+    options: dict,
+    look_key: str | None,
+    readings: dict | None = None,
+) -> None:
+    """Write the ledger row and number the result; a ledger that fails never withholds it.
+
+    A setup scan and `when_it_works` send no `readings`: they cannot be saved as an idea, so no page
+    is drawn from them.
+    """
     pct = data["commission_pct"]
     row = {
         "source": kind,
@@ -164,10 +186,14 @@ def record(kind: str, data: dict, variants: int, options: dict, look_key: str | 
         "costs": {"on": pct > 0, "pct": pct, "from": data["commission_from"]},
         "variants": variants,
         "variant_sharpes": [],
+        # `labels` stays without a look-ahead label: `engine.trials` reads the labels, and one would
+        # change later backtests.
         "labels": [] if pct > 0 else ["costs-off"],
         "error": None,
         "look_key": look_key,
     }
+    if readings is not None:
+        row["readings"] = readings
     try:
         data["run_id"] = append_row(row)["run_index"]
     except LedgerError as error:
@@ -261,6 +287,9 @@ def setup_lab(
         *_horizon_facts(data),
         *lookahead_facts(data["lookahead"]),
     ]
+    if sentence := dividend_note(symbol, df):
+        data["notes"].append(sentence)
     key = look_key(df, [symbol, matches, list(horizons), pct, warmup, seed])
-    record("setup_lab", data, len(horizons), {"horizons": list(horizons)}, key)
+    options = {"horizons": list(horizons)}
+    record("setup_lab", data, len(horizons), options, key, _readings(data))
     return SetupLabResult(text=render(data), data=data)

@@ -204,6 +204,14 @@ prompt = "Load the daily bars of SPY with load_bars. How many are there, from wh
 call = "alpha_terminal.setup_lab:load_bars"
 
 [[tool]]
+id = "long-history"
+group = "Test it"
+name = "Long history"
+what = "Puts the daily bars of one of 29 US names, some since 1990, from files on this computer into My Data for a backtest; the names are survivors only."
+prompt = "Test this on SPY since 1993: buy when the close is above its 200-day average, sell when it is below. First run import_long from alpha_terminal.long_import."
+call = "alpha_terminal.long_import:import_long"
+
+[[tool]]
 id = "backtest"
 group = "Test it"
 name = "Backtest"
@@ -306,6 +314,22 @@ name = "My tested ideas"
 what = "Lists the tests you have run, from the record that every test is written to."
 prompt = "List the ideas I have tested, with the last result of each. Use read_rows from alpha_terminal.engine.ledger."
 call = "alpha_terminal.engine.ledger:read_rows"
+
+[[tool]]
+id = "save-idea"
+group = "Follow it"
+name = "Save an idea"
+what = "Keeps one of your tests under a name you choose and writes its own Notebook page."
+prompt = "Save my newest test so that I can find it again: use save_idea from alpha_terminal.ideas.saved. Ask me for a name, and for the rule text if it is needed."
+call = "alpha_terminal.ideas.saved:save_idea"
+
+[[tool]]
+id = "saved-ideas"
+group = "Follow it"
+name = "My saved ideas"
+what = "Lists the ideas you saved: the name, market, kind, run and day of each."
+prompt = "List the ideas I have saved: use saved_ideas from alpha_terminal.ideas.saved."
+call = "alpha_terminal.ideas.saved:saved_ideas"
 
 [[tool]]
 id = "report-pages"
