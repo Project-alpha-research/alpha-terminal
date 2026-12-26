@@ -4,7 +4,8 @@ It owns the flow of `run` (a copy of their steps, because our accounting replace
 `_account` inside that flow and only a copy reaches it), takes the accounting from
 `engine.accounting` (same-bar trades booked, leverage and fills reported, a flat cost by default),
 the statistics from `engine.stats` (bars per year measured from the run's own bars) and adds plain
-readings to `stats`. The differential test (oracles/test_engine_differential.py) states what moved.
+readings to `stats`, with holding the market and random dates from `engine.benchmarks`. The
+differential test (oracles/test_engine_differential.py) states what moved.
 The walk-forward is ours too (`engine.walkforward`): each variant runs once over the whole window.
 So is the Monte Carlo (`engine.montecarlo`): it resamples percent returns in blocks and adds a
 permutation test. We still subclass their runner and reuse its other parts (script execution and
@@ -32,7 +33,8 @@ from lse_terminal.backtest.contract import BacktestError, BacktestResult, Trade
 from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, lookahead
-from alpha_terminal.engine.accounting import account, account_readings, check_fills
+from alpha_terminal.engine.accounting import Account, account, account_readings, check_fills
+from alpha_terminal.engine.benchmarks import compare
 from alpha_terminal.engine.clean import DROPS, prepare
 from alpha_terminal.engine.costs import cost_note, cost_pct, cost_readings, detail_line
 from alpha_terminal.engine.datastore import RecordedDatasets
@@ -183,6 +185,8 @@ class AlphaEngine(PythonRunner):
             state.split, sentences = split_reading(equity_curve, trades)
             for sentence in sentences:
                 note(sentence)
+        seed_text = f"{script}\0{symbol}|{timeframe}\0{df['ts'].iloc[0]}-{df['ts'].iloc[-1]}"
+        beside = _beside(state, trades, df, acct, capital, pct / 100.0, seed_text)
         if state.stored_result is None:
             stamps = [t for t, _ in equity_curve]
             state.stored_result = result_payload(
@@ -205,6 +209,7 @@ class AlphaEngine(PythonRunner):
                 **_readings(state),
                 **readings,
                 **looked,
+                **beside,
             },
             trades=trades,
             equity_curve=equity_curve,
@@ -307,6 +312,24 @@ class AlphaEngine(PythonRunner):
             "metric": metric,
         }
         return _outside("walkforward", script, symbol, timeframe, row_options, work)
+
+
+def _beside(
+    state: CallState,
+    trades: list[Trade],
+    df: pd.DataFrame,
+    acct: Account,
+    capital: float,
+    side_rate: float,
+    seed_text: str,
+) -> dict:
+    """Holding and random dates for an outside run; an inner run of a sweep has neither."""
+    if state.depth:
+        return {}
+    found, sentences = compare(trades, df, acct, capital, side_rate, seed_text)
+    for sentence in sentences:
+        note(sentence)
+    return found
 
 
 _SOURCE_CHARS = 200

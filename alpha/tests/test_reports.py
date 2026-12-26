@@ -26,6 +26,7 @@ from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.scan import scan
 from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
+from alpha_terminal.reports.beside import comparison_table, random_line
 from alpha_terminal.reports.ideas import group_ideas, idea_of, page_name
 from alpha_terminal.reports.page import idea_document
 from alpha_terminal.reports.words import (
@@ -164,6 +165,49 @@ def test_3_the_split_reading_sets_the_earlier_part_beside_the_recent_part() -> N
     )
     assert split_table(r1({"alphaSplitDate": "DROP"})) is not None
     assert split_table(r1(kind="walkforward")) is None
+
+
+HELD_AND_RANDOM = {
+    "alphaReturnPerYearPct": 7.25,
+    "maxDrawdownPct": 12.0,
+    "alphaHoldReturnPerYearPct": 5.5,
+    "alphaHoldSharpe": 0.6,
+    "alphaHoldMaxDrawdownPct": 20.0,
+    "alphaRandomReturnPerYearPct": 3.0,
+    "alphaRandomLowPct": -1.0,
+    "alphaRandomHighPct": 9.0,
+    "alphaRandomBeatPct": 88.0,
+}
+
+
+def cells(table: str) -> list[list[str]]:
+    return [[c.strip() for c in line.split("  ") if c.strip()] for line in table.split("\n")]
+
+
+def test_the_compact_view_sets_holding_and_random_dates_beside_the_strategy() -> None:
+    row = r1(HELD_AND_RANDOM)
+    table = comparison_table(row)
+    assert table is not None
+    assert cells(table) == [
+        ["Beside", "Strategy", "Holding", "Random dates (middle)"],
+        ["Return a year", "7.2%", "5.5%", "3.0%"],
+        ["Sharpe", "0.84", "0.60"],
+        ["Worst fall", "12.0%", "20.0%"],
+    ]
+    shown = texts(idea_document("script-abcdef01", [row]))
+    assert shown.index(table) < shown.index(CONFIRMATION_LINE)
+    assert (
+        "Random dates ran from -1.0% to 9.0% a year; the strategy beat 88% of them."
+        in shown[shown.index(table) + 1]
+    )
+
+
+def test_without_random_dates_the_table_says_so_and_an_old_row_has_no_table() -> None:
+    held = {k: v for k, v in HELD_AND_RANDOM.items() if "Random" not in k}
+    row = r1(held)
+    assert cells(comparison_table(row) or "")[1] == ["Return a year", "7.2%", "5.5%", "not defined"]
+    assert random_line(row) is None
+    assert comparison_table(R1) is None
 
 
 def test_4_two_plain_facts_and_no_other_sentence() -> None:
@@ -327,6 +371,9 @@ LABELLED = [
     "alphaFillsOutsideBar",
     "alphaFlatTrades",
     "alphaGrossLeverageMax",
+    "alphaHoldMaxDrawdownPct",
+    "alphaHoldReturnPerYearPct",
+    "alphaHoldSharpe",
     "alphaLeverageFlag",
     "alphaLookaheadChecked",
     "alphaLookaheadErrors",
@@ -344,6 +391,11 @@ LABELLED = [
     "alphaProbOverfit",
     "alphaProbSharpePositive",
     "alphaProfitFactorCapped",
+    "alphaRandomBeatPct",
+    "alphaRandomDraws",
+    "alphaRandomHighPct",
+    "alphaRandomLowPct",
+    "alphaRandomReturnPerYearPct",
     "alphaRankedBy",
     "alphaRecentBars",
     "alphaRecentMaxDrawdownPct",
@@ -351,6 +403,7 @@ LABELLED = [
     "alphaRecentSharpe",
     "alphaRecentTrades",
     "alphaResampled",
+    "alphaReturnPerYearPct",
     "alphaRuinDrawdownPct",
     "alphaRunId",
     "alphaSameBarTrades",
