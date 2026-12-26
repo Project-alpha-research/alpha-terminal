@@ -22,6 +22,7 @@ from alpha_terminal.engine.checks import (
 )
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.notebook import Line, ink_line, layout
+from alpha_terminal.reports.beside import comparison_table, random_line
 from alpha_terminal.reports.ideas import ACTIVE, STATUS_WORDS
 from alpha_terminal.reports.words import (
     CHECKS_MISSING,
@@ -115,6 +116,11 @@ def _compact(
         table = split_table(newest)
         if table is not None:
             lines += [Line(SPLIT_NOTE), Line(table, mono=True)]
+        beside, spread = comparison_table(newest), random_line(newest)
+        if beside is not None:
+            lines.append(Line(beside, mono=True))
+        if spread is not None:
+            lines.append(Line(spread))
     lines.append(Line(CONFIRMATION_LINE))
     head, lines = lines, []
     if newest is not None:
