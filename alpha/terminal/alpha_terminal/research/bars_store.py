@@ -242,11 +242,16 @@ def _file(symbol: str) -> Path:
     return state_dir() / FOLDER / f"{quote(symbol, safe='')}.csv.gz"
 
 
-def _write_bars(symbol: str, frame: pd.DataFrame) -> None:
+def _with_ts(frame: pd.DataFrame) -> pd.DataFrame:
     table = frame[list(_FIELDS)].reset_index(drop=True)
     table.insert(0, "ts", (frame.index - pd.Timestamp(0)) // pd.Timedelta(seconds=1))
+    return table
+
+
+def _write_bars(symbol: str, frame: pd.DataFrame) -> None:
     target = _file(symbol)
-    _write_atomically(target.parent, target, gzip.compress(frame_bytes(table), mtime=0))
+    payload = gzip.compress(frame_bytes(_with_ts(frame)), mtime=0)
+    _write_atomically(target.parent, target, payload)
 
 
 def _index_row(market: Market, cleaned: CleanBars, today: date) -> dict:
@@ -300,13 +305,25 @@ def load_panel(
     )
 
 
+def stored_bars(symbol: str) -> pd.DataFrame:
+    """One market's bars in the shape of `setup_lab.load_bars`: `ts` in seconds, a RangeIndex."""
+    return _with_ts(_read_bars(symbol))
+
+
 def _read_bars(symbol: str) -> pd.DataFrame:
     try:
         table = pd.read_csv(_file(symbol))
         table.index = pd.to_datetime(table.pop("ts"), unit="s").rename(None)
         return table[list(_FIELDS)].astype(float)
     # KeyError: a column is missing. ValueError: a cell or the table is not what pandas can parse.
-    except (gzip.BadGzipFile, zlib.error, EOFError, KeyError, ValueError) as error:
+    except (
+        FileNotFoundError,
+        gzip.BadGzipFile,
+        zlib.error,
+        EOFError,
+        KeyError,
+        ValueError,
+    ) as error:
         raise BarsStoreError(
             f"The bars file for {symbol} cannot be read. Run alpha-terminal scan to write it again."
         ) from error
