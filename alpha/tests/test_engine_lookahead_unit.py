@@ -2,7 +2,7 @@
 
 The planted scripts that must be flagged live in `lookahead/test_engine_lookahead.py`. Here: the
 cut-point rule, the count of script runs, the skip for a slow script, the note text, a script that
-fails on a shorter history, and the plain-runs-only note of the other two calls.
+fails on a shorter history, and the count of script runs of the other two calls.
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from alpha_terminal.engine.runner import AlphaEngine
 
 OPTIONS = {"commission_pct": 0}
 SKIPPED = "Look-ahead check skipped"
-PLAIN_ONLY = "Look-ahead is checked in plain runs only."
 
 
 @pytest.fixture
@@ -125,9 +124,7 @@ def test_the_check_changes_no_number(
         assert value == pytest.approx(numbers(skipped)[key], nan_ok=True), key
 
 
-def test_monte_carlo_runs_the_script_once_and_says_it_is_not_checked(
-    walk400, lookahead_scripts, state, executions
-) -> None:
+def test_monte_carlo_checks_its_base_run(walk400, lookahead_scripts, state, executions) -> None:
     answer = AlphaEngine().montecarlo(
         lookahead_scripts["CLEAN"],
         walk400,
@@ -135,19 +132,20 @@ def test_monte_carlo_runs_the_script_once_and_says_it_is_not_checked(
         seed=1,
         options={"commission_pct": 0, "permutations": 0},
     )
-    assert len(executions) == 1
-    assert PLAIN_ONLY in answer["alphaNotes"]
-    assert "alphaLookaheadChecked" not in answer
+    assert len(executions) == 17
+    assert answer["alphaLookaheadChecked"] == 8
+    assert answer["alphaLookaheadFlags"] == 0
 
 
-def test_walk_forward_does_not_check_its_runs_and_says_so(walk400, state, executions) -> None:
+def test_walk_forward_checks_its_best_variant_and_says_so(walk400, state, executions) -> None:
     script = 'k = int(params.get("k", 1))\ntrades = [{"entry_i": 0, "exit_i": k}]'
     answer = AlphaEngine().walkforward(
         script, walk400, {"k": "1,2"}, folds=2, options={"commission_pct": 0}
     )
-    # Each variant runs once over the whole window, whatever the number of folds.
-    assert len(executions) == 2
-    assert PLAIN_ONLY in answer["alphaNotes"]
+    # Each variant runs once over the whole window, whatever the number of folds. The best one runs
+    # once more, and then twice for its one entry bar.
+    assert len(executions) == 5
+    assert "Look-ahead was checked on one variant, the best over all bars" in answer["alphaNotes"]
 
 
 def test_a_rerun_that_fails_is_counted_as_an_error_not_as_a_flag(
