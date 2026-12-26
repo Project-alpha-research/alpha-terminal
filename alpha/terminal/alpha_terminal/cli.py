@@ -106,6 +106,7 @@ def _scan(args: argparse.Namespace) -> int:
         )
     if report.library is not None:
         print(report.library.notes()[0])
+        print(report.library.reads())
         print(UNIVERSE_NOTE)
     for sentence in [*report.skipped, *report.unwritten]:
         print(sentence)
