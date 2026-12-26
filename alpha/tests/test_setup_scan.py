@@ -204,7 +204,7 @@ def test_one_call_is_one_ledger_row_and_the_runs_table_names_its_kind() -> None:
     assert (row["costs"]["pct"], row["costs"]["from"]) == (0.1, "default")
     assert "Recorded as run 1, a look at 3 markets." in text
     frame = runs_frame([row])
-    assert frame["kind"].tolist() == [5]
+    assert frame["kind"].tolist() == [6]
     assert frame["bars_to"].tolist() == [20261207]
     assert headline_lines(row)[0].startswith("Last run: run 1, Setup scan, ")
 

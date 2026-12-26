@@ -29,7 +29,14 @@ TITLE = "Research runs"
 # A run number is a key, not a time: run n sits on RUN_EPOCH + n days.
 RUN_EPOCH = pd.Timestamp("2000-01-01")
 MAX_RUNS = 500
-KIND_CODES = {"run": 1, "montecarlo": 2, "walkforward": 3, "setup_lab": 4, "setup_scan": 5}
+KIND_CODES = {
+    "run": 1,
+    "montecarlo": 2,
+    "walkforward": 3,
+    "setup_lab": 4,
+    "panel": 5,
+    "setup_scan": 6,
+}
 TIMEFRAME_MINUTES = {"1m": 1, "1h": 60, "4h": 240, "1d": 1440, "1w": 10080}
 
 

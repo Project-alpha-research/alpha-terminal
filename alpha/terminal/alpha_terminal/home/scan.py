@@ -138,7 +138,7 @@ def scan(
             title="Home: markets read",
         )
     }
-    pacer = pacer or Pacer()  # one rate budget for the Home bars and the library
+    pacer = pacer or Pacer()  # one count of calls for the Home bars and the library
     cleaned, skipped = _read_bars(api, universe.markets, now, pacer)
     if not cleaned:
         raise ScanError("LSE gave no daily bars for any market. Check the terminal's data key.")

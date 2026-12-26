@@ -8,6 +8,7 @@ own error.
 
 It also reads the ledger for the earlier looks at the answer's market, puts the trial readings on
 the answer before the row is written (so the row keeps them), and writes their tested-run record.
+The price jumps and holes of the bars go on the answer at the same point, for the same reason.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from lse_terminal.backtest.contract import (
 
 from alpha_core import DataError
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, checks, run_store
+from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.datastore import store_frame
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.state import CallState, note
@@ -191,6 +193,21 @@ def _sharpe_range(state: CallState) -> dict:
     return {"alphaSharpeLow": low, "alphaSharpeHigh": high}
 
 
+def _add_data_flags(state: CallState, answer: BacktestResult | dict) -> None:
+    """Name the price jumps and the holes of the bars the test used, when they are daily."""
+    # The cleaner fills `dropped` only for daily bars. It judged the whole series, so a from/to
+    # window of a few bars around a weekend still counts as daily.
+    if not state.dropped or state.fed_candles is None:
+        return
+    trades = (state.stored_result or {}).get("trades", [])
+    counts, sentences = data_flags(
+        state.fed_candles, [(trade["entry_ts"], trade["exit_ts"]) for trade in trades]
+    )
+    flat(answer).update(counts)
+    for sentence in sentences:
+        note(sentence)
+
+
 def _add_trials(state: CallState, answer: BacktestResult | dict, market: str, own_key: str) -> None:
     """Put the trial readings on the answer."""
     try:
@@ -252,6 +269,8 @@ def record(
         data, problem = [], failure
     key = look_key(run_pin_hash(script), [d["sha256"] for d in data], options)
     if answer is not None:
+        # Before the trials: they write the notes on the answer.
+        _add_data_flags(state, answer)
         market = _market(parse_run_pin(script), symbol, timeframe)
         _add_trials(state, answer, market, key)
     row: dict = {}

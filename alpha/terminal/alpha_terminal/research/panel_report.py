@@ -1,0 +1,148 @@
+"""The words and the flat readings of a panel reading.
+
+Why it is built this way: `panel_test` runs and records the look; what the result says about it is
+kept here, so a change of wording never touches the run or the ledger. Nothing here calculates a
+return and nothing decides anything.
+"""
+
+from __future__ import annotations
+
+import pandas as pd
+
+from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT as COMMISSION_PCT
+from alpha_terminal.engine.split import MIN_BARS
+from alpha_terminal.home.bars import DAY_DEFINITION
+from alpha_terminal.research import panel_stats
+
+_NO_FILLS = "A panel reading: no order fills were simulated."
+_FIXED_NOTES = (
+    "Stock lists hold survivors only: delisted names are absent.",
+    "The markets are today's list, not the list that existed on each past day.",
+    "The history is the plan's 120-month window.",
+    "Rank correlation and the three thirds are before costs. The two figures a year are after a "
+    f"commission of {COMMISSION_PCT:.2f}% a side on each name replaced; top third minus all "
+    "markets leaves the all-markets figure uncharged.",
+    DAY_DEFINITION,
+    _NO_FILLS,
+)
+
+
+def notes_of(whole: dict, skipped: int, looked: dict, look_notes: list[str]) -> list[str]:
+    notes = list(_FIXED_NOTES)
+    periods = whole["periods"]
+    if skipped:
+        notes.append(
+            f"{skipped} rebalance days were skipped: fewer than {panel_stats.MIN_MARKETS} "
+            "markets had a factor value and a return."
+        )
+    if periods and not whole["ic_days"]:
+        notes.append(
+            "The rank correlation is not defined on any day because the factor does not vary "
+            "across markets."
+        )
+    if not periods:
+        notes.append("No day had enough markets, so no reading was made.")
+    elif periods < MIN_BARS:
+        notes.append(f"Only {periods} periods: its numbers say little.")
+    return notes + look_notes
+
+
+def readings_of(
+    call: dict,
+    whole: dict,
+    parts: dict,
+    per_year: float,
+    skipped: int,
+    split: pd.Timestamp | None,
+    looked: dict,
+) -> dict:
+    panel = {
+        "Name": call["name"],
+        "Horizon": call["horizon"],
+        "Markets": call["markets"],
+        "Days": call["days"],
+        "FirstDay": call["first"],
+        "LastDay": call["last"],
+        "CostPct": COMMISSION_PCT,
+        "PeriodsPerYear": per_year,
+        "Periods": whole["periods"],
+        "DaysSkipped": skipped,
+        "IcDays": whole["ic_days"],
+        "IcMean": whole["ic_mean"],
+        "IcStd": whole["ic_std"],
+        "IcPositiveShare": whole["ic_positive"],
+        "TopMeanPct": whole["top"],
+        "MidMeanPct": whole["mid"],
+        "BottomMeanPct": whole["bottom"],
+        "AllMeanPct": whole["all"],
+        "Turnover": whole["turnover"],
+        "TopReturnPerYearPct": whole["top_year"],
+        "TopMinusAllPerYearPct": whole["spread_year"],
+        "Sharpe": whole["sharpe"],
+        "SplitDate": "" if split is None else f"{split:%Y-%m-%d}",
+        "LookaheadChecked": looked["checked"],
+        "LookaheadFlags": looked["flags"],
+        "LookaheadErrors": looked["errors"],
+    }
+    for side, figures in parts.items():
+        panel[f"{side}Periods"] = figures["periods"]
+        panel[f"{side}IcMean"] = figures["ic_mean"]
+        panel[f"{side}TopReturnPerYearPct"] = figures["top_year"]
+        panel[f"{side}TopMinusAllPerYearPct"] = figures["spread_year"]
+    return {
+        **{f"alphaPanel{key}": value for key, value in panel.items()},
+        "alphaCostsOn": 1,
+        "alphaCostPct": COMMISSION_PCT,
+        "alphaCostFrom": "default",
+        "alphaDataHash": call["data_hash"],
+        "alphaScriptHash": call["script_hash"],
+    }
+
+
+def _side(readings: dict, side: str) -> str:
+    key = f"alphaPanel{side}"
+    return (
+        f"rank correlation {readings[key + 'IcMean']:.3f}, "
+        f"top third {readings[key + 'TopReturnPerYearPct']:+.1f}% a year, "
+        f"top minus all {readings[key + 'TopMinusAllPerYearPct']:+.1f}% a year "
+        f"({readings[key + 'Periods']} periods)"
+    )
+
+
+def text_of(call: dict, readings: dict, notes: list[str]) -> str:
+    r = {key.removeprefix("alphaPanel"): value for key, value in readings.items()}
+    first, last, split, h = call["first"], call["last"], r["SplitDate"], call["horizon"]
+    skipped = f" {r['DaysSkipped']} days skipped." if r["DaysSkipped"] else ""
+    if split:
+        parts = (
+            f"Earlier part ({first} to {split}): {_side(readings, 'Earlier')}. "
+            f"Recent part ({split} to {last}): {_side(readings, 'Recent')}."
+        )
+    else:
+        parts = f"Earlier part only: {_side(readings, 'Earlier')}."
+    counted = (
+        f"Counted as one try at {call['market']} (run {readings['alphaRunId']}; "
+        f"{readings['alphaTrialCount']} tries so far)."
+        if readings["alphaRunId"]
+        else "Not recorded; not counted as a try."
+    )
+    lines = [
+        f"Panel test: {call['name']}. {call['markets']} {call['asset_class']} markets, "
+        f"{call['days']} UTC days ({first} to {last}). Stock lists hold survivors only.",
+        f"Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
+        f"{h} days later. Every {h}th day, so periods do not overlap. "
+        f"Commission {COMMISSION_PCT:.2f}% a side.",
+        f"Rank correlation of factor with the next return: mean {r['IcMean']:.3f}, "
+        f"spread {r['IcStd']:.3f}, above 0 on {r['IcPositiveShare']:.0%} of {r['IcDays']} days."
+        f"{skipped}",
+        f"Return per period before costs: top third {r['TopMeanPct']:+.2f}%, "
+        f"middle third {r['MidMeanPct']:+.2f}%, bottom third {r['BottomMeanPct']:+.2f}%, "
+        f"all markets {r['AllMeanPct']:+.2f}%.",
+        f"Top third replaces {r['Turnover']:.0%} of its names each period. After costs: "
+        f"top third {r['TopReturnPerYearPct']:+.1f}% a year; "
+        f"top third minus all markets {r['TopMinusAllPerYearPct']:+.1f}% a year.",
+        parts,
+        *(note for note in notes if note not in _FIXED_NOTES),
+        f"{_NO_FILLS} {counted}",
+    ]
+    return "\n".join(lines)

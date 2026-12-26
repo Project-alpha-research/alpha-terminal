@@ -19,6 +19,7 @@ import pandas as pd
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 from alpha_terminal.engine.costs import cost_pct
+from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.ledger import LedgerError, append_row
 from alpha_terminal.engine.state import call
 from alpha_terminal.setup_lab.controls import (
@@ -121,6 +122,12 @@ def horizon_figures(
         range=(float(low), float(high)),
     )
     return row
+
+
+def _spans(ts: np.ndarray, matches: list[int], horizons: Sequence[int]) -> list[tuple[int, int]]:
+    """Each match as a trade: the next bar to the close of the longest horizon it has in full."""
+    longest = {p: max((h for h in horizons if p + h < len(ts)), default=0) for p in matches}
+    return [(int(ts[p + 1]), int(ts[p + h])) for p, h in longest.items() if h]
 
 
 def _look_key(df: pd.DataFrame, data: dict) -> str:
@@ -248,6 +255,7 @@ def setup_lab(
             for h in horizons
         },
     }
-    data["notes"] = [*state.notes, *_facts(data)]
+    _, flagged = data_flags(df, _spans(ts, matches, horizons))
+    data["notes"] = [*state.notes, *flagged, *_facts(data)]
     record("setup_lab", data, len(horizons), {"horizons": list(horizons)}, _look_key(df, data))
     return SetupLabResult(text=render(data), data=data)
