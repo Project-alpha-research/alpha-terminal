@@ -121,6 +121,17 @@ def test_an_answer_of_the_wrong_length_is_a_rule_error() -> None:
     assert "First error, on A: The rule gave 5 answers for 40 bars" in text
 
 
+def test_an_error_only_pandas_raises_skips_the_market_and_the_rest_is_scanned() -> None:
+    def too_many_indexers(df: pd.DataFrame) -> pd.Series:
+        return df.iloc[0, 0, 0] if df.close.iloc[0] == BROKEN_CLOSE else rule(df)
+
+    fill(four_markets())
+    text = str(scan_setup(too_many_indexers))
+    assert "TODAY 2026-12-07 close 100, 0 bars ago" in text
+    assert "Markets read: 3. Skipped: 1 where the rule raised an error." in text
+    assert "First error, on BROKEN: Too many indexers (IndexingError)." in text
+
+
 def test_a_bars_file_that_cannot_be_read_is_counted_and_the_rest_is_scanned(state: Path) -> None:
     fill({"A": market(39), "B": market(39), "C": market(39)})
     (state / "bars" / "A.csv.gz").write_bytes(b"not gzip")

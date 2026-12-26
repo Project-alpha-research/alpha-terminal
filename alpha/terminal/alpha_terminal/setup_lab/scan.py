@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from pandas.errors import DataError, IndexingError, InvalidIndexError, SpecificationError
 
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.research.bars_store import BarsStoreError, index, stored_bars
@@ -31,6 +32,7 @@ VOLUME_BARS = 20
 ERROR_CHARS = 200
 EMPTY = "The bars library is empty: run alpha-terminal scan to fill it, then ask again."
 # What a rule written by hand can raise. An interrupt or an exit is not in it and stops the scan.
+# The last four are pandas' own: they derive from Exception alone, so no built-in kind covers them.
 RULE_ERRORS = (
     ArithmeticError,
     AssertionError,
@@ -41,6 +43,10 @@ RULE_ERRORS = (
     RuntimeError,
     TypeError,
     ValueError,
+    DataError,
+    IndexingError,
+    InvalidIndexError,
+    SpecificationError,
 )
 
 
