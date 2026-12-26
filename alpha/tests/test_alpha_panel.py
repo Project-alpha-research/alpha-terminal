@@ -16,6 +16,7 @@ import alpha_terminal
 import lse_terminal
 import pytest
 from alpha_terminal.alpha_panel import ToolsError, load_tools
+from alpha_terminal.cli import main
 from alpha_terminal.launcher import build_app
 from fastapi.testclient import TestClient
 
@@ -116,6 +117,22 @@ def test_every_function_the_rules_name_has_an_entry() -> None:
     assert {f.__name__ for f in named} == {"sweep", "setup_lab", "load_bars", "panel_test"}
     calls = [t.call for t in load_tools() if not t.call.startswith("page:")]
     assert named <= {pkgutil.resolve_name(call) for call in calls}
+
+
+def test_every_command_has_an_entry(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    commands = re.search(r"\{([\w,-]+)\}", capsys.readouterr().out)[1].split(",")
+    assert "seed-library" in commands
+    # The entry of a command carries its name; only the report command has a longer one.
+    wanted = {"report-pages" if name == "report" else name for name in commands}
+    assert wanted <= {t.id for t in load_tools()}
+
+
+def test_the_library_prompt_names_the_command_that_writes_the_pages() -> None:
+    tool = next(t for t in load_tools() if t.id == "seed-library")
+    assert pkgutil.resolve_name(tool.call) is main
+    assert "main from alpha_terminal.cli with ['seed-library']" in tool.prompt
 
 
 @pytest.mark.parametrize(
