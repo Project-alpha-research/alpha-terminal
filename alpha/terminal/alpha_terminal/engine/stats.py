@@ -232,3 +232,27 @@ def honest_stats(
         ann = _annual_return(capital, final_equity, len(eq), per_year)
         stats["extended"] = _extended(trades, eq, rets, per_year, dd_pct, ann, bars_in_market)
     return _finite(stats)
+
+
+def curve_figures(
+    equity_curve: list[list[float]], capital: float, final_equity: float
+) -> tuple[float, float, float]:
+    """Return a year (%), Sharpe and worst fall (%) of a curve that is not the run's own.
+
+    The functions are those of `honest_stats`, but nothing goes into the call state: the ledger
+    records the strategy's returns there, and a second curve must not replace them.
+    """
+    ts = _times(equity_curve)
+    eq = np.array([e for _, e in equity_curve], dtype="float64")
+    per_year = measured_bars_per_year(ts)
+    rets = _returns(eq, ts)
+    per_bar = _per_bar_sharpe(rets)
+    sharpe = 0.0 if per_bar is None or per_year is None else per_bar * math.sqrt(per_year)
+    return annual_return(capital, final_equity, len(eq), per_year), sharpe, _drawdown(eq)[1]
+
+
+def annual_return(capital: float, final_equity: float, n: int, per_year: float | None) -> float:
+    """`_annual_return` for a figure worked out beside the run: a huge gain over a very short
+    window is infinity here, which the caller reports, and never an OverflowError."""
+    with np.errstate(over="ignore"):
+        return float(_annual_return(capital, np.float64(final_equity), n, per_year))
