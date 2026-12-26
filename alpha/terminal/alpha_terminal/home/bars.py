@@ -175,12 +175,36 @@ def clean_daily_bars(raw: pd.DataFrame, asset_class: str, now: datetime) -> Clea
     return CleanBars(frame=frame, findings=findings, dropped=dropped)
 
 
+@dataclass(frozen=True)
+class Fault:
+    """A gap (`day` is the last bar before it, `size` its days) or a jump (`day` is the day of the
+    new close, `size` the change as a fraction)."""
+
+    day: pd.Timestamp
+    size: float
+
+
+def gaps_and_jumps(frame: pd.DataFrame) -> tuple[list[Fault], list[Fault]]:
+    """Every gap and every jump in cleaned daily bars, oldest first, on any market.
+
+    The one place that holds the rule: Home, the engine and Setup Lab all read it here. Which
+    markets a jump is worth a flag on is the caller's choice.
+    """
+    steps = frame.index.to_series().diff()
+    wide = steps > pd.Timedelta(days=GAP_DAYS)
+    moves = frame["close"].pct_change()
+    gaps = [Fault(end - step, step.days) for end, step in steps[wide].items()]
+    jumps = [Fault(day, float(move)) for day, move in moves[moves.abs() > JUMP].items()]
+    return gaps, jumps
+
+
 def _shape_findings(frame: pd.DataFrame, asset_class: str) -> int:
     """Faults that are reported and left in the bars: holes, jumps and too little history."""
     found = 0
-    if (frame.index.to_series().diff() > pd.Timedelta(days=GAP_DAYS)).any():
+    gaps, jumps = gaps_and_jumps(frame)
+    if gaps:
         found |= GAP
-    if asset_class in ("stock", "etf") and (frame["close"].pct_change().abs() > JUMP).any():
+    if asset_class in ("stock", "etf") and jumps:
         found |= JUMP_FOUND
     if len(frame) < MIN_BARS:
         found |= SHORT
