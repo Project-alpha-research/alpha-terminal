@@ -1,6 +1,7 @@
-"""The text of a Setup Lab result, short enough for the assistant to quote whole.
+"""The text of a Setup Lab result or a setup scan, short enough for the assistant to quote whole.
 
 Every horizon gets its row, also an empty one, so a poor horizon cannot be left out by shortening.
+A scan is cut by whole markets, never by a poor figure, and says how many it left out.
 It only formats: every figure is worked out before it gets here. The page of a saved Setup Lab idea
 uses the same sentences (`alpha_terminal.reports.setup_page`).
 """
@@ -11,6 +12,9 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, RANDOM_DRAWS
+
+MAX_MARKETS = 25
+SCAN_CHARS = 3000
 
 
 def _day(ts: int) -> str:
@@ -82,3 +86,67 @@ def render(data: dict) -> str:
     )
     lines.append(f"{recorded} {random_dates_line(data['seed'])}")
     return "\n".join(lines)
+
+
+def _part(part: dict) -> str:
+    return f"{percent(part['mean'])} n={part['n']}"
+
+
+def _match_lines(match: dict) -> str:
+    since, past = match["bars_since"], match["past"]
+    ago = "1 bar ago" if since == 1 else f"{since} bars ago"
+    line = f"{match['symbol']} {_day(match['ts'])} close {match['close']:.7g}, {ago}\n  "
+    if isinstance(past, str):
+        return line + past
+    return line + (
+        f"n={past['n']} mean {percent(past['mean'])} random {percent(past['random_mean'])} "
+        f"({_part(past['earlier'])} | {_part(past['recent'])})"
+    )
+
+
+def _skipped(data: dict) -> str:
+    reasons = [
+        (data["short"], "with too few bars"),
+        (data["rule_errors"], "where the rule raised an error"),
+        (
+            data["unreadable"],
+            "with a bars file that cannot be read (run alpha-terminal scan to write it)",
+        ),
+    ]
+    return ", ".join(f"{count} {reason}" for count, reason in reasons if count) or "none"
+
+
+def render_scan(data: dict) -> str:
+    within, matches, read = data["within"], data["matches"], data["markets"]
+    where = "the newest completed bar"
+    if within:
+        where += f" or up to {within} bar{'s' if within > 1 else ''} before it"
+    head = [
+        f'Setup scan "{data["name"][:60]}": {len(matches)} of {read} markets match on {where}. '
+        "UTC days.",
+    ]
+    if matches:
+        head.append(
+            f"Under each: earlier matches n, mean {data['horizon']} bars later after costs of "
+            f"{data['commission_pct']:.2f}% a side ({data['commission_from']}), mean of random "
+            "dates (earlier years | recent years)."
+        )
+    tail = [f"Markets read: {read}. Skipped: {_skipped(data)}."]
+    if data["first_error"]:
+        tail.append(f"First error, on {data['first_error']}")
+    tail += [
+        f"Library's last day: {data['last_day']}; survivors only.",
+        "A match is a reading, not a signal to buy.",
+        *data["notes"],
+    ]
+    if data["run_id"]:
+        tail.append(f"Recorded as run {data['run_id']}, a look at {read} markets.")
+    shown = [_match_lines(match) for match in matches[:MAX_MARKETS]]
+    while True:
+        left = len(matches) - len(shown)
+        words = "market matches and is" if left == 1 else "markets match and are"
+        more = [f"{left} more {words} not shown."] if left else []
+        text = "\n".join([*head, *shown, *more, *tail])
+        if len(text) < SCAN_CHARS or not shown:
+            return text
+        shown.pop()

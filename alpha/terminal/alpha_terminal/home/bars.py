@@ -39,6 +39,8 @@ from alpha_terminal.terminal_api import TerminalApi
 # The plan allows 60 calls a minute for the owner's key, and the terminal itself (the chart, the
 # widgets) uses the same key. The scan keeps to 40 so the owner's screen still loads.
 CALLS_PER_MINUTE = 40
+# The most rows one request gives; the plan's 120 months of daily bars are fewer.
+ALL_BARS = 5000
 # Shorter than this, no reading is made. The crash flag needs more (504 bars, 730 for crypto) and
 # stays empty until it has them.
 MIN_BARS = 300
@@ -85,7 +87,11 @@ def bars_per_month(asset_class: str) -> int:
 
 
 class Pacer:
-    """Keeps calls to at most `calls_per_minute` in any 60 seconds."""
+    """Keeps calls to at most `calls_per_minute` in any 60 seconds.
+
+    With `rest_after`, a call that took longer than that many seconds is followed by a wait as long
+    as the call: a slow answer says the owner's own pages are waiting for the same terminal.
+    """
 
     def __init__(
         self,
@@ -93,18 +99,40 @@ class Pacer:
         *,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        rest_after: float | None = None,
     ) -> None:
         self._limit = calls_per_minute
         self._clock = clock
         self._sleep = sleep
+        self._rest_after = rest_after
+        self._rest = 0.0
         self._calls: deque[float] = deque()
 
+    def at(self, calls_per_minute: int, *, rest_after: float | None = None) -> Pacer:
+        """A pacer with another rate that still counts the calls this one made."""
+        other = Pacer(calls_per_minute, clock=self._clock, sleep=self._sleep, rest_after=rest_after)
+        other._calls = self._calls
+        return other
+
     def wait(self) -> None:
+        if self._rest:
+            self._sleep(self._rest)
+            self._rest = 0.0
         self._forget_old()
-        if len(self._calls) >= self._limit:
-            self._sleep(max(0.0, _WINDOW_SECONDS - (self._clock() - self._calls[0])))
-            self._calls.popleft()
+        # More than one too many when the calls before were made at a higher rate (`at`).
+        too_many = len(self._calls) - self._limit + 1
+        if too_many > 0:
+            last_to_leave = self._calls[too_many - 1]
+            self._sleep(max(0.0, _WINDOW_SECONDS - (self._clock() - last_to_leave)))
+            for _ in range(too_many):
+                self._calls.popleft()
         self._calls.append(self._clock())
+
+    def done(self) -> None:
+        """The call that `wait` let through has ended."""
+        took = self._clock() - self._calls[-1]
+        if self._rest_after is not None and took > self._rest_after:
+            self._rest = took
 
     def _forget_old(self) -> None:
         now = self._clock()
@@ -112,13 +140,18 @@ class Pacer:
             self._calls.popleft()
 
 
-def fetch_daily_bars(api: TerminalApi, symbol: str, pacer: Pacer) -> pd.DataFrame:
-    """All the history in one call (at most 5000 rows), in the order the terminal sent it."""
+def fetch_daily_bars(
+    api: TerminalApi, symbol: str, pacer: Pacer, *, limit: int = ALL_BARS
+) -> pd.DataFrame:
+    """The newest `limit` bars in one call, in the order the terminal sent them."""
     pacer.wait()
-    answer = api.get(
-        "/api/candles",
-        {"provider": "lse", "symbol": symbol, "timeframe": "1d", "limit": 5000},
-    )
+    try:
+        answer = api.get(
+            "/api/candles",
+            {"provider": "lse", "symbol": symbol, "timeframe": "1d", "limit": limit},
+        )
+    finally:
+        pacer.done()
     candles = answer.get("candles") or []
     if not candles:
         return pd.DataFrame(columns=_COLUMNS, dtype=float, index=pd.DatetimeIndex([]))

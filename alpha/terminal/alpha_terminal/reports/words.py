@@ -31,6 +31,7 @@ KIND_WORDS = {
     "montecarlo": "Monte Carlo",
     "walkforward": "Walk-forward",
     "setup_lab": "Setup Lab",
+    "setup_scan": "Setup scan",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"
