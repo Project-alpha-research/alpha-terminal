@@ -2,19 +2,22 @@
 
 Why it is built this way: the records are data that ships with the product, read with pydantic
 (`extra="forbid"`) so a misspelt key or a bad value is a bug found at once, never a silent gap.
-A record is a starting map and tests nothing, so this module reads files and writes text only; the
-`seed-library` command puts the pages in the strategy workspace, which is the one place both the
-IDE's file tree and the assistant's `read_workspace_file` can see.
+A record is a starting map and tests nothing by itself, so this module reads files and writes text
+only. A record may carry code in a `[run]` table; here that code is parsed and never run (`find.py`
+runs it, by name). The `seed-library` command puts the pages in the strategy workspace, which is the
+one place both the IDE's file tree and the assistant's `read_workspace_file` can see.
 """
 
 from __future__ import annotations
 
+import ast
 import re
 import tomllib
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 LIBRARY_DIR = Path(__file__).parent / "library"
 PUBLISHED_DIR = LIBRARY_DIR / "published"
@@ -53,6 +56,55 @@ class ImportedFacts(_Frozen):
     sample_end: int | None
 
 
+class Run(_Frozen):
+    """How a record is run: its exact rule, the tool that runs it, and the code that tool takes."""
+
+    rule: str
+    differs: str
+    run_with: Literal["setup_lab", "panel_test", "sweep"]
+    code: str
+    data_held: Literal["yes", "partly", "no"]
+    data_note: str
+    markets: list[str] = []
+    warmup: int = Field(default=0, ge=0)
+    horizon: int | None = Field(default=None, ge=1)
+
+    @model_validator(mode="after")
+    def _code_has_what_its_tool_takes(self) -> Run:
+        try:
+            tree = ast.parse(self.code)
+        except (SyntaxError, ValueError) as error:
+            raise ValueError(f"its code does not parse: {error}") from None
+        if self.run_with == "sweep":
+            if not _assigns(tree, "trades"):
+                raise ValueError("its code must assign the name trades, because sweep reads it")
+            return self
+        name = {"setup_lab": "rule", "panel_test": "factor"}[self.run_with]
+        if not any(isinstance(node, ast.FunctionDef) and node.name == name for node in tree.body):
+            raise ValueError(
+                f"its code must define a function named {name}, because {self.run_with} calls it"
+            )
+        return self
+
+
+def _script_level(node: ast.AST) -> Iterator[ast.AST]:
+    # A name set inside a function or a class never reaches the script, so those are not entered.
+    for child in ast.iter_child_nodes(node):
+        if not isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            yield child
+            yield from _script_level(child)
+
+
+def _assigns(tree: ast.Module, name: str) -> bool:
+    return any(
+        isinstance(part, ast.Name) and part.id == name and isinstance(part.ctx, ast.Store)
+        for node in _script_level(tree)
+        if isinstance(node, ast.Assign)
+        for target in node.targets
+        for part in ast.walk(target)
+    )
+
+
 class Record(_Frozen):
     id: str
     name: str
@@ -69,6 +121,7 @@ class Record(_Frozen):
     notes: str = ""
     tier: Literal["checked", "imported"] = "checked"
     imported: ImportedFacts | None = None
+    run: Run | None = None
 
     @field_validator("id")
     @classmethod
@@ -163,8 +216,22 @@ def library_page(record: Record) -> str:
         parts.append("Tier: hand-checked.")
     else:
         parts += ["Tier: imported, not hand-checked.", _attribution(record.imported)]
-    parts += [_LSE_LINE, _START]
+    parts.append(_LSE_LINE)
+    if record.run is not None:
+        parts += _run_lines(record.id, record.run)
+    parts.append(_START)
     return "\n\n".join(parts) + "\n"
+
+
+def _run_lines(record_id: str, run: Run) -> list[str]:
+    return [
+        "## Run it",
+        f"Rule: {run.rule}",
+        f"What differs from the source: {run.differs}",
+        f"Data held: {run.data_held}. {run.data_note}",
+        "In run_python: `from alpha_terminal.ideas.find import run_idea`, then "
+        f'`print(run_idea("{record_id}"))`',
+    ]
 
 
 def _attribution(facts: ImportedFacts) -> str:

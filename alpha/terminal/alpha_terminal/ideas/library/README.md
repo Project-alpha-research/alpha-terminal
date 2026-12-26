@@ -1,7 +1,7 @@
 # The seed library of published ideas
 
 This folder holds ALPHA's starting map of published ideas, as data that ships with the product. A record
-tests nothing and writes no ledger row. `alpha-terminal seed-library` writes each record as a short page into
+tests nothing by itself and writes no ledger row. `alpha-terminal seed-library` writes each record as a short page into
 the strategy workspace, folder `alpha-library/`, where the IDE's file tree shows it and the assistant reads it.
 
 `published/` holds 28 hand-checked records (`tier = "checked"`). Each names a paper, states its idea and its
@@ -16,6 +16,12 @@ The two tiers never mix, and an imported record is not hand-checked.
 Every sentence in a record is in our own words: a paper's abstract or description text is not copied, so a
 record is a map to the paper and never a replacement for reading it. A record is a starting point, not
 evidence; the evidence is a test written from it and its entry in the ledger.
+
+A record may hold a `[run]` table: its exact rule, what our version does in another way than the source, what
+data we hold for it, and the code for one of `setup_lab`, `panel_test` or `sweep`. Loading a record parses that
+code and never runs it. `alpha_terminal.ideas.find` has the two calls that use it: `find_ideas("price only")`
+lists the ideas that fit and which were tried, and `run_idea("moving-average-trend")` runs one; the tool that
+runs it writes the ledger row. `alpha/tests/test_ideas_find.py` runs the code of every record that has some.
 
 The command that imported the catalogue is not carried, so the "Refresh" paragraph in `imported/osap/README.md`
 is history and the 212 records are fixed at release 2026.10.

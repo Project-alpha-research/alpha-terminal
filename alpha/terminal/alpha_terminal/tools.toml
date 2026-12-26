@@ -316,6 +316,14 @@ prompt = "Would I have noticed a small edge in my newest backtest? Print can_it_
 call = "alpha_terminal.can_it_see:can_it_see"
 
 [[tool]]
+id = "position-size"
+group = "Trade plan"
+name = "Position size"
+what = "Says how many shares fit your account, entry and stop, and what a price gap beyond the stop would cost."
+prompt = "How many shares can I buy with 5,000 dollars, entry 100, stop 96, 1% risk? Use position_size from alpha_terminal.sizing."
+call = "alpha_terminal.sizing:position_size"
+
+[[tool]]
 id = "my-ideas"
 group = "Follow it"
 name = "My tested ideas"
