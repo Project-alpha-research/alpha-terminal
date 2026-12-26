@@ -1,6 +1,7 @@
-"""The text of a Setup Lab result or a setup scan, short enough for the assistant to quote whole.
+"""The text of each Setup Lab answer, short enough for the assistant to quote whole.
 
 Every horizon gets its row, also an empty one, so a poor horizon cannot be left out by shortening.
+Every slice with a match gets its line in the fixed order, never by size, for the same reason.
 A scan is cut by whole markets, never by a poor figure, and says how many it left out.
 It only formats: every figure is worked out before it gets here.
 """
@@ -13,6 +14,13 @@ from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, RANDOM_DRAWS
 
 MAX_MARKETS = 25
 SCAN_CHARS = 3000
+# The questions of a slice in as few letters as keep it clear: 27 lines must fit in one answer.
+SHORT_NAMES = {
+    "weekday": "",
+    "fall from the 60-bar high": "fall ",
+    "gap at the open": "gap ",
+    "bars since the last match": "last match ",
+}
 
 
 def _day(ts: int) -> str:
@@ -37,10 +45,13 @@ def _row_lines(horizon: int, row: dict) -> list[str]:
     ]
 
 
-def render(data: dict) -> str:
+def _costs(data: dict) -> str:
     pct = data["commission_pct"]
     source = "default" if data["commission_from"] == "default" else "as sent"
-    costs = f"{pct:.2f}% a side ({source})" + ("" if pct > 0 else ", not after costs")
+    return f"{pct:.2f}% a side ({source})" + ("" if pct > 0 else ", not after costs")
+
+
+def render(data: dict) -> str:
     lines = [
         f"Setup Lab: {data['symbol']} daily bars {_day(data['bars_from'])} to "
         f"{_day(data['bars_to'])} ({data['bar_count']} bars). "
@@ -51,7 +62,7 @@ def render(data: dict) -> str:
     lines.append(
         f"Matches: {data['match_days']} bars met the rule; {len(data['match_bars'])} separate "
         f"matches (a bar within {CLUSTER_GAP_BARS} bars of the previous one joins it). "
-        f"Entry: next bar's open. Costs: {costs}."
+        f"Entry: next bar's open. Costs: {_costs(data)}."
     )
     for horizon, row in data["horizons"].items():
         lines += _row_lines(horizon, row)
@@ -130,3 +141,73 @@ def render_scan(data: dict) -> str:
         if len(text) < SCAN_CHARS or not shown:
             return text
         shown.pop()
+
+
+def _slice_name(question: str, label: str) -> str:
+    return SHORT_NAMES.get(question, f"{question} ") + label
+
+
+def _slice_line(row: dict) -> str:
+    def bare(value: float | None) -> str:
+        return _pct(value).rstrip("%")
+
+    earlier, recent = row["earlier"], row["recent"]
+    return (
+        f"{_slice_name(row['question'], row['label'])} | "
+        f"{row['n']} {bare(row['mean'])} {bare(row['ordinary'])} | "
+        f"{bare(earlier['mean'])} {earlier['n']}, {bare(recent['mean'])} {recent['n']} | "
+        f"{row['p']:.4f} {row['corrected_p']:.3f}"
+    )
+
+
+def _label_lines(data: dict) -> list[str]:
+    """What the table does not hold: slices without a match, and matches without a label."""
+    questions, rows = data["questions"], data["slices"]
+    shown = {(row["question"], row["label"]) for row in rows}
+    empty = [
+        _slice_name(question, label)
+        for question, labels in questions.items()
+        for label in labels
+        if (question, label) not in shown
+    ]
+    labels = [match["labels"] for match in data["matches"]]
+    unknown = {question: sum(row[question] is None for row in labels) for question in questions}
+    missing = [f"{question} {count}" for question, count in unknown.items() if count]
+    return [
+        *([f"No match in: {', '.join(empty)}."] if empty else []),
+        *([f"Matches with a label not known yet: {', '.join(missing)}."] if missing else []),
+        *([] if "volume" in questions else ["Volume is left out: this market reports none."]),
+    ]
+
+
+def render_when(data: dict) -> str:
+    horizon, recent = data["horizon"], data["too_recent"]
+    later = "1 bar later" if horizon == 1 else f"{horizon} bars later"
+    count = len(data["matches"])
+    lines = [
+        f"{data['symbol']} daily {_day(data['bars_from'])} to {_day(data['bars_to'])}: "
+        f"{count} match{'' if count == 1 else 'es'}, mean {_pct(data['mean'])} {later}; "
+        f"all {data['usable']} usable bars {_pct(data['usable_mean'])}."
+        + (
+            f" {recent} more {'match is' if recent == 1 else 'matches are'} too recent."
+            if recent
+            else ""
+        ),
+        *data["notes"],
+        *([data["bars_note"]] if data["bars_note"] else []),
+        "slice | n, mean %, ordinary % | earlier % n, recent % n | p, corrected p",
+        *(_slice_line(row) for row in data["slices"]),
+        *_label_lines(data),
+        f"{len(data['slices'])} slices were looked at. By luck alone about 1 in 20 has a p under "
+        "0.05. The corrected p counts all of them.",
+        "The slices overlap: one effect can show in several.",
+    ]
+    if horizon > CLUSTER_GAP_BARS:
+        lines.append("Matches can overlap at this horizon, so the p values are too small.")
+    lines.append(
+        "Ordinary: all usable bars of the slice. Recent: the last third of the time. "
+        f"UTC days with extended hours; survivors only. Costs: {_costs(data)}."
+    )
+    if data["run_id"]:
+        lines.append("Recorded; each slice counts as one try.")
+    return "\n".join(lines)

@@ -63,7 +63,7 @@ def forward_returns(df: pd.DataFrame, warmup: int, horizon: int, pct: float) -> 
         ) from None
 
 
-def _lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, matches: list[int]) -> dict:
+def check_lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, matches: list[int]) -> dict:
     """Rerun the rule with the later bars removed, at cut points spread over the matches."""
     picks = np.linspace(0, len(matches) - 1, min(CUTS, len(matches))).round().astype(int)
     found: dict = {"checked": 0, "flags": [], "errors": 0}
@@ -83,6 +83,12 @@ def _part(returns: np.ndarray) -> dict:
     return {"n": len(returns), "mean": float(returns.mean()) if len(returns) else None}
 
 
+def split_parts(ts: np.ndarray, matches: np.ndarray, own: np.ndarray) -> dict:
+    """The split reading: the last third of the bars' own time, by the entry bar."""
+    earlier = ts[matches + 1] < ts[0] + (ts[-1] - ts[0]) * 2 / 3
+    return {"earlier": _part(own[earlier]), "recent": _part(own[~earlier])}
+
+
 def horizon_figures(
     ts: np.ndarray, matches: list[int], eligible: tuple[Any, Any], horizon: int, seed_text: str
 ) -> dict:
@@ -91,8 +97,6 @@ def horizon_figures(
     complete = np.array([p for p in matches if p < len(ts) - horizon], dtype=np.int64)
     n = len(complete)
     own = returns[complete - positions[0]] if n else np.array([])
-    # The split reading: the last third of the bars' own time, by the entry bar.
-    earlier = ts[complete + 1] < ts[0] + (ts[-1] - ts[0]) * 2 / 3
     row = {
         "n": n,
         "too_recent": len(matches) - n,
@@ -102,8 +106,7 @@ def horizon_figures(
         "random_mean": None,
         "diff": None,
         "range": None,
-        "earlier": _part(own[earlier]),
-        "recent": _part(own[~earlier]),
+        **split_parts(ts, complete, own),
         "overlap": bool(np.any(np.diff(complete) < horizon)),
     }
     if not n:
@@ -130,16 +133,8 @@ def _spans(ts: np.ndarray, matches: list[int], horizons: Sequence[int]) -> list[
     return [(int(ts[p + 1]), int(ts[p + h])) for p, h in longest.items() if h]
 
 
-def _look_key(df: pd.DataFrame, data: dict) -> str:
+def look_key(df: pd.DataFrame, settings: list) -> str:
     """One identity per look: the same market, bars, matches and settings are the same try."""
-    settings = [
-        data["symbol"],
-        data["match_bars"],
-        list(data["horizons"]),
-        data["commission_pct"],
-        data["warmup"],
-        data["seed"],
-    ]
     digest = hashlib.sha256(json.dumps(settings).encode())
     digest.update(df["ts"].to_numpy(dtype=np.int64).tobytes())
     digest.update(df["close"].to_numpy(dtype=np.float64).tobytes())
@@ -182,8 +177,23 @@ def record(kind: str, data: dict, variants: int, options: dict, look_key: str | 
         )
 
 
-def _facts(data: dict) -> list[str]:
-    """The plain facts of each horizon, then what the look-ahead check saw."""
+def lookahead_facts(check: dict) -> list[str]:
+    """What `check_lookahead` saw, in sentences; none when it saw nothing."""
+    facts = [
+        f"Look-ahead suspected at bar {t}: the rule gave a different answer when later bars "
+        "were removed (a rule that reads the clock or random numbers does this too)."
+        for t in check["flags"]
+    ]
+    if check["errors"]:
+        facts.append(
+            f"Look-ahead check: the rule raised an error on {check['errors']} of "
+            f"{check['checked']} cut copies of the bars, so it was not checked there."
+        )
+    return facts
+
+
+def _horizon_facts(data: dict) -> list[str]:
+    """The plain facts of each horizon."""
     facts = []
     lost = "lost money after costs"
     if data["commission_pct"] == 0:
@@ -198,17 +208,6 @@ def _facts(data: dict) -> list[str]:
             facts.append(f"{row['too_recent']} {word} too recent for h={h}")
         if row["overlap"]:
             facts.append(f"h={h}: matches overlap, so they are not independent")
-    check = data["lookahead"]
-    facts += [
-        f"Look-ahead suspected at bar {t}: the rule gave a different answer when later bars "
-        "were removed (a rule that reads the clock or random numbers does this too)."
-        for t in check["flags"]
-    ]
-    if check["errors"]:
-        facts.append(
-            f"Look-ahead check: the rule raised an error on {check['errors']} of "
-            f"{check['checked']} cut copies of the bars, so it was not checked there."
-        )
     return facts
 
 
@@ -249,13 +248,19 @@ def setup_lab(
         "seed": seed,
         "match_days": len(true_bars),
         "match_bars": matches,
-        "lookahead": _lookahead(df, rule, mask, matches),
+        "lookahead": check_lookahead(df, rule, mask, matches),
         "horizons": {
             h: horizon_figures(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}")
             for h in horizons
         },
     }
     _, flagged = data_flags(df, _spans(ts, matches, horizons))
-    data["notes"] = [*state.notes, *flagged, *_facts(data)]
-    record("setup_lab", data, len(horizons), {"horizons": list(horizons)}, _look_key(df, data))
+    data["notes"] = [
+        *state.notes,
+        *flagged,
+        *_horizon_facts(data),
+        *lookahead_facts(data["lookahead"]),
+    ]
+    key = look_key(df, [symbol, matches, list(horizons), pct, warmup, seed])
+    record("setup_lab", data, len(horizons), {"horizons": list(horizons)}, key)
     return SetupLabResult(text=render(data), data=data)

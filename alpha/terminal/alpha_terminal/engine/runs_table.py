@@ -36,6 +36,7 @@ KIND_CODES = {
     "setup_lab": 4,
     "panel": 5,
     "setup_scan": 6,
+    "when_it_works": 7,
 }
 TIMEFRAME_MINUTES = {"1m": 1, "1h": 60, "4h": 240, "1d": 1440, "1w": 10080}
 

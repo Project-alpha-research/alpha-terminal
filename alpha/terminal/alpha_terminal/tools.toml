@@ -188,6 +188,14 @@ prompt = "What happened in SPY after three down days in a row? Use the Setup Lab
 call = "alpha_terminal.setup_lab:setup_lab"
 
 [[tool]]
+id = "when-it-works"
+group = "Test it"
+name = "When it works"
+what = "Shows when a setup worked and when not, over fixed slices such as weekday, trend and fall, with the number of slices counted."
+prompt = "When does this setup work, and when not: SPY after three down days in a row? Use when_it_works from alpha_terminal.setup_lab on daily bars."
+call = "alpha_terminal.setup_lab:when_it_works"
+
+[[tool]]
 id = "market-bars"
 group = "Test it"
 name = "Daily bars of a market"
