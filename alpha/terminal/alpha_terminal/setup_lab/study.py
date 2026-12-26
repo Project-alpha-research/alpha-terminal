@@ -169,6 +169,14 @@ def _record(df: pd.DataFrame, data: dict) -> None:
         "costs": {"on": pct > 0, "pct": pct, "from": data["commission_from"]},
         "variants": len(horizons),
         "variant_sharpes": [],
+        # What the text prints, so that a saved idea's page needs no rerun. `labels` stays without a
+        # look-ahead label: `engine.trials` reads the labels, and one would change later backtests.
+        "readings": {
+            "notes": [note for note in (data["bars_note"], *data["notes"]) if note],
+            "match_days": data["match_days"],
+            "matches": len(data["match_bars"]),
+            "horizons": data["horizons"],
+        },
         "labels": [] if pct > 0 else ["costs-off"],
         "error": None,
         "look_key": _look_key(df, data),
