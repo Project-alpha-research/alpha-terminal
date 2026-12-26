@@ -137,6 +137,7 @@ def test_04_05_17_the_hand_panel(six: None) -> None:
     assert (row["costs"]["pct"], row["costs"]["on"]) == (0.1, True)
     assert (row["bars_from"], row["bars_to"], row["bar_count"]) == (1609718400, 1610323200, 8)
     assert row["readings"]["sharpeRatio"] == r["alphaPanelSharpe"]
+    assert row["readings"]["alphaNotes"] == r["alphaNotes"]
     assert result["runId"] == row["run_index"] == r["alphaRunId"]
 
 
@@ -179,6 +180,7 @@ def test_09_a_factor_that_reads_the_next_day_is_flagged() -> None:
         leaky["readings"]["alphaNotes"],
     )
     assert [row["labels"] for row in read_rows()] == [[], ["lookahead-suspected"]]
+    assert "Look-ahead suspected" in read_rows()[-1]["readings"]["alphaNotes"]
 
 
 def test_10_later_data_does_not_move_earlier_periods() -> None:

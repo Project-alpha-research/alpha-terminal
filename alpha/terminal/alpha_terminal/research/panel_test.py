@@ -76,8 +76,9 @@ def panel_test(
     found, trial_notes = _trials(net["top_net"].to_numpy(), own, call)
     readings.update(found)
     notes += trial_notes
+    readings["alphaNotes"] = "; ".join(notes)  # the row keeps the sentences too
     run_id = _record(call, readings, own, notes)
-    readings["alphaNotes"] = "; ".join(notes)
+    readings["alphaNotes"] = "; ".join(notes)  # again: a failed write adds its own note
     readings["alphaRunId"] = run_id
     return {"readings": readings, "text": text_of(call, readings, notes), "runId": run_id}
 
