@@ -3,7 +3,8 @@
 Why it is built this way: a Notebook `PUT` replaces the whole page, so the index remembers the
 sha256 of each page as we wrote it, and a page is rewritten only while it still has that sha256.
 When the owner changed the page or deleted it, the report writes a NEW page and the owner's stays
-as it is. A page whose content would not change is not sent at all. The whole call holds a lock
+as it is. `write_reports` does not send a page whose content would not change. The page of a saved
+idea is always checked and sent, because the owner was told to open it. The whole call holds a lock
 because a Home scan and the `report` command may run together, and two writers would otherwise
 each create the first page of an idea.
 """

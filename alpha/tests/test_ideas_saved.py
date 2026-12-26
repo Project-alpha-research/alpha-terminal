@@ -413,22 +413,27 @@ def test_a_damaged_file_is_a_sentence_and_stays_as_it_is(
     assert stored(state) == []
 
 
-def test_two_ideas_saved_at_once_are_both_stored(
+def test_ideas_saved_at_once_are_all_stored(
     client: TestClient, api: TerminalApi, state: Path
 ) -> None:
     run = backtest(client)
     said: list[str] = []
-    threads = [
-        threading.Thread(target=lambda name=name: said.append(save_idea(name, run=run, api=api)))
-        for name in ("One", "Two")
-    ]
+    # Eight, not two: two threads often miss each other, and a lost lock would go unseen.
+    names = [f"Idea {number}" for number in range(1, 9)]
+    together = threading.Barrier(len(names))
+
+    def save(name: str) -> None:
+        together.wait(timeout=60)
+        said.append(save_idea(name, run=run, api=api))
+
+    threads = [threading.Thread(target=save, args=(name,)) for name in names]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join(timeout=60)
-    assert len(said) == 2
-    assert sorted(idea["name"] for idea in stored(state)) == ["One", "Two"]
-    assert sorted(pages(api)) == ["One", "Two"]
+    assert len(said) == len(names)
+    assert sorted(idea["name"] for idea in stored(state)) == names
+    assert sorted(pages(api)) == names
 
 
 def test_the_saved_ideas_are_a_printable_table(client: TestClient, api: TerminalApi) -> None:
