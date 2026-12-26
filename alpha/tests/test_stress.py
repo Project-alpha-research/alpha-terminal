@@ -271,6 +271,13 @@ def test_a_missing_or_damaged_copy_asks_for_a_new_run(run: Run, state: Path) -> 
     assert stress(number) == asked
 
 
+def test_a_damaged_result_is_not_blamed_on_the_bars(run: Run, state: Path) -> None:
+    number = run(CROSS)
+    next((state / "results").iterdir()).unlink()
+    text = stress(number)
+    assert text.startswith("The stored result ") and "run the test again" in text
+
+
 def test_a_run_that_is_not_a_plain_backtest_names_the_one_to_use(run: Run, f10: Callable) -> None:
     assert stress(1) == (
         "There is no run 1 in the ledger: run a backtest first, then use its run number."
