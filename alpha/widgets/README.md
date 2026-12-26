@@ -14,6 +14,10 @@ unsorted rows. Second, the movers' row filter (scope and floor in `movers.js`): 
 fields with constants and shows no number it made. Do not copy it for anything that shows a
 computed number.
 
+`ui/ui.js` is not a widget. It is the one script ALPHA adds to their page (see
+`alpha/terminal/alpha_terminal/assistant_claude.py`): it chooses Claude on a fresh page and warns
+when an assistant on LSE's servers is chosen.
+
 ## Numbers and times
 
 Every number the movers (Gainers, Losers, Gaps, Highs) and News show goes through `alphaNum(v, kind)` and every time through
