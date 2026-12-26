@@ -1,0 +1,234 @@
+"""The ALPHA panel's list, status and two buttons, tested over HTTP.
+
+`ALPHA_OPS` is a small shell script that writes down its arguments, so no test starts a real scan.
+"""
+
+from __future__ import annotations
+
+import os
+import pkgutil
+import re
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import alpha_terminal
+import lse_terminal
+import pytest
+from alpha_terminal.alpha_panel import ToolsError, load_tools
+from alpha_terminal.launcher import build_app
+from fastapi.testclient import TestClient
+
+STATIC = Path(lse_terminal.__file__).parent / "ui" / "static"
+RULES = Path(alpha_terminal.__file__).parent / "ai_rules.md"
+OWN_PAGE = {"Origin": "http://127.0.0.1", "Sec-Fetch-Site": "same-origin"}
+NOT_SET_UP = "System status is not set up here."
+RUN = "/api/alpha/system/run"
+ENTRY = """[[tool]]
+id = "{id}"
+group = "{group}"
+name = "Name"
+what = "One sentence."
+prompt = "{prompt}"
+call = "alpha_terminal.sweep:sweep"
+"""
+
+
+@pytest.fixture(autouse=True)
+def _no_system(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ALPHA_SYSTEM_STATUS", raising=False)
+    monkeypatch.delenv("ALPHA_OPS", raising=False)
+
+
+@pytest.fixture
+def client() -> TestClient:
+    return TestClient(build_app(), base_url="http://127.0.0.1")
+
+
+@pytest.fixture
+def ops(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[], list[str]]:
+    """A fake program that runs until the file `go` exists; the call gives the lines it wrote."""
+    calls, program = tmp_path / "calls", tmp_path / "alpha ops"
+    program.write_text(
+        f'#!/bin/sh\necho "$# $* $$" >> "{calls}"\n'
+        f'n=0; while [ ! -e "{tmp_path}/go" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done\n'
+    )
+    program.chmod(0o755)
+    monkeypatch.setenv("ALPHA_OPS", str(program))
+    yield lambda: calls.read_text().splitlines() if calls.exists() else []
+    (tmp_path / "go").touch()
+
+
+def wait_for(ready: Callable[[], object]) -> None:
+    end = time.monotonic() + 10
+    while not ready():
+        assert time.monotonic() < end, "nothing happened within 10 seconds"
+        time.sleep(0.02)
+
+
+def test_the_tools_are_served_in_file_order(client: TestClient) -> None:
+    res = client.get("/api/alpha/tools")
+    assert res.status_code == 200
+    text = (Path(alpha_terminal.__file__).parent / "tools.toml").read_text(encoding="utf-8")
+    assert [t["id"] for t in res.json()] == re.findall(r'^id = "(.+)"$', text, re.MULTILINE)
+    assert set(res.json()[0]) == {"id", "group", "name", "what", "prompt", "call"}
+
+
+def test_every_call_exists() -> None:
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    for tool in load_tools():
+        if tool.call.startswith("page:"):
+            section, _, sub = tool.call.removeprefix("page:").partition("/")
+            assert f'id="rail-{section}"' in page, tool.id
+            # Their page draws the second row of tabs from this list in app.js.
+            assert not sub or f'{{ id: "{sub}"' in script, tool.id
+        else:
+            assert callable(pkgutil.resolve_name(tool.call)), tool.id
+
+
+def test_their_page_still_has_what_our_script_uses() -> None:
+    page = (STATIC / "index.html").read_text(encoding="utf-8")
+    script = (STATIC / "app.js").read_text(encoding="utf-8")
+    for name in ("terminal-theme", "ai-rail", "air-expand", "air-chat", "air-mode-chat"):
+        assert f'id="{name}"' in page
+    for name in ("air-msgs", "air-input", "air-composer"):
+        assert f'id="{name}"' in page
+    assert "\nfunction viewOpen(id) {" in script
+    assert 'w.id = "air-welcome";' in script
+
+
+def test_every_prompt_is_short_and_unique() -> None:
+    prompts = [t.prompt for t in load_tools() if t.prompt]
+    assert len(prompts) == len(set(prompts))
+    # The message box reads a first "/" as a command.
+    assert all(len(p) < 200 and not p.startswith("/") for p in prompts)
+
+
+def test_every_function_the_rules_name_has_an_entry() -> None:
+    named = {
+        pkgutil.resolve_name(f"{module}:{name.strip()}")
+        for module, names in re.findall(
+            r"from (alpha_terminal[\w.]*) import ([\w, ]+)", RULES.read_text(encoding="utf-8")
+        )
+        for name in names.split(",")
+    }
+    assert {f.__name__ for f in named} == {"sweep", "setup_lab", "load_bars"}
+    calls = [t.call for t in load_tools() if not t.call.startswith("page:")]
+    assert named <= {pkgutil.resolve_name(call) for call in calls}
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        (ENTRY.format(id="a", group="Magic", prompt="Go"), "group"),
+        (ENTRY.format(id="a", group="Learn", prompt=""), "prompt"),
+        (ENTRY.format(id="a", group="Learn", prompt="x" * 200), "prompt"),
+        (ENTRY.format(id="a", group="Learn", prompt="Go") * 2, "twice"),
+        ("[[tool]\n", "cannot be read"),
+    ],
+    ids=["unknown-group", "no-prompt", "long-prompt", "same-entry-twice", "not-toml"],
+)
+def test_a_wrong_list_fails_with_a_sentence(tmp_path: Path, text: str, said: str) -> None:
+    path = tmp_path / "tools.toml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ToolsError, match=said):
+        load_tools(path)
+
+
+def test_the_status_file_is_returned_as_it_is(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "status.json"
+    path.write_text('{"written": "2026-12-27T01:00:00Z", "jobs": {"scan": "waiting"}}')
+    monkeypatch.setenv("ALPHA_SYSTEM_STATUS", str(path))
+    res = client.get("/api/alpha/system")
+    assert res.status_code == 200
+    assert res.json() == {"written": "2026-12-27T01:00:00Z", "jobs": {"scan": "waiting"}}
+
+
+def test_no_status_is_one_plain_sentence(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for value in (None, "", str(tmp_path / "gone.json")):
+        if value is not None:
+            monkeypatch.setenv("ALPHA_SYSTEM_STATUS", value)
+        res = client.get("/api/alpha/system")
+        assert (res.status_code, res.json()) == (404, {"detail": NOT_SET_UP})
+
+
+@pytest.mark.parametrize("text", ["{", "[1]"])
+def test_a_damaged_status_file_says_so(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str
+) -> None:
+    path = tmp_path / "status.json"
+    path.write_text(text)
+    monkeypatch.setenv("ALPHA_SYSTEM_STATUS", str(path))
+    res = client.get("/api/alpha/system")
+    assert res.status_code == 500
+    assert "cannot be read" in res.json()["detail"]
+
+
+def test_scan_and_backup_each_start_once(client: TestClient, ops, tmp_path: Path) -> None:
+    for action in ("scan", "backup"):
+        res = client.post(RUN, json={"action": action}, headers=OWN_PAGE)
+        assert (res.status_code, res.json()) == (200, {"started": action})
+        again = client.post(RUN, json={"action": action}, headers=OWN_PAGE)
+        assert again.status_code == 409
+    wait_for(lambda: len(ops()) == 2)
+    rows = [line.split() for line in ops()]
+    assert sorted(row[:2] for row in rows) == [["1", "backup"], ["1", "scan"]]
+    # Both still run, each at the head of a process group of its own.
+    assert all(os.getpgid(int(pid)) == int(pid) for _, _, pid in rows)
+
+    # When the run has ended, the same button works again.
+    (tmp_path / "go").touch()
+    wait_for(lambda: client.post(RUN, json={"action": "scan"}, headers=OWN_PAGE).status_code == 200)
+    wait_for(lambda: len(ops()) == 3)
+
+
+@pytest.mark.parametrize(
+    "body",
+    ['{"action": "scan; rm"}', '{"action": "stop"}', '{"action": ["scan"]}', "{}", "[]", "scan"],
+)
+def test_any_other_word_starts_nothing(client: TestClient, ops, body: str) -> None:
+    res = client.post(RUN, content=body, headers=OWN_PAGE)
+    assert res.status_code == 400
+    assert ops() == []
+    # The fake would have been running now, had anything been started.
+    assert client.post(RUN, json={"action": "scan"}, headers=OWN_PAGE).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Origin": "https://evil.example"},
+        {"Origin": "http://127.0.0.1:3000", "Sec-Fetch-Site": "same-site"},
+        {"Sec-Fetch-Site": "cross-site"},
+    ],
+    ids=["other-site", "other-port", "cross-site"],
+)
+def test_another_page_starts_nothing(client: TestClient, ops, headers: dict) -> None:
+    assert client.post(RUN, json={"action": "scan"}, headers=headers).status_code == 403
+    assert ops() == []
+    # Not 409: no run of a scan was started above.
+    assert client.post(RUN, json={"action": "scan"}, headers=OWN_PAGE).status_code == 200
+
+
+def test_the_hosted_page_starts_nothing(ops, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LSE_TERMINAL_HOSTED", "1")
+    hosted = TestClient(build_app(), base_url="http://127.0.0.1")
+    assert hosted.post(RUN, json={"action": "scan"}, headers=OWN_PAGE).status_code == 403
+    assert ops() == []
+
+
+def test_without_the_program_the_buttons_say_so(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    res = client.post(RUN, json={"action": "scan"}, headers=OWN_PAGE)
+    assert res.status_code == 503
+    assert res.json()["detail"] == "Scan and backup are not set up here."
+    monkeypatch.setenv("ALPHA_OPS", str(tmp_path / "gone"))
+    res = client.post(RUN, json={"action": "scan"}, headers=OWN_PAGE)
+    assert res.status_code == 503
+    assert "could not be started" in res.json()["detail"]
