@@ -308,6 +308,22 @@ prompt = "List the ideas I have tested, with the last result of each. Use read_r
 call = "alpha_terminal.engine.ledger:read_rows"
 
 [[tool]]
+id = "save-idea"
+group = "Follow it"
+name = "Save an idea"
+what = "Keeps one of your tests under a name you choose and writes its own Notebook page."
+prompt = "Save my newest test so that I can find it again: use save_idea from alpha_terminal.ideas.saved. Ask me for a name, and for the rule text if it is needed."
+call = "alpha_terminal.ideas.saved:save_idea"
+
+[[tool]]
+id = "saved-ideas"
+group = "Follow it"
+name = "My saved ideas"
+what = "Lists the ideas you saved: the name, market, kind, run and day of each."
+prompt = "List the ideas I have saved: use saved_ideas from alpha_terminal.ideas.saved."
+call = "alpha_terminal.ideas.saved:saved_ideas"
+
+[[tool]]
 id = "report-pages"
 group = "Follow it"
 name = "Report pages"

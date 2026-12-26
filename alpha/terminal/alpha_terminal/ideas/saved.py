@@ -1,0 +1,237 @@
+"""The ideas the owner saved, each under the owner's own name with its own Notebook page.
+
+Why it is built this way: the ledger holds runs and never changes, so a name for one of them lives
+in a small file beside it. The call is one line for the assistant's `run_python`, and it answers in
+one sentence for the owner, also when nothing could be saved. The idea is stored before its page is
+written: a terminal that does not answer must not lose the name. The page is keyed by the id of the
+saved idea, so a second save of the name finds the same page and two ideas never share one.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
+from hashlib import sha256
+from pathlib import Path
+
+import filelock
+import httpx
+
+from alpha_terminal.engine.datastore import _write_atomically
+from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.run_store import RunStoreError, load_script
+from alpha_terminal.paths import state_dir
+from alpha_terminal.reports.ideas import KINDS, idea_of
+from alpha_terminal.reports.page import saved_document
+from alpha_terminal.reports.setup_page import setup_document
+from alpha_terminal.reports.words import KIND_WORDS, error_line, market_parts, text_table
+from alpha_terminal.reports.write import ReportError, write_saved_page
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
+
+LOCK_TIMEOUT = 30  # seconds
+SETUP_LAB = "setup_lab"
+# What a reader of the file may count on; a file without them is damaged.
+FIELDS = ("id", "name", "why", "run", "kind", "symbol", "timeframe", "saved_at")
+
+
+class SavedIdeaError(RuntimeError):
+    """Nothing was saved; the message is a plain sentence that says what to do."""
+
+
+def _path() -> Path:
+    return state_dir() / "saved-ideas.json"
+
+
+def _unusable(error: object) -> SavedIdeaError:
+    return SavedIdeaError(
+        f"The file of saved ideas {_path()} cannot be used: {error}. "
+        "Move the file aside to start a new one; no idea is saved until then."
+    )
+
+
+def _load() -> list[dict]:
+    try:
+        ideas = json.loads(_path().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as error:
+        raise _unusable(error) from None
+    if not isinstance(ideas, list) or not all(
+        isinstance(idea, dict) and all(key in idea for key in FIELDS) for idea in ideas
+    ):
+        raise _unusable("it does not hold a list of ideas")
+    return ideas
+
+
+def _store(facts: Mapping) -> tuple[dict, bool]:
+    """Add the idea, or update the one of that name; the stored idea, and whether it was there."""
+    path = _path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with filelock.FileLock(f"{path}.lock", timeout=LOCK_TIMEOUT):
+            ideas = _load()
+            old = next((idea for idea in ideas if idea["name"] == facts["name"]), None)
+            idea = {"id": f"saved-{uuid.uuid4().hex[:8]}"} if old is None else old
+            # A second save without a reason keeps the reason given before.
+            idea.update(facts, why=facts["why"] or idea.get("why", ""))
+            if old is None:
+                ideas.append(idea)
+            text = json.dumps(ideas, indent=2, ensure_ascii=False)
+            _write_atomically(path.parent, path, text.encode())
+    except filelock.Timeout:
+        raise SavedIdeaError(
+            f"Nothing is saved. The file of saved ideas {path} is held by another "
+            f"program for more than {LOCK_TIMEOUT} seconds. Close it, then save again."
+        ) from None
+    except OSError as error:
+        raise _unusable(error) from None
+    return idea, old is not None
+
+
+def _find(rows: Sequence[Mapping], run: int) -> Mapping:
+    """The run to save; a kind that cannot be saved is named."""
+    if not rows:
+        raise SavedIdeaError("Nothing is saved. There are no runs yet. Test the idea first.")
+    row = next((row for row in rows if row["run_index"] == run), None)
+    if row is None:
+        newest = rows[-1]["run_index"]
+        raise SavedIdeaError(
+            f"Nothing is saved. There is no run {run}. The newest run is {newest}."
+        )
+    if row.get("kind") not in (*KINDS, SETUP_LAB):
+        raise SavedIdeaError(
+            f"Nothing is saved. Run {run} is of the kind {row.get('kind')}. The runs that can be "
+            "saved are backtests, Monte Carlo runs, walk-forward runs and Setup Lab runs."
+        )
+    return row
+
+
+def _script(row: Mapping) -> str | None:
+    """The script the run store holds for the run; None when it holds none."""
+    try:
+        return load_script(row.get("script_sha256") or "")
+    except RunStoreError:
+        return None
+
+
+def _code(row: Mapping, sent: str | None) -> tuple[str, list[str]]:
+    """The text that runs the idea again, and the sentence to say about where it came from."""
+    run, setup = row["run_index"], row["kind"] == SETUP_LAB
+    kept = None if setup else _script(row)
+    sent = sent if sent and sent.strip() else None
+    if kept is not None:
+        if sent is None or sent == kept:
+            return kept, []
+        return kept, [f"The code you sent was not used: run {run} keeps its own script."]
+    if sent is None:
+        raise SavedIdeaError(
+            "This run came from Setup Lab. Send code= with the text of the rule, "
+            "so that the idea can be run again."
+            if setup
+            else f"The script of run {run} is not in the run store. Send code= with the text of "
+            "the script, so that the idea can be run again."
+        )
+    return sent, [
+        "The rule text was sent when the idea was saved. "
+        f"It was not compared with the rule that run {run} tested."
+    ]
+
+
+def _page(idea: Mapping, row: Mapping, rows: Sequence[Mapping], about: list[str]) -> list[dict]:
+    remarks = [f"Why: {idea['why']}"] if idea["why"] else []
+    remarks += about
+    if row["kind"] == SETUP_LAB:
+        return setup_document(idea["name"], row, idea["code"], remarks)
+    same = [
+        other
+        for other in rows
+        if other.get("kind") in KINDS
+        and all(other.get(key) == row.get(key) for key in ("script_hash", "market"))
+    ]
+    return saved_document(idea["name"], row, same, remarks)
+
+
+def _write(idea: Mapping, blocks: list[dict], api: TerminalApi | None) -> str:
+    """Write the page; the sentence that says where it is, or why it is not there."""
+    client = api or TerminalApi()
+    try:
+        receipt = write_saved_page(client, idea["id"], idea["name"], blocks)
+    except (ReportError, TerminalApiError, httpx.HTTPError, OSError) as error:
+        return f"The idea is saved, but its Notebook page could not be written: {error}"
+    finally:
+        if api is None:
+            client.close()
+    return f"Open Workspace, Notebook, {receipt.name}."
+
+
+def _save(name: str, run: int, why: str, sent: str | None, api: TerminalApi | None) -> str:
+    if not name:
+        raise SavedIdeaError("Nothing is saved. Give the idea a name.")
+    rows = read_rows()
+    row = _find(rows, run)
+    code, about = _code(row, sent)
+    symbol, frame = market_parts(row)
+    setup = row["kind"] == SETUP_LAB
+    idea, was_there = _store(
+        {
+            "name": name,
+            "why": why.strip(),
+            # A Setup Lab row keeps no script hash, so its rule text names the idea.
+            "idea": "setup-" + sha256(code.encode()).hexdigest()[:8] if setup else idea_of(row),
+            "run": run,
+            "kind": row["kind"],
+            "symbol": symbol,
+            "timeframe": frame,
+            "code": code,
+            "saved_at": datetime.now(UTC).isoformat(),
+        }
+    )
+    failure = error_line(row)
+    said = [
+        f'"{name}" was saved before; it now holds run {run}.'
+        if was_there
+        else f'Saved "{name}" from run {run}.',
+        *([failure] if failure else []),
+        *about,
+        _write(idea, _page(idea, row, rows, about), api),
+    ]
+    return " ".join(said)
+
+
+def save_idea(
+    name: str, *, run: int, why: str = "", code: str | None = None, api: TerminalApi | None = None
+) -> str:
+    """Save ledger run `run` as the idea `name`, write its Notebook page, and say so in words.
+
+    `code` is needed when the run keeps no rule of its own (a Setup Lab run). The same name again
+    updates the saved idea.
+    """
+    try:
+        return _save(" ".join(name.split()), run, why, code, api)
+    except SavedIdeaError as error:
+        return str(error)
+    except LedgerError as error:
+        return f"Nothing is saved. {error}"
+
+
+def saved_ideas() -> str:
+    """The saved ideas as a table to print."""
+    try:
+        ideas = _load()
+    except SavedIdeaError as error:
+        return str(error)
+    if not ideas:
+        return "No saved ideas yet."
+    rows = [
+        [
+            idea["name"],
+            f"{idea['symbol']} {idea['timeframe']}".strip(),
+            KIND_WORDS[idea["kind"]],
+            str(idea["run"]),
+            idea["saved_at"][:10],
+        ]
+        for idea in ideas
+    ]
+    return text_table([["Name", "Market", "Kind", "Run", "Saved"], *rows])

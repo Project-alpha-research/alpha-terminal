@@ -137,6 +137,15 @@ def test_every_chart_indicator_of_ours_has_an_entry(client: TestClient) -> None:
     assert ours == {call.partition(":")[2] for call in calls}
 
 
+def test_saving_an_idea_and_listing_the_saved_ones_each_have_an_entry() -> None:
+    tools = {t.call: t for t in load_tools()}
+    for name in ("save_idea", "saved_ideas"):
+        tool = tools[f"alpha_terminal.ideas.saved:{name}"]
+        assert tool.group == "Follow it"
+        # The rules do not name these functions, so the prompt has to.
+        assert f"{name} from alpha_terminal.ideas.saved" in tool.prompt
+
+
 def test_the_library_prompt_names_the_command_that_writes_the_pages() -> None:
     tool = next(t for t in load_tools() if t.id == "seed-library")
     assert pkgutil.resolve_name(tool.call) is main

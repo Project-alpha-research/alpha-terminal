@@ -336,3 +336,14 @@ def test_22_the_runs_table_takes_a_setup_lab_row() -> None:
     frame = runs_frame([engine, row | {"run_index": 3}])
     assert frame["kind"].tolist() == [1, 4]
     assert frame["bars_from"].tolist() == [20200101, 20200101]
+
+
+def test_the_ledger_row_keeps_what_was_printed() -> None:
+    df = b13()
+    df.attrs["note"] = "Dropped 1 unfinished bar."
+    result = one_day(df)
+    kept = read_rows()[0]["readings"]
+    assert kept["notes"] == ["Dropped 1 unfinished bar.", *result.data["notes"]]
+    assert (kept["match_days"], kept["matches"]) == (2, 2)
+    assert kept["horizons"]["1"]["mean"] == pytest.approx(0.023)
+    assert kept["horizons"]["1"]["recent"]["n"] == 1
