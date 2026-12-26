@@ -18,7 +18,7 @@ code = "scaled = scaler.fit_transform(data)"
 path = "forecasting/arima_forecaster.py"
 sha256 = "a1c1f06385f34b9c0ba5e7d532d4e0c2d300eb6ee23995025187c28e078bf460"
 result = "no_leak"
-reason = "The order and the model are fitted on the first part only, and each test price joins the history only after its own forecast is made."
+reason = "The order is chosen on the first part only, and any refit during the test adds only prices from before the forecast one."
 line = 166
 code = "history.append(test[i])"
 
