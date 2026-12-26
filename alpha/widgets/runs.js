@@ -9,7 +9,7 @@ if (!runs) {
   return;
 }
 const NONE = "–";
-const KINDS = { 1: "Backtest", 2: "Monte Carlo", 3: "Walk-forward" };
+const KINDS = { 1: "Backtest", 2: "Monte Carlo", 3: "Walk-forward", 4: "Setup Lab" };
 const has = (v) => typeof v === "number" && Number.isFinite(v);
 const fixed = (v, digits) => (has(v) ? v.toFixed(digits) : "");
 // 20221231 as "2022-12-31", taken from the digits.

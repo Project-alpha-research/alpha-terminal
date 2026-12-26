@@ -65,6 +65,13 @@ test('10b: only the last 20 runs are drawn', async () => {
     Array.from({ length: 20 }, (_, i) => 25 - i));
 });
 
+test('10c: a Setup Lab row is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 4, m_spy: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Setup Lab');
+});
+
 test('11: with no runs table it says so and draws no error', async () => {
   const missing = { ...answers, '/api/data/alpha_runs/rows': { __error: 'no dataset named alpha_runs' } };
   const { draws, error } = await runWidget(loadDash(missing), code);

@@ -143,6 +143,9 @@ def test_the_rules_text_holds_the_agreed_words() -> None:
         "seconds=540",
         "survivors only",
         "one try",
+        "setup_lab",
+        "load_bars",
+        "warmup",
     ):
         assert word in text
     for word in ("never send 0", "2024", "reserved", "Send `provider` `lse` to test"):
