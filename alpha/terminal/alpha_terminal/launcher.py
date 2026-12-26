@@ -28,7 +28,7 @@ from starlette.routing import Mount, Route
 from starlette.types import Receive, Scope, Send
 
 import alpha_terminal
-from alpha_terminal import assistant_claude
+from alpha_terminal import alpha_panel, assistant_claude
 from alpha_terminal.assistant_claude import add_script
 from alpha_terminal.assistant_data import front_routes
 
@@ -99,7 +99,8 @@ class _Root:
             self._warned = True
             log.warning(
                 "Their page no longer loads ./app.js the way ALPHA knows, so ALPHA's page script "
-                "is not in it: the assistant is not set to Claude and shows no warning."
+                "is not in it: there is no ALPHA panel, and the assistant is not set to Claude and "
+                "shows no warning."
             )
         return Response(page, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
@@ -130,7 +131,11 @@ def build_app() -> FastAPI:
     app.state.alpha_engine = state = engine_state(app)
     upstream_base = _read_upstream_base()
     home_view = os.environ.get("ALPHA_TERMINAL_HOME_VIEW") or DEFAULT_HOME_VIEW
-    fronts = [*front_routes(app), *assistant_claude.front_routes(app)]
+    fronts = [
+        *front_routes(app),
+        *assistant_claude.front_routes(app),
+        *alpha_panel.front_routes(app),
+    ]
     root = Route("/", endpoint=_Root(_ui_app(app), home_view), methods=["GET"])
 
     def health() -> dict[str, object]:

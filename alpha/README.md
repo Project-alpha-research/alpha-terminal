@@ -34,6 +34,19 @@ uv run --project alpha alpha-terminal runs-table   # write the Research runs tab
 uv run --project alpha alpha-terminal report   # write one Notebook page per tested idea (--idea ID: one only)
 ```
 
+## The ALPHA panel
+
+The ALPHA button in the terminal's top bar lists everything ALPHA can do. The list is
+`terminal/alpha_terminal/tools.toml`: a change that adds something the owner can use adds its entry
+there. Two environment variables, read by the terminal, feed the System part of the panel:
+
+| Variable | What it names |
+|---|---|
+| `ALPHA_SYSTEM_STATUS` | The JSON file with the state of the jobs, the last scan, the last backup and the disk. |
+| `ALPHA_OPS` | The program that "Scan now" and "Back up now" start, with the one argument `scan` or `backup`. |
+
+Without them the panel says that the system part is not set up here.
+
 ## How their releases arrive
 
 `git remote add upstream https://github.com/londonstrategicedge/lse-terminal.git`, then a merge
