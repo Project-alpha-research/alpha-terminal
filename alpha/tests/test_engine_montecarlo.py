@@ -133,7 +133,7 @@ def test_momentum_on_an_independent_series_has_a_high_p() -> None:
     assert got["alphaPermutationP"] >= 0.06
 
 
-def test_permutations_zero_runs_only_the_base_run_and_its_check(
+def test_permutations_zero_runs_the_script_once_and_calls_no_permutation(
     f10, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ran: list[int] = []
@@ -146,7 +146,7 @@ def test_permutations_zero_runs_only_the_base_run_and_its_check(
     monkeypatch.setattr(AlphaEngine, "_execute", counting)
     got = AlphaEngine().montecarlo(S, f10(), runs=20, seed=1, options={"permutations": 0})
     assert (got["alphaPermutations"], got["alphaPermutationP"]) == (0, 1.0)
-    assert len(ran) == 1 + got["alphaLookaheadReruns"]
+    assert len(ran) == 1
 
 
 @pytest.mark.parametrize(("asked", "used"), [(1001, 1000), ("many", 100), (-5, 0), (2.5, 100)])

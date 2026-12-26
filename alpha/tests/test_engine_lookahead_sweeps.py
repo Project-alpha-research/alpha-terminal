@@ -142,6 +142,24 @@ def test_the_permutations_that_follow_count_in_the_time_limit(
     ) in skipped["alphaNotes"]
 
 
+def test_the_time_a_walk_forward_already_used_counts_in_the_time_limit(
+    walk400, clean: str, executions, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The clock moves only with a script run, 1 s each: the two variants of the grid use 2 s.
+    clock = SimpleNamespace(monotonic=lambda: float(len(executions)))
+    monkeypatch.setattr("alpha_terminal.engine.runner.time", clock)
+    monkeypatch.setattr(f"{LOOKAHEAD}.CALL_SECONDS", 19.0)
+    assert looked(walk_forward(clean, walk400))["Checked"] == 8  # 2 + 1 + 16
+    # The 17 runs of the check alone would still fit here.
+    monkeypatch.setattr(f"{LOOKAHEAD}.CALL_SECONDS", 18.0)
+    skipped = walk_forward(clean, walk400)
+    assert looked(skipped) == NOT_MADE
+    assert (
+        "Look-ahead check skipped: this call took 2 s so far and the check would add 17 s. "
+        "This call is not checked for look-ahead."
+    ) in skipped["alphaNotes"]
+
+
 def test_a_plain_run_has_no_call_limit(
     walk400, clean: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
