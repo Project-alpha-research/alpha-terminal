@@ -12,6 +12,7 @@ import httpx
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.alpha_panel import load_tools
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.launcher import build_app
 from alpha_terminal.long_import import import_long
@@ -127,3 +128,11 @@ def test_a_terminal_that_does_not_answer_is_a_plain_sentence() -> None:
     text = import_long("AAA", answering(down))
     assert text.startswith("ALPHA Terminal does not answer at http://127.0.0.1.")
     assert USE not in text
+
+
+def test_the_panel_lists_the_import_with_a_prompt_that_names_it() -> None:
+    call = "alpha_terminal.long_import:import_long"
+    (tool,) = [t for t in load_tools() if t.call == call]
+    assert tool.group == "Test it"
+    assert tool.prompt.startswith("Test this on SPY since 1993")
+    assert "import_long from alpha_terminal.long_import" in tool.prompt
