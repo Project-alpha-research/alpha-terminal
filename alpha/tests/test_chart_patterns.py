@@ -197,7 +197,8 @@ def client() -> TestClient:
 
 def test_the_indicator_list_holds_the_four(client):
     listed = client.get("/api/indicators").json()
-    ours = [spec for spec in listed if spec["name"].startswith("alpha_")]
+    # `test_chart_patterns_more.py` holds the whole list of ours, with the ten others.
+    ours = [spec for spec in listed if spec["name"] in {name for name, *_ in FOUR}]
 
     def lookback(default, low, high):
         return {"lookback": {"type": "int", "default": default, "min": low, "max": high}}
