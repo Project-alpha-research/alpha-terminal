@@ -1,0 +1,380 @@
+# Everything the owner can ask ALPHA for, in the order the panel shows it (see alpha_panel.py).
+# A change that adds something the owner can use adds its entry here, in the group where the owner
+# would look for it. `call` is `module:function` of the code behind it, with an example `prompt` that
+# works when it is sent as it is; or `page:<view>` for a page of the terminal, with an empty `prompt`.
+
+[[tool]]
+id = "home-board"
+group = "Find an idea"
+name = "Home"
+what = "Opens your Home board: movers, news, this week's events, earnings and the readings of your markets."
+prompt = ""
+call = "page:workspace/sub-ws-dash"
+
+[[tool]]
+id = "things-to-know"
+group = "Find an idea"
+name = "Things to know"
+what = "Says in short sentences what changed in each of your markets at the last completed day."
+prompt = "What changed in my markets at the last completed day? Decode my table alpha_things with THING_SENTENCES from alpha_terminal.home.things."
+call = "alpha_terminal.home.things:things_tables"
+
+[[tool]]
+id = "trend"
+group = "Find an idea"
+name = "Trend"
+what = "Gives each market one trend number from -20 to +20, and the share of markets in an uptrend."
+prompt = "Which of my markets have the strongest and the weakest trend? Read my tables alpha_trend and alpha_trend_breadth."
+call = "alpha_terminal.home.trend:trend_tables"
+
+[[tool]]
+id = "momentum"
+group = "Find an idea"
+name = "Momentum and reversal"
+what = "Ranks each market against others of its kind by its past year and by its last month, and shows the crash flag."
+prompt = "Rank my markets by momentum and by reversal, and name each crash flag. Read my tables alpha_mom_rank, alpha_rev_rank and alpha_crash."
+call = "alpha_terminal.home.momentum:momentum_tables"
+
+[[tool]]
+id = "volatility"
+group = "Find an idea"
+name = "Volatility state"
+what = "Shows how calm or wild each market is now beside its own last three years."
+prompt = "Which of my markets are unusually calm or wild now? Read my tables alpha_vol_ann, alpha_vol_pct and alpha_vol_state."
+call = "alpha_terminal.home.volatility:volatility_tables"
+
+[[tool]]
+id = "idea-library"
+group = "Find an idea"
+name = "Idea library"
+what = "Holds published trading ideas with their sources; a page is a starting map, not evidence."
+prompt = "Show me three ideas from alpha-library that I can test on daily bars. Give the source of each."
+call = "alpha_terminal.ideas.library:load_records"
+
+[[tool]]
+id = "bars-library"
+group = "Find an idea"
+name = "Bars library"
+what = "Reads the stored daily bars of many markets at once; its stock list holds survivors only."
+prompt = "How many markets does my bars library hold, and for which days? Use load_panel from alpha_terminal.research.bars_store."
+call = "alpha_terminal.research.bars_store:load_panel"
+
+[[tool]]
+id = "research-list"
+group = "Find an idea"
+name = "Research list"
+what = "Chooses the markets the bars library keeps: your Home list, then the most traded US stocks of today."
+prompt = "How does ALPHA choose the markets of its research list? Read research_markets in alpha_terminal.research.universe and explain it in plain words."
+call = "alpha_terminal.research.universe:research_markets"
+
+[[tool]]
+id = "chart-swings"
+group = "Find an idea"
+name = "ALPHA Swings"
+what = "Draws the last confirmed swing high and swing low; add it with the Indicators button on the chart."
+prompt = "Where are the last confirmed swing high and swing low of SPY on daily bars? Use alpha_swings from alpha_terminal.chart_patterns."
+call = "alpha_terminal.chart_patterns:alpha_swings"
+
+[[tool]]
+id = "chart-directional-change"
+group = "Find an idea"
+name = "ALPHA Directional Change"
+what = "Draws the last top and bottom that price turned from by a set percentage; add it with the Indicators button."
+prompt = "Where did SPY last turn by 5 percent on daily bars? Use alpha_directional_change from alpha_terminal.chart_patterns."
+call = "alpha_terminal.chart_patterns:alpha_directional_change"
+
+[[tool]]
+id = "chart-trend-lines"
+group = "Find an idea"
+name = "ALPHA Trend Lines"
+what = "Draws support and resistance lines fitted on the bars before each bar; add it with the Indicators button."
+prompt = "Where are support and resistance of SPY on daily bars? Use alpha_trendlines from alpha_terminal.chart_patterns."
+call = "alpha_terminal.chart_patterns:alpha_trendlines"
+
+[[tool]]
+id = "chart-fib-levels"
+group = "Find an idea"
+name = "ALPHA Fib Levels"
+what = "Draws the retracement levels between the last confirmed swing high and low; add it with the Indicators button."
+prompt = "What are the Fib levels of SPY on daily bars now? Use alpha_fib from alpha_terminal.chart_patterns."
+call = "alpha_terminal.chart_patterns:alpha_fib"
+
+[[tool]]
+id = "chart-flags"
+group = "Find an idea"
+name = "ALPHA Flags"
+what = "Draws the close that broke out of a flag or pennant, up or down; add it with the Indicators button."
+prompt = "When did SPY last break out of a flag or pennant on daily bars? Use alpha_flags from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_flags"
+
+[[tool]]
+id = "chart-head-shoulders"
+group = "Find an idea"
+name = "ALPHA Head and Shoulders"
+what = "Draws the neckline of each head and shoulders shape on the newest 1,500 bars, from the bar that confirmed it; add it with the Indicators button."
+prompt = "When was the last head and shoulders of SPY confirmed on daily bars, and where was its neckline? Use alpha_head_shoulders from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_head_shoulders"
+
+[[tool]]
+id = "chart-harmonics"
+group = "Find an idea"
+name = "ALPHA Harmonics"
+what = "Draws the last point of each harmonic (XABCD) pattern, from the bar that completed it; add it with the Indicators button."
+prompt = "When did SPY last complete a harmonic pattern on daily bars, and at which price? Use alpha_harmonics from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_harmonics"
+
+[[tool]]
+id = "chart-wedges"
+group = "Find an idea"
+name = "ALPHA Wedges"
+what = "Draws the line that price must close beyond to leave a wedge, from the bar that confirmed the wedge; add it with the Indicators button."
+prompt = "When was the last wedge of SPY confirmed on daily bars, and at which price was its line? Use alpha_wedges from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_wedges"
+
+[[tool]]
+id = "chart-triple-tap"
+group = "Find an idea"
+name = "ALPHA Triple Tap"
+what = "Draws a level that three swing lows or three swing highs defended; add it with the Indicators button."
+prompt = "Which level did SPY last defend three times on daily bars? Use alpha_triple_tap from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_triple_tap"
+
+[[tool]]
+id = "chart-support-resistance"
+group = "Find an idea"
+name = "ALPHA Support and Resistance"
+what = "Draws the nearest prices below and above the close where recent closes gathered, on the newest 1,500 bars; add it with the Indicators button."
+prompt = "At which prices near the last close of SPY did its daily closes gather? Use alpha_support_resistance from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_support_resistance"
+
+[[tool]]
+id = "chart-cmma"
+group = "Find an idea"
+name = "ALPHA CMMA"
+what = "Shows how far the close is from its average, measured in usual bar ranges; add it with the Indicators button."
+prompt = "How far is SPY from its average on daily bars, in usual bar ranges? Use alpha_cmma from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_cmma"
+
+[[tool]]
+id = "chart-hawkes"
+group = "Find an idea"
+name = "ALPHA Hawkes Volatility"
+what = "Adds up the bar ranges, with older ones fading, to show when large moves cluster; add it with the Indicators button."
+prompt = "Are large daily moves of SPY clustering now, beside its past year? Use alpha_hawkes from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_hawkes"
+
+[[tool]]
+id = "chart-volume-spread"
+group = "Find an idea"
+name = "ALPHA Volume Spread"
+what = "Shows how much wider or narrower a bar is than its volume predicts; add it with the Indicators button."
+prompt = "Which recent daily bars of SPY were much wider or narrower than their volume predicts? Use alpha_volume_spread from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_volume_spread"
+
+[[tool]]
+id = "chart-entropy"
+group = "Find an idea"
+name = "ALPHA Permutation Entropy"
+what = "Shows how random the order of recent closes is, from 0 for regular to 1 for random; add it with the Indicators button."
+prompt = "How random is the order of the recent daily closes of SPY? Use alpha_entropy from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_entropy"
+
+[[tool]]
+id = "setup-lab"
+group = "Test it"
+name = "Setup Lab"
+what = "Shows what happened after each match of a setup, beside random dates on the same market."
+prompt = "What happened in SPY after three down days in a row? Use the Setup Lab on daily bars."
+call = "alpha_terminal.setup_lab:setup_lab"
+
+[[tool]]
+id = "market-bars"
+group = "Test it"
+name = "Daily bars of a market"
+what = "Loads the completed daily bars of one market and says which bars were left out."
+prompt = "Load the daily bars of SPY with load_bars. How many are there, from which day to which day, and what was left out?"
+call = "alpha_terminal.setup_lab:load_bars"
+
+[[tool]]
+id = "backtest"
+group = "Test it"
+name = "Backtest"
+what = "Tests a trading rule on one market with costs, and records the test."
+prompt = "Backtest this on SPY, daily bars: buy when the close is above its 200-day average, sell when it is below."
+call = "alpha_terminal.engine.runner:AlphaEngine.run"
+
+[[tool]]
+id = "sweep"
+group = "Test it"
+name = "Many markets"
+what = "Tests one idea on many markets, one row for each; the stock list holds survivors only."
+prompt = "Test the last idea I backtested on all my Home markets with the sweep."
+call = "alpha_terminal.sweep:sweep"
+
+[[tool]]
+id = "panel-test"
+group = "Test it"
+name = "Ranking across stocks"
+what = "Ranks many stocks by one number and shows how the top and bottom thirds did next; the stock list holds survivors only."
+prompt = "If I rank the stocks by their 20-day return, do the top ones beat the bottom ones over the next week? Use panel_test."
+call = "alpha_terminal.research.panel_test:panel_test"
+
+[[tool]]
+id = "algo-development"
+group = "Test it"
+name = "Algo Development"
+what = "Opens the page where you edit a strategy script and run its backtest."
+prompt = ""
+call = "page:backtest/sub-bt-py"
+
+[[tool]]
+id = "monte-carlo"
+group = "Can I trust it?"
+name = "Monte Carlo"
+what = "Reshuffles the returns and the bars of a test to show how much of the result may be luck."
+prompt = "Run a Monte Carlo on the last idea I backtested, on the same bars, and explain it in plain words."
+call = "alpha_terminal.engine.runner:AlphaEngine.montecarlo"
+
+[[tool]]
+id = "walk-forward"
+group = "Can I trust it?"
+name = "Walk-forward"
+what = "Chooses the settings on earlier bars and reads them on later bars, again and again."
+prompt = "Run a walk-forward on the last idea I backtested, on the same bars, and explain it in plain words."
+call = "alpha_terminal.engine.runner:AlphaEngine.walkforward"
+
+[[tool]]
+id = "benchmarks"
+group = "Can I trust it?"
+name = "Beside the market and random dates"
+what = "Sets a backtest beside holding the market and beside the same trades on random dates."
+prompt = "Run my last backtest again. How did it do beside holding the market and beside the same trades on random dates?"
+call = "alpha_terminal.engine.benchmarks:compare"
+
+[[tool]]
+id = "split-reading"
+group = "Can I trust it?"
+name = "Earlier and recent years"
+what = "Shows the earlier years of a test beside its recent years."
+prompt = "Run my last backtest again and show its earlier years beside its recent years."
+call = "alpha_terminal.engine.split:split_reading"
+
+[[tool]]
+id = "look-ahead"
+group = "Can I trust it?"
+name = "Look-ahead check"
+what = "Hides later bars at a few cut points and flags a script whose earlier trades then change."
+prompt = "Run my last backtest again. Did the look-ahead check find anything, and what does it not show?"
+call = "alpha_terminal.engine.lookahead:check"
+
+[[tool]]
+id = "stress"
+group = "Can I trust it?"
+name = "Harder look"
+what = "Runs a recorded backtest again in the opposite direction, on slightly changed prices and with nearby settings."
+prompt = "Look harder at my last recorded plain backtest: print stress(run) from alpha_terminal.stress with its run number, and explain it in plain words."
+call = "alpha_terminal.stress:stress"
+
+[[tool]]
+id = "ml-leaks"
+group = "Can I trust it?"
+name = "Leak check of the Machine Learning scripts"
+what = "Says for each script of the Machine Learning tab whether test data leaks into its training."
+prompt = "Which scripts of the Machine Learning tab let test data leak into their training? Use leak_table from alpha_terminal.ml_leaks."
+call = "alpha_terminal.ml_leaks:leak_table"
+
+[[tool]]
+id = "try-count"
+group = "Can I trust it?"
+name = "Number of tries"
+what = "Counts how many tries a market has had, and how likely a result is above the best of that many tries without skill."
+prompt = "Run my last backtest again. How many tries has this market had, and what does the deflated Sharpe say?"
+call = "alpha_terminal.engine.trials:trial_readings"
+
+[[tool]]
+id = "sharpe-range"
+group = "Can I trust it?"
+name = "Sharpe range"
+what = "Shows the range in which the real Sharpe of a test may lie."
+prompt = "Run my last backtest again. What is its Sharpe range, and does the range include 0?"
+call = "alpha_terminal.engine.checks:sharpe_kit"
+
+[[tool]]
+id = "my-ideas"
+group = "Follow it"
+name = "My tested ideas"
+what = "Lists the tests you have run, from the record that every test is written to."
+prompt = "List the ideas I have tested, with the last result of each. Use read_rows from alpha_terminal.engine.ledger."
+call = "alpha_terminal.engine.ledger:read_rows"
+
+[[tool]]
+id = "report-pages"
+group = "Follow it"
+name = "Report pages"
+what = "Writes one Notebook page for each tested idea, with every run."
+prompt = "Update the report pages of my tested ideas: use write_reports from alpha_terminal.reports.write with TerminalApi()."
+call = "alpha_terminal.reports.write:write_reports"
+
+[[tool]]
+id = "runs-table"
+group = "Follow it"
+name = "Research runs"
+what = "Writes the table of your tests that Home shows; each test also does this by itself."
+prompt = "Write my Research runs table again: use write_runs_table from alpha_terminal.engine.runs_table with TerminalApi()."
+call = "alpha_terminal.engine.runs_table:write_runs_table"
+
+[[tool]]
+id = "notebooks"
+group = "Follow it"
+name = "Notebooks"
+what = "Opens your Notebooks, with the report pages and the page that each scan writes for the day."
+prompt = ""
+call = "page:workspace/sub-ws-notebooks"
+
+[[tool]]
+id = "explain-idea"
+group = "Learn"
+name = "Explain a published idea"
+what = "Explains one idea of the library: where it comes from, how it works and what can go wrong."
+prompt = "Explain time-series momentum from alpha-library in plain words: the source, the rule, and what can go wrong."
+call = "alpha_terminal.ideas.library:find_record"
+
+[[tool]]
+id = "walkthrough"
+group = "Learn"
+name = "Terminal walkthrough"
+what = "Opens the guide to the terminal's own pages."
+prompt = ""
+call = "page:guide"
+
+[[tool]]
+id = "scan"
+group = "System"
+name = "Daily scan"
+what = "Reads the markets and writes the Home tables, the day's page and the report pages; the Scan now button starts it."
+prompt = "When did the last scan write my Home tables, and which markets did it read? Read my tables alpha_universe and alpha_data_check."
+call = "alpha_terminal.home.scan:scan"
+
+[[tool]]
+id = "seed-home"
+group = "System"
+name = "Put the Home board back"
+what = "Puts the shipped Home board on your dashboard and leaves a board you changed as it is."
+prompt = "Put my Home board back: use seed_home from alpha_terminal.home.seed with TerminalApi(), and tell me its message."
+call = "alpha_terminal.home.seed:seed_home"
+
+[[tool]]
+id = "seed-rules"
+group = "System"
+name = "Research rules"
+what = "Writes ALPHA's research rules into the assistant's instructions and keeps your own text."
+prompt = "Write ALPHA's research rules into USER.md again: use seed_rules from alpha_terminal.ai_rules with TerminalApi(), and tell me its message."
+call = "alpha_terminal.ai_rules:seed_rules"
+
+[[tool]]
+id = "seed-library"
+group = "System"
+name = "Write the idea library"
+what = "Writes the published ideas as pages into your workspace folder alpha-library, where the assistant reads them, and keeps pages that exist."
+prompt = "Write the published ideas into my workspace: use main from alpha_terminal.cli with ['seed-library'], and tell me its message."
+call = "alpha_terminal.cli:main"

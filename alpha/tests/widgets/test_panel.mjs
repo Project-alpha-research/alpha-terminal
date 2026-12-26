@@ -1,0 +1,292 @@
+// The ALPHA panel and the start buttons (widgets/ui/ui.js), in a small stand-in for their page.
+// Why: the panel must only ever fill the message box, never send, and must show what the list says
+// as text. The stand-in has no `innerHTML`, so a use of it fails the test.
+import fs from 'node:fs';
+import vm from 'node:vm';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const code = fs.readFileSync(new URL('../../widgets/ui/ui.js', import.meta.url), 'utf8');
+const NOW = Date.parse('2026-12-27T01:05:00Z');
+const TOOLS = [
+  { id: 'a', group: 'Test it', name: 'Backtest', what: 'Tests a rule.', prompt: 'Backtest SPY.', call: 'm:f' },
+  { id: 'b', group: 'Test it', name: '<img src=x onerror=alert(1)>', what: 'Looks odd.', prompt: 'Try <b>this</b>.', call: 'm:g' },
+  { id: 'c', group: 'Follow it', name: 'Notebooks', what: 'Opens a page.', prompt: '', call: 'page:workspace/sub-ws-notebooks' },
+  { id: 'd', group: 'System', name: 'Research rules', what: 'Writes the rules.', prompt: 'Write the rules.', call: 'm:h' },
+];
+const STATUS = {
+  written: '2026-12-27T01:00:00Z',
+  jobs: { terminal: 'running', scan: 'waiting', update: 'waiting', line: 'running' },
+  last_scan_day: '2026-12-26', last_backup: '2026-12-26T14:00:00Z', free_disk_gb: 20,
+  version: '6f98c8f', version_taken_in: '6f98c8f',
+};
+
+class Node {
+  constructor(tag, page) {
+    Object.assign(this, { tag, page, children: [], parent: null, on: {}, attrs: {}, style: {}, dataset: {} });
+    Object.assign(this, { hidden: false, open: false, disabled: false, value: '', id: '', className: '', own: '' });
+    this.classList = {
+      contains: (name) => this.className.split(' ').includes(name),
+    };
+  }
+  set innerHTML(_) { throw new Error('innerHTML is not used'); }
+  set textContent(text) { this.children = []; this.own = String(text); }
+  get textContent() { return this.own + this.children.map((c) => c.textContent).join(''); }
+  setAttribute(name, value) { this.attrs[name] = value; }
+  append(...nodes) { for (const n of nodes) { n.parent = this; this.children.push(n); } }
+  replaceChildren(...nodes) { this.children = []; this.append(...nodes); this.page.changed(this); }
+  before(node) { this.beside(node, 0); }
+  after(node) { this.beside(node, 1); }
+  beside(node, step) {
+    node.parent = this.parent;
+    this.parent.children.splice(this.parent.children.indexOf(this) + step, 0, node);
+  }
+  addEventListener(kind, fn) { (this.on[kind] ??= []).push(fn); }
+  dispatchEvent(event) {
+    event.target ??= this;
+    for (let n = this; n && !event.stopped; n = n.parent) for (const fn of n.on[event.type] ?? []) fn(event);
+  }
+  click() { if (!this.disabled) this.dispatchEvent(new Event('click')); }
+  focus() { this.page.focused = this; }
+  showModal() { this.open = true; }
+  close() { this.open = false; }
+  all() { return [this, ...this.children.flatMap((c) => c.all())]; }
+}
+class Event {
+  constructor(type, more = {}) { Object.assign(this, { type, stopped: false }, more); }
+  preventDefault() { this.prevented = true; }
+  stopPropagation() { this.stopped = true; }
+}
+
+function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }], viewOpen = () => true } = {}) {
+  const page = { focused: null, watched: [], changed(node) { for (const w of this.watched) if (w.node === node) w.fn(); } };
+  const make = (tag, id = '', className = '') => Object.assign(new Node(tag, page), { id, className });
+  const body = make('body'), head = make('head'), bar = make('div', 'topline');
+  bar.append(make('div', 'terminal-theme'));
+  const rail = make('aside', 'ai-rail'), chat = make('div', 'air-chat'), msgs = make('div', 'air-msgs');
+  const composer = make('div', 'air-composer'), input = make('textarea', 'air-input');
+  const send = make('button', 'air-send');
+  composer.append(input, send, make('div', 'air-picker-menu'));
+  chat.append(msgs, composer);
+  rail.append(chat, make('button', 'air-expand'), make('button', 'air-mode-chat'));
+  body.append(bar, rail);
+  const find = (id) => body.all().find((n) => n.id === id) ?? null;
+  const document = { body, head, getElementById: find, createElement: (tag) => make(tag) };
+  const requests = [], views = [], sent = [], heard = [];
+  send.addEventListener('click', () => sent.push(input.value));
+  input.addEventListener('keydown', () => sent.push(input.value));
+  input.addEventListener('input', () => heard.push(input.value));
+  const answers = {
+    '/api/ai/status': [200, { meta: { claude: { installed: true, authed: true } } }],
+    '/api/alpha/tools': [200, tools],
+    '/api/alpha/system': status === null ? [404, { detail: 'System status is not set up here.' }] : [200, status],
+    '/api/alpha/system/run': run,
+  };
+  const warnings = [];
+  vm.runInNewContext(code, {
+    document, Event, setTimeout, console: { warn: (...a) => warnings.push(a.join(' ')) },
+    TerminalModels: { managed: () => false, defaultManaged: () => 'x', refreshCatalogue: async () => true },
+    MutationObserver: class {
+      constructor(fn) { this.fn = fn; }
+      observe(node) { page.watched.push({ node, fn: this.fn }); }
+    },
+    Date: class extends Date { static now() { return NOW; } },
+    viewOpen: (view) => { views.push(view); return viewOpen(view); },
+    fetch: async (url, options) => {
+      if (url !== '/api/ai/status') requests.push([url, options?.body]);
+      if (answers[url] === undefined) throw new Error('away');
+      const [code, answer] = answers[url];
+      return { ok: code === 200, status: code, json: async () => answer };
+    },
+  });
+  const buttons = (text) => body.all().filter((n) => n.tag === 'button' && n.textContent.includes(text));
+  const shown = (node) => { for (let n = node; n; n = n.parent) if (n.hidden) return false; return true; };
+  const welcome = (on) => msgs.replaceChildren(make('div', on ? 'air-welcome' : ''));
+  return { page, make, find, input, rail, chat, requests, views, sent, heard, warnings, buttons, shown, welcome,
+    panel: () => find('alpha-panel') };
+}
+const settle = () => new Promise((done) => setTimeout(done, 5));
+async function opened(options) {
+  const it = load(options);
+  assert.deepEqual(it.warnings, []);
+  it.find('alpha-open').click();
+  await settle();
+  return it;
+}
+const press = (node, key) => {
+  const event = new Event('keydown', { key });
+  node.dispatchEvent(event);
+  return event;
+};
+const type = (box, text) => { box.value = text; box.dispatchEvent(new Event('input')); };
+
+test('the button stands beside the theme menu and opens the panel with the groups in order', async () => {
+  const it = load();
+  const bar = it.find('topline').children.map((n) => n.id);
+  assert.deepEqual(bar, ['alpha-open', 'terminal-theme']);
+  assert.equal(it.panel().open, false);
+  it.find('alpha-open').click();
+  await settle();
+  assert.equal(it.panel().open, true);
+  assert.equal(it.page.focused, it.find('alpha-filter'));
+  const heads = it.panel().all().filter((n) => n.tag === 'h3').map((n) => n.textContent);
+  assert.deepEqual(heads, ['Test it', 'Follow it', 'System']);
+  for (const text of ['Backtest', 'Tests a rule.', 'Backtest SPY.', 'Notebooks', 'Research rules']) {
+    assert.ok(it.panel().textContent.includes(text), text);
+  }
+});
+
+test('a click on a tool fills the message box, closes the panel and sends nothing', async () => {
+  const it = await opened();
+  const before = it.requests.length;
+  it.buttons('Tests a rule.')[0].click();
+  assert.equal(it.input.value, 'Backtest SPY.');
+  assert.deepEqual(it.heard, ['Backtest SPY.']);
+  assert.equal(it.page.focused, it.input);
+  assert.equal(it.panel().open, false);
+  assert.deepEqual(it.sent, []);
+  assert.equal(it.requests.length, before);
+});
+
+test('a folded assistant or its terminal view gives way to the message box', async () => {
+  const it = await opened();
+  const clicked = [];
+  for (const id of ['air-expand', 'air-mode-chat']) it.find(id).addEventListener('click', () => clicked.push(id));
+  it.rail.className = 'collapsed';
+  it.chat.className = 'hidden';
+  it.buttons('Tests a rule.')[0].click();
+  assert.deepEqual(clicked, ['air-expand', 'air-mode-chat']);
+  assert.equal(it.page.focused, it.input);
+});
+
+test('a page entry opens its view; a view that is not there says so', async () => {
+  const it = await opened();
+  it.buttons('Opens a page.')[0].click();
+  assert.deepEqual(it.views, ['workspace/sub-ws-notebooks']);
+  assert.equal(it.panel().open, false);
+  assert.equal(it.input.value, '');
+
+  const gone = await opened({ viewOpen: () => false });
+  gone.buttons('Opens a page.')[0].click();
+  assert.equal(gone.panel().open, true);
+  assert.ok(gone.find('alpha-note').textContent.includes('could not be opened'));
+});
+
+test('the filter keeps the tools that hold every word and hides empty groups', async () => {
+  const it = await opened();
+  const heads = () => it.panel().all().filter((n) => n.tag === 'h3' && it.shown(n)).map((n) => n.textContent);
+  const box = it.find('alpha-filter'), backtest = it.buttons('Tests a rule.')[0];
+  type(box, ' RULE  tests ');
+  assert.equal(it.shown(backtest), true);
+  assert.equal(it.shown(it.buttons('Opens a page.')[0]), false);
+  assert.deepEqual(heads(), ['Test it']);
+  type(box, 'zebra');
+  assert.deepEqual(heads(), []);
+  assert.equal(it.find('alpha-note').textContent, 'No tool holds these words.');
+  type(box, 'back up');
+  assert.deepEqual(heads(), ['System']);
+  type(box, '');
+  assert.deepEqual(heads(), ['Test it', 'Follow it', 'System']);
+  assert.equal(it.find('alpha-note').textContent, '');
+});
+
+test('Escape closes the panel and goes no further; another key does not', async () => {
+  const it = await opened();
+  let further = 0;
+  it.find('topline').parent.addEventListener('keydown', () => { further += 1; });
+  press(it.find('alpha-filter'), 'a');
+  assert.equal(it.panel().open, true);
+  assert.equal(further, 1);
+  assert.equal(press(it.find('alpha-filter'), 'Escape').prevented, true);
+  assert.equal(it.panel().open, false);
+  assert.equal(further, 1);
+});
+
+test('a name that holds HTML is shown as text', async () => {
+  const it = await opened();
+  const [odd] = it.buttons('Looks odd.');
+  assert.ok(odd.textContent.includes('<img src=x onerror=alert(1)>'));
+  assert.equal(it.panel().all().some((n) => ['img', 'b'].includes(n.tag)), false);
+  odd.click();
+  assert.equal(it.input.value, 'Try <b>this</b>.');
+});
+
+const marked = (it) => it.panel().all().filter((n) => n.classList.contains('alpha-mark')).map((n) => n.textContent);
+
+test('a good status is told in plain words with nothing marked', async () => {
+  const it = await opened();
+  const text = it.find('alpha-system').textContent;
+  for (const words of ['Terminal: running', 'Daily scan: waiting', 'Last day scanned: 2026-12-26',
+    'Last backup: 2026-12-26 14:00 UTC', 'Free disk space: 20 GB', 'Version: 6f98c8f']) {
+    assert.ok(text.includes(words), words);
+  }
+  assert.deepEqual(marked(it), []);
+});
+
+test('an old status, a failed job, a missing job and a full disk are marked', async () => {
+  const jobs = { terminal: 'running', scan: 'failed', update: 'waiting' };
+  const it = await opened({ status: { ...STATUS, written: '2026-12-27T00:44:00Z', jobs, free_disk_gb: 4.9 } });
+  const found = marked(it).join('\n');
+  assert.equal(marked(it).length, 4);
+  for (const words of ['not written for 20 minutes', 'Daily scan: failed', 'Build line: missing', '4.9 GB']) {
+    assert.ok(found.includes(words), words);
+  }
+  // Exactly 20 minutes and exactly 5 GB are not past the line.
+  const edge = await opened({ status: { ...STATUS, written: '2026-12-27T00:45:00Z', free_disk_gb: 5 } });
+  assert.deepEqual(marked(edge), []);
+});
+
+test('an empty status does not break the panel, and no status says so', async () => {
+  const empty = await opened({ status: {} });
+  assert.ok(marked(empty).join('\n').includes('does not say when it was written'));
+  const none = await opened({ status: null });
+  assert.equal(none.find('alpha-system').textContent, 'System status is not set up here.');
+  assert.ok(none.buttons('Tests a rule.').length);
+});
+
+test('the two buttons ask for their job and show the answer', async () => {
+  const it = await opened();
+  it.buttons('Scan now')[0].click();
+  it.buttons('Back up now')[0].click();
+  await settle();
+  assert.deepEqual(it.requests.slice(-2), [
+    ['/api/alpha/system/run', '{"action":"scan"}'], ['/api/alpha/system/run', '{"action":"backup"}'],
+  ]);
+  assert.equal(it.find('alpha-ran').textContent, 'The backup was started.');
+  const busy = await opened({ run: [409, { detail: 'A scan is already running.' }] });
+  busy.buttons('Scan now')[0].click();
+  await settle();
+  assert.equal(busy.find('alpha-ran').textContent, 'A scan is already running.');
+  assert.equal(busy.buttons('Scan now')[0].disabled, false);
+});
+
+test('a list that cannot be read says so and leaves the system part', async () => {
+  const it = await opened({ tools: null });
+  assert.ok(it.find('alpha-note').textContent.includes('could not be read'));
+  assert.ok(it.find('alpha-system').textContent.includes('Terminal: running'));
+});
+
+test('the start buttons stand above the message box while the chat is empty', () => {
+  const it = load();
+  const row = it.find('alpha-starts');
+  const order = it.chat.children.map((n) => n.id);
+  assert.ok(order.indexOf('air-msgs') < order.indexOf('alpha-starts'));
+  assert.ok(order.indexOf('alpha-starts') < order.indexOf('air-composer'));
+  it.welcome(true);
+  assert.equal(row.hidden, false);
+  const names = row.children.map((n) => n.textContent);
+  assert.deepEqual(names, ['Find an idea', 'Test a setup', 'What matches today?', 'My ideas', 'Carry on']);
+  const texts = row.children.map((button) => {
+    button.click();
+    assert.equal(it.page.focused, it.input);
+    assert.equal(it.heard.at(-1), it.input.value);
+    return it.input.value;
+  });
+  assert.equal(new Set(texts).size, 5);
+  assert.ok(texts.every((t) => t.length > 0 && t.length < 200 && !t.startsWith('/')));
+  assert.deepEqual(it.sent, []);
+  it.welcome(false);
+  assert.equal(row.hidden, true);
+  it.welcome(true);
+  assert.equal(row.hidden, false);
+});
