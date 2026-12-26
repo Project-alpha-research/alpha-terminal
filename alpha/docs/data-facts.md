@@ -87,6 +87,8 @@ Data as `SPY_LONG`.
 - The economic calendar carries revised values (actual, consensus, forecast, previous, each with
   a revised field) and created and updated times.
 - The news wire answers with headlines, sources and times.
+  The daily scan keeps them, each story once, from its first run with this step on
+  (`kept_headlines`); old headlines cannot be fetched again.
 
 ## Rules that follow
 

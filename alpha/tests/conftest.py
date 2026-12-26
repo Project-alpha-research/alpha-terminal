@@ -8,6 +8,8 @@ The check script already sets temporary folders for a full run; this fixture cov
 
 from __future__ import annotations
 
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -46,6 +48,16 @@ def clean_seams(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(clean, "lookup", lambda symbol: None)
     monkeypatch.setattr(clean, "clock", lambda: datetime(2026, 12, 9, 12, tzinfo=UTC))
+
+
+@pytest.fixture(autouse=True)
+def no_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Their app downloads the news itself, so a scan in a test would ask a real server for it."""
+
+    def refuse(*_args, **_kwargs):
+        raise urllib.error.URLError("no downloads in a test")
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
 
 
 @pytest.fixture

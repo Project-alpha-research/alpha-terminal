@@ -33,7 +33,7 @@ def keep_rows(answer: dict, markets: Sequence[Market], now: datetime) -> list[st
     """Store the day's rows, and return what the owner must know. `now` is when the answer came."""
     received = now.astimezone(UTC)
     day = f"{received:%Y-%m-%d}"
-    rows = _chosen(answer.get("data") or [], {market.symbol for market in markets})
+    rows = rows_to_keep(answer, markets)
     if not rows:
         return ["The screener sent no row to keep, so nothing was kept from it in this scan."]
     folder = screener_folder()
@@ -61,15 +61,39 @@ def keep_rows(answer: dict, markets: Sequence[Market], now: datetime) -> list[st
     return []
 
 
-def _chosen(data: Sequence[dict], research: set[str]) -> list[dict]:
+def rows_to_keep(answer: dict, markets: Sequence[Market]) -> list[dict]:
+    """The screener rows of the research list and of the names with options."""
+    research = {market.symbol for market in markets}
     chosen: dict[str, dict] = {}
-    for row in data:
+    for row in answer.get("data") or []:
         symbol = row.get("symbol")
         if not isinstance(symbol, str) or not symbol:
             continue
         if symbol in research or _number(row.get("opt_atm_iv")) or _number(row.get("opt_volume")):
             chosen.setdefault(symbol, row)
     return list(chosen.values())
+
+
+def read_lines(path: Path, text_field: str) -> tuple[list[dict], bool]:
+    """The rows of a kept file of JSON lines that hold `text_field`, and whether all could be read.
+
+    A file that is not there is whole and empty; a damaged line does not lose the others.
+    """
+    rows: list[dict] = []
+    try:
+        lines = path.read_bytes().splitlines()
+    except FileNotFoundError:
+        return [], True
+    except OSError:
+        return [], False
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and isinstance(row.get(text_field), str):
+            rows.append(row)
+    return rows, len(rows) == len(lines)
 
 
 def _frame(rows: list[dict], as_of: object, received: datetime) -> pd.DataFrame:
