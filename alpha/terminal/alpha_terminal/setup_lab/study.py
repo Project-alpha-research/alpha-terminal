@@ -110,6 +110,11 @@ def complete_returns(
     return complete, returns[complete - positions[0]] if len(complete) else np.array([])
 
 
+def generator(seed_text: str) -> np.random.Generator:
+    """Random numbers fixed by a text, so the same question always gets the same random dates."""
+    return np.random.default_rng(int.from_bytes(hashlib.sha256(seed_text.encode()).digest()[:8]))
+
+
 def horizon_figures(
     ts: np.ndarray, matches: list[int], eligible: tuple[Any, Any], horizon: int, seed_text: str
 ) -> dict:
@@ -134,7 +139,7 @@ def horizon_figures(
     }
     if not n:
         return row
-    rng = np.random.default_rng(int.from_bytes(hashlib.sha256(seed_text.encode()).digest()[:8]))
+    rng = generator(seed_text)
     picked = sample_dates(positions, n, rng, RANDOM_DRAWS)
     random_means = returns[picked - positions[0]].mean(axis=1)
     event_means = own[rng.integers(0, n, (RANDOM_DRAWS, n))].mean(axis=1)

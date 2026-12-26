@@ -17,7 +17,7 @@ import pandas as pd
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.bars_store import index
-from alpha_terminal.setup_lab.blocks import DAY_SECONDS, block_days, generator, mean_range
+from alpha_terminal.setup_lab.blocks import DAY_SECONDS, block_days, mean_range
 from alpha_terminal.setup_lab.controls import sample_dates
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.many_report import GROUP_WORDS, render_many
@@ -34,6 +34,7 @@ from alpha_terminal.setup_lab.study import (
     check_lookahead,
     complete_returns,
     forward_returns,
+    generator,
     part,
     plain_facts,
     record,
