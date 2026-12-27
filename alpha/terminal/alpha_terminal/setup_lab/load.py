@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 
 import pandas as pd
 
-from alpha_terminal.engine.clean import UNKNOWN_CLASS, WEEKEND_DROPPED, drop_sentence
+from alpha_terminal.engine.clean import UNKNOWN_CLASS, drop_sentence
 from alpha_terminal.home.bars import Pacer, clean_daily_bars, fetch_daily_bars
 from alpha_terminal.home.universe import classify
 from alpha_terminal.terminal_api import TerminalApi
@@ -27,9 +27,7 @@ def load_bars(
     api = api or TerminalApi()
     raw = fetch_daily_bars(api, symbol, Pacer())
     found = classify(api, symbol)
-    cleaned = clean_daily_bars(
-        raw, found if found in WEEKEND_DROPPED else "", now or datetime.now(UTC)
-    )
+    cleaned = clean_daily_bars(raw, found or "", now or datetime.now(UTC))
     if cleaned.frame.empty:
         raise SetupLabError(f"LSE sent no daily bars for {symbol}.")
     bars = cleaned.frame.reset_index(drop=True)
