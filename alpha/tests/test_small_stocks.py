@@ -250,7 +250,8 @@ def store(terminal: Recorder, last_days: list[date], today: date = SCAN_DAY) -> 
 
 
 @pytest.mark.parametrize(
-    ("fridays", "tuesdays", "end"), [(28, 2, FRIDAY), (27, 3, FRIDAY), (10, 20, TUESDAY)]
+    ("fridays", "tuesdays", "end"),
+    [(28, 2, FRIDAY), (27, 3, FRIDAY), (26, 4, TUESDAY), (10, 20, TUESDAY)],
 )
 def test_the_panel_ends_on_a_day_that_most_markets_have(
     terminal: Recorder, fridays: int, tuesdays: int, end: date
