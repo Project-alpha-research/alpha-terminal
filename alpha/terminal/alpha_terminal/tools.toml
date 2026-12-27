@@ -572,6 +572,14 @@ prompt = "How far did the trades of my newest backtest go against me before they
 call = "alpha_terminal.anatomy:trade_anatomy"
 
 [[tool]]
+id = "more-numbers"
+group = "Can I trust it?"
+name = "What one trade is worth"
+what = "Shows what one trade of a test is worth, how the test did in the market's rising and falling months, and a few more numbers, earlier beside recent."
+prompt = "What is one trade of my newest backtest worth, and how did it do in bad months? Print more_numbers(run) from alpha_terminal.reports.more_numbers with its run number."
+call = "alpha_terminal.reports.more_numbers:more_numbers"
+
+[[tool]]
 id = "position-size"
 group = "Trade plan"
 name = "Position size"
