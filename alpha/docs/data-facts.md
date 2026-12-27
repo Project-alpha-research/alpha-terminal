@@ -64,6 +64,52 @@ Data as `SPY_LONG`.
 - Prices are adjusted for splits and leave dividends out.
 - All 29 names exist today (survivors only).
 
+## Outside data on the owner's Mac
+
+These numbers come from files on the owner's Mac, not from LSE. `known_on(df, names, symbol=None)`
+(`alpha_terminal.context`) puts them on bars, `known` (`alpha_terminal.context.in_script`) does the
+same in a strategy script, and `outside()` (`alpha_terminal.context.overview`) lists them.
+
+- FRED, 18 series: VIXCLS T10Y2Y T10Y3M DGS2 DGS10 DFF BAMLH0A0HYM2 DTWEXBGS DCOILWTICO ICSA NFCI
+  WALCL UNRATE PAYEMS CPIAUCSL CPILFESL INDPRO M2SL. The credit spread BAMLH0A0HYM2 starts on
+  2023-11-14 and DTWEXBGS in 2019. ICSA, NFCI, WALCL and DCOILWTICO are known from 2009 to 2011 on.
+- Changes, worked out from the numbers as they stood that day: CPIAUCSL_yoy CPILFESL_yoy INDPRO_yoy
+  M2SL_yoy PAYEMS_change.
+- `recession`: 1 from the day the National Bureau of Economic Research announced it (8 June 2020 for
+  the peak of February 2020), 0 from the day its end was announced.
+- With `symbol="BTC/USD"`: `funding` (Bybit, last 24 hours in %, from 2022), `funding_binance` (from
+  2020) and `open_interest` (Bybit). With `symbol="SPY"`: `short_volume` (16 names).
+- `<market>_speculators` and `<market>_crowding` for sp500, nasdaq, gold, oil, treasury10y, euro,
+  bitcoin and vix: the weekly report of the US futures regulator, from 2016.
+
+When a value is known:
+
+- A value is on a bar only when it was known at that bar's end, so a trade on it is a trade at the
+  next open. A daily FRED number is there from the bar of the next day at the earliest: Monday's VIX
+  is on Tuesday's bar. A corrected number appears only from the day of the correction.
+- The end of a bar comes from the usual distance between the rows. Give `known_on` all the bars of a
+  market and pick days afterwards: rows a week apart are read as weekly bars, and each then holds
+  values from the week after its day.
+
+A value that is too old is empty and never carried on. The oldest age allowed, in days from the day
+the value speaks of to the start of the bar:
+
+| Data | Days |
+|---|---|
+| Daily | 10 |
+| The dollar index and the oil price | 14 |
+| Weekly | 21 |
+| Monthly | 100 |
+| Futures report | 17 |
+| Funding and open interest | 1 |
+| Short volume | 6 |
+
+The files end, and nothing updates them yet: FRED, the futures report and short volume in November
+2026, Bybit on 10 September 2026, Binance at the end of 2023. A script sees empty values on bars after
+the end day, once the last value is too old. `recession` has no end day: it keeps its last value.
+
+The data hash of a ledger row covers the bars only. The notes of the test name the outside data.
+
 ## Screener
 
 - `rel_volume` is `volume_today / avg_volume_20d`, a ratio (1.0 is a normal day). `volume_today` and
