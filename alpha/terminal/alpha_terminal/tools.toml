@@ -92,6 +92,14 @@ prompt = "How does ALPHA choose the markets of its research list? Read research_
 call = "alpha_terminal.research.universe:research_markets"
 
 [[tool]]
+id = "kept-headlines"
+group = "Find an idea"
+name = "Kept headlines"
+what = "Lists the headlines ALPHA kept on a stock, each story once, with the day and the number of sites."
+prompt = "Which headlines did we keep on NVDA? Use kept_headlines from alpha_terminal.kept."
+call = "alpha_terminal.kept:kept_headlines"
+
+[[tool]]
 id = "newest-list"
 group = "Find an idea"
 name = "Markets on the newest list"
@@ -474,6 +482,22 @@ name = "Reason for a run"
 what = "Writes down why you made a test, on the card of its idea."
 prompt = "Add my newest test to the card of its idea with the reason for it: use add_run from alpha_terminal.ideas.card. Ask me for the name and the reason."
 call = "alpha_terminal.ideas.card:add_run"
+
+[[tool]]
+id = "keep-post"
+group = "Follow it"
+name = "Keep a post"
+what = "Keeps the text of a post you paste as an idea with its day; it is a claim to test, not a signal."
+prompt = "Keep this post as an idea: use keep_post from alpha_terminal.kept. Ask me to paste the text if it is not here."
+call = "alpha_terminal.kept:keep_post"
+
+[[tool]]
+id = "kept-posts"
+group = "Follow it"
+name = "My kept posts"
+what = "Lists the newest 20 posts you kept as ideas."
+prompt = "List the posts I kept as ideas: use kept_posts from alpha_terminal.kept."
+call = "alpha_terminal.kept:kept_posts"
 
 [[tool]]
 id = "report-pages"

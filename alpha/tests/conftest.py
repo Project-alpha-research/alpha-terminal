@@ -8,6 +8,8 @@ The check script already sets temporary folders for a full run; this fixture cov
 
 from __future__ import annotations
 
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -56,6 +58,16 @@ def clean_seams(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Their app downloads the news itself, so a scan in a test would ask a real server for it."""
+
+    def refuse(*_args, **_kwargs):
+        raise urllib.error.URLError("no downloads in a test")
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+
+
+@pytest.fixture(autouse=True)
 def offline_app(monkeypatch: pytest.MonkeyPatch) -> None:
     """Replaces two things their `create_app()` does at start, so building the app is fast.
 
@@ -63,8 +75,8 @@ def offline_app(monkeypatch: pytest.MonkeyPatch) -> None:
     has a new one: it does nothing here (`real_samples` brings it back).
     `broker_hub.fetch_directory` asks the vendor's server for the list of brokers from a thread:
     here it returns None, their own answer when offline with no saved copy. `create_app()` reads
-    both names from their modules at each call, so the modules are the place to replace them. Other
-    network calls are not guarded.
+    both names from their modules at each call, so the modules are the place to replace them.
+    `no_downloads` refuses `urlopen`; other network calls are not guarded.
     """
     monkeypatch.setattr(userdata, "seed_samples", lambda: None)
     monkeypatch.setattr(broker_hub, "fetch_directory", lambda _cache_path: None)
