@@ -1,12 +1,14 @@
-"""Write our Notebook pages (idea, saved idea, daily brief), and never touch one the owner wrote on.
+"""Write our Notebook pages, and never touch one the owner wrote on.
+
+The pages are those of an idea, a saved idea, the daily brief and the charts of a setup.
 
 Why it is built this way: a Notebook `PUT` replaces the whole page, so the index remembers the
 sha256 of each page as we wrote it, and a page is rewritten only while it still has that sha256.
 When the owner changed the page or deleted it, the report writes a NEW page and the owner's stays
 as it is. `write_reports` does not send a page whose content would not change. The page of a saved
-idea and the daily brief are always checked and sent, because the owner was told to open them. The
-whole call holds a lock because a Home scan and the `report` command may run together, and two
-writers would otherwise each create the first page of an idea.
+idea, the daily brief and the page of a setup are always checked and sent, because the owner was
+told to open them. The whole call holds a lock because a Home scan and the `report` command may run
+together, and two writers would otherwise each create the first page of an idea.
 """
 
 from __future__ import annotations
@@ -36,7 +38,9 @@ class ReportError(RuntimeError):
 
 @dataclass(frozen=True)
 class ReportReceipt:
-    idea: str  # its key in the index: the script's name, the id of a saved idea or `brief-<day>`
+    # Its key in the index: the script's name, the id of a saved idea, `brief-<day>` or
+    # `Setup: <name> on <symbol>`.
+    idea: str
     action: str  # "written", "updated" or "unchanged"
     page_id: str | None
     name: str | None
