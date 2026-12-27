@@ -13,6 +13,7 @@ from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
 from alpha_terminal.reports.words import FORBIDDEN_WORDS, headline_lines
 from alpha_terminal.setup_lab import SetupLabError, compare, compare_setup
+from alpha_terminal.setup_lab.states import states
 
 DAY = 86400
 START = 1577836800  # 2020-01-01
@@ -156,17 +157,19 @@ def test_plain_drift_is_every_usable_bar_held_as_long() -> None:
     assert drift["range"] == pytest.approx((0.098 - drift["mean"],) * 2)
 
 
-def test_random_exits_are_held_from_1_to_twice_the_horizon_less_1() -> None:
+@pytest.mark.parametrize(("commission", "mean"), [(0, 0.05), (0.1, 0.048)])
+def test_random_exits_are_held_from_1_to_twice_the_horizon_less_1(commission, mean) -> None:
     # The close is 1% higher for each bar held after bar 30; the opens stay at 100.
     close = np.full(90, 100.0)
     close[31:] = 100.0 + np.arange(1, 60)
     df = frame(np.full(90, 100.0), close)
-    result = compare_setup(df, at(30), symbol="SPY", horizon=5, commission_pct=0)
+    result = compare_setup(df, at(30), symbol="SPY", horizon=5, commission_pct=commission)
     row = result.data["lines"]["random_exits"]
-    assert row["setup"] == pytest.approx(0.05)
-    assert row["mean"] == pytest.approx(0.05, abs=0.002)
+    assert row["setup"] == pytest.approx(mean)
+    assert row["mean"] == pytest.approx(mean, abs=0.0015)
     # One match: each draw is one exit, so the range runs from the longest hold to the shortest.
-    assert row["range"] == pytest.approx((0.05 - 0.09, 0.05 - 0.01))
+    # Both sides pay the commission, so it leaves the range where it was.
+    assert row["range"] == pytest.approx((-0.04, 0.04))
 
 
 def test_a_match_without_room_for_a_random_exit_is_left_out_and_counted() -> None:
@@ -201,7 +204,104 @@ def test_a_matched_date_is_never_the_match_itself() -> None:
     assert (row["setup"], row["mean"]) == (pytest.approx(0.10), 0.0)
 
 
+def returning(close: pd.Series, wanted: np.ndarray, horizon: int) -> pd.DataFrame:
+    """Bars with these closes, each opening where a match on the bar before returns `wanted`.
+
+    The labels of line 1 read closes only, so the opens set the returns and move no label.
+    """
+    opened = close.to_numpy(copy=True)
+    opened[1 : len(close) - horizon + 1] = close[horizon:] / (1 + wanted[: len(close) - horizon])
+    return frame(opened, close)
+
+
+def test_matched_dates_share_the_side_of_the_average_and_the_volatility_third() -> None:
+    close = walk(5, 1500).close
+    kinds = states(walk(5, 1500))[["200-bar average", "volatility"]].apply(tuple, axis=1)
+    gains = {
+        ("above", "calm third"): 0.01,
+        ("above", "middle third"): 0.02,
+        ("above", "wild third"): 0.03,
+        ("below", "calm third"): 0.04,
+        ("below", "middle third"): 0.05,
+        ("below", "wild third"): 0.06,
+    }
+    df = returning(close, kinds.map(gains).fillna(0.5).to_numpy(dtype=float), 5)
+    for kind, gain in gains.items():
+        bar = int(np.flatnonzero(kinds == kind)[0])
+        result = compare_setup(df, at(bar), symbol="SPY", horizon=5, commission_pct=0, seconds=0)
+        assert result.data["lines"]["same_kind"]["mean"] == pytest.approx(gain), kind
+
+
+def test_a_matched_date_is_drawn_anew_in_each_draw() -> None:
+    # One match returns 10%; every other date returns 1% or 3%, by turns.
+    wanted = np.where(np.arange(1500) % 2 == 0, 0.01, 0.03)
+    wanted[700] = 0.10
+    df = returning(walk(5, 1500).close, wanted, 5)
+    result = compare_setup(df, at(700), symbol="SPY", horizon=5, commission_pct=0, seconds=0)
+    row = result.data["lines"]["same_kind"]
+    assert row["mean"] == pytest.approx(0.02, abs=0.002)
+    assert row["range"] == pytest.approx((0.07, 0.09))
+
+
 # The shuffled histories
+
+
+def is_real(df: pd.DataFrame) -> bool:
+    """The volume of these bars counts up, so only a shuffled copy has it out of order."""
+    return df.volume.is_monotonic_increasing
+
+
+def stepped(moves: dict[int, float]) -> pd.DataFrame:
+    """90 bars that open at the close before and stand still, except the bars of `moves`."""
+    steps = np.zeros(90)
+    steps[list(moves)] = list(moves.values())
+    close = 100 * np.cumprod(1 + steps)
+    return frame(np.r_[100.0, close[:-1]], close)
+
+
+def test_the_shuffled_histories_pay_the_commission() -> None:
+    found = compare_setup(flat(), at(30), symbol="SPY", commission_pct=0.1).data["shuffled"]
+    assert (found["low"], found["middle"], found["high"]) == pytest.approx((-0.002,) * 3)
+
+
+def test_a_match_inside_the_warm_up_of_a_shuffled_history_does_not_count() -> None:
+    def rule(df: pd.DataFrame) -> pd.Series:
+        return df.index == (30 if is_real(df) else 5)
+
+    found = compare_setup(flat(), rule, symbol="SPY", warmup=20).data["shuffled"]
+    assert (found["read"], found["no_match"], found["with_match"]) == (200, 200, 0)
+
+
+def test_matches_close_together_in_a_shuffled_history_are_one() -> None:
+    def rule(df: pd.DataFrame) -> pd.Series:
+        # True on the bar before the 10% day and on the day itself, which returns 0.
+        big = df.close > df.open * 1.05
+        return big | big.shift(-1, fill_value=False)
+
+    result = compare_setup(stepped({40: 0.10}), rule, symbol="SPY", horizon=1, commission_pct=0)
+    found = result.data["shuffled"]
+    assert found["with_match"] == 200
+    assert (found["low"], found["middle"], found["high"]) == pytest.approx((0.10,) * 3)
+
+
+def test_the_shuffled_histories_show_their_5th_to_95th_percentile() -> None:
+    # In order, the 5th percentile of 200 means lies at the 10th and the 11th from the bottom.
+    wanted = iter([-0.2] * 8 + [-0.1] * 7 + [0.0] * 170 + [0.1] * 7 + [0.2] * 8)
+
+    def rule(df: pd.DataFrame) -> pd.Series:
+        if is_real(df):
+            return df.index == 30
+        moves = (df.close / df.open - 1).to_numpy()
+        return df.index == np.flatnonzero(np.isclose(moves[1:], next(wanted)))[0]
+
+    df = stepped({20: 0.1, 40: -0.1, 60: 0.2, 80: -0.2})
+    result = compare_setup(df, rule, symbol="SPY", horizon=1, commission_pct=0)
+    found = result.data["shuffled"]
+    assert found["with_match"] == 200
+    assert (found["low"], found["middle"], found["high"]) == pytest.approx((-0.1, 0.0, 0.1))
+    (line,) = [text for text in result.text.splitlines() if text.startswith("2. ")]
+    assert "-10.00%" in line
+    assert "+10.00%" in line
 
 
 def seen_histories(df: pd.DataFrame, **options) -> list[pd.DataFrame]:
@@ -295,6 +395,7 @@ def test_bars_after_the_last_exit_move_nothing_that_was_known() -> None:
     assert len(one.data["match_bars"]) > 5
     assert one.data["match_bars"] == two.data["match_bars"]
     assert one.data["match_labels"] == two.data["match_labels"]
+    assert states(before)[:cut].equals(states(after)[:cut])
     assert one.data["lines"]["mirror"] == two.data["lines"]["mirror"]
     assert one.data["lines"]["random_exits"] == two.data["lines"]["random_exits"]
     assert one.data["lines"]["drift"] != two.data["lines"]["drift"]
