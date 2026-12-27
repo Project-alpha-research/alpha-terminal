@@ -13,6 +13,7 @@ import contextlib
 import copy
 import hashlib
 import inspect
+import math
 import time
 from collections.abc import Callable
 
@@ -257,8 +258,22 @@ def _ledger_rows() -> list[dict]:
         return []
 
 
+def _at_horizon(row: dict, call: dict) -> dict:
+    """The row with its Sharpes brought to this call's horizon.
+
+    A Sharpe grows with the square root of its period, so that of a 60-day period is about 7.7
+    times that of a 1-day period. Side by side as stored, the length would count as spread.
+    """
+    horizon = (row.get("options") or {}).get("horizon")
+    if row.get("market") != call["market"] or not horizon:
+        return row
+    scale = math.sqrt(call["horizon"] / horizon)
+    return {**row, "variant_sharpes": [v * scale for v in row.get("variant_sharpes", [])]}
+
+
 def _trials(returns: np.ndarray, own: list[float], call: dict) -> tuple[dict, list[str]]:
-    rows, market, key = _ledger_rows(), call["market"], call["look_key"]
+    rows = [_at_horizon(row, call) for row in _ledger_rows()]
+    market, key = call["market"], call["look_key"]
     if len(returns) >= 2:
         with state.call("panel") as made:
             found = trial_readings(returns, own, 1, rows, market, key)
