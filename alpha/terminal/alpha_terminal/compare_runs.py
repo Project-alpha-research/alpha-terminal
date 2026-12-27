@@ -22,7 +22,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from difflib import unified_diff
 
-from alpha_terminal.engine.changed_bars import changed_closes
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.paired import sharpe_difference
 from alpha_terminal.engine.recorded import (
@@ -34,7 +33,7 @@ from alpha_terminal.engine.recorded import (
     record_look,
 )
 from alpha_terminal.engine.run_series import returns_by_bar, side_by_bar
-from alpha_terminal.engine.split_bars import past_split
+from alpha_terminal.engine.split_bars import bars_line
 from alpha_terminal.engine.trials import earlier_looks
 from alpha_terminal.text import cut, day, fit, minute, table
 
@@ -123,35 +122,6 @@ def _hashes(rec: Recorded) -> dict[str, str]:
     return {entry["name"]: entry["sha256"] for entry in rec.row["data"]}
 
 
-def _bars_line(first: Recorded, second: Recorded) -> tuple[str, str]:
-    """The sentences on the bars of one market, and what differs in them: "bars", "split" or ""."""
-    if _hashes(first)["candles"] == _hashes(second)["candles"]:
-        return "The bars are the same.", ""
-    found = changed_closes(first.bars, second.bars)
-    unit = "days" if _daily(first) else "bars"
-    if not found.common:
-        return f"The two runs hold no common {unit}.", ""
-    line = f"On the {found.common:,} {unit} both hold, "
-    if count := len(found.changed):
-        when = (day if _daily(first) else minute)(found.changed[0])
-        said = f"1 close differs by more than 0.1%, on {when}"
-        if count > 1:
-            said = f"{count:,} closes differ by more than 0.1%, the first on {when}"
-        return f"{line}{said}. The source changed its data.", "bars"
-    line += "0 closes differ."
-    values = past_split(first.bars, second.bars)
-    for ratio, count in values.splits:
-        line += (
-            f" A split accounts for {count:,} of them: there the prices of run {second.run} are "
-            f"{ratio:.4g} times those of run {first.run}."
-        )
-    if not values.same:
-        return f"{line} Other values of these bars differ.", "bars"
-    if values.splits:
-        return f"{line} Past the split, no price differs by more than 0.1%.", "split"
-    return line, ""
-
-
 def _file_lines(first: Recorded, second: Recorded) -> list[str]:
     one, two = _hashes(first), _hashes(second)
     lines = []
@@ -194,7 +164,11 @@ def _add_data_and_settings(found: _Changes, first: Recorded, second: Recorded) -
     if any(name in differ for name in _DATES):
         data.append("dates")
     if "Market" not in differ:
-        sentence, changed = _bars_line(first, second)
+        sentence = "The bars are the same."
+        if _hashes(first)["candles"] != _hashes(second)["candles"]:
+            sentence, changed = bars_line(
+                first, second, daily=_daily(first), same_dates="dates" not in data
+            )
         lines.append(sentence)
         data += ["bars"] if changed == "bars" else []
     data += ["other data"] if files else []

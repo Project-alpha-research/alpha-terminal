@@ -200,6 +200,63 @@ def test_a_corrected_value_is_still_found_past_a_split(walk400: pd.DataFrame) ->
         assert "Only the bars differ" in text
 
 
+def test_a_changed_extra_column_is_a_change_of_the_bars(walk400: pd.DataFrame) -> None:
+    script = """paid = df["dividend"]
+trades = [{"entry_i": i, "exit_i": i + 5} for i in range(20, 380) if paid[i] > 0]"""
+    one, two = (walk400.assign(dividend=0.0, note="x") for _ in range(2))
+    one.loc[50, "dividend"] = two.loc[90, "dividend"] = 0.4
+    reading = compare(backtest(one, script), backtest(two, script))
+    text = str(reading)
+    assert "0 closes differ. Other values of these bars differ." in text
+    assert f"Only the bars differ, {REASON}." in text
+    assert reading.data["causes"] == ["bars"]
+    # A split explains prices and volume, and no other column.
+    moved = split(one, 2)
+    moved.loc[45, "note"] = "y"
+    text = str(compare(1, backtest(moved, script)))
+    assert "A split accounts for 399 of them" in text
+    assert "Other values of these bars differ." in text
+
+
+def test_bars_without_volume_are_compared(walk400: pd.DataFrame) -> None:
+    bare = walk400.drop(columns="volume")
+    changed = bare.copy()
+    changed.loc[45, "open"] *= 1.002
+    first = backtest(bare)
+    text = str(compare(first, backtest(changed)))
+    assert "0 closes differ. Other values of these bars differ." in text
+    assert f"Only the bars differ, {REASON}." in text
+    halved = split(walk400, 2).drop(columns="volume")
+    text = str(compare(first, backtest(halved)))
+    assert "A split accounts for 400 of them" in text
+    assert f"Only the split differs, {REASON}." in text
+
+
+def test_a_column_that_one_run_has_is_named(walk400: pd.DataFrame) -> None:
+    first = backtest(walk400.drop(columns="volume"))
+    reading = compare(first, backtest(walk400))
+    assert "0 closes differ. Only run 2 has the bar column volume." in str(reading)
+    assert reading.data["causes"] == ["bars"]
+    corrected = walk400.assign(dividend=0.0, rate=1.0)
+    corrected.loc[97, "close"] *= 1.002
+    text = str(compare(2, backtest(corrected)))
+    assert "The source changed its data. Only run 4 has the bar columns dividend, rate." in text
+
+
+def test_bars_that_differ_only_in_order_or_days_are_not_random_numbers(
+    walk400: pd.DataFrame,
+) -> None:
+    by_place = "trades = [{'entry_i': 5, 'exit_i': 50 if df.columns[1] == 'open' else 90}]"
+    turned = walk400[["ts", "close", "high", "low", "open", "volume"]]
+    others = [(walk400, turned, by_place)]
+    # Each copy lacks one other day, so the first bar, the last bar and the count are the same.
+    others.append((walk400.drop(index=22), walk400.drop(index=23), SCRIPT))
+    for one, two, script in others:
+        reading = compare(backtest(one, script), backtest(two, script))
+        assert "The two copies still differ, in their days, order or number format." in str(reading)
+        assert reading.data["causes"] == ["bars"]
+
+
 def test_code_and_dates_together_name_no_reason(walk400: pd.DataFrame) -> None:
     first = backtest(walk400.iloc[:390])
     second = backtest(walk400, SCRIPT.replace("range(20", "range(30"))
