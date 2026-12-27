@@ -133,10 +133,26 @@ def test_a_failed_screener_is_one_note_and_the_library_is_filled(run_scan, state
     report = run_scan(Recorder(TerminalApiError("no key", 409)))
 
     (note,) = [n for n in report.unwritten if "screener" in n.lower()]
-    assert "the research list is the Home list only" in note
+    assert "the stocks are those already held" in note
     assert "Nothing was kept" in note
-    assert len(report.library.written) == report.markets
+    assert len(report.library.written) == report.markets + 21 + 144  # funds, LSE's catalogue
     assert not (state / "kept").exists()
+
+
+def test_a_failed_catalogue_is_one_note_and_the_rest_is_filled(run_scan, state: Path) -> None:
+    class NoCatalogue(Recorder):
+        def get(self, path: str, params=None, **more):
+            if (params or {}).get("all_current"):
+                raise TerminalApiError("search failed", 502)
+            return super().get(path, params, **more)
+
+    report = run_scan(NoCatalogue(NINE_ROWS))
+
+    (note,) = [n for n in report.unwritten if "catalogue" in n]
+    assert "search failed" in note
+    assert "XLI" in report.library.written
+    assert "EUR/USD" not in report.library.written
+    assert day_file(state).exists()
 
 
 def test_a_copy_that_cannot_be_written_is_one_note(run_scan, state: Path) -> None:

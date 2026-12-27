@@ -48,7 +48,10 @@ CLASS_WORDS = {
     7: "Commodity",
     8: "Volatility",
 }
-# Classes that do not trade at the weekend; the bar orders that follow use it.
+# The one rule for weekend bars, and the owner's: only these two classes lose them. Theirs are stub
+# bars; a Sunday bar of a currency, a future or a commodity is real trading.
+WEEKEND_DROPPED = frozenset({"stock", "etf"})
+# Classes that rest at the weekend, so their open can gap. It does not say which bars are dropped.
 WEEKDAY_CLASSES = frozenset(CLASS_CODES) - {"crypto"}
 # At 40 bar calls a minute, a full scan of this many markets takes about 3 minutes.
 MAX_MARKETS = 120
@@ -70,10 +73,14 @@ class Universe:
     skipped: tuple[str, ...]
 
 
-def default_markets() -> list[Market]:
-    path = Path(__file__).with_name("default_universe.csv")
+def shipped_markets(path: Path) -> list[Market]:
+    """The markets of a list file we ship (columns `symbol,asset_class`)."""
     with path.open(encoding="utf-8", newline="") as fh:
         return [Market(row["symbol"], row["asset_class"]) for row in csv.DictReader(fh)]
+
+
+def default_markets() -> list[Market]:
+    return shipped_markets(Path(__file__).with_name("default_universe.csv"))
 
 
 def watchlist_symbols(api: TerminalApi) -> list[str]:

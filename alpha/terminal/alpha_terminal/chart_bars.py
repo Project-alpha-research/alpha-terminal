@@ -1,7 +1,7 @@
 """What the ALPHA chart indicators share: bars in, level lines out, and their plain errors.
 
 It is apart from `chart_patterns` because that module imports `chart_patterns_more` to register it,
-and both need these.
+and both need these. `ohlcv` also serves `setup_lab.trade`.
 """
 
 from __future__ import annotations
@@ -18,19 +18,24 @@ def unreadable(title: str, error: DataError) -> ValueError:
     return ValueError(f"{title} cannot draw these bars: {error}. Fix that bar's prices first.")
 
 
+def ohlcv(df: pd.DataFrame) -> OHLCV:
+    """The carried container; it raises `DataError` on prices that do not fit together."""
+    prices = {name: df[name].to_numpy(float) for name in ("open", "high", "low", "close")}
+    # The container refuses a gap in volume, so a gap is zeroed. An indicator that reads
+    # volume calls `need_volume` first.
+    return OHLCV(
+        ts=df["ts"].to_numpy(float) * 1000.0,
+        volume=df["volume"].fillna(0.0).to_numpy(float),
+        **prices,
+    )
+
+
 def read_bars(df: pd.DataFrame, title: str) -> OHLCV | None:
     """The carried container, or `None` when there are too few bars to draw anything."""
     if len(df) < 2:
         return None
-    prices = {name: df[name].to_numpy(float) for name in ("open", "high", "low", "close")}
     try:
-        # The container refuses a gap in volume, so a gap is zeroed. An indicator that reads
-        # volume calls `need_volume` first.
-        return OHLCV(
-            ts=df["ts"].to_numpy(float) * 1000.0,
-            volume=df["volume"].fillna(0.0).to_numpy(float),
-            **prices,
-        )
+        return ohlcv(df)
     except DataError as error:
         raise unreadable(title, error) from error
 

@@ -20,7 +20,7 @@ from alpha_terminal import cli
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.scan import ScanReport
 from alpha_terminal.home.universe import Market
-from alpha_terminal.research.bars_store import RefreshSummary, index, refresh
+from alpha_terminal.research.bars_store import RefreshSummary, index, refresh, stored_bars
 from alpha_terminal.terminal_api import TerminalApi
 
 MONDAY = date(2026, 12, 7)
@@ -126,6 +126,28 @@ def test_a_split_between_the_days_reads_that_market_whole(new_state) -> None:
     assert fake.calls.count(("KO", 40)) == fake.calls.count(("KO", 5000)) == 1
     assert contents(folder)["KO.csv.gz"] == whole["KO.csv.gz"]
     assert summary.reads() == "Bars library: 1 markets read whole, 4 extended."
+
+
+def test_a_currency_stored_without_its_sundays_is_read_whole_once(new_state) -> None:
+    def history(today: date, *left_out: int) -> list[list[float]]:
+        return [r for r in bars(today) if pd.Timestamp(r[0], unit="s").day_of_week not in left_out]
+
+    euro = Market("GBP/USD", "forex")
+    new_state("daily")
+    Fake(lambda _s: history(MONDAY, 5, 6)).refresh([euro], MONDAY)  # as the old rule left it
+    fake = Fake(lambda _s: history(TUESDAY, 5))
+
+    fake.refresh([euro], TUESDAY)
+
+    assert fake.calls == [("GBP/USD", 40), ("GBP/USD", 5000)]
+    held = pd.DatetimeIndex(pd.to_datetime(stored_bars("GBP/USD")["ts"], unit="s"))
+    sundays = pd.date_range("2025-06-02", "2026-12-07", freq="W-SUN")
+    assert list(held[held.day_of_week == 6]) == list(sundays)
+
+    wednesday = date(2026, 12, 9)
+    fake = Fake(lambda _s: history(wednesday, 5))
+    fake.refresh([euro], wednesday)
+    assert fake.calls == [("GBP/USD", 40)]
 
 
 @pytest.mark.parametrize("field", [1, 2, 3, 4, 5])

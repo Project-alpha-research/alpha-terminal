@@ -17,6 +17,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from lse_terminal.engine import broker_hub
+from lse_terminal.providers import userdata
+
+# Kept before the autouse `offline_app` replaces it, for the tests that need their real samples.
+REAL_SEED_SAMPLES = userdata.seed_samples
 
 
 @pytest.fixture(autouse=True)
@@ -40,9 +45,11 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture(autouse=True)
 def clean_seams(monkeypatch: pytest.MonkeyPatch) -> None:
-    """No test asks the terminal for a market's class, and the clock of the bar cleaning is fixed.
+    """Replaces the two outside inputs of our bar cleaning: `clean.lookup` and `clean.clock`.
 
-    A test that needs a class sets its own `lookup`; this guards against any network call.
+    `lookup` asks the running terminal for a market's class; here it knows none, and a test that
+    needs a class sets its own. `clock` is fixed, so the same bars are cleaned the same way on any
+    day. Their app's own start-up work is replaced in `offline_app`.
     """
     from alpha_terminal.engine import clean
 
@@ -58,6 +65,35 @@ def no_downloads(monkeypatch: pytest.MonkeyPatch) -> None:
         raise urllib.error.URLError("no downloads in a test")
 
     monkeypatch.setattr(urllib.request, "urlopen", refuse)
+
+
+@pytest.fixture(autouse=True)
+def offline_app(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Replaces two things their `create_app()` does at start, so building the app is fast.
+
+    `userdata.seed_samples` writes 21 MB of sample files into each new config folder, and every test
+    has a new one: it does nothing here (`real_samples` brings it back).
+    `broker_hub.fetch_directory` asks the vendor's server for the list of brokers from a thread:
+    here it returns None, their own answer when offline with no saved copy. `create_app()` reads
+    both names from their modules at each call, so the modules are the place to replace them.
+    `no_downloads` refuses `urlopen`; other network calls are not guarded.
+    """
+    monkeypatch.setattr(userdata, "seed_samples", lambda: None)
+    monkeypatch.setattr(broker_hub, "fetch_directory", lambda _cache_path: None)
+
+
+@pytest.fixture
+def real_samples(offline_app: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """For a test that needs their sample files: the app writes them, as for a new user."""
+    monkeypatch.setattr(userdata, "seed_samples", REAL_SEED_SAMPLES)
+
+
+@pytest.fixture
+def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Our state folder (run ledger, ideas) set by name, for a test that reads or writes in it."""
+    folder = tmp_path / "state"
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
+    return folder
 
 
 @pytest.fixture

@@ -81,7 +81,7 @@ def test_write_reports_a_receipt_and_the_library_keeps_the_table(real: TerminalA
     assert receipt == TableReceipt(
         "alpha_test", 3, ("aapl", "btc_usd"), dt.date(2026, 12, 2), dt.date(2026, 12, 4), ()
     )
-    # The library also holds their bundled samples; ours must be there exactly once.
+    # Ours must be in the library exactly once.
     (entry,) = [e for e in real.get("/api/data") if e["symbol"] == "alpha_test"]
     assert (entry["symbol"], entry["kind"], entry["folder"]) == (
         "alpha_test",

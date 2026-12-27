@@ -19,6 +19,7 @@ from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.trials import trial_readings
+from alpha_terminal.setup_lab import setup_lab
 from fastapi.testclient import TestClient
 from lse_terminal.backtest.contract import BacktestError, run_pin_hash
 from lse_terminal.engine.server import create_app
@@ -451,3 +452,84 @@ def test_a_run_that_is_itself_flagged_keeps_its_own_sharpe(
     want = psr(returns(result), 0.0)
     assert result.stats["alphaDeflatedSharpe"] == pytest.approx(want, rel=1e-9)
     assert result.stats["alphaExpectedMaxSharpe"] == 0.0
+
+
+# --- every counted try is in the deflated Sharpe ------------------------------------------------
+
+NO_SPREAD = "could not be used in the deflated Sharpe, because their spread is not known"
+
+
+def five_setup_tries(bars, symbol: str = "AAPL") -> None:
+    """One Setup Lab look with 5 horizons: 5 tries, and no Sharpe."""
+    setup_lab(bars, lambda df: df.close > df.open, symbol=symbol, horizons=(1, 3, 5, 10, 20))
+
+
+def test_setup_lab_tries_are_in_the_deflated_sharpe(f10, walk400, state: Path) -> None:
+    engine = AlphaEngine()
+    first = engine.run(PIN + S1, f10(), "T", "1d")
+    five_setup_tries(walk400)
+    second = engine.run(PIN + S2, f10(), "T", "1d")
+    stats = second.stats
+    assert (stats["alphaTrialCount"], stats["alphaEarlierLooks"]) == (7, 6)
+    both = [sharpe(returns(first)), sharpe(returns(second))]
+    want = math.sqrt(np.var(both, ddof=1)) * term(7)
+    assert stats["alphaExpectedMaxSharpe"] == pytest.approx(want, rel=1e-9)
+    assert stats["alphaDeflatedSharpe"] == pytest.approx(psr(returns(second), want), rel=1e-9)
+    assert stats["alphaDeflatedSharpe"] < psr(returns(second), sr0(both))
+    assert NO_SPREAD not in stats["alphaNotes"]
+
+
+def test_tries_without_a_known_spread_are_said_once(f10, walk400, state: Path) -> None:
+    five_setup_tries(walk400)
+    result = AlphaEngine().run(PIN + S1, f10(), "T", "1d")
+    assert result.stats["alphaTrialCount"] == 6
+    assert result.stats["alphaNotes"].count(NO_SPREAD) == 1
+    assert result.stats["alphaDeflatedSharpe"] == pytest.approx(psr(returns(result), 0.0), rel=1e-9)
+
+
+def test_tries_with_equal_sharpes_have_no_known_spread(f10, state: Path) -> None:
+    engine = AlphaEngine()
+    engine.run(PIN + S1, f10(), "T", "1d")
+    for comment in ("# a\n", "# b\n"):  # another script to the count, with the same trades
+        stats = engine.run(PIN + comment + S1, f10(), "T", "1d").stats
+    assert stats["alphaTrialCount"] == 3
+    assert stats["alphaExpectedMaxSharpe"] == 0.0
+    assert stats["alphaNotes"].count(NO_SPREAD) == 1
+
+
+def test_equal_sharpes_whose_mean_is_rounded_have_no_known_spread(state: Path) -> None:
+    with call("run") as shown:  # the plain variance of three times 0.1 is not exactly 0
+        found = trial_readings(np.array([0.01, -0.02, 0.03]), [0.1] * 3, 3, [], "AAPL|1d", "key")
+        notes = shown.notes
+    assert found["alphaExpectedMaxSharpe"] == 0.0
+    assert sum(NO_SPREAD in sentence for sentence in notes) == 1
+
+
+def test_a_first_try_has_no_note_on_the_spread(f10, state: Path) -> None:
+    assert NO_SPREAD not in AlphaEngine().run(PIN + S1, f10(), "T", "1d").stats["alphaNotes"]
+
+
+def test_a_setup_on_the_long_history_is_a_look_at_the_same_market(
+    f10, walk400, state: Path
+) -> None:
+    five_setup_tries(walk400, symbol="SPY_LONG")
+    assert read_rows()[0]["market"] == "SPY|1d"
+    assert AlphaEngine().run(S1, f10(), "SPY", "1d").stats["alphaTrialCount"] == 6
+
+
+def test_an_old_row_named_for_the_long_history_counts(f10, state: Path) -> None:
+    hand_suspect(market="SPY_LONG|1d")
+    assert AlphaEngine().run(S1, f10(), "SPY", "1d").stats["alphaTrialCount"] == 2
+
+
+def test_a_default_sent_in_words_is_the_same_try(f10, state: Path) -> None:
+    engine = AlphaEngine()
+    sent = [{"capital": 100000}, {"commission_pct": 0.1}, None, {"capital": 100000.0}]
+    counts = [
+        engine.run(PIN + S1, f10(), "T", "1d", options).stats["alphaTrialCount"] for options in sent
+    ]
+    assert counts == [1, 1, 1, 1]
+    # The stored keys stay as they were: only the comparison leaves the defaults out.
+    assert json.loads(read_rows()[0]["look_key"])["options"] == {"capital": 100000}
+    free = engine.run(PIN + S1, f10(), "T", "1d", {"commission_pct": 0})
+    assert free.stats["alphaTrialCount"] == 2

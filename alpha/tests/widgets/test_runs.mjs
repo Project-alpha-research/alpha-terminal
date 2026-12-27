@@ -87,6 +87,20 @@ test('10e: a when-it-works row is named', async () => {
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'When it works');
 });
 
+test('10f: a row of a setup on many markets is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 9, m_library: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Setup on many markets');
+});
+
+test('10g: a setup trade row is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 11, m_spy: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Setup trade');
+});
+
 test('20: a panel row is named', async () => {
   const one = tableOf([{ time: '2000-01-02', run: 1, kind: 5, m_panel_stock: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
@@ -99,6 +113,13 @@ test('21: a harder look is named', async () => {
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
   assert.equal(error, null);
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Harder look');
+});
+
+test('22: a closer look is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 10, m_spy: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Closer look');
 });
 
 test('11: with no runs table it says so and draws no error', async () => {

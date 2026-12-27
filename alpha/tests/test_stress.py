@@ -249,6 +249,16 @@ def test_a_second_look_counts_its_settings_once(run: Run) -> None:
     assert read_rows()[-1]["readings"]["alphaTrialCount"] == 6
 
 
+@pytest.mark.parametrize("kind", [float, np.int64])
+def test_a_run_number_from_a_table_is_the_same_run(run: Run, kind: type) -> None:
+    number = run(CROSS)
+    plain, found = stress(number), stress(kind(number))
+    assert "Middle Sharpe" in found
+    assert found.rsplit("\n", 1)[0] == plain.rsplit("\n", 1)[0]
+    _, first, second = read_rows()
+    assert first["options"] == second["options"]
+
+
 def test_a_ledger_that_cannot_be_written_still_gives_the_text(
     run: Run, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -269,6 +279,13 @@ def test_a_missing_or_damaged_copy_asks_for_a_new_run(run: Run, state: Path) -> 
     assert stress(number) == asked
     copy.unlink()
     assert stress(number) == asked
+
+
+def test_a_damaged_result_is_not_blamed_on_the_bars(run: Run, state: Path) -> None:
+    number = run(CROSS)
+    next((state / "results").iterdir()).unlink()
+    text = stress(number)
+    assert text.startswith("The stored result ") and "run the test again" in text
 
 
 def test_a_run_that_is_not_a_plain_backtest_names_the_one_to_use(run: Run, f10: Callable) -> None:

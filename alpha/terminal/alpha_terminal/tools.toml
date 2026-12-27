@@ -52,18 +52,42 @@ prompt = "Show me three ideas from alpha-library that I can test on daily bars. 
 call = "alpha_terminal.ideas.library:load_records"
 
 [[tool]]
+id = "teacher-ideas"
+group = "Find an idea"
+name = "Ideas of one teacher"
+what = "Lists the ideas on your private shelf that came from one teacher, tested or not, and runs one by its id."
+prompt = "Give me five ideas from a teacher that I have not tested yet, then run the first: use find_ideas(creator=...) and run_idea from alpha_terminal.ideas.find. Ask me which teacher."
+call = "alpha_terminal.ideas.find:find_ideas"
+
+[[tool]]
+id = "shelf"
+group = "Find an idea"
+name = "My private shelf"
+what = "Shows your private pages on teachers and on your own past studies."
+prompt = "List the pages of my private shelf: print shelf() from alpha_terminal.ideas.shelf. Then ask me which page to open."
+call = "alpha_terminal.ideas.shelf:shelf"
+
+[[tool]]
 id = "bars-library"
 group = "Find an idea"
 name = "Bars library"
-what = "Reads the stored daily bars of many markets at once; its stock list holds survivors only."
+what = "Reads the stored daily bars of many stocks, funds, coins, currencies, futures and commodities at once; its stock, fund and coin lists hold survivors only."
 prompt = "How many markets does my bars library hold, and for which days? Use load_panel from alpha_terminal.research.bars_store."
 call = "alpha_terminal.research.bars_store:load_panel"
+
+[[tool]]
+id = "coins-that-left"
+group = "Find an idea"
+name = "Coins that left"
+what = "Shows how many coins left Binance, when, and how far each had fallen; pairs that began after August 2020 are missing."
+prompt = "Which coins left Binance, and how far had they fallen? Use coins from alpha_terminal.research.coins."
+call = "alpha_terminal.research.coins:coins"
 
 [[tool]]
 id = "research-list"
 group = "Find an idea"
 name = "Research list"
-what = "Chooses the markets the bars library keeps: your Home list, then the most traded US stocks of today."
+what = "Chooses the markets the bars library keeps: your Home list, the most traded US stocks of today, a fixed list of funds, and LSE's coins, currencies, futures and commodities."
 prompt = "How does ALPHA choose the markets of its research list? Read research_markets in alpha_terminal.research.universe and explain it in plain words."
 call = "alpha_terminal.research.universe:research_markets"
 
@@ -74,6 +98,22 @@ name = "Kept headlines"
 what = "Lists the headlines ALPHA kept on a stock, each story once, with the day and the number of sites."
 prompt = "Which headlines did we keep on NVDA? Use kept_headlines from alpha_terminal.kept."
 call = "alpha_terminal.kept:kept_headlines"
+
+[[tool]]
+id = "newest-list"
+group = "Find an idea"
+name = "Markets on the newest list"
+what = "Names the markets on the newest research list, without those that left it and are kept for the past."
+prompt = "How many markets of each kind are on my newest research list? Use listed from alpha_terminal.research.bars_store."
+call = "alpha_terminal.research.bars_store:listed"
+
+[[tool]]
+id = "list-of-a-day"
+group = "Find an idea"
+name = "Market list of an old day"
+what = "Reads back which markets were on the research list on a day, or on the newest day before it."
+prompt = "Which markets were on my research list a week ago? Use list_on from alpha_terminal.research.bars_store and print its text."
+call = "alpha_terminal.research.bars_store:list_on"
 
 [[tool]]
 id = "chart-swings"
@@ -204,6 +244,22 @@ prompt = "What happened in SPY after three down days in a row? Use the Setup Lab
 call = "alpha_terminal.setup_lab:setup_lab"
 
 [[tool]]
+id = "setup-trade"
+group = "Test it"
+name = "Setup trade"
+what = "Trades each match of a setup with a stop, a target and a time limit, beside the same exits on random dates."
+prompt = "Trade SPY after three down days in a row with a stop, a target of 2R and 10 bars at most. Use trade_setup from alpha_terminal.setup_lab."
+call = "alpha_terminal.setup_lab:trade_setup"
+
+[[tool]]
+id = "setup-many"
+group = "Test it"
+name = "Setup on many markets"
+what = "Shows what happened after a setup on every market of the bars library, with stocks, ETFs and coins apart; the stock list holds survivors only."
+prompt = "Does this setup work on other markets too: three down days in a row? Use setup_many from alpha_terminal.setup_lab, with a run_python timeout of 600."
+call = "alpha_terminal.setup_lab:setup_many"
+
+[[tool]]
 id = "when-it-works"
 group = "Test it"
 name = "When it works"
@@ -218,6 +274,14 @@ name = "Daily bars of a market"
 what = "Loads the completed daily bars of one market and says which bars were left out."
 prompt = "Load the daily bars of SPY with load_bars. How many are there, from which day to which day, and what was left out?"
 call = "alpha_terminal.setup_lab:load_bars"
+
+[[tool]]
+id = "coin-bars"
+group = "Test it"
+name = "Daily bars of a coin"
+what = "Loads the daily bars of one coin from files on this computer, also of a coin that left Binance."
+prompt = "What happened in Monero on Binance after three down days in a row? Load XMR with load_coin from alpha_terminal.research.coins, then use the Setup Lab with the symbol XMR/USDT."
+call = "alpha_terminal.research.coins:load_coin"
 
 [[tool]]
 id = "long-history"
@@ -273,6 +337,14 @@ group = "Test it"
 name = "Ranking across stocks"
 what = "Ranks many stocks by one number and shows how the top and bottom thirds did next; the stock list holds survivors only."
 prompt = "If I rank the stocks by their 20-day return, do the top ones beat the bottom ones over the next week? Use panel_test."
+call = "alpha_terminal.research.panel_test:panel_test"
+
+[[tool]]
+id = "panel-test-groups"
+group = "Test it"
+name = "Ranking across funds, coins, currencies or futures"
+what = "Asks the same ranking question of another group: etf, crypto, forex or futures; there are too few commodities to rank."
+prompt = "Does momentum work among currencies? Use panel_test from alpha_terminal.research.panel_test with asset_class forex."
 call = "alpha_terminal.research.panel_test:panel_test"
 
 [[tool]]
@@ -354,6 +426,14 @@ name = "Sharpe range"
 what = "Shows the range in which the real Sharpe of a test may lie."
 prompt = "Run my last backtest again. What is its Sharpe range, and does the range include 0?"
 call = "alpha_terminal.engine.checks:sharpe_kit"
+
+[[tool]]
+id = "can-it-see"
+group = "Can I trust it?"
+name = "Long enough to see an edge"
+what = "Says how likely it is that a test was too short to notice a small edge."
+prompt = "Would I have noticed a small edge in my newest backtest? Print can_it_see(run) from alpha_terminal.can_it_see with its run number, and explain it in plain words."
+call = "alpha_terminal.can_it_see:can_it_see"
 
 [[tool]]
 id = "position-size"
@@ -489,4 +569,20 @@ group = "System"
 name = "Write the idea library"
 what = "Writes the published ideas as pages into your workspace folder alpha-library, where the assistant reads them, and keeps pages that exist."
 prompt = "Write the published ideas into my workspace: use main from alpha_terminal.cli with ['seed-library'], and tell me its message."
+call = "alpha_terminal.cli:main"
+
+[[tool]]
+id = "add-shelf"
+group = "System"
+name = "Add private pages"
+what = "Puts a folder of your private pages on your shelf and into your workspace folder alpha-shelf, and keeps workspace pages that exist."
+prompt = "Add private pages to my shelf: use main from alpha_terminal.cli with ['add-shelf', folder], and tell me its message. Ask me for the folder first."
+call = "alpha_terminal.cli:main"
+
+[[tool]]
+id = "check-shelf"
+group = "System"
+name = "Privacy check"
+what = "Looks for sentences of your private shelf in the program's public folder and names each file that holds one."
+prompt = "Is any sentence of my private shelf in the public folder? Use main from alpha_terminal.cli with ['check-shelf'], and tell me its message."
 call = "alpha_terminal.cli:main"

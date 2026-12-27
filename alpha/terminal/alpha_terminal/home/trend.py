@@ -51,7 +51,7 @@ VOL_ABS_MIN = 1e-10
 FLOOR_QUANTILE = 0.05
 FLOOR_MIN_PERIODS = 100
 FLOOR_DAYS = 500
-# A stock's last forecast stays in the breadth over a crypto-only weekend (Saturday, Sunday).
+# A stock's last forecast stays in the breadth over a weekend, when others have bars.
 HOLD_ROWS = 4
 
 
