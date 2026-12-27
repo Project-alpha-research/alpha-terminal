@@ -4,8 +4,10 @@ Why it is built this way: the terminal is the owner's only interface, so the lis
 do is a data file that each new feature adds to, and a test proves that every entry leads to real
 code. The jobs themselves belong to the program named by `ALPHA_OPS`, outside this repository: we
 only start it with one of two fixed words, never through a shell, and we read the status file it
-keeps. Who may start a job is decided by their own rule for a request from the terminal's window,
-taken from their app and not copied, so that it changes when theirs does.
+keeps. How a job ended is known only for one started here, and only until the terminal restarts.
+Who may use a route of ours that writes is decided in one place, `write_guards`, with their own rule
+for a request from the terminal's window, taken from their app and not copied, so that it changes
+when theirs does.
 """
 
 from __future__ import annotations
@@ -143,6 +145,16 @@ class _Runs:
             ) from error
         return {"started": action}
 
+    def system(self) -> dict:
+        """The status file, and for each job started here how its last run goes or ended."""
+        status, started = _system(), {}
+        for action in ACTIONS:
+            run = self._started.get(action)
+            if run is not None:
+                code = run.poll()
+                started[action] = "running" if code is None else "failed" if code else "done"
+        return {**status, "started": started} if started else status
+
 
 def _their_window_rule(app: FastAPI) -> Callable:
     for route in app.routes:
@@ -152,7 +164,7 @@ def _their_window_rule(app: FastAPI) -> Callable:
                     return needed.dependency
     raise RuntimeError(
         f"ALPHA Terminal did not start: their app has no route guarded by {_WINDOW_RULE}, "
-        "so a scan or a backup could be started by another page."
+        "so another page could use the routes of ALPHA that write."
     )
 
 
@@ -160,14 +172,19 @@ def _not_hosted() -> None:
     # Their rule lets every request through on a hosted page, because their routes refuse those
     # before they ask it. So do we.
     if os.environ.get("LSE_TERMINAL_HOSTED") == "1":
-        raise HTTPException(403, "Scan and backup are not available in the hosted terminal.")
+        raise HTTPException(403, "This is not available in the hosted terminal.")
+
+
+def write_guards(app: FastAPI) -> list:
+    """The `dependencies` of every route of ours that is not a plain read."""
+    return [Depends(_not_hosted), Depends(_their_window_rule(app))]
 
 
 def front_routes(app: FastAPI) -> list[APIRoute]:
     """The three routes of the panel, to put at the front of the router."""
-    guards = [Depends(_not_hosted), Depends(_their_window_rule(app))]
+    runs = _Runs()
     return [
         APIRoute("/api/alpha/tools", _tools, methods=["GET"]),
-        APIRoute("/api/alpha/system", _system, methods=["GET"]),
-        APIRoute("/api/alpha/system/run", _Runs(), methods=["POST"], dependencies=guards),
+        APIRoute("/api/alpha/system", runs.system, methods=["GET"]),
+        APIRoute("/api/alpha/system/run", runs, methods=["POST"], dependencies=write_guards(app)),
     ]

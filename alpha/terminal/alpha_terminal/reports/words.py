@@ -34,6 +34,7 @@ KIND_WORDS = {
     "walkforward": "Walk-forward",
     "setup_lab": "Setup Lab",
     "setup_scan": "Setup scan",
+    "setup_compare": "Setup beside comparisons",
     "setup_many": "Setup on many markets",
     "stress": "Harder look",
     "when_it_works": "When it works",

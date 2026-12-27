@@ -29,7 +29,7 @@ def percent(value: float | None) -> str:
     return "none" if value is None else f"{value * 100:+.2f}%"
 
 
-def _row_lines(horizon: int, row: dict) -> list[str]:
+def row_lines(horizon: int, row: dict) -> list[str]:
     if not row["n"]:
         return [f"h={horizon} n=0 no complete matches"]
     low, high = row["range"]
@@ -94,7 +94,7 @@ def render(data: dict) -> str:
         f"{costs_line(data['commission_pct'], data['commission_from'])}"
     )
     for horizon, row in data["horizons"].items():
-        lines += _row_lines(horizon, row)
+        lines += row_lines(horizon, row)
     lines += data["notes"]
     lines.append(f"{_recorded('Each horizon', data)} {random_dates_line(data['seed'])}")
     return "\n".join(lines)

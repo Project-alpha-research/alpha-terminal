@@ -123,6 +123,9 @@
   const WORKING = ['running', 'waiting'];
   const OLD_MS = 20 * 60 * 1000;
   const LOW_DISK_GB = 5;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  // Also true when the time is not known: the comparison with NaN is false.
+  const oldWork = (time) => !(Date.now() - time <= 2 * DAY_MS);
   const minute = (stamp) => (stamp ? `${String(stamp).slice(0, 16).replace('T', ' ')} UTC` : 'not known');
 
   // The status as [sentence, needs attention] pairs.
@@ -138,8 +141,14 @@
       const state = jobs[job] ?? 'missing';
       lines.push([`${JOBS[job] ?? job}: ${state}`, !WORKING.includes(state)]);
     }
-    lines.push([`Last day scanned: ${status.last_scan_day ?? 'not known'}`, false]);
-    lines.push([`Last backup: ${minute(status.last_backup)}`, false]);
+    lines.push([`Last day scanned: ${status.last_scan_day ?? 'not known'}`,
+      oldWork(Date.parse(status.last_scan_day) + DAY_MS)]); // a day is as old as its end
+    lines.push([`Last backup: ${minute(status.last_backup)}`, oldWork(Date.parse(status.last_backup))]);
+    for (const [action, state] of Object.entries(status.started ?? {})) {
+      const failed = state === 'failed';
+      lines.push([failed ? `The ${action} you started did not finish. The reason is in ${action}.log.`
+        : `The ${action} you started is ${state}.`, failed]);
+    }
     const disk = status.free_disk_gb;
     if (typeof disk !== 'number') lines.push(['Free disk space: not known', false]);
     else lines.push([`Free disk space: ${disk} GB`, disk < LOW_DISK_GB]);

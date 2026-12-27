@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.context import known_names, known_on
+from alpha_terminal.context.sources import read_series
 from alpha_terminal.local_data import LocalDataError
 
 
@@ -166,3 +167,15 @@ def test_the_frame_and_the_sentences(folder: Path) -> None:
     with pytest.raises(LocalDataError, match="This computer has no file"):
         known_on(df, ["DFF"])
     assert len(known_names()) == 44
+
+
+def test_a_symbol_cannot_leave_the_data_folder(folder: Path, tmp_path: Path) -> None:
+    day = pd.Timestamp("2024-01-02")
+    row = {"trade_date": day, "known_from": day, "short_volume": 1.0, "total_volume": 2.0}
+    store(tmp_path / "X.parquet", pd.DataFrame([row]))
+    (folder / "finra" / "short_volume").mkdir(parents=True)
+    # Two steps up is still inside the data folder, where no such file is.
+    with pytest.raises(LocalDataError, match=r"^This computer has no file .*X\.parquet\.$"):
+        read_series("short_volume", "../../x")
+    with pytest.raises(LocalDataError, match=r"is outside the data folder .*, so it is not opened"):
+        read_series("short_volume", "../../../../../x")

@@ -46,7 +46,7 @@ there. Two environment variables, read by the terminal, feed the System part of 
 | Variable | What it names |
 |---|---|
 | `ALPHA_SYSTEM_STATUS` | The JSON file with the state of the jobs, the last scan, the last backup and the disk. |
-| `ALPHA_OPS` | The program that "Scan now" and "Back up now" start, with the one argument `scan` or `backup`. |
+| `ALPHA_OPS` | The program that "Scan now" and "Back up now" start, with the one argument `scan` or `backup`. An exit code other than 0 means that the job failed; the panel then names `scan.log` or `backup.log`, which the program writes. |
 
 Without them the panel says that the system part is not set up here.
 

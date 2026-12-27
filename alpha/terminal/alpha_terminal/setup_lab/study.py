@@ -170,8 +170,8 @@ def record(
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
-    markets, a setup trade and `when_it_works` send no `readings`: they cannot be saved as an idea,
-    so no page is drawn from them.
+    markets, a setup trade, `when_it_works` and `compare_setup` send no `readings`: they cannot be
+    saved as an idea, so no page is drawn from them.
     """
     pct = data["commission_pct"]
     row = {
@@ -238,7 +238,7 @@ def lookahead_facts(check: dict) -> list[str]:
     return facts
 
 
-def _horizon_facts(data: dict) -> list[str]:
+def horizon_facts(data: dict) -> list[str]:
     """The plain facts of each horizon."""
     facts = []
     for h, row in data["horizons"].items():
@@ -284,6 +284,45 @@ def read_matches(
     }
 
 
+@dataclass(frozen=True)
+class OneHorizon:
+    """One rule read at one horizon: what `when_it_works` and `compare_setup` both start from."""
+
+    usable: tuple[Any, Any]  # the positions and returns of every bar with a complete horizon
+    complete: np.ndarray  # the matches with a complete horizon
+    own: np.ndarray  # what each of them returned
+    facts: dict  # the part of the result's data that both share
+
+
+def read_one_horizon(
+    df: pd.DataFrame,
+    rule: Rule,
+    *,
+    symbol: str,
+    warmup: int,
+    horizon: int,
+    commission_pct: float | None,
+    seed: int,
+    purpose: str,
+) -> OneHorizon | str:
+    """Read the setup, or say in one sentence why there is nothing to `purpose`."""
+    if warmup < 0 or horizon < 1:
+        raise SetupLabError("warmup must be 0 or more and horizon 1 or more.")
+    if len(df) <= warmup + horizon:
+        return (
+            f"{symbol} has {len(df)} bars, too few for a warmup of {warmup} "
+            f"and {horizon} bars after a match."
+        )
+    facts = read_matches(df, rule, symbol, warmup, warmup, commission_pct, seed)
+    usable = forward_returns(df, warmup, horizon, facts["commission_pct"])
+    if not facts["match_bars"]:
+        return f"The rule matched no bar of {symbol}, so there is nothing to {purpose}."
+    complete, own = complete_returns(facts["match_bars"], usable, len(df), horizon)
+    if not len(complete):
+        return f"No match of {symbol} has {horizon} bars after it yet."
+    return OneHorizon(usable, complete, own, facts | {"horizon": horizon})
+
+
 def setup_lab(
     df: pd.DataFrame,
     rule: Rule,
@@ -309,7 +348,7 @@ def setup_lab(
         h: horizon_figures(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}") for h in horizons
     }
     _, flagged = data_flags(df, _spans(ts, matches, horizons))
-    data["notes"] += [*flagged, *_horizon_facts(data), *lookahead_facts(data["lookahead"])]
+    data["notes"] += [*flagged, *horizon_facts(data), *lookahead_facts(data["lookahead"])]
     if sentence := dividend_note(symbol, df):
         data["notes"].append(sentence)
     key = look_key(df, [symbol, matches, list(horizons), data["commission_pct"], warmup, seed])
