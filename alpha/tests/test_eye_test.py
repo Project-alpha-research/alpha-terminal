@@ -206,6 +206,20 @@ def test_the_four_rules_pick_what_the_bars_up_to_the_match_say(state: Path) -> N
     assert picks == {"L", "R"}
 
 
+def test_the_volatility_rule_reads_exactly_the_last_twenty_moves(state: Path) -> None:
+    # One market jumps on the 20th move back from each match, the other jumps higher on the 21st.
+    inside, outside = SYMBOLS[:2]
+    frames = {inside: walk(0), outside: walk(1)}
+    for symbol, back, jump in ((inside, 19, 1.5), (outside, 20, 2.0)):
+        for match in MATCHES:
+            frames[symbol].loc[DAYS[match - back] :, PRICES] *= jump
+    fill(frames)
+    _, key = files(state, run().data["id"])
+    assert len(key["pairs"]) > 5
+    for pair in key["pairs"]:
+        assert pair[{"L": "left", "R": "right"}[pair["rules"]["volatility_20"]]]["symbol"] == inside
+
+
 def test_a_tie_of_a_rule_picks_the_left_chart(state: Path) -> None:
     frames = {}
     for k, symbol in enumerate(SYMBOLS):
@@ -220,7 +234,8 @@ def test_a_tie_of_a_rule_picks_the_left_chart(state: Path) -> None:
 
 
 def test_no_chart_shows_what_came_after_another_chart_of_its_market(state: Path) -> None:
-    fill(library([5, 50, *range(60, BARS, 13)]))
+    # Every 12 bars: a match 60 bars after a chosen one is there to be left out, horizon and all.
+    fill(library([5, 50, *range(60, BARS, 12)]))
     _, key = files(state, run(pairs=1000).data["id"])
     bars: dict[str, list[int]] = {}
     for pair in key["pairs"]:
