@@ -126,7 +126,7 @@ These are triage cards in the same file. They are not workflows of their own.
 | G: Delivery-task pilot | Whether to keep the hand-off pilot. | Retired | — | Owner chose DELETE. Team tooling, not product. Nothing on main to carry. |
 | D: QuantPad code | Whether to keep the QuantPad code. | Retired | — | Owner chose DELETE. Only comments and decision records remain on main. |
 | N1: Confirm shortlisted RD-Agent factors on the reserved data | Whether RD-Agent finds may use the ten reserved looks. | Retired | — | Owner removed the reserved period on 2026-12-08: tests use all the data. The split reading (Phase 2) shows earlier beside recent years; the forward test (Phase 6) confirms. |
-| N2: RD-Agent idea-family failure limit | Whether three near-copies in one round close a family. | Open: needs a decision | — | Still undecided. Choice: build the limit into the RD-Agent worker in Phase 5, or not. |
+| N2: RD-Agent idea-family failure limit | Whether three near-copies in one round close a family. | Retired | — | Owner's answer of 2026-12-09: no limit. The RD-Agent worker has none. |
 | N3: Move RD-Agent research toward stocks and own setups | Where RD-Agent should search. | Carried in Phase 5 | worker (RD-Agent) | Owner chose KEEP. |
 | N4: Make the Qlib v3 feature recipe the default | Whether version 3 becomes the default. | Open: needs a decision | — | Still undecided. Linked to `alpha158-v2`. |
 | N5: When to resume Workstation screen work | When to build Workstation screens again. | Retired | — | The plan does not carry the Workstation screens. New screens go into LSE's app. |
@@ -140,8 +140,8 @@ There are 86 entries: 73 capabilities and 13 decision cards.
 |---|---|---|---|
 | LSE has it | 5 | 0 | 5 |
 | Carried | 45 | 4 | 49 |
-| Retired | 7 | 7 | 14 |
-| Open: needs a decision | 16 | 2 | 18 |
+| Retired | 7 | 8 | 15 |
+| Open: needs a decision | 16 | 1 | 17 |
 | **Total** | **73** | **13** | **86** |
 
 Carried, per phase:

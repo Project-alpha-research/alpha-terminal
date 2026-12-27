@@ -20,7 +20,7 @@ from alpha_terminal.cli import main
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.ideas import shelf_add
 from alpha_terminal.ideas.find import find_ideas, run_idea
-from alpha_terminal.ideas.library import load_records
+from alpha_terminal.ideas.library import PUBLISHED_DIR, load_records
 from alpha_terminal.ideas.shelf import load_shelf, shelf
 from alpha_terminal.launcher import build_app
 from alpha_terminal.terminal_api import TerminalApi
@@ -162,7 +162,7 @@ def one_market(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_without_a_folder_every_call_answers_as_before() -> None:
     assert shelf() == shelf("teacher a") == EMPTY
     assert "studied" not in find_ideas("flag")
-    assert len(ids(find_ideas(limit=50))) <= 28
+    assert set(ids(find_ideas(limit=50))) <= {r.id for r in load_records()}
     assert run_idea("up-day") == (
         "No library record named up-day. "
         "Run alpha-terminal seed-library --tier all and read the pages in alpha-library/."
@@ -257,7 +257,9 @@ def test_an_idea_with_the_id_of_a_library_record_is_a_problem(full: Path) -> Non
 
 
 def test_the_library_never_reads_the_shelf(full: Path) -> None:
-    assert [len(load_records(t)) for t in ("checked", "imported", "all")] == [28, 212, 240]
+    files = len(list(PUBLISHED_DIR.glob("*.toml")))
+    counts = [len(load_records(t)) for t in ("checked", "imported", "all")]
+    assert counts == [files, 212, files + 212]
 
 
 # --- find_ideas and run_idea -----------------------------------------------------------------

@@ -189,8 +189,8 @@ def test_one_call_is_one_row_that_counts_its_candles() -> None:
     assert f"{tested} candles were tested." in first.text
     assert one["options"]["horizons"] == [5]
     assert one["look_key"] == two["look_key"]
-    assert runs_frame([one])["kind"].tolist() == [15]
-    assert list(KIND_CODES.values()).count(15) == 1
+    assert runs_frame([one])["kind"].tolist() == [16]
+    assert list(KIND_CODES.values()).count(16) == 1
     assert headline_lines(one)[0].startswith("Last run: run 1, Candle table, ")
 
 
