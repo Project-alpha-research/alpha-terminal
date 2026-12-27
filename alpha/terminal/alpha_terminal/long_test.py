@@ -9,8 +9,9 @@ Why it is built this way: prices alone leave out a large part of a result over 3
 strategy and for holding. So the bars carry the dividends and the rate, the accounting books both,
 and the same strategy stands beside itself on prices alone and beside holding with the same income.
 The run with the income is the one ledger row and the one try. The run on prices alone is inner
-work: it is the same trades booked again, which chooses nothing. When its trades differ, the script
-read the new columns, and the text says so instead of showing two different strategies side by side.
+work: it is the same trades booked again, which chooses nothing. When its trades or its days differ,
+the script read the new columns, and the text says so instead of showing two different strategies
+side by side. A script may drop bars, such as warm-up rows, so holding covers only the bars it kept.
 """
 
 from __future__ import annotations
@@ -36,8 +37,8 @@ from alpha_terminal.text import Reading, cut, day, table
 # The column of the bars that carries each income, and its words.
 INCOME = {"dividend": "dividends", "cash_rate": "interest"}
 READS_THEM = (
-    "The script reads the dividends or the rate: without them its trades differ or it stops, so "
-    "there are no rows on prices alone."
+    "The script reads the dividends or the rate: without them its trades or its days differ, "
+    "or it stops, so there are no rows on prices alone."
 )
 SURVIVOR = "This name exists today; names that failed are not in these files."
 
@@ -106,10 +107,15 @@ def _shape(trades: list[Trade]) -> list[tuple]:
     return [(t.entry_ts, t.exit_ts, t.entry_price, t.exit_price, t.direction) for t in trades]
 
 
+def _kept(window: pd.DataFrame, result: AlphaResult) -> pd.DataFrame:
+    """The bars that the script left in its frame: holding must cover the days of the strategy."""
+    return window[window["ts"].isin([ts for ts, _ in result.equity_curve])]
+
+
 def _with_rows(window: pd.DataFrame, result: AlphaResult) -> dict[str, dict]:
     """The strategy and holding as the outside run booked them."""
     stats, capital = result.stats, result.initial_capital
-    final = hold(window, capital, stats["alphaCostPct"] / 100).final_equity
+    final = hold(_kept(window, result), capital, stats["alphaCostPct"] / 100).final_equity
     own = (stats.get("alphaReturnPerYearPct"), stats["sharpeRatio"], stats["maxDrawdownPct"])
     held = ("alphaHoldReturnPerYearPct", "alphaHoldSharpe", "alphaHoldMaxDrawdownPct")
     return {
@@ -136,10 +142,12 @@ def _on_prices(test: _Test, window: pd.DataFrame, first: AlphaResult) -> dict[st
             again = AlphaEngine().run(test.script, window, test.symbol, "1d", options, test.files)
         except BacktestError:
             return None
-        if _shape(again.trades) != _shape(first.trades):
+        kept = _kept(window, again)
+        same_days = kept["ts"].equals(_kept(window, first)["ts"])
+        if not same_days or _shape(again.trades) != _shape(first.trades):
             return None
         rows = {}
-        curves = (again, hold(window, capital, rate))
+        curves = (again, hold(kept, capital, rate))
         for name, booked in zip(("strategy", "holding"), curves, strict=True):
             found = curve_figures(booked.equity_curve, capital, booked.final_equity)
             rows[name] = _figures(*found, booked.final_equity)
@@ -217,7 +225,7 @@ def _text(
             *lead,
             f"{test.symbol}, {len(curve):,} daily bars from {day(first)} to {day(last)}, from "
             "files on this computer (Yahoo Finance, regular trading hours).",
-            *_doubts(window, stats),
+            *_doubts(_kept(window, result), stats),
             "",
             _table(rows, _income_words(income)),
             "",

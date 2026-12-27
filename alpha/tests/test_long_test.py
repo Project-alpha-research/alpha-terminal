@@ -37,13 +37,15 @@ def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: Path) -> Calla
     for folder in ("store/bars", "store/actions", "context/fred"):
         (root / folder).mkdir(parents=True)
 
-    def write(rate: float = 0.0, prices: np.ndarray | float = 100.0) -> None:
+    def write(
+        rate: float = 0.0, prices: np.ndarray | float = 100.0, rates_from: str = "2019-12-01"
+    ) -> None:
         bars = {"ts": DAYS.tz_localize("UTC"), "volume": 1.0}
         bars |= dict.fromkeys(("open", "high", "low", "close"), prices)
         pd.DataFrame(bars).to_parquet(root / "store/bars/AAA.parquet", index=False)
         paid = {"action_type": "dividend", "ex_date": f"{DAYS[50]:%Y-%m-%d}", "amount": 1.0}
         (root / "store/actions/AAA.json").write_text(json.dumps([paid]))
-        days = pd.date_range("2019-12-01", DAYS[-1]).date
+        days = pd.date_range(rates_from, DAYS[-1]).date
         rates = {"series_id": "DFF", "obs_date": days, "value": rate, "known_from": days}
         path = root / "context/fred/DFF.parquet"
         pd.DataFrame(rates).to_parquet(path, index=False)
@@ -149,6 +151,35 @@ def test_a_script_that_reads_the_new_columns_is_named_first(store, script: str) 
     assert set(found.data["rows"]) == {"strategy with", "holding with"}
     assert "Strategy, on prices alone" not in found.text
     assert len(read_rows()) == 1
+
+
+def test_holding_covers_the_days_that_the_script_kept(store) -> None:
+    prices = np.linspace(100.0, 200.0, len(DAYS))
+    store(prices=prices)
+    script = (
+        'df["average"] = df["close"].rolling(40).mean()\n'
+        "df.dropna(inplace=True)\n"
+        'trades = [{"entry_i": 0, "exit_i": 60}]'
+    )
+    found = long_test(script, "AAA", commission_pct=0)
+    assert "81 daily bars from 2020-02-25" in found.text
+    # Bought at the first bar that is left; the dividend of 1.00 a share comes after it.
+    held = 100_000 / prices[39]
+    ends = finals(found.data)
+    assert ends["holding without"] == pytest.approx(held * 200)
+    assert ends["holding with"] == pytest.approx(held * 201)
+    rows = found.data["rows"]
+    growth = [rows[f"holding {kind}"]["return_per_year_pct"] for kind in ("with", "without")]
+    assert growth[0] > growth[1]
+
+
+def test_days_that_differ_without_the_columns_are_not_set_side_by_side(store) -> None:
+    store(rates_from=f"{DAYS[10]:%Y-%m-%d}")
+    # The rate is unknown on the first bars, so only the run with it loses them here.
+    script = 'df.dropna(inplace=True)\ntrades = [{"entry_i": len(df) - 50, "exit_i": len(df) - 10}]'
+    found = long_test(script, "AAA")
+    assert "The script reads the dividends or the rate" in found.text.splitlines()[0]
+    assert set(found.data["rows"]) == {"strategy with", "holding with"}
 
 
 def test_a_pin_to_another_market_is_changed_to_the_tested_name(store) -> None:
