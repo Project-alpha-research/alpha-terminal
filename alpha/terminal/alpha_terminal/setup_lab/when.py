@@ -16,20 +16,15 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.costs import cost_pct
-from alpha_terminal.engine.state import call
-from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, RANDOM_DRAWS, separate_matches
-from alpha_terminal.setup_lab.load import SetupLabError
+from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, RANDOM_DRAWS
 from alpha_terminal.setup_lab.report import render_when
 from alpha_terminal.setup_lab.states import QUESTIONS, states
 from alpha_terminal.setup_lab.study import (
     Rule,
     SetupLabResult,
-    answers,
-    check_lookahead,
-    forward_returns,
     look_key,
     lookahead_facts,
+    read_one_horizon,
     record,
     split_parts,
 )
@@ -110,11 +105,6 @@ def slice_rows(
     return rows
 
 
-def _nothing(symbol: str, sentence: str) -> SetupLabResult:
-    """No return was looked at, so there is no try to record."""
-    return SetupLabResult(text=sentence, data={"symbol": symbol, "slices": [], "matches": []})
-
-
 def when_it_works(
     df: pd.DataFrame,
     rule: Rule,
@@ -129,47 +119,29 @@ def when_it_works(
 
     `df`, `rule` and `warmup` are those of `setup_lab`; `horizon` is the number of bars held.
     """
-    if warmup < 0 or horizon < 1:
-        raise SetupLabError("warmup must be 0 or more and horizon 1 or more.")
-    if len(df) <= warmup + horizon:
-        return _nothing(
-            symbol,
-            f"{symbol} has {len(df)} bars, too few for a warmup of {warmup} "
-            f"and {horizon} bars after a match.",
-        )
-    mask = answers(df, rule)
-    with call(KIND) as state:
-        pct, source = cost_pct({"commission_pct": commission_pct})
-    usable = forward_returns(df, warmup, horizon, pct)
-    kept = separate_matches([int(p) for p in np.flatnonzero(mask) if p >= warmup])
-    if not kept:
-        return _nothing(
-            symbol, f"The rule matched no bar of {symbol}, so there is nothing to slice."
-        )
-    complete = np.array([p for p in kept if p < len(df) - horizon], dtype=np.int64)
-    if not len(complete):
-        return _nothing(symbol, f"No match of {symbol} has {horizon} bars after it yet.")
+    read = read_one_horizon(
+        df,
+        rule,
+        symbol=symbol,
+        warmup=warmup,
+        horizon=horizon,
+        commission_pct=commission_pct,
+        seed=seed,
+        purpose="slice",
+    )
+    if isinstance(read, str):
+        # No return was looked at, so there is no try to record.
+        return SetupLabResult(text=read, data={"symbol": symbol, "slices": [], "matches": []})
+    kept, complete, own = read.facts["match_bars"], read.complete, read.own
 
     table = states(df)
     labels = {question: table[question].to_numpy(dtype=object) for question in QUESTIONS}
     labels |= {question: bars_since_match(len(df), kept) for question in SINCE}
     has_volume = bool((df["volume"] > 0).any())
     ts = df["ts"].to_numpy(dtype=np.int64)
-    positions, returns = usable
-    own = returns[complete - positions[0]]
-    lookahead = check_lookahead(df, rule, mask, kept)
+    returns = read.usable[1]
     data: dict = {
-        "symbol": symbol,
-        "bars_from": int(ts[0]),
-        "bars_to": int(ts[-1]),
-        "bar_count": len(df),
-        "bars_note": df.attrs.get("note", ""),
-        "commission_pct": pct,
-        "commission_from": source,
-        "warmup": warmup,
-        "horizon": horizon,
-        "seed": seed,
-        "match_bars": kept,
+        **read.facts,
         "too_recent": len(kept) - len(complete),
         "matches": [
             {"bar": int(p), "return": float(r), "labels": {q: v[p] for q, v in labels.items()}}
@@ -178,11 +150,10 @@ def when_it_works(
         "mean": float(own.mean()),
         "usable": len(returns),
         "usable_mean": float(returns.mean()),
-        "slices": slice_rows(ts, complete, usable, labels, np.random.default_rng(seed)),
+        "slices": slice_rows(ts, complete, read.usable, labels, np.random.default_rng(seed)),
         "questions": {q: w for q, w in (QUESTIONS | SINCE).items() if has_volume or q != "volume"},
-        "lookahead": lookahead,
-        "notes": [*state.notes, *lookahead_facts(lookahead)],
+        "notes": [*read.facts["notes"], *lookahead_facts(read.facts["lookahead"])],
     }
-    key = look_key(df, [KIND, symbol, kept, warmup, horizon, pct, seed])
+    key = look_key(df, [KIND, symbol, kept, warmup, horizon, data["commission_pct"], seed])
     record(KIND, data, len(data["slices"]), {"horizons": [horizon]}, key)
     return SetupLabResult(text=render_when(data), data=data)
