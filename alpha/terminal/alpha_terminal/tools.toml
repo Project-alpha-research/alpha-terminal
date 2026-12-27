@@ -532,6 +532,14 @@ prompt = "How much of my newest backtest depends on when I started? Print luck_c
 call = "alpha_terminal.luck:luck_check"
 
 [[tool]]
+id = "trade-anatomy"
+group = "Can I trust it?"
+name = "How far each trade fell and rose"
+what = "Shows how far each trade of a test went against you and for you before it ended, and its result in R when the script gave a stop."
+prompt = "How far did the trades of my newest backtest go against me before they worked? Print trade_anatomy(run) from alpha_terminal.anatomy with its run number."
+call = "alpha_terminal.anatomy:trade_anatomy"
+
+[[tool]]
 id = "position-size"
 group = "Trade plan"
 name = "Position size"
