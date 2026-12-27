@@ -1,4 +1,4 @@
-"""The words of a report: labels, sentences and tables, all from one ledger row.
+"""The words of a report: sentences and tables, all from one ledger row.
 
 Why it is built this way: a page is a reading, never a verdict, so every sentence here states a
 measured fact and no sentence grades it. The plain facts about a poor result are exactly two
@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from alpha_terminal.home.bars import NO_EDGE_LINE
-from alpha_terminal.reports.labels import READING_LABELS
+from alpha_terminal.reports.labels import PERCENT_OF_ONE, READING_LABELS
 from alpha_terminal.text import day
 from alpha_terminal.text import table as text_table
 
@@ -54,14 +54,13 @@ SPLIT_NOT_COMPUTED = (
 )
 LOST_MONEY = "Lost money after costs."
 NO_EDGE_FACT = "Cannot be told apart from no edge."
-_PERCENT_OF_ONE = ("alphaDeflatedSharpe", "alphaProbSharpePositive", "alphaProbOverfit")
 
 
 def format_value(key: str, value: object) -> str:
     if isinstance(value, bool):
         return "yes" if value else "no"
     if isinstance(value, int | float):
-        if key in _PERCENT_OF_ONE:
+        if key in PERCENT_OF_ONE:
             return f"{value * 100:.0f}%"
         if key.endswith("Pct"):
             return f"{value:.2f}%"

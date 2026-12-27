@@ -1,7 +1,7 @@
-"""The plain name of every reading the ledger stores.
+"""The plain label of each reading the ledger stores, and which readings are shown as a percent.
 
-Why it is a file of its own: it is a list that grows with each new reading, and the sentences of
-`words.py` do not. `words.py` imports it, so it can be imported from there too.
+Why it is built this way: this is a list that grows by a line with each new reading, while the
+sentences in `words.py` do not. Kept apart, a new reading changes only this list.
 """
 
 from __future__ import annotations
@@ -25,6 +25,8 @@ READING_LABELS: dict[str, str] = {
     "alphaTrialCountNote": "What the count of tests leaves out",
     "alphaEarlierLooks": "Earlier tests counted on this market",
     "alphaDeflatedSharpe": "Chance the Sharpe beats the best no-skill try",
+    "alphaOwnTrialCount": "Your own tests in that count, without the edge hunt",
+    "alphaOwnDeflatedSharpe": "Chance the Sharpe beats the best of your own no-skill tries",
     "alphaProbSharpePositive": "Chance the true Sharpe is above zero",
     "alphaExpectedMaxSharpe": "Best Sharpe expected from no-skill tries, per bar",
     "alphaSharpeLow": "Sharpe range, low end (95% block-bootstrap interval, a year)",
@@ -93,3 +95,10 @@ READING_LABELS: dict[str, str] = {
     "alphaDetail": "Details of the run",
     "alphaNotes": "Notes",
 }
+# Shares stored as 0 to 1 that a page shows as a percent.
+PERCENT_OF_ONE = (
+    "alphaDeflatedSharpe",
+    "alphaOwnDeflatedSharpe",
+    "alphaProbSharpePositive",
+    "alphaProbOverfit",
+)
