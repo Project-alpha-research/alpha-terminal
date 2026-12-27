@@ -44,6 +44,7 @@ KIND_CODES = {
     "setup_compare": 12,
     "event_days": 13,
     "take_apart": 14,
+    "eye_test": 15,
 }
 TIMEFRAME_MINUTES = {"1m": 1, "1h": 60, "4h": 240, "1d": 1440, "1w": 10080}
 

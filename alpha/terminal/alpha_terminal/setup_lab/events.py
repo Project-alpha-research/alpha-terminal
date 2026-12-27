@@ -69,7 +69,7 @@ def _calendar(api: TerminalApi, text: str) -> list[dict]:
     return rows
 
 
-def _release_days(api: TerminalApi, event: str, now: datetime) -> np.ndarray:
+def release_days(api: TerminalApi, event: str, now: datetime) -> np.ndarray:
     """The UTC days up to `now` with a release of `event`, each once."""
     title = TITLES.get(event)
 
@@ -203,7 +203,7 @@ def event_days(
     api, now = api or TerminalApi(), now or datetime.now(UTC)
     # Without a match no return is looked at, so there is no try to record.
     nothing = {"symbol": symbol, "match_bars": [], "horizons": {}}
-    releases = _release_days(api, event, now)
+    releases = release_days(api, event, now)
     if not len(releases):
         return SetupLabResult(text=_nothing_found(api, event), data=nothing)
     df = load_bars(symbol, api=api, now=now)
