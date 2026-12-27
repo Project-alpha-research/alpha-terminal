@@ -161,6 +161,11 @@ trades = [{"entry_i": start, "exit_i": start + hold}]"""
     assert shown[2] == {"hold": 1, "start": 6}
     assert "Every tenth percentile from low to high:" in text
     assert len(text) < 2900
+    # The grid holds the settings of the run, but the 200 do not.
+    own = {"hold": 5, "start": 5}
+    assert own not in shown
+    assert re.search(r"^This run \(in the grid, not taken\) +hold 5, start 5 ", text, re.MULTILINE)
+    assert "not in the grid" not in text
 
 
 @pytest.mark.parametrize(

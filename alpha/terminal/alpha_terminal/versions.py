@@ -84,6 +84,7 @@ class _Version:
 @dataclass(frozen=True)
 class _Grid:
     values: dict[str, list[float]]  # each setting and its values, whole ones as integers
+    own: Settings  # what the run itself used for these settings
 
     @property
     def size(self) -> int:  # not `__len__`, which cannot hold a very large number
@@ -132,7 +133,7 @@ def _settings_read(rec: Recorded, params: Mapping) -> tuple[dict, str]:
     return seen, ""
 
 
-def _read_grid(rec: Recorded, asked: object) -> tuple[_Grid, Settings]:
+def _read_grid(rec: Recorded, asked: object) -> _Grid:
     """The grid with its values as the script wants them, and the run's own settings.
 
     `expand_param_spec` gives floats and pandas refuses `rolling(10.0)`, so a whole value is an
@@ -166,7 +167,7 @@ def _read_grid(rec: Recorded, asked: object) -> tuple[_Grid, Settings]:
     if unknown := [name for name in values if name not in read]:
         reads = f"It reads: {_names(read)}." if read else "It reads no settings."
         raise RecordedError(f"The script has no setting named {_names(unknown)}. {reads}")
-    return _Grid(values), {name: own[name] for name in values if name in own}
+    return _Grid(values, {name: own[name] for name in values if name in own})
 
 
 def _figures(settings: Settings, ts: np.ndarray, equity: np.ndarray, capital: float) -> _Version:
@@ -212,18 +213,20 @@ def _run_all(
     return versions, total / ran if ran else None
 
 
-def _map(grid: _Grid, versions: Sequence[_Version], own: Settings) -> list[str]:
+def _map(grid: _Grid, versions: Sequence[_Version]) -> list[str]:
     """Two moving settings as a table, one as a list; more than two cannot be drawn."""
     moving = grid.moving
     cells = {
-        tuple(v.settings[name] for name in moving): v.cell() + ("*" if v.settings == own else "")
+        tuple(v.settings[name] for name in moving): v.cell()
+        + ("*" if v.settings == grid.own else "")
         for v in versions
     }
     marks = "* the settings of the run, - did not run"
     if len(moving) == 1 and len(cells) <= MAX_LISTED:
         name = moving[0]
         listed = ", ".join(
-            f"{v.settings[name]:.6g}{'*' if v.settings == own else ''} {v.cell()}" for v in versions
+            f"{v.settings[name]:.6g}{'*' if v.settings == grid.own else ''} {v.cell()}"
+            for v in versions
         )
         return [f"Sharpe a year for each {_cut(name, 24)} ({marks}): {listed}"]
     if len(moving) not in (1, 2):
@@ -245,16 +248,20 @@ def _in_order(sharpes: Sequence[float]) -> str:
     return f"Every tenth percentile from low to high: {tenths}."
 
 
-def _place(own: Settings, ranked: Sequence[_Version]) -> str:
+def _place(grid: _Grid, found: _Version | None, ranked: list[_Version]) -> str:
     """Where the run's own settings stand, from the top; equal ones keep the order of the grid."""
-    for place, version in enumerate(ranked, 1):
-        if version.settings == own:
-            return f"{place} of {len(ranked)} from the top"
-    return "not in the grid"
+    if found is None:  # a large grid holds more settings than the versions taken from it
+        held = all(grid.own.get(name) in values for name, values in grid.values.items())
+        return "in the grid, not taken" if held else "not in the grid"
+    if found.problem == _LATE:
+        return "did not run in the time"
+    if found.sharpe is None:
+        return "no Sharpe to place it by"
+    return f"{ranked.index(found) + 1} of {len(ranked)} from the top"
 
 
 def _table(
-    rec: Recorded, ranked: list[_Version], versions: list[_Version], own: Settings, mean: _Version
+    rec: Recorded, grid: _Grid, ranked: list[_Version], versions: list[_Version], mean: _Version
 ) -> list[str]:
     rows = [["", "Settings", "Return a year", "Sharpe", "Worst fall"]]
     if ranked:
@@ -263,15 +270,11 @@ def _table(
             v.row(name, _name(v.settings))
             for name, v in (("Best", ranked[0]), ("Middle", ranked[len(ranked) // 2]))
         ]
-    found = next((v for v in versions if v.settings == own and v.problem != _LATE), None)
-    where = _place(own, ranked)
-    if found is None:
+    found = next((v for v in versions if v.settings == grid.own), None)
+    where = _place(grid, found, ranked)
+    if found is None or found.problem == _LATE:
         found, _ = _run_one(rec, {})
-        in_grid = any(v.settings == own for v in versions)
-        where = "did not run in the time" if in_grid else where
-    elif found.sharpe is None:
-        where = "no Sharpe to place it by"
-    rows.append(found.row(f"This run ({where})", _name(own) or "as tested"))
+    rows.append(found.row(f"This run ({where})", _name(grid.own) or "as tested"))
     rows.append(mean.row("Equal average", "all that ran"))
     return [text_table(rows)]
 
@@ -324,19 +327,14 @@ def _average(rec: Recorded, equity: np.ndarray | None) -> _Version:
 
 
 def _text(
-    rec: Recorded,
-    grid: _Grid,
-    own: Settings,
-    versions: list[_Version],
-    mean: _Version,
-    seconds: float,
+    rec: Recorded, grid: _Grid, versions: list[_Version], mean: _Version, seconds: float
 ) -> list[list[str]]:
     """The text as its parts: the head, the map and the rest."""
     ran = [v for v in versions if not v.problem]
     ranked = sorted((v for v in ran if v.sharpe is not None), key=lambda v: -v.sharpe)
     costs = " after costs" if rec.cost_pct > 0 else ", not after costs"
     rest = [_in_order([v.sharpe for v in ranked])] if ranked else ["No version has a Sharpe."]
-    rest += _table(rec, ranked, versions, own, mean)
+    rest += _table(rec, grid, ranked, versions, mean)
     rest.append(f"Gained{costs}: {sum(v.gained for v in ran)} of {len(ran)} versions.")
     if (luck := _luck(rec, versions)) is not None:
         rest.append(
@@ -350,7 +348,7 @@ def _text(
         SURVIVORS,
     ]
     head = [rec.headline(), *_count_lines(grid, versions, seconds)]
-    return [head, _map(grid, versions, own), rest]
+    return [head, _map(grid, versions), rest]
 
 
 def all_versions(
@@ -371,12 +369,12 @@ def all_versions(
     with redirect_stdout(io.StringIO()):
         try:
             rec = load_run(run)
-            read, own = _read_grid(rec, grid)
+            read = _read_grid(rec, grid)
         except RecordedError as error:
             return Reading(str(error), {})
         versions, equity = _run_all(rec, read, lambda: clock() - began > seconds)
         mean = _average(rec, equity)
-        head, drawn, rest = _text(rec, read, own, versions, mean, seconds)
+        head, drawn, rest = _text(rec, read, versions, mean, seconds)
     settings: dict = {"grid": dict(grid)}
     if late := sum(v.problem == _LATE for v in versions):
         # The count takes one look once. A look cut short is not the whole one, so it says so.
@@ -391,7 +389,7 @@ def all_versions(
         text,
         {
             "versions": [asdict(v) for v in versions],
-            "own": own,
+            "own": read.own,
             "average": asdict(mean),
             "average_equity": [] if equity is None else equity.tolist(),
             "luck": _luck(rec, versions),
