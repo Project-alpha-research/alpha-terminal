@@ -11,7 +11,7 @@ or lost. `confirm_setup` comes before all of them: it shows what a rule of named
 and just misses, with the outcome hidden. `answer_setup` keeps the owner's yes and no to those
 pictures. `take_apart` removes the parts of such a rule one at a time, to show which of them do any
 work. `eye_test` shows pairs of charts of a setup without name or date, and the owner picks the
-better one.
+better one; `eye_score` says how those picks did beside a coin and four simple rules.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ from alpha_terminal.setup_lab.confirm import confirm_setup
 from alpha_terminal.setup_lab.confirm_answers import answer_setup
 from alpha_terminal.setup_lab.events import event_days
 from alpha_terminal.setup_lab.eye import eye_test
+from alpha_terminal.setup_lab.eye_score import eye_score
 from alpha_terminal.setup_lab.load import SetupLabError, load_bars
 from alpha_terminal.setup_lab.many import setup_many
 from alpha_terminal.setup_lab.pictures import show_setup
@@ -38,6 +39,7 @@ __all__ = [
     "compare_setup",
     "confirm_setup",
     "event_days",
+    "eye_score",
     "eye_test",
     "load_bars",
     "scan_setup",
