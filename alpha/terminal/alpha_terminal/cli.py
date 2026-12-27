@@ -114,6 +114,8 @@ def _check_shelf() -> int:
 
 
 def _scan(args: argparse.Namespace) -> int:
+    # The script of a followed idea may use a library the user installed from the ML tab.
+    _enable_user_packages(sys)
     api = TerminalApi(args.url)
     try:
         report = scan(api, brief=not args.no_brief, library=True)

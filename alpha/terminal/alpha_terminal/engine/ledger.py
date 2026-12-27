@@ -12,16 +12,14 @@ can act on.
 
 from __future__ import annotations
 
-import contextlib
 import json
 import math
-import os
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from alpha_terminal.files import locked
+from alpha_terminal.files import append_whole, locked
 from alpha_terminal.paths import state_dir
 
 SCHEMA = "AlphaRunV1"
@@ -98,21 +96,6 @@ def _plain(value: Any) -> Any:
     return str(value)
 
 
-def _append(path: Path, line: bytes) -> None:
-    """Add the line whole or not at all: a part of a line would stop every later record."""
-    size = path.stat().st_size if path.exists() else 0
-    try:
-        with path.open("ab") as fh:
-            fh.write(line)
-            fh.flush()
-            os.fsync(fh.fileno())
-    except OSError:
-        # After the close, because the close tries once more to write the rest of the line.
-        with contextlib.suppress(OSError):  # the first error is the one to tell
-            os.truncate(path, size)
-        raise
-
-
 def append_row(values: Mapping[str, Any]) -> dict:
     path = ledger_path()
     try:
@@ -125,7 +108,7 @@ def append_row(values: Mapping[str, Any]) -> dict:
                 "recorded_at": datetime.now(UTC).isoformat(),
             }
             line = json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n"
-            _append(path, line.encode())
+            append_whole(path, line.encode())
             return row
     except OSError as error:
         raise _unusable(path, error) from None
