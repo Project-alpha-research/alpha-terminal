@@ -32,7 +32,6 @@ _CLASS_SENTENCES = {
     ),
 }
 _FIXED_NOTES = (
-    "The history is the plan's 120-month window.",
     "Rank correlation and the three thirds are before costs. The two figures a year are after a "
     f"commission of {COMMISSION_PCT:.2f}% a side on each name replaced; top third minus all "
     "markets leaves the all-markets figure uncharged.",
@@ -54,7 +53,8 @@ def _fixed_notes(call: dict) -> list[str]:
         f"The markets are those on ALPHA's lists{since}, chosen with hindsight, "
         "not the list that existed on each past day."
     )
-    return [*class_sentences(call["asset_class"]), hindsight, *_FIXED_NOTES]
+    history = f"The history is from {call['first']} to {call['last']}."
+    return [*class_sentences(call["asset_class"]), hindsight, history, *_FIXED_NOTES]
 
 
 def notes_of(

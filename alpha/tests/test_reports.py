@@ -237,7 +237,10 @@ def test_5_the_page_of_one_run_has_both_views_and_the_footer() -> None:
     assert shown[note_at] == "The recent part is the last third of the bars by time."
     assert blocks[note_at + 1].get("mono") is True
     assert shown[note_at + 1].startswith("Split reading")
-    assert "Confirmation: the forward test on new data. Not started." in shown
+    assert (
+        "Confirmation: the forward test on new data. followed() from alpha_terminal.follow shows "
+        "it for the ideas you follow." in shown
+    )
     runs = [b["text"].split("\n") for b in blocks if b.get("mono") and b["text"].startswith("Run")]
     assert runs[0][0].startswith("Run")
     assert runs[0][1].startswith("3")

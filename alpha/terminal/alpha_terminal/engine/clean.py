@@ -1,15 +1,17 @@
-"""The clean daily bars a stock test runs on: the same cleaning as Home, counted in the result.
+"""The clean bars a test runs on: daily bars cleaned as on Home, each drop counted in the result.
 
 Why it is built this way: a weekend stub bar is a flat day inside the series (a fake zero return)
 and the unfinished bar carries a close that is not final. Home already drops both
 (`home.bars.clean_daily_bars`), so the engine calls that one cleaner and copies nothing. `prepare`
 runs once at the start of each outside call, and everything after it (the window, the script, the
 ledger's data hash, the look-ahead check, the folds) sees only the cleaned frame, so the three
-entry points cannot disagree and a script never sees a dropped bar. Nothing is refused: a frame
-that loses every bar goes on empty and their own empty-input message is the result.
+entry points cannot disagree and a script never sees a dropped bar. A frame that loses every bar
+has nothing to test, so the call ends with what was dropped and what to do. Bars at another hour are
+not moved to a day: which day is right depends on the file's time zone.
 
 Daily is read from the bars (the median gap is exactly one day), because Monte Carlo and
-walk-forward reach the engine with no label. Other bar lengths go on untouched.
+walk-forward reach the engine with no label. Bars of another length lose only their unfinished last
+bar; the other steps are rules about days.
 
 `dividend_note` is here because it too says what the bars of a stock test hold. It goes by the name
 alone and asks the terminal nothing, so it is also there on hourly bars and with no connection.
@@ -23,8 +25,9 @@ from datetime import UTC, datetime
 
 import httpx
 import pandas as pd
-from lse_terminal.backtest.contract import parse_run_pin
+from lse_terminal.backtest.contract import BacktestError, parse_run_pin
 
+from alpha_terminal.bar_ends import bar_ends
 from alpha_terminal.engine.state import current, note
 from alpha_terminal.home.bars import clean_daily_bars
 from alpha_terminal.home.universe import classify
@@ -40,6 +43,8 @@ DROPS: tuple[tuple[str, str, str], ...] = (
     ("bad_close", "BadClose", "bar with a missing or zero close"),
 )
 UNKNOWN_CLASS = "The market's class is not known, so its weekend bars were kept."
+STAMP_AT_MIDNIGHT = "Stamp each daily bar at 00:00 UTC of its day, then import the file again."
+NO_BAR_LEFT = "No bar is left to test: choose data with more days."
 DIVIDENDS_OUT = "Prices leave dividends out, for a strategy and for holding alike."
 
 
@@ -71,7 +76,9 @@ def _plural(words: str, count: int) -> str:
 
 def drop_sentence(dropped: dict[str, int]) -> str:
     items = [
-        f"{dropped[key]} {_plural(words, dropped[key])}" for key, _, words in DROPS if dropped[key]
+        f"{dropped[key]} {_plural(words, dropped[key])}"
+        for key, _, words in DROPS
+        if dropped.get(key)
     ]
     if not items:
         return ""
@@ -93,10 +100,26 @@ def dividend_note(symbol: str, bars: pd.DataFrame | None, source: str = "") -> s
     return DIVIDENDS_OUT
 
 
+def _without_unfinished(candles: pd.DataFrame | None) -> pd.DataFrame | None:
+    """Bars that are not daily, without the last one when it has begun and has not ended."""
+    if candles is None or len(candles) < 2:
+        return candles  # the length of one bar alone is not known
+    # A bar that starts after now has not begun, so it is not an unfinished one.
+    now, starts = clock().timestamp(), candles["ts"]
+    forming = (starts == starts.max()) & (starts <= now) & (bar_ends(starts) > now)
+    count = int(forming.sum())
+    if not count:
+        return candles
+    current().dropped = {"forming": count}
+    note(drop_sentence(current().dropped))
+    return candles[~forming].reset_index(drop=True)
+
+
 def prepare(candles: pd.DataFrame, symbol: str, script: str) -> pd.DataFrame:
     """The frame the call runs on, with the drops counted in the call state and noted once."""
     if not _is_daily(candles):
-        return candles
+        return _without_unfinished(candles)
+    current().daily = True
     name = symbol or (parse_run_pin(script) or {}).get("symbol") or ""
     stamps = pd.to_datetime(candles["ts"], unit="s")
     has_weekend = bool((stamps.dt.day_of_week >= 5).any())
@@ -104,6 +127,9 @@ def prepare(candles: pd.DataFrame, symbol: str, script: str) -> pd.DataFrame:
     indexed = candles.set_axis(pd.DatetimeIndex(stamps))
     cleaned = clean_daily_bars(indexed, asset_class or "", clock())
     current().dropped = {key: cleaned.dropped[key] for key, _, _ in DROPS}
+    if cleaned.frame.empty:
+        todo = STAMP_AT_MIDNIGHT if cleaned.dropped["misplaced"] else NO_BAR_LEFT
+        raise BacktestError(f"{drop_sentence(cleaned.dropped)} {todo}")
     sentences = [drop_sentence(cleaned.dropped)]
     if has_weekend and asset_class is None:
         sentences.append(UNKNOWN_CLASS)

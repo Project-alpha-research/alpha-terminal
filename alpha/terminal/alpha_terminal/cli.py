@@ -30,8 +30,9 @@ from alpha_terminal.home.board import BoardError
 from alpha_terminal.home.scan import ScanError, scan
 from alpha_terminal.home.seed import SeedError, seed_home
 from alpha_terminal.home.tables import TableError, write_table
-from alpha_terminal.ideas.library import LibraryError, library_page, load_records
+from alpha_terminal.ideas.library import LibraryError
 from alpha_terminal.ideas.shelf_add import ShelfError, add_shelf, check_shelf
+from alpha_terminal.ideas.workspace_pages import seed_library
 from alpha_terminal.launcher import EngineState, build_app
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.research.bars_store import BarsStoreError
@@ -67,26 +68,13 @@ def _seed_rules(args: argparse.Namespace) -> int:
 
 def _seed_library(args: argparse.Namespace) -> int:
     api = TerminalApi(args.url)
-    written = kept = 0
     try:
-        have = {f["path"] for f in api.get("/api/ws-files")["files"]}
-        for record in load_records(args.tier):
-            folder = "alpha-library/osap" if record.tier == "imported" else "alpha-library"
-            path = f"{folder}/{record.id}.md"
-            if path in have and not args.refresh:
-                kept += 1
-                continue
-            api.post("/api/ws-files/write", {"path": path, "content": library_page(record)})
-            written += 1
+        print(seed_library(api, args.tier, refresh=args.refresh))
     except (TerminalApiError, LibraryError) as err:
         print(err, file=sys.stderr)
         return 1
     finally:
         api.close()
-    print(
-        f"Library pages: {written} written, {kept} kept. "
-        "They are in the strategy workspace, folder alpha-library."
-    )
     return 0
 
 
@@ -114,6 +102,8 @@ def _check_shelf() -> int:
 
 
 def _scan(args: argparse.Namespace) -> int:
+    # The script of a followed idea may use a library the user installed from the ML tab.
+    _enable_user_packages(sys)
     api = TerminalApi(args.url)
     try:
         report = scan(api, brief=not args.no_brief, library=True)
@@ -248,14 +238,21 @@ def main(argv: list[str] | None = None) -> int:
         "seed-library", help="write the published ideas as workspace pages"
     )
     library.add_argument("--url", default=default_url(), help="where the terminal answers")
-    library.add_argument("--refresh", action="store_true", help="rewrite pages that exist")
     library.add_argument(
-        "--tier", choices=("checked", "all"), default="checked", help="checked (28) or all (240)"
+        "--refresh", action="store_true", help="rewrite all pages, also those you changed"
+    )
+    library.add_argument(
+        "--tier",
+        choices=("checked", "all"),
+        default="checked",
+        help="all: the imported ones too",
     )
     shelf = commands.add_parser("add-shelf", help="put your private pages on your own shelf")
     shelf.add_argument("folder", help="the folder with creators, studies and ideas")
     shelf.add_argument("--url", default=default_url(), help="where the terminal answers")
-    shelf.add_argument("--refresh", action="store_true", help="rewrite workspace pages that exist")
+    shelf.add_argument(
+        "--refresh", action="store_true", help="rewrite all pages, also those you changed"
+    )
     commands.add_parser("check-shelf", help="look for your shelf's sentences in this folder")
     scan_cmd = commands.add_parser("scan", help="read the markets and write the Home tables")
     scan_cmd.add_argument("--url", default=default_url(), help="where the terminal answers")

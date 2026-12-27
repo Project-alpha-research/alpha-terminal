@@ -52,6 +52,14 @@ prompt = "Show me three ideas from alpha-library that I can test on daily bars. 
 call = "alpha_terminal.ideas.library:load_records"
 
 [[tool]]
+id = "find-ideas"
+group = "Find an idea"
+name = "Find an idea by its words"
+what = "Lists the published ideas and those of your private shelf that fit your words, and says which have code and which you ran."
+prompt = "Which ideas about a trend need only prices? Print find_ideas('trend price only') from alpha_terminal.ideas.find."
+call = "alpha_terminal.ideas.find:find_ideas"
+
+[[tool]]
 id = "teacher-ideas"
 group = "Find an idea"
 name = "Ideas of one teacher"
@@ -114,6 +122,14 @@ name = "Market list of an old day"
 what = "Reads back which markets were on the research list on a day, or on the newest day before it."
 prompt = "Which markets were on my research list a week ago? Use list_on from alpha_terminal.research.bars_store and print its text."
 call = "alpha_terminal.research.bars_store:list_on"
+
+[[tool]]
+id = "setup-scan"
+group = "Find an idea"
+name = "Markets that match a setup now"
+what = "Names the markets of the bars library that show a setup on the newest completed day, each beside its own past; the stock list holds survivors only."
+prompt = "Which markets have closed down three days in a row now? Use scan_setup from alpha_terminal.setup_lab and print its text."
+call = "alpha_terminal.setup_lab:scan_setup"
 
 [[tool]]
 id = "chart-swings"
@@ -236,6 +252,14 @@ prompt = "Write a card for this idea, then test it: use idea_card from alpha_ter
 call = "alpha_terminal.ideas.card:idea_card"
 
 [[tool]]
+id = "run-idea"
+group = "Test it"
+name = "Run a published idea"
+what = "Runs an idea that has code by its id, and shows the result under its rule and its source."
+prompt = "Run the high-volume return premium on SPY: print run_idea('high-volume-premium', symbol='SPY') from alpha_terminal.ideas.find."
+call = "alpha_terminal.ideas.find:run_idea"
+
+[[tool]]
 id = "setup-lab"
 group = "Test it"
 name = "Setup Lab"
@@ -274,6 +298,14 @@ name = "When it works"
 what = "Shows when a setup worked and when not, over fixed slices such as weekday, trend and fall, with the number of slices counted."
 prompt = "When does this setup work, and when not: SPY after three down days in a row? Use when_it_works from alpha_terminal.setup_lab on daily bars."
 call = "alpha_terminal.setup_lab:when_it_works"
+
+[[tool]]
+id = "event-days"
+group = "Test it"
+name = "Event days"
+what = "Shows what a market did around Fed, inflation and jobs days, beside random dates, and how far it moved on those days."
+prompt = "What does SPY do around Fed days? Use event_days from alpha_terminal.setup_lab with the event fed."
+call = "alpha_terminal.setup_lab:event_days"
 
 [[tool]]
 id = "market-bars"
@@ -420,6 +452,14 @@ prompt = "Which scripts of the Machine Learning tab let test data leak into thei
 call = "alpha_terminal.ml_leaks:leak_table"
 
 [[tool]]
+id = "leak-label"
+group = "Can I trust it?"
+name = "Leak check of one script"
+what = "Says for one script of the Machine Learning tab whether test data leaks into its training."
+prompt = "Does test data leak into the training of the LSTM Price Forecast? Print leak_label('LSTM Price Forecast') from alpha_terminal.ml_leaks."
+call = "alpha_terminal.ml_leaks:leak_label"
+
+[[tool]]
 id = "try-count"
 group = "Can I trust it?"
 name = "Number of tries"
@@ -476,6 +516,30 @@ prompt = "List the ideas I have saved: use saved_ideas from alpha_terminal.ideas
 call = "alpha_terminal.ideas.saved:saved_ideas"
 
 [[tool]]
+id = "follow-idea"
+group = "Follow it"
+name = "Follow an idea on paper"
+what = "Follows a saved idea on days that did not exist when it was tested; each daily scan adds the new days, and no order is sent."
+prompt = "Follow one of my saved ideas on paper: use follow from alpha_terminal.follow. Ask me which idea, and for a Setup Lab idea how many bars to hold."
+call = "alpha_terminal.follow:follow"
+
+[[tool]]
+id = "followed-ideas"
+group = "Follow it"
+name = "My followed ideas"
+what = "Shows each followed idea: its days, paper return and position now, beside what its own backtest did in as many days."
+prompt = "How do my followed ideas do on new days? Print followed() from alpha_terminal.follow."
+call = "alpha_terminal.follow:followed"
+
+[[tool]]
+id = "unfollow-idea"
+group = "Follow it"
+name = "Stop following an idea"
+what = "Ends the paper follow of an idea and keeps what was written."
+prompt = "Stop following one of my ideas: use unfollow from alpha_terminal.follow. Ask me which one."
+call = "alpha_terminal.follow:unfollow"
+
+[[tool]]
 id = "idea-cards"
 group = "Follow it"
 name = "My idea cards"
@@ -490,6 +554,14 @@ name = "Reason for a run"
 what = "Writes down why you made a test, on the card of its idea."
 prompt = "Add my newest test to the card of its idea with the reason for it: use add_run from alpha_terminal.ideas.card. Ask me for the name and the reason."
 call = "alpha_terminal.ideas.card:add_run"
+
+[[tool]]
+id = "kept-values"
+group = "Follow it"
+name = "Kept screener values"
+what = "Shows how the option prices and other screener values of a stock changed since the daily scan began to keep them."
+prompt = "How has NVDA's option price changed since we started keeping it? Print kept_since('NVDA') from alpha_terminal.kept."
+call = "alpha_terminal.kept:kept_since"
 
 [[tool]]
 id = "keep-post"
@@ -540,6 +612,14 @@ prompt = "Explain time-series momentum from alpha-library in plain words: the so
 call = "alpha_terminal.ideas.library:find_record"
 
 [[tool]]
+id = "what-alpha-can-do"
+group = "Learn"
+name = "What ALPHA can do"
+what = "Lists the ALPHA tools for ideas, tests, trade plans and learning, with what each one does."
+prompt = "What can ALPHA do for me? Print tool_lines() from alpha_terminal.alpha_panel and explain each group in plain words."
+call = "alpha_terminal.alpha_panel:tool_lines"
+
+[[tool]]
 id = "walkthrough"
 group = "Learn"
 name = "Terminal walkthrough"
@@ -551,7 +631,7 @@ call = "page:guide"
 id = "scan"
 group = "System"
 name = "Daily scan"
-what = "Reads the markets and writes the Home tables, the day's page and the report pages; the Scan now button starts it."
+what = "Reads the markets and writes the Home tables, the day's page and the report pages, and adds the new days of the ideas you follow; the Scan now button starts it."
 prompt = "When did the last scan write my Home tables, and which markets did it read? Read my tables alpha_universe and alpha_data_check."
 call = "alpha_terminal.home.scan:scan"
 
@@ -575,7 +655,7 @@ call = "alpha_terminal.ai_rules:seed_rules"
 id = "seed-library"
 group = "System"
 name = "Write the idea library"
-what = "Writes the published ideas as pages into your workspace folder alpha-library, where the assistant reads them, and keeps pages that exist."
+what = "Writes the published ideas as pages into your workspace folder alpha-library, where the assistant reads them, updates those whose record changed, and keeps pages you changed."
 prompt = "Write the published ideas into my workspace: use main from alpha_terminal.cli with ['seed-library'], and tell me its message."
 call = "alpha_terminal.cli:main"
 
@@ -583,7 +663,7 @@ call = "alpha_terminal.cli:main"
 id = "add-shelf"
 group = "System"
 name = "Add private pages"
-what = "Puts a folder of your private pages on your shelf and into your workspace folder alpha-shelf, and keeps workspace pages that exist."
+what = "Puts a folder of your private pages on your shelf and into your workspace folder alpha-shelf, updates those whose page on the shelf changed, and keeps workspace pages you changed."
 prompt = "Add private pages to my shelf: use main from alpha_terminal.cli with ['add-shelf', folder], and tell me its message. Ask me for the folder first."
 call = "alpha_terminal.cli:main"
 

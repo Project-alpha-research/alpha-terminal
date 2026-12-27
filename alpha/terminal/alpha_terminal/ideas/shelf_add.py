@@ -15,7 +15,7 @@ from collections.abc import Iterator, Mapping
 from pathlib import Path
 
 from alpha_terminal.files import write_whole
-from alpha_terminal.ideas.library import Record, library_page
+from alpha_terminal.ideas.library import Record, earlier_pages, library_page
 from alpha_terminal.ideas.shelf import (
     EMPTY,
     Creator,
@@ -28,6 +28,7 @@ from alpha_terminal.ideas.shelf import (
     sentences,
     shelf_dir,
 )
+from alpha_terminal.ideas.workspace_pages import WorkspacePage, write_pages
 from alpha_terminal.terminal_api import TerminalApi
 
 CHECKOUT = Path(__file__).resolve().parents[4]
@@ -111,8 +112,7 @@ def add_shelf(api: TerminalApi, source: Path, *, refresh: bool = False) -> str:
     """Copy the pages of the folder to the shelf and to the workspace; say how many."""
     pages = _checked(source)
     # Asked before the first copy, so that a terminal that does not answer leaves nothing half done.
-    have = {f["path"] for f in api.get("/api/ws-files")["files"]}
-    written = kept = 0
+    api.get("/api/ws-files")
     try:
         for kind, group in pages.by_kind().items():
             for page in group:
@@ -120,18 +120,22 @@ def add_shelf(api: TerminalApi, source: Path, *, refresh: bool = False) -> str:
                 write_whole(shelf_dir() / kind / name, (source / kind / name).read_bytes())
     except OSError as error:
         raise ShelfError(f"The pages could not be copied to {shelf_dir()}: {error}.") from None
-    for kind, group in pages.by_kind().items():
-        for page in group:
-            path = f"{WORKSPACE}/{kind}/{page.id}.md"
-            if path in have and not refresh:
-                kept += 1
-                continue
-            api.post("/api/ws-files/write", {"path": path, "content": _markdown(page)})
-            written += 1
-    return (
-        f"Shelf: {written + kept} pages added. Workspace pages: {written} written, {kept} kept "
-        f"(--refresh writes them again). They are in the strategy workspace, folder {WORKSPACE}."
+    ours = [
+        WorkspacePage(
+            f"{WORKSPACE}/{kind}/{page.id}.md",
+            _markdown(page),
+            earlier_pages(page) if isinstance(page, Record) else (),
+        )
+        for kind, group in pages.by_kind().items()
+        for page in group
+    ]
+    report = write_pages(api, ours, refresh=refresh)
+    said = (
+        f"Shelf: {len(ours)} pages added. Workspace pages: {report.counts()} "
+        f"(--refresh writes them all again). "
+        f"They are in the strategy workspace, folder {WORKSPACE}."
     )
+    return "\n".join(filter(None, [said, report.trouble]))
 
 
 # --- the privacy check -----------------------------------------------------------------------

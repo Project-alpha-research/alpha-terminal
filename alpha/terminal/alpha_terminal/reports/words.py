@@ -38,10 +38,14 @@ KIND_WORDS = {
     "when_it_works": "When it works",
     "look": "Closer look",
     "setup_trade": "Setup trade",
+    "event_days": "Event days",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"
-CONFIRMATION_LINE = "Confirmation: the forward test on new data. Not started."
+CONFIRMATION_LINE = (
+    "Confirmation: the forward test on new data. followed() from alpha_terminal.follow shows it "
+    "for the ideas you follow."
+)
 NOT_DEFINED = "not defined"
 SPLIT_NOT_COMPUTED = (
     "Split reading: not computed (it needs at least 2 bars with time between them)."
@@ -127,7 +131,7 @@ READING_LABELS: dict[str, str] = {
     "alphaBarsDroppedMisplaced": "Bars dropped for not being stamped at 00:00 UTC",
     "alphaBarsDroppedDuplicate": "Repeated days dropped",
     "alphaBarsDroppedBadClose": "Bars dropped for a missing or zero close",
-    "alphaDataJumps": "One-day moves over 50% in the bars",
+    "alphaDataJumps": "One-day moves over 50% up or 30% down in the bars",
     "alphaDataGaps": "Holes over 7 days in the bars",
     "alphaDataSource": "Where the bars came from",
     "alphaDataHash": "Fingerprint of the bars",

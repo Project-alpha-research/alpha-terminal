@@ -19,11 +19,13 @@ from alpha_terminal import cli
 from alpha_terminal.cli import main
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.follow import follow, followed
 from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home import universe as universe_module
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.scan import ScanError, last_completed_day, scan
 from alpha_terminal.home.universe import Market
+from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
@@ -170,6 +172,27 @@ def test_a_scan_with_a_damaged_ledger_says_so_and_still_writes_the_other_tables(
     assert "alpha_universe" in report.tables
     (sentence,) = [text for text in report.unwritten if "ledger" in text]
     assert "is damaged at line 1" in sentence
+
+
+def test_a_scan_adds_the_new_day_of_a_followed_idea_and_goes_on_when_another_breaks(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    rows = weekday_rows()
+    names = ["ts", "open", "high", "low", "close", "volume"]
+    frame = pd.DataFrame(rows[:-1], columns=names).astype({"ts": "int64"})
+    before, _ = terminal(http, lambda _s: rows[:-1])
+    for name, script in (("Breaks", "assert len(df) < 321; trades = []"), ("Works", "trades = []")):
+        made = AlphaEngine().run(script, frame, "AAA", "1d")
+        save_idea(name, run=made.stats["alphaRunId"], api=before)
+        assert "is followed on paper after 2026-12-04" in follow(name, api=before)
+    api, _ = terminal(http, lambda _s: rows)
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert 'Follow of "Works": 1 new day written.' in report.unwritten
+    (broken,) = [text for text in report.unwritten if '"Breaks"' in text]
+    assert "AssertionError" in broken
+    assert report.brief_id  # the scan went on to its last step
+    assert "1 day followed" in followed()
 
 
 @pytest.fixture()
