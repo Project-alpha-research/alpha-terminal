@@ -188,12 +188,28 @@ prompt = "How random is the order of the recent daily closes of SPY? Use alpha_e
 call = "alpha_terminal.chart_patterns_more:alpha_entropy"
 
 [[tool]]
+id = "idea-card"
+group = "Test it"
+name = "Idea card"
+what = "Writes down what an idea claims and what would show it wrong, before you test it; it is always optional."
+prompt = "Write a card for this idea, then test it: use idea_card from alpha_terminal.ideas.card."
+call = "alpha_terminal.ideas.card:idea_card"
+
+[[tool]]
 id = "setup-lab"
 group = "Test it"
 name = "Setup Lab"
 what = "Shows what happened after each match of a setup, beside random dates on the same market."
 prompt = "What happened in SPY after three down days in a row? Use the Setup Lab on daily bars."
 call = "alpha_terminal.setup_lab:setup_lab"
+
+[[tool]]
+id = "when-it-works"
+group = "Test it"
+name = "When it works"
+what = "Shows when a setup worked and when not, over fixed slices such as weekday, trend and fall, with the number of slices counted."
+prompt = "When does this setup work, and when not: SPY after three down days in a row? Use when_it_works from alpha_terminal.setup_lab on daily bars."
+call = "alpha_terminal.setup_lab:when_it_works"
 
 [[tool]]
 id = "market-bars"
@@ -210,6 +226,30 @@ name = "Long history"
 what = "Puts the daily bars of one of 29 US names, some since 1990, from files on this computer into My Data for a backtest; the names are survivors only."
 prompt = "Test this on SPY since 1993: buy when the close is above its 200-day average, sell when it is below. First run import_long from alpha_terminal.long_import."
 call = "alpha_terminal.long_import:import_long"
+
+[[tool]]
+id = "outside-data"
+group = "Test it"
+name = "Outside data"
+what = "Lists the macro, funding and futures-position numbers on this computer, and gives the newest value of each you name."
+prompt = "Which outside data can I use in a test, and what are the newest VIX and yield curve? Use outside from alpha_terminal.context.overview."
+call = "alpha_terminal.context.overview:outside"
+
+[[tool]]
+id = "known-on"
+group = "Test it"
+name = "Outside data on each day"
+what = "Puts macro, funding and futures-position numbers beside the bars of a market, each only from the moment it was known."
+prompt = "What did the yield curve and the VIX say on each day of October 2026? Use known_on from alpha_terminal.context on all daily bars of SPY, then show October."
+call = "alpha_terminal.context:known_on"
+
+[[tool]]
+id = "outside-data-in-a-test"
+group = "Test it"
+name = "Outside data in a backtest"
+what = "Lets a trading rule use outside data, and names that data in the notes of the test."
+prompt = "Backtest this on SPY, daily bars: hold it while the VIX is below 20. In the script, get the VIX with known from alpha_terminal.context.in_script."
+call = "alpha_terminal.context.in_script:known"
 
 [[tool]]
 id = "backtest"
@@ -346,6 +386,22 @@ name = "My saved ideas"
 what = "Lists the ideas you saved: the name, market, kind, run and day of each."
 prompt = "List the ideas I have saved: use saved_ideas from alpha_terminal.ideas.saved."
 call = "alpha_terminal.ideas.saved:saved_ideas"
+
+[[tool]]
+id = "idea-cards"
+group = "Follow it"
+name = "My idea cards"
+what = "Lists your idea cards: the name, the claim, the number of runs and the day of the last change of each."
+prompt = "List my idea cards: use cards from alpha_terminal.ideas.card."
+call = "alpha_terminal.ideas.card:cards"
+
+[[tool]]
+id = "add-run"
+group = "Follow it"
+name = "Reason for a run"
+what = "Writes down why you made a test, on the card of its idea."
+prompt = "Add my newest test to the card of its idea with the reason for it: use add_run from alpha_terminal.ideas.card. Ask me for the name and the reason."
+call = "alpha_terminal.ideas.card:add_run"
 
 [[tool]]
 id = "keep-post"
