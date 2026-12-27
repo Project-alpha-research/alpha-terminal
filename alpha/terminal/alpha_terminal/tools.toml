@@ -60,6 +60,14 @@ prompt = "How many markets does my bars library hold, and for which days? Use lo
 call = "alpha_terminal.research.bars_store:load_panel"
 
 [[tool]]
+id = "coins-that-left"
+group = "Find an idea"
+name = "Coins that left"
+what = "Shows how many coins left Binance, when, and how far each had fallen; pairs that began after August 2020 are missing."
+prompt = "Which coins left Binance, and how far had they fallen? Use coins from alpha_terminal.research.coins."
+call = "alpha_terminal.research.coins:coins"
+
+[[tool]]
 id = "research-list"
 group = "Find an idea"
 name = "Research list"
@@ -210,6 +218,14 @@ name = "Daily bars of a market"
 what = "Loads the completed daily bars of one market and says which bars were left out."
 prompt = "Load the daily bars of SPY with load_bars. How many are there, from which day to which day, and what was left out?"
 call = "alpha_terminal.setup_lab:load_bars"
+
+[[tool]]
+id = "coin-bars"
+group = "Test it"
+name = "Daily bars of a coin"
+what = "Loads the daily bars of one coin from files on this computer, also of a coin that left Binance."
+prompt = "What happened in Monero on Binance after three down days in a row? Load XMR with load_coin from alpha_terminal.research.coins, then use the Setup Lab with the symbol XMR/USDT."
+call = "alpha_terminal.research.coins:load_coin"
 
 [[tool]]
 id = "long-history"
