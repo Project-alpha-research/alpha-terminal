@@ -300,6 +300,14 @@ prompt = "Show me the charts of this setup: SPY after three down days in a row. 
 call = "alpha_terminal.setup_lab:show_setup"
 
 [[tool]]
+id = "eye-test"
+group = "Test it"
+name = "Eye test"
+what = "Gives the address of a page with pairs of charts of one setup, without name, date or later bars, where you pick the better one; the stock list holds survivors only."
+prompt = "Test my eye on this setup, without names or dates: stocks after three down days in a row. Use eye_test from alpha_terminal.setup_lab and give the setup a name."
+call = "alpha_terminal.setup_lab:eye_test"
+
+[[tool]]
 id = "setup-trade"
 group = "Test it"
 name = "Setup trade"
