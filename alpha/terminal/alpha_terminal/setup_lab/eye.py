@@ -26,6 +26,7 @@ from alpha_terminal.paths import state_dir
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.many import markets_of
 from alpha_terminal.setup_lab.pictures import chart
+from alpha_terminal.setup_lab.report import skipped_text
 from alpha_terminal.setup_lab.scan import EMPTY, MarketRead, read_library
 from alpha_terminal.setup_lab.study import Rule, complete_returns, forward_returns, generator
 from alpha_terminal.terminal_api import default_url
@@ -259,19 +260,21 @@ def eye_test(
     found = read_library(
         held, rule, warmup, lambda read: matches.extend(_matches(read, warmup, horizon))
     )
-    failed = found["rule_errors"]
-    broken = f"the rule raised an error on {failed} market{'s' if failed != 1 else ''}"
+    skipped = skipped_text(found)
     chosen = _pairs(matches, pairs, name, seed)
     if not chosen:
         said = (
             f"No pair can be made: a pair needs two markets, each with a match that has {BARS} "
             f"bars before it and {horizon} after it, and with different returns"
         )
-        return Reading(f"{said}; {broken}." if failed else f"{said}.", {"pairs": 0})
+        why = "" if skipped == "none" else f"; skipped markets: {skipped}"
+        return Reading(f"{said}{why}.", {"pairs": 0})
     notes = []
     if len(chosen) < pairs:
         notes.append(f"{pairs} pairs were asked for; the usable matches give {len(chosen)}.")
-    if failed:
-        notes.append(f"Left out: {broken}; scan_setup names the first one.")
+    if skipped != "none":
+        notes.append(f"Skipped markets: {skipped}.")
+    if found["rule_errors"]:
+        notes.append("scan_setup names the first market where the rule raised an error.")
     settings = {"name": name, "group": group, "horizon": horizon, "seed": seed}
     return _reading(*_make(chosen, settings), notes)

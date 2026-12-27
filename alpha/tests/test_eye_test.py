@@ -13,6 +13,7 @@ import sys
 from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
+from urllib.parse import quote
 
 import numpy as np
 import pandas as pd
@@ -269,8 +270,43 @@ def test_a_rule_that_fails_is_said_without_the_market() -> None:
 
     fill(library())
     text = str(eye_test(broken, name="pullback"))
-    assert "the rule raised an error on 6 markets" in text
+    assert "skipped markets: 6 where the rule raised an error" in text
     assert "QZ" not in text
+
+
+def damage(state: Path, unreadable: list[str], zero_open: list[str]) -> None:
+    for symbol in unreadable:
+        bars_file(state, symbol).write_bytes(b"not gzip")
+    for symbol in zero_open:
+        file = bars_file(state, symbol)
+        pd.read_csv(file).assign(open=0.0).to_csv(file, index=False)
+
+
+def bars_file(state: Path, symbol: str) -> Path:
+    return state / "bars" / f"{quote(symbol, safe='')}.csv.gz"
+
+
+def test_markets_that_cannot_be_used_are_counted_beside_the_pairs(state: Path) -> None:
+    fill(library())
+    damage(state, SYMBOLS[:2], SYMBOLS[2:3])
+    result = run(pairs=5)
+    assert result.data["pairs"] == 5
+    assert "1 with a missing or zero open price" in str(result)
+    assert "2 with a bars file that cannot be read (run alpha-terminal scan" in str(result)
+    assert "scan_setup" not in str(result)  # it names a rule's error, and there is none
+    assert "QZ" not in str(result)
+
+
+def test_no_pair_because_of_damaged_markets_says_so_in_the_one_sentence(state: Path) -> None:
+    fill(library())
+    damage(state, SYMBOLS[:4], SYMBOLS[4:])
+    text = str(run())
+    assert text.startswith("No pair can be made")
+    assert "2 with a missing or zero open price" in text
+    assert "4 with a bars file that cannot be read (run alpha-terminal scan" in text
+    assert text.count(". ") == 0
+    assert "QZ" not in text
+    assert not (state / "eye-tests").exists()
 
 
 @pytest.mark.parametrize(
