@@ -154,13 +154,13 @@ def _nearest(name: str, known: set[str]) -> str:
     )
 
 
-def _damage(days: list[str]) -> str:
+def _damage(days: list[str], folder: str = "kept/screener") -> str:
     if not days:
         return ""
     more = ", ..." if len(days) > 3 else ""
     return (
         f"{_count(len(days), 'day file')} cannot be read ({', '.join(days[:3])}{more}); "
-        "restore the folder kept/screener from the daily backup."
+        f"restore the folder {folder} from the daily backup."
     )
 
 
