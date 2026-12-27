@@ -87,3 +87,47 @@ test('the footer holds the movers explanation once, only with the page lines', a
   const none = (await runWidget(loadDash({ ...answers, '/api/data': [] }), code)).draws;
   assert.ok(!none.some((d) => String(d.args[0]).includes('London prices are in pence')));
 });
+
+const withRepeat = (row) => ({ ...answers,
+  '/api/data/alpha_repeat/rows': tableOf([{ time: '2026-12-08', run: 12, ...row }]) });
+const repeatLine = async (row) => {
+  const { draws, error } = await runWidget(loadDash(withRepeat(row)), code);
+  assert.equal(error, null);
+  const found = draws.filter((d) => String(d.args[0]).startsWith('Repeat check'));
+  assert.equal(found.length, 1);
+  return found[0];
+};
+
+test('a repeat with the same figures is a quiet line', async () => {
+  const line = await repeatLine({ same: 1, version: 19, stored_version: 18 });
+  assert.equal(line.args[0], 'Repeat check: run 12 gave the same figures');
+  assert.equal(line.el.style.color, undefined);
+});
+
+test('a repeat with other figures gives both values in the warning colour', async () => {
+  const line = await repeatLine({ same: 0, figure: 1, digits: 2, now: 0.41, stored: 0.52, version: 19, stored_version: 19 });
+  assert.equal(line.args[0],
+    'Repeat check: run 12 gave other figures (Sharpe 0.41, stored 0.52). The data or the engine changed.');
+  assert.equal(line.el.style.color, 'the down colour');
+});
+
+test('a repeat on another engine names the versions; a value that is not there is named too', async () => {
+  const line = await repeatLine({ same: 0, figure: 5, digits: 2, stored: 1.5, version: 19, stored_version: 18 });
+  assert.equal(line.args[0], 'Repeat check: run 12 gave other figures (profit factor not defined, stored 1.50). ' +
+    'The engine changed from version 18 to 19.');
+});
+
+test('a repeat that failed says so', async () => {
+  const line = await repeatLine({});
+  assert.equal(line.args[0], 'Repeat check: run 12 could not be repeated. The scan prints the reason.');
+});
+
+test('the tables with a line or a key date of their own are not listed', async () => {
+  const entry = (name) => ({ symbol: name, name, kind: 'series', rows: 1, first_ts: 946771200,
+    last_ts: 946771200, folder: 'ALPHA Home' });
+  const data = { ...answers, '/api/data': [...answers['/api/data'], entry('alpha_follows'), entry('alpha_repeat')] };
+  const { draws, error } = await runWidget(loadDash(data), code);
+  assert.equal(error, null);
+  const [table] = draws.filter((d) => d.kind === 'table');
+  assert.deepEqual(plain(table.args[0]).map((r) => r.table), ['alpha_universe']);
+});

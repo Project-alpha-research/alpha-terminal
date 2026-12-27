@@ -20,6 +20,7 @@ import pandas as pd
 from alpha_terminal.engine.ledger import LedgerError
 from alpha_terminal.engine.runs_table import write_runs_table
 from alpha_terminal.follow import update_follows
+from alpha_terminal.follow.table import write_follows_table
 from alpha_terminal.home.bars import (
     CleanBars,
     Pacer,
@@ -30,12 +31,14 @@ from alpha_terminal.home.bars import (
 )
 from alpha_terminal.home.brief import write_daily_brief
 from alpha_terminal.home.momentum import momentum_tables
+from alpha_terminal.home.repeat import repeat_oldest
 from alpha_terminal.home.seed import SeedResult, seed_home
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
 from alpha_terminal.home.things import things_tables
 from alpha_terminal.home.trend import trend_tables
 from alpha_terminal.home.universe import Market, build_universe, universe_table
 from alpha_terminal.home.volatility import volatility_tables
+from alpha_terminal.journal import JournalError
 from alpha_terminal.kept.headlines import keep_headlines
 from alpha_terminal.kept.store import keep_rows, rows_to_keep
 from alpha_terminal.notes.score import score_notes
@@ -148,6 +151,18 @@ def _write_research(api: TerminalApi) -> list[str]:
     return notes
 
 
+def _follow_and_repeat(api: TerminalApi, pacer: Pacer) -> list[str]:
+    """The new days of the followed ideas with their Home table, then one recorded test again."""
+    notes = update_follows(api, pacer)
+    try:
+        write_follows_table(api)
+    except JournalError:
+        pass  # `update_follows` has just said it
+    except TableError as error:
+        notes.append(f"Followed ideas: table not written. {error}")
+    return notes + repeat_oldest(api, pacer)
+
+
 def scan(
     api: TerminalApi,
     *,
@@ -196,7 +211,7 @@ def scan(
             tables[name] = write_table(api, name, recent)
     notes += _write_research(api)
     # After the Home tables: a slow script of an idea must not hold them back.
-    notes += update_follows(api, pacer)
+    notes += _follow_and_repeat(api, pacer)
     summary = None
     if library:
         summary, more = _fill_library(api, universe.markets, cleaned, now, pacer)

@@ -20,7 +20,7 @@ from alpha_terminal.cli import main
 from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.follow import follow, followed
+from alpha_terminal.follow import follow, followed, unfollow
 from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home import universe as universe_module
 from alpha_terminal.home.bars import Pacer
@@ -215,6 +215,33 @@ def test_a_scan_scores_the_open_calls_from_the_library_it_has_just_filled(
     (sentence,) = [text for text in report.unwritten if "Notes on GONE" in text]
     assert "stay open" in sentence
     assert report.brief_id  # the scan went on to its last step
+
+
+def test_a_scan_writes_the_followed_ideas_and_repeats_one_run_without_a_ledger_row(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    rows = weekday_rows()
+    names = ["ts", "open", "high", "low", "close", "volume"]
+    frame = pd.DataFrame(rows[:-1], columns=names).astype({"ts": "int64"})
+    before, _ = terminal(http, lambda _s: rows[:-1])
+    made = AlphaEngine().run("trades = []", frame, "AAA", "1d")
+    save_idea("Gap fade", run=made.stats["alphaRunId"], api=before)
+    follow("Gap fade", api=before)
+    ledger = ledger_path().read_bytes()
+    api, _ = terminal(http, lambda _s: rows)
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    (row,) = api.get("/api/data/alpha_follows/rows")["rows"]
+    assert (row["following"], row["n_1_gap_fade"], row["last"]) == (1, 1, 20261207)
+    assert "Repeat check: run 1 gave the same figures" in report.unwritten
+    assert api.get("/api/data/alpha_repeat/rows")["rows"][0]["same"] == 1
+    assert not {"alpha_follows", "alpha_repeat"} & set(report.tables)
+    assert ledger_path().read_bytes() == ledger
+    unfollow("Gap fade")
+    scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    (row,) = api.get("/api/data/alpha_follows/rows")["rows"]
+    assert row["following"] == 0
+    assert "n_1_gap_fade" not in row
 
 
 @pytest.fixture()
