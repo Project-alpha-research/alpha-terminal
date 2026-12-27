@@ -64,6 +64,27 @@ Data as `SPY_LONG`.
 - Prices are adjusted for splits and leave dividends out.
 - All 29 names exist today (survivors only).
 
+## Coins that left
+
+These bars come from files on the owner's Mac, not from LSE. `coins()`
+(`alpha_terminal.research.coins`) shows what is in them, `load_coin("XMR")` gives the bars of one
+coin, and `wide_panel()` (`alpha_terminal.research.crypto_wide`) gives all coins at once.
+
+- 10,653 monthly tables of daily bars, pairs against USDT on Binance, 17 August 2017 to 31 October
+  2026. Only pairs that began by August 2020: coins born later are missing. There are no updates.
+- The first call joins them into `bars/crypto-wide.parquet` in the state folder (12 seconds, 8 MB).
+  Later calls take 0.3 seconds.
+- 140 coins: 87 still trade, 52 left, 1 merged (OCEAN went into FET, which already traded).
+- 20 pairs got a new name (LEND to AAVE, MATIC to POL). Each is one column with the new pair, with
+  the old prices in the new unit, so no coin counts twice. Seven of these coins left later too:
+  COMBO, FIRO, HIFI, OOKI, REI, STMX and VIC.
+- Some coins changed their unit under one name (COCOS, DREP, STRAX). Their older prices are in the
+  new unit.
+- LUNA before and after May 2022 are two coins. `LUNA-OLD` ends on 13 May 2022 after losing nearly
+  everything.
+- "Left" is not "dead": Monero left Binance and still trades elsewhere.
+- A day without a bar is empty in the panel and left out by `load_coin`; it is never filled.
+
 ## Outside data on the owner's Mac
 
 These numbers come from files on the owner's Mac, not from LSE. `known_on(df, names, symbol=None)`
