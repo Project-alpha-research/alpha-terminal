@@ -189,6 +189,19 @@ def test_open_news_is_shown_when_its_day_is_in_the_window(api: Terminal) -> None
     ]
 
 
+def test_a_long_text_shows_that_it_was_cut(api: Terminal) -> None:
+    long = "a" * 97 + "bcd."  # 100 characters without its full stop, so it stays whole
+    catalyst("NVDA", long, "rumour", "", "2026-12-28", "c" * 80 + ".\n")
+    catalyst("NVDA", long + "e", "rumour", "", "2026-12-28", "c" * 78 + " not")
+    catalyst("NVDA", long + "e", "rumour", "", "2026-12-25")
+    assert brief(api, "2026-12-25").splitlines()[1:] == [
+        f"News 2, NVDA (rumour): {'a' * 97}... Until 2026-12-28. Wrong if: {'c' * 77}...",
+        f"News 1, NVDA (rumour): {'a' * 97}bcd. Until 2026-12-28. Wrong if: {'c' * 80}.",
+        "News you noted whose day has come (UTC).",
+        f"NVDA, {'a' * 97}... (rumour): what happened? Tell the assistant: what_happened(3, ...).",
+    ]
+
+
 def test_news_without_a_last_day_is_open_for_thirty_days(
     api: Terminal, monkeypatch: pytest.MonkeyPatch
 ) -> None:

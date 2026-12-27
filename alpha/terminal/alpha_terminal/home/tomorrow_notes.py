@@ -78,21 +78,29 @@ def open_news(
 
 
 def _news_line(note: Mapping) -> str:
-    said = [
-        f"News {note['n']}, {note['symbol']} ({note['kind']}): {_text(note['text'], TEXT_CHARS)}."
-    ]
+    text = _sentence(note["text"], TEXT_CHARS)
+    said = [f"News {note['n']}, {note['symbol']} ({note['kind']}): {text}"]
     if note["expected"]:
         said.append(f"Expected {note['expected']}.")
     if note["until"]:
         said.append(f"Until {note['until']}.")
     if note["wrong_if"].strip():
-        said.append(f"Wrong if: {_text(note['wrong_if'], WRONG_IF_CHARS)}.")
+        said.append(f"Wrong if: {_sentence(note['wrong_if'], WRONG_IF_CHARS)}")
     return " ".join(said)
 
 
 def _text(words: str, size: int) -> str:
-    """The owner's words without the last full stop, because the line sets its own."""
-    return cut(words, size).rstrip(".")
+    """The owner's words without their last full stop, with "..." where they were cut.
+
+    The stop goes before the cut: half a condition without the mark would read as the whole one.
+    """
+    return cut(words.rstrip(". \n"), size)
+
+
+def _sentence(words: str, size: int) -> str:
+    """The same words closed by one full stop, or by the "..." of the cut alone."""
+    said = _text(words, size)
+    return said if said.endswith("...") else f"{said}."
 
 
 # --- calls that end -------------------------------------------------------------------------------
