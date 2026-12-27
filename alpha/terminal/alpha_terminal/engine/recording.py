@@ -29,7 +29,7 @@ from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, checks, run_store
 from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.datastore import store_frame
-from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
+from alpha_terminal.engine.ledger import LedgerError, append_row, market_key, read_rows
 from alpha_terminal.engine.state import CallState, note
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.tested_runs import record_tested_run
@@ -74,10 +74,11 @@ def _row_readings(answer: BacktestResult | dict) -> dict:
 
 
 def _market(pin: dict | None, symbol: str, timeframe: str) -> str:
-    """The key the tries are counted by. SPY_LONG is SPY with older bars, so it is one market."""
+    """The market of the call: its pin wins over the arguments."""
     pin = pin or {}
-    name = (pin.get("symbol") or symbol or "UNKNOWN").upper().removesuffix("_LONG")
-    return f"{name}|{pin.get('timeframe') or timeframe or ''}"
+    return market_key(
+        pin.get("symbol") or symbol or "UNKNOWN", pin.get("timeframe") or timeframe or ""
+    )
 
 
 def _row_options(options: Mapping) -> dict:

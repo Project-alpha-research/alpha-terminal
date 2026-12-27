@@ -22,7 +22,7 @@ from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
-from alpha_terminal.engine.ledger import LedgerError, append_row
+from alpha_terminal.engine.ledger import LedgerError, append_row, market_key
 from alpha_terminal.engine.state import call
 from alpha_terminal.setup_lab.controls import (
     RANDOM_DRAWS,
@@ -189,22 +189,24 @@ def record(
     variants: int,
     options: dict,
     look_key: str | None,
+    source: str | None = None,
     readings: dict | None = None,
 ) -> None:
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
-    A setup scan, a setup on many markets, `when_it_works` and `compare_setup` send no `readings`:
-    they cannot be saved as an idea, so no page is drawn from them.
+    `source` is the kind itself unless the caller names another. A setup scan, a setup on many
+    markets, a setup trade, `when_it_works` and `compare_setup` send no `readings`: they cannot be
+    saved as an idea, so no page is drawn from them.
     """
     pct = data["commission_pct"]
     row = {
-        "source": kind,
+        "source": source or kind,
         "kind": kind,
         "engine": ENGINE_NAME,
         "engine_version": ENGINE_VERSION,
         "symbol": data["symbol"],
         "timeframe": "1d",
-        "market": f"{data['symbol'].upper()}|1d",
+        "market": market_key(data["symbol"], "1d"),
         "bars_from": data["bars_from"],
         "bars_to": data["bars_to"],
         "bar_count": data["bar_count"],
@@ -274,6 +276,39 @@ def horizon_facts(data: dict) -> list[str]:
     return facts
 
 
+def read_matches(
+    df: pd.DataFrame,
+    rule: Rule,
+    symbol: str,
+    warmup: int,
+    first: int,
+    commission_pct: float | None,
+    seed: int,
+) -> dict:
+    """The separate matches from bar `first` on, the cost, and what the look-ahead check saw."""
+    mask = answers(df, rule)
+    with call("setup_lab") as state:
+        pct, source = cost_pct({"commission_pct": commission_pct})
+    true_bars = [int(p) for p in np.flatnonzero(mask) if p >= first]
+    matches = separate_matches(true_bars)
+    ts = df["ts"].to_numpy(dtype=np.int64)
+    return {
+        "symbol": symbol,
+        "bars_from": int(ts[0]),
+        "bars_to": int(ts[-1]),
+        "bar_count": len(df),
+        "bars_note": df.attrs.get("note", ""),
+        "commission_pct": pct,
+        "commission_from": source,
+        "warmup": warmup,
+        "seed": seed,
+        "match_days": len(true_bars),
+        "match_bars": matches,
+        "lookahead": check_lookahead(df, rule, mask, matches),
+        "notes": list(state.notes),
+    }
+
+
 @dataclass(frozen=True)
 class OneHorizon:
     """One rule read at one horizon: what `when_it_works` and `compare_setup` both start from."""
@@ -285,7 +320,6 @@ class OneHorizon:
 
 
 def read_one_horizon(
-    kind: str,
     df: pd.DataFrame,
     rule: Rule,
     *,
@@ -304,33 +338,14 @@ def read_one_horizon(
             f"{symbol} has {len(df)} bars, too few for a warmup of {warmup} "
             f"and {horizon} bars after a match."
         )
-    mask = answers(df, rule)
-    with call(kind) as state:
-        pct, source = cost_pct({"commission_pct": commission_pct})
-    usable = forward_returns(df, warmup, horizon, pct)
-    kept = separate_matches([int(p) for p in np.flatnonzero(mask) if p >= warmup])
-    if not kept:
+    facts = read_matches(df, rule, symbol, warmup, warmup, commission_pct, seed)
+    usable = forward_returns(df, warmup, horizon, facts["commission_pct"])
+    if not facts["match_bars"]:
         return f"The rule matched no bar of {symbol}, so there is nothing to {purpose}."
-    complete, own = complete_returns(kept, usable, len(df), horizon)
+    complete, own = complete_returns(facts["match_bars"], usable, len(df), horizon)
     if not len(complete):
         return f"No match of {symbol} has {horizon} bars after it yet."
-    ts = df["ts"].to_numpy(dtype=np.int64)
-    facts = {
-        "symbol": symbol,
-        "bars_from": int(ts[0]),
-        "bars_to": int(ts[-1]),
-        "bar_count": len(df),
-        "bars_note": df.attrs.get("note", ""),
-        "commission_pct": pct,
-        "commission_from": source,
-        "warmup": warmup,
-        "horizon": horizon,
-        "seed": seed,
-        "match_bars": kept,
-        "lookahead": check_lookahead(df, rule, mask, kept),
-        "notes": list(state.notes),
-    }
-    return OneHorizon(usable, complete, own, facts)
+    return OneHorizon(usable, complete, own, facts | {"horizon": horizon})
 
 
 def setup_lab(
@@ -351,41 +366,17 @@ def setup_lab(
     horizons = tuple(dict.fromkeys(horizons))
     if warmup < 0 or any(h < 1 for h in horizons):
         raise SetupLabError("warmup must be 0 or more and every horizon 1 or more.")
-    mask = answers(df, rule)
-    with call("setup_lab") as state:
-        pct, source = cost_pct({"commission_pct": commission_pct})
-    eligible = {h: forward_returns(df, warmup, h, pct) for h in horizons}
-    true_bars = [int(p) for p in np.flatnonzero(mask) if p >= warmup]
-    matches = separate_matches(true_bars)
-    ts = df["ts"].to_numpy(dtype=np.int64)
-    data: dict = {
-        "symbol": symbol,
-        "bars_from": int(ts[0]),
-        "bars_to": int(ts[-1]),
-        "bar_count": len(df),
-        "bars_note": df.attrs.get("note", ""),
-        "commission_pct": pct,
-        "commission_from": source,
-        "warmup": warmup,
-        "seed": seed,
-        "match_days": len(true_bars),
-        "match_bars": matches,
-        "lookahead": check_lookahead(df, rule, mask, matches),
-        "horizons": {
-            h: horizon_figures(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}")
-            for h in horizons
-        },
+    data = read_matches(df, rule, symbol, warmup, warmup, commission_pct, seed)
+    matches, ts = data["match_bars"], df["ts"].to_numpy(dtype=np.int64)
+    eligible = {h: forward_returns(df, warmup, h, data["commission_pct"]) for h in horizons}
+    data["horizons"] = {
+        h: horizon_figures(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}") for h in horizons
     }
     _, flagged = data_flags(df, _spans(ts, matches, horizons))
-    data["notes"] = [
-        *state.notes,
-        *flagged,
-        *horizon_facts(data),
-        *lookahead_facts(data["lookahead"]),
-    ]
+    data["notes"] += [*flagged, *horizon_facts(data), *lookahead_facts(data["lookahead"])]
     if sentence := dividend_note(symbol, df):
         data["notes"].append(sentence)
-    key = look_key(df, [symbol, matches, list(horizons), pct, warmup, seed])
+    key = look_key(df, [symbol, matches, list(horizons), data["commission_pct"], warmup, seed])
     options = {"horizons": list(horizons)}
-    record("setup_lab", data, len(horizons), options, key, _readings(data))
+    record("setup_lab", data, len(horizons), options, key, readings=_readings(data))
     return SetupLabResult(text=render(data), data=data)

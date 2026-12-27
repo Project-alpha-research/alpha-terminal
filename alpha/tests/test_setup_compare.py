@@ -348,8 +348,8 @@ def test_the_same_question_twice_is_the_same_text_and_the_same_look() -> None:
     assert len(one["look_key"]) == 64
     assert one["options"]["horizons"] == [20]
     assert one["options"]["borrow_pct"] == 0
-    assert runs_frame([one])["kind"].tolist() == [10]
-    assert list(KIND_CODES.values()).count(10) == 1
+    assert runs_frame([one])["kind"].tolist() == [12]
+    assert list(KIND_CODES.values()).count(12) == 1
     assert headline_lines(one)[0].startswith("Last run: run 1, Setup beside comparisons, ")
 
 

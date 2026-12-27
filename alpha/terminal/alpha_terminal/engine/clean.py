@@ -41,8 +41,6 @@ DROPS: tuple[tuple[str, str, str], ...] = (
 )
 UNKNOWN_CLASS = "The market's class is not known, so its weekend bars were kept."
 DIVIDENDS_OUT = "Prices leave dividends out, for a strategy and for holding alike."
-# The owner's rule: only these two classes lose their weekend bars.
-WEEKEND_DROPPED = ("stock", "etf")
 
 
 def _utc_now() -> datetime:
@@ -104,9 +102,7 @@ def prepare(candles: pd.DataFrame, symbol: str, script: str) -> pd.DataFrame:
     has_weekend = bool((stamps.dt.day_of_week >= 5).any())
     asset_class = lookup(name) if has_weekend and name else None
     indexed = candles.set_axis(pd.DatetimeIndex(stamps))
-    cleaned = clean_daily_bars(
-        indexed, asset_class if asset_class in WEEKEND_DROPPED else "", clock()
-    )
+    cleaned = clean_daily_bars(indexed, asset_class or "", clock())
     current().dropped = {key: cleaned.dropped[key] for key, _, _ in DROPS}
     sentences = [drop_sentence(cleaned.dropped)]
     if has_weekend and asset_class is None:

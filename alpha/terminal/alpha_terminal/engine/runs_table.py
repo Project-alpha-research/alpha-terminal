@@ -39,7 +39,9 @@ KIND_CODES = {
     "stress": 7,
     "when_it_works": 8,
     "setup_many": 9,
-    "setup_compare": 10,
+    "look": 10,
+    "setup_trade": 11,
+    "setup_compare": 12,
 }
 TIMEFRAME_MINUTES = {"1m": 1, "1h": 60, "4h": 240, "1d": 1440, "1w": 10080}
 

@@ -120,7 +120,6 @@ def when_it_works(
     `df`, `rule` and `warmup` are those of `setup_lab`; `horizon` is the number of bars held.
     """
     read = read_one_horizon(
-        KIND,
         df,
         rule,
         symbol=symbol,

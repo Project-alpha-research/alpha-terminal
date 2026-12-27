@@ -216,7 +216,6 @@ def compare_setup(
     if seed < 0:
         raise SetupLabError("seed must be a whole number of 0 or more.")
     read = read_one_horizon(
-        KIND,
         df,
         rule,
         symbol=symbol,

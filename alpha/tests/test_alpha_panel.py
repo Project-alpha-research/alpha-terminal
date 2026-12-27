@@ -146,6 +146,12 @@ def test_saving_an_idea_and_listing_the_saved_ones_each_have_an_entry() -> None:
         assert f"{name} from alpha_terminal.ideas.saved" in tool.prompt
 
 
+def test_trading_a_setup_has_an_entry_that_names_the_call() -> None:
+    tool = next(t for t in load_tools() if t.call == "alpha_terminal.setup_lab:trade_setup")
+    assert tool.group == "Test it"
+    assert "trade_setup from alpha_terminal.setup_lab" in tool.prompt
+
+
 def test_the_library_prompt_names_the_command_that_writes_the_pages() -> None:
     tool = next(t for t in load_tools() if t.id == "seed-library")
     assert pkgutil.resolve_name(tool.call) is main

@@ -1,9 +1,10 @@
 """Setup Lab: what happened after a setup on one market, beside random dates on the same market.
 
 `scan_setup` asks the bars library which markets show the setup now, and `setup_many` pools what
-happened after it on all of them, each class of market apart. `when_it_works` reads the matches of
-one market over fixed slices, each beside ordinary dates of the same slice, and `compare_setup`
-puts five fair comparisons beside one setup.
+happened after it on all of them, each class of market apart. `trade_setup` trades the setup with a
+stop, a target and a time limit. `when_it_works` reads the matches of one market over fixed slices,
+each beside ordinary dates of the same slice, and `compare_setup` puts five fair comparisons beside
+one setup.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from alpha_terminal.setup_lab.load import SetupLabError, load_bars
 from alpha_terminal.setup_lab.many import setup_many
 from alpha_terminal.setup_lab.scan import scan_setup
 from alpha_terminal.setup_lab.study import SetupLabResult, setup_lab
+from alpha_terminal.setup_lab.trade import trade_setup
 from alpha_terminal.setup_lab.when import when_it_works
 
 __all__ = [
@@ -23,5 +25,6 @@ __all__ = [
     "scan_setup",
     "setup_lab",
     "setup_many",
+    "trade_setup",
     "when_it_works",
 ]

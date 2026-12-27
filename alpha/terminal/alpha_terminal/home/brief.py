@@ -8,8 +8,8 @@ on the same day finds it and rewrites it, and a page of the owner's with the sam
 folder is never touched. The terminal does not read blocks; their page draws them.
 
 A value "at `day`" is the table's row at `day` with each market's last value carried forward for at
-most `HOLD_ROWS` rows, the rule the trend breadth uses: on a crypto-only Sunday a stock's Friday
-value still counts. Only completed days are in the tables, so nothing here looks ahead.
+most `HOLD_ROWS` rows, the rule the trend breadth uses: on a Sunday a stock's Friday value
+still counts. Only completed days are in the tables, so nothing here looks ahead.
 """
 
 from __future__ import annotations

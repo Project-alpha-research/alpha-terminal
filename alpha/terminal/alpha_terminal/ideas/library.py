@@ -5,7 +5,8 @@ Why it is built this way: the records are data that ships with the product, read
 A record is a starting map and tests nothing by itself, so this module reads files and writes text
 only. A record may carry code in a `[run]` table; here that code is parsed and never run (`find.py`
 runs it, by name). The `seed-library` command puts the pages in the strategy workspace, which is the
-one place both the IDE's file tree and the assistant's `read_workspace_file` can see.
+one place both the IDE's file tree and the assistant's `read_workspace_file` can see. A private
+record has the same shape but stands on the owner's shelf (`shelf.py`), never in these folders.
 """
 
 from __future__ import annotations
@@ -15,9 +16,17 @@ import re
 import tomllib
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 LIBRARY_DIR = Path(__file__).parent / "library"
 PUBLISHED_DIR = LIBRARY_DIR / "published"
@@ -32,11 +41,20 @@ class LibraryError(RuntimeError):
     """A library record is not valid, or no record has the name asked for."""
 
 
-class _Frozen(BaseModel):
+class Frozen(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
-class Source(_Frozen):
+def _id_shape(value: str) -> str:
+    if not _ID.fullmatch(value):
+        raise ValueError("the id must be lower-case words joined by hyphens")
+    return value
+
+
+PageId = Annotated[str, AfterValidator(_id_shape)]
+
+
+class Source(Frozen):
     authors: str
     year: int | None = None
     title: str
@@ -44,7 +62,7 @@ class Source(_Frozen):
     url: str
 
 
-class ImportedFacts(_Frozen):
+class ImportedFacts(Frozen):
     project: str
     release: str
     source_id: str
@@ -56,7 +74,7 @@ class ImportedFacts(_Frozen):
     sample_end: int | None
 
 
-class Run(_Frozen):
+class Run(Frozen):
     """How a record is run: its exact rule, the tool that runs it, and the code that tool takes."""
 
     rule: str
@@ -105,8 +123,8 @@ def _assigns(tree: ast.Module, name: str) -> bool:
     )
 
 
-class Record(_Frozen):
-    id: str
+class Record(Frozen):
+    id: PageId
     name: str
     source: Source
     year_published: int | None = None
@@ -119,16 +137,11 @@ class Record(_Frozen):
     decay_evidence: str
     can_test_today: str
     notes: str = ""
-    tier: Literal["checked", "imported"] = "checked"
+    tier: Literal["checked", "imported", "private"] = "checked"
+    creator: str | None = None  # the id of a creator page of the shelf
+    study: str | None = None  # the id of a study page of the shelf
     imported: ImportedFacts | None = None
     run: Run | None = None
-
-    @field_validator("id")
-    @classmethod
-    def _id_shape(cls, value: str) -> str:
-        if not _ID.fullmatch(value):
-            raise ValueError("the id must be lower-case words joined by hyphens")
-        return value
 
     @field_validator("can_test_today")
     @classmethod
@@ -141,8 +154,10 @@ class Record(_Frozen):
     def _tier_matches_its_parts(self) -> Record:
         if self.tier == "imported" and self.imported is None:
             raise ValueError("an imported record needs an [imported] table")
-        if self.tier == "checked" and self.imported is not None:
-            raise ValueError("a checked record has no [imported] table")
+        if self.tier != "imported" and self.imported is not None:
+            raise ValueError(f"a {self.tier} record has no [imported] table")
+        if self.tier != "private" and (self.creator or self.study):
+            raise ValueError("only a private record names a creator or a study")
         if self.tier == "checked" and self.year_published is None:
             raise ValueError("a checked record states year_published")
         return self
@@ -158,11 +173,15 @@ def _load_file(path: Path) -> Record:
             f"The library record {path.name} is not valid: "
             f"its id {record.id} must be the file name."
         )
+    if record.tier == "private":
+        raise LibraryError(
+            f"The library record {path.name} is not valid: "
+            "a private record belongs on the shelf, not in the public library."
+        )
     return record
 
 
-def load_records(tier: str = "checked") -> list[Record]:
-    """The records of one tier ("checked", "imported" or "all"), sorted by id."""
+def _files(tier: str) -> list[Path]:
     if tier not in _TIERS:
         raise LibraryError(f"The library has no tier named {tier}. Use checked, imported or all.")
     folders: list[Path] = []
@@ -170,8 +189,17 @@ def load_records(tier: str = "checked") -> list[Record]:
         folders.append(PUBLISHED_DIR)
     if tier in ("imported", "all") and IMPORTED_DIR.is_dir():
         folders += sorted(p for p in IMPORTED_DIR.iterdir() if p.is_dir())
-    records = [_load_file(p) for folder in folders for p in sorted(folder.glob("*.toml"))]
-    return sorted(records, key=lambda r: r.id)
+    return [p for folder in folders for p in sorted(folder.glob("*.toml"))]
+
+
+def load_records(tier: str = "checked") -> list[Record]:
+    """The records of one tier ("checked", "imported" or "all"), sorted by id."""
+    return sorted((_load_file(p) for p in _files(tier)), key=lambda r: r.id)
+
+
+def library_ids() -> set[str]:
+    """The id of every library record, from the file names: no file is read."""
+    return {p.stem for p in _files("all")}
 
 
 def find_record(record_id: str) -> Record:
@@ -212,7 +240,13 @@ def library_page(record: Record) -> str:
     if record.notes:
         parts.append(f"Notes: {record.notes}")
     parts.append(f"Source: {source.authors} ({year}), {source.title}, {source.venue}, {source.url}")
-    if record.imported is None:
+    if record.tier == "private":
+        parts.append("Tier: private, from your own shelf.")
+        if record.creator:
+            parts.append(f"From the teacher: {record.creator} (alpha-shelf/creators)")
+        if record.study:
+            parts.append(f"You studied this before: {record.study} (alpha-shelf/studies)")
+    elif record.imported is None:
         parts.append("Tier: hand-checked.")
     else:
         parts += ["Tier: imported, not hand-checked.", _attribution(record.imported)]

@@ -36,6 +36,8 @@ KIND_WORDS = {
     "setup_many": "Setup on many markets",
     "stress": "Harder look",
     "when_it_works": "When it works",
+    "look": "Closer look",
+    "setup_trade": "Setup trade",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"
