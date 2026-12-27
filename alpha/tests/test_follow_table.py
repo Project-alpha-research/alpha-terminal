@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 from alpha_terminal.engine.run_store import store_result
-from alpha_terminal.follow import journal, unfollow
+from alpha_terminal.follow import unfollow
+from alpha_terminal.follow.book import journal
 from alpha_terminal.follow.table import write_follows_table
 from alpha_terminal.launcher import build_app
 from alpha_terminal.terminal_api import TerminalApi
@@ -24,12 +25,12 @@ def api(state: Path) -> TerminalApi:
 def start(number: str, name: str, symbol: str, *, pct: float = 0.1, result: str = "") -> None:
     plan = {"follow": number, "name": name, "symbol": symbol, "result_sha256": result}
     line = {"type": "start", **plan, "options": {"commission_pct": pct}, "start": "2026-12-01"}
-    journal.add(lambda _rows: [line])
+    journal().add(lambda _rows: [line])
 
 
 def seen(number: str, day: str, position: str, value: float) -> None:
     line = {"type": "day", "follow": number, "day": day, "position": position, "return": value}
-    journal.add(lambda _rows: [line])
+    journal().add(lambda _rows: [line])
 
 
 def rows_of(api: TerminalApi) -> list[dict]:
@@ -71,7 +72,7 @@ def test_a_day_that_reads_differently_later_gives_the_newest_position(api: Termi
     seen("b", "2026-12-02", "long", 0.01)
     was, now = {"position": "long", "return": 0.01}, {"position": "no bar", "return": 0.0}
     line = {"type": "changed", "follow": "a", "day": "2026-12-02", "was": was, "now": now}
-    journal.add(lambda _rows: [line])
+    journal().add(lambda _rows: [line])
     first, second = rows_of(api)
     assert first["n_1_turn_of_the_month"] == 1
     assert second["position"] is None

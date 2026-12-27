@@ -31,6 +31,7 @@ from alpha_terminal.engine.walkforward import returns_of
 from alpha_terminal.home.bars import Pacer, fetch_daily_bars
 from alpha_terminal.home.universe import WEEKEND_DROPPED
 from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.text import day as day_of
 
 PRICES = ["open", "high", "low", "close"]
 FOLLOW_AGAIN = "Unfollow the idea, then follow it again."
@@ -76,10 +77,6 @@ class Seen:
 class Replay:
     days: dict[str, Seen]  # each day after the start, oldest first
     result: dict  # the engine's stored result of this rerun, the added bar included
-
-
-def day_of(ts: float) -> str:
-    return datetime.fromtimestamp(int(ts), UTC).strftime("%Y-%m-%d")
 
 
 def data_files() -> dict[str, str]:

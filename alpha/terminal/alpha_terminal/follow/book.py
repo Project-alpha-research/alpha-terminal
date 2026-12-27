@@ -3,7 +3,7 @@
 A follow is its first journal line: the script, the market, the settings, the commission and the
 start day stand in it, so a later change of the saved idea or of a default changes nothing here.
 The reruns happen before the journal is locked, because a script may take minutes; what is still
-missing is decided under the lock (`journal.add`).
+missing is decided under the lock (`Journal.add`).
 
 An idea that ends in an error gets one line that says so, and the next idea goes on.
 """
@@ -23,8 +23,6 @@ from alpha_terminal.engine.datastore import store_frame
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.run_store import store_result
 from alpha_terminal.engine.state import call
-from alpha_terminal.follow import journal
-from alpha_terminal.follow.journal import JournalError
 from alpha_terminal.follow.replay import (
     SETUP_SCRIPT,
     FollowError,
@@ -37,13 +35,19 @@ from alpha_terminal.follow.replay import (
 )
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.ideas.saved import SETUP_LAB, saved_idea
+from alpha_terminal.journal import Journal, JournalError
 from alpha_terminal.owner_code import RULE_ERRORS
+from alpha_terminal.paths import state_dir
 from alpha_terminal.terminal_api import TerminalApi
 
 # What the owner's script, the bars or the terminal can raise; our own errors are RuntimeErrors.
 PROBLEMS = (*RULE_ERRORS, BacktestError, OSError, SystemExit, httpx.HTTPError)
 ROUNDING = 1e-4  # a smaller difference of a day's return is no change
 GONE = Seen("no bar", 0.0)
+
+
+def journal() -> Journal:
+    return Journal(state_dir() / "follow" / "journal.jsonl", "follow journal")
 
 
 def cost_words(pct: float) -> str:
@@ -187,7 +191,7 @@ def _start(name: str, hold: int, api: TerminalApi) -> str:
             f'There is no saved idea "{_same_name(name)}". Print saved_ideas() from '
             "alpha_terminal.ideas.saved to see the names."
         )
-    if said := _follows_already(journal.read()[0], idea):
+    if said := _follows_already(journal().read()[0], idea):
         return said
     row = next((row for row in read_rows() if row["run_index"] == idea["run"]), None)
     if row is None:
@@ -203,8 +207,8 @@ def _start(name: str, hold: int, api: TerminalApi) -> str:
     plan["bars_sha256"] = store_frame("candles", bars)["sha256"]
     if row["kind"] == SETUP_LAB:
         plan["result_sha256"] = _history(plan, raw, last)
-    if not journal.add(lambda rows: [] if _follows_already(rows, idea) else [plan]):
-        return _follows_already(journal.read()[0], idea)
+    if not journal().add(lambda rows: [] if _follows_already(rows, idea) else [plan]):
+        return _follows_already(journal().read()[0], idea)
     held = f" Each match is held for {hold} bars." if plan["hold"] else ""
     return (
         f'"{plan["name"]}" is followed on paper after {plan["start"]}: {plan["symbol"]} daily '
@@ -240,7 +244,7 @@ def unfollow(name: str) -> str:
         ]
 
     try:
-        if journal.add(end):
+        if journal().add(end):
             return f'"{wanted}" is no longer followed. Its lines stay in the journal.'
         return f'"{wanted}" is not followed.'
     except JournalError as error:
@@ -299,9 +303,9 @@ def _update(api: TerminalApi, pacer: Pacer, plan: Mapping, written: Mapping[str,
         }
     except PROBLEMS as error:
         text = error_words(error)
-        journal.add(lambda rows: _error_line(rows, follow_id, text))
+        journal().add(lambda rows: _error_line(rows, follow_id, text))
         return [f'Follow of "{name}": no day was added. {text}']
-    lines = journal.add(lambda rows: _new_lines(rows, follow_id, fresh, latest))
+    lines = journal().add(lambda rows: _new_lines(rows, follow_id, fresh, latest))
     added = sum(line["type"] == "day" for line in lines)
     said = [f'Follow of "{name}": {added} new {"day" if added == 1 else "days"} written.']
     if changed := [line["day"] for line in lines if line["type"] == "changed"]:
@@ -317,7 +321,7 @@ def update_follows(api: TerminalApi, pacer: Pacer | None = None) -> list[str]:
     pacer = pacer or Pacer()
     said: list[str] = []
     try:
-        rows, problems = journal.read()
+        rows, problems = journal().read()
         said += problems
         for plan in active(rows):
             said += _update(api, pacer, plan, newest_seen(rows, plan["follow"]))

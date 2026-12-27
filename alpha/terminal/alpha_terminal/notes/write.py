@@ -1,0 +1,237 @@
+"""Add one note: each call reads what the owner gave, stores one line, and answers in words.
+
+What cannot be read is refused in one sentence and nothing is stored, because a stored line can
+never be put right. What is only not known (the class of a market, its last bar) is stored and said.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, date
+from numbers import Real
+
+from alpha_terminal.engine import clean
+from alpha_terminal.home.bars import bars_per_month
+from alpha_terminal.journal import Journal, JournalError
+from alpha_terminal.notes.market import bars_a_week, class_of, first_and_last, last_bar
+from alpha_terminal.paths import state_dir
+from alpha_terminal.terminal_api import TerminalApi
+
+EXAMPLE = 'my_call("SPY higher in 20 days", chance=60)'
+CALL = re.compile(
+    r"(\S{1,20}) (higher|lower|up|down) in (\d{1,4}|an?|one) (day|week|month)s?\.?", re.IGNORECASE
+)
+DIRECTIONS = {"higher": "higher", "up": "higher", "lower": "lower", "down": "lower"}
+KINDS = ("rumour", "fact", "view")
+MAX_HOLD = 9999  # as long as the longest call that can be read
+TIMEOUT = 10.0  # seconds; a note must not wait long for a terminal that is busy
+
+
+class _NoteError(ValueError):
+    """Nothing can be stored; the message is the rest of a sentence that says why."""
+
+
+def journal() -> Journal:
+    return Journal(state_dir() / "notes" / "journal.jsonl", "note journal", numbered=True)
+
+
+# --- reading what the owner gave ------------------------------------------------------------------
+
+
+def one_line(value: object) -> str:
+    return " ".join(str(value).split())
+
+
+def _symbol(value: object) -> str:
+    symbol = one_line(value).upper()
+    if not re.fullmatch(r"\S{1,20}", symbol):
+        raise _NoteError('the symbol is one word of at most 20 characters, such as "NVDA".')
+    return symbol
+
+
+def _filled(value: object, example: str) -> str:
+    if not (text := one_line(value)):
+        raise _NoteError(f'the text is empty; write what it is about, such as "{example}".')
+    return text
+
+
+def _one_of(value: object, words: Sequence[str], refusal: str) -> str:
+    word = one_line(value).lower()
+    if word not in words:
+        raise _NoteError(refusal)
+    return word
+
+
+def _chance(value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, Real) or not 0 < value < 100:
+        raise _NoteError(
+            f"the chance is a number above 0 and below 100, in percent, as in {EXAMPLE}."
+        )
+    return float(value)
+
+
+def _day(value: object) -> str:
+    text = one_line(value)
+    try:
+        return date.fromisoformat(text).isoformat() if text else ""
+    except ValueError:
+        raise _NoteError('until is a day such as "2027-01-20", or empty.') from None
+
+
+def _unknown(symbol: str) -> str:
+    return (
+        f" The kind of market of {symbol} is not known, so it is counted as one that rests at "
+        "weekends, with 5 bars a week and 21 a month. Check the symbol."
+    )
+
+
+# --- writing --------------------------------------------------------------------------------------
+
+
+def _store(values: Mapping) -> dict:
+    """The line as written. The time is read under the lock, so the notes stand in its order."""
+
+    def line(_rows: list[dict]) -> list[dict]:
+        now = clean.clock().astimezone(UTC)
+        return [{**values, "at": now.isoformat(timespec="seconds")}]
+
+    return journal().add(line)[0]
+
+
+def _answer(write: Callable[[], str]) -> str:
+    """What `write` says, or one sentence on why nothing is stored."""
+    try:
+        return write()
+    except (_NoteError, JournalError) as error:
+        return f"Nothing is stored: {error}"
+
+
+def _ordinal(number: int) -> str:
+    teen = 10 <= number % 100 <= 20
+    return f"{number}{'th' if teen else {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th')}"
+
+
+def my_call(text: str, chance: float, why: str = "") -> str:
+    """Store a call such as "SPY higher in 20 days" with its chance in percent, and say so."""
+
+    def write() -> str:
+        found = CALL.fullmatch(one_line(text))
+        if found is None or found[3].isdigit() and int(found[3]) == 0:
+            raise _NoteError(
+                "a call names a symbol, higher or lower, and a number of days, weeks or months, "
+                f"as in {EXAMPLE}."
+            )
+        percent = _chance(chance)
+        symbol, count = found[1].upper(), int(found[3]) if found[3].isdigit() else 1
+        api = TerminalApi(timeout=TIMEOUT)
+        try:
+            asset_class = class_of(symbol, api)
+            newest = last_bar(symbol, asset_class, api)
+        finally:
+            api.close()
+        unit = {
+            "day": 1,
+            "week": bars_a_week(asset_class),
+            "month": bars_per_month(asset_class),
+        }[found[4].lower()]
+        call = {
+            "type": "call",
+            "symbol": symbol,
+            "asset_class": asset_class,
+            "direction": DIRECTIONS[found[2].lower()],
+            "bars": count * unit,
+            "chance": percent,
+            "why": str(why),
+            "text": str(text),
+            "last_bar": newest,
+        }
+        row = _store(call)
+        first, _ = first_and_last(row["at"], asset_class, row["bars"])
+        end = "that bar" if row["bars"] == 1 else f"the {_ordinal(row['bars'])} daily bar"
+        said = (
+            f"Note {row['n']} is stored: {symbol} {row['direction']}, {percent:g}% chance. "
+            f"It counts from the open of the first daily bar after now ({first}, when the market "
+            f"is open that day) to the close of {end}."
+        )
+        if not asset_class:
+            said += _unknown(symbol)
+        if not newest:
+            said += f" No completed daily bar of {symbol} was found."
+        return said
+
+    return _answer(write)
+
+
+def _signal(kind: str, symbol: str, why: str, hold: int, direction: str) -> str:
+    def write() -> str:
+        name = _symbol(symbol)
+        if isinstance(hold, bool) or not isinstance(hold, int) or not 1 <= hold <= MAX_HOLD:
+            raise _NoteError(f"hold is a whole number of bars from 1 to {MAX_HOLD}, such as 10.")
+        side = _one_of(direction, ("long", "short"), "the direction is long or short.")
+        api = TerminalApi(timeout=TIMEOUT)
+        try:
+            asset_class = class_of(name, api)
+        finally:
+            api.close()
+        signal = {"type": kind, "symbol": name, "asset_class": asset_class, "direction": side}
+        row = _store({**signal, "hold": hold, "why": str(why)})
+        word = "skipped" if kind == "skip" else "taken"
+        said = (
+            f"Note {row['n']} is stored: {name} {side} {word}, to look at again after {hold} "
+            f"{'bar' if hold == 1 else 'bars'}. It is a note; no order is sent."
+        )
+        return said if asset_class else said + _unknown(name)
+
+    return _answer(write)
+
+
+def skip(symbol: str, why: str = "", hold: int = 10, direction: str = "long") -> str:
+    """Store a signal the owner saw and did not take; `hold` is the bars to look ahead later."""
+    return _signal("skip", symbol, why, hold, direction)
+
+
+def took(symbol: str, why: str = "", hold: int = 10, direction: str = "long") -> str:
+    """Store a signal the owner took. It is a note and not an order."""
+    return _signal("took", symbol, why, hold, direction)
+
+
+def catalyst(
+    symbol: str, text: str, kind: str, expected: str = "", until: str = "", wrong_if: str = ""
+) -> str:
+    """Store an event the owner expects: a rumour, a fact or a view, until a day."""
+
+    def write() -> str:
+        event = {
+            "type": "catalyst",
+            "symbol": _symbol(symbol),
+            "text": _filled(text, "new chip shown"),
+            "kind": _one_of(kind, KINDS, "the kind is rumour, fact or view."),
+            "expected": _one_of(expected, ("up", "down", ""), "expected is up, down or empty."),
+            "until": _day(until),
+            "wrong_if": str(wrong_if),
+        }
+        row = _store(event)
+        open_until = f"It is open until {row['until']}" if row["until"] else "It has no last day"
+        return (
+            f"Note {row['n']} is stored: a {row['kind']} on {row['symbol']}. {open_until}. "
+            f"Add what happened with what_happened({row['n']}, text)."
+        )
+
+    return _answer(write)
+
+
+def what_happened(n: int, text: str) -> str:
+    """Add what happened to note `n` as a line of its own; the note stays as it is."""
+
+    def write() -> str:
+        said = _filled(text, "it rose 4%")
+        note = next((row for row in journal().read()[0] if row["n"] == n), None)
+        if note is None:
+            raise _NoteError(f"there is no note {str(n)[:20]} that can be used; see notes().")
+        if note["type"] == "outcome":
+            raise _NoteError(f"note {n} says what happened to note {note['note']}; name that one.")
+        row = _store({"type": "outcome", "note": note["n"], "symbol": note["symbol"], "text": said})
+        return f"Note {row['n']} is stored: what happened to note {n}, which stays as it was."
+
+    return _answer(write)

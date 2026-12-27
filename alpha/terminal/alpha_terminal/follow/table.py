@@ -22,8 +22,7 @@ import pandas as pd
 
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.runs_table import RUN_EPOCH
-from alpha_terminal.follow import journal
-from alpha_terminal.follow.book import active, newest_seen, paper_returns
+from alpha_terminal.follow.book import active, journal, newest_seen, paper_returns
 from alpha_terminal.follow.show import usual_range
 from alpha_terminal.home.tables import TableReceipt, column_name, write_table
 from alpha_terminal.terminal_api import TerminalApi
@@ -79,7 +78,7 @@ def follows_frame(rows: Sequence[Mapping]) -> pd.DataFrame:
 
 def write_follows_table(api: TerminalApi) -> TableReceipt | None:
     """Write the table; `None` when nothing was ever followed. `JournalError` when unreadable."""
-    rows, _ = journal.read()  # the update of the same scan has said what is wrong with a line
+    rows, _ = journal().read()  # the update of the same scan has said what is wrong with a line
     if not rows:
         return None
     return write_table(api, TABLE, follows_frame(rows), title=TITLE)

@@ -17,12 +17,12 @@ result; nothing here refuses or withholds a number.
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime
 
 import numpy as np
 from lse_terminal.backtest.contract import Trade
 
 from alpha_terminal.engine.state import current, note
+from alpha_terminal.text import day
 
 YEAR_SECONDS = 365.25 * 86400  # their year, so the two engines agree on data with no gaps
 
@@ -60,16 +60,12 @@ def bars_readings(equity_curve: list[list[float]]) -> dict:
     }
 
 
-def _day(ts: float) -> str:
-    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
-
-
 def _returns(eq: np.ndarray, ts: np.ndarray) -> np.ndarray:
     """Per-bar returns, stopping at the first bar whose equity is at or below zero."""
     gone = np.flatnonzero(eq <= 0)
     if len(gone):
         note(
-            f"Equity reached zero or below on {_day(ts[gone[0]])}. "
+            f"Equity reached zero or below on {day(ts[gone[0]])}. "
             "Returns after that bar are not defined, so the readings stop there."
         )
         eq = eq[: gone[0] + 1]

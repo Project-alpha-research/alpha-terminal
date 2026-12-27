@@ -20,7 +20,6 @@ import pandas as pd
 from alpha_terminal.engine.ledger import LedgerError
 from alpha_terminal.engine.runs_table import write_runs_table
 from alpha_terminal.follow import update_follows
-from alpha_terminal.follow.journal import JournalError
 from alpha_terminal.follow.table import write_follows_table
 from alpha_terminal.home.bars import (
     CleanBars,
@@ -39,6 +38,7 @@ from alpha_terminal.home.things import things_tables
 from alpha_terminal.home.trend import trend_tables
 from alpha_terminal.home.universe import Market, build_universe, universe_table
 from alpha_terminal.home.volatility import volatility_tables
+from alpha_terminal.journal import JournalError
 from alpha_terminal.kept.headlines import keep_headlines
 from alpha_terminal.kept.store import keep_rows, rows_to_keep
 from alpha_terminal.reports.write import ReportError, write_reports
