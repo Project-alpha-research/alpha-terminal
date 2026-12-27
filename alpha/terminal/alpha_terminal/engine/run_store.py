@@ -126,6 +126,11 @@ def result_payload(
                 "pnl": _finite(t.pnl),
                 "pnl_pct": _finite(t.pnl_pct),
                 "bars_held": t.bars_held,
+                "entry_price": _finite(t.entry_price),
+                "exit_price": _finite(t.exit_price),
+                "qty": _finite(t.qty),
+                # The stop the script planned (`engine/stops.py`); None when it gave none.
+                "stop": _finite(getattr(t, "_stop", None)),
             }
             for t in trades
         ],
