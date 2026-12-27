@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import io
 import re
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -34,6 +35,7 @@ from alpha_terminal.research.panel_test import PanelTestError, panel_test
 from alpha_terminal.setup_lab import SetupLabError, load_bars, setup_lab
 from alpha_terminal.sweep import sweep
 from alpha_terminal.terminal_api import TerminalApiError
+from alpha_terminal.text import fit
 
 MAX_CHARS = 2900  # the assistant reads up to 3,000 characters of a printed answer
 DEFAULT_HORIZON = 5
@@ -268,11 +270,15 @@ def find_ideas(
 
     top = [*([warning] if warning else []), *pages.trouble()]
     shown = records[: max(limit, 0)]
-    while True:
-        hidden = len(records) - len(shown)
-        studied = studied_lines(pages.studies, text, [r.run.rule for r in shown if r.run])
-        end = [f"Ideas that matched and are not shown: {hidden}.", _LAST_LINE]
-        answer = "\n".join([*studied, *top, *(_line(r, notes) for r in shown), *end])
-        if len(answer) <= MAX_CHARS or not shown:
-            return answer
-        shown.pop()
+
+    def left_out(count: int) -> str:
+        hidden = count + len(records) - len(shown)
+        return f"Ideas that matched and are not shown: {hidden}."
+
+    def draw(fitting: Sequence[Record]) -> list[str]:
+        # The studies come first and depend on the rules of the ideas that are shown.
+        studied = studied_lines(pages.studies, text, [r.run.rule for r in fitting if r.run])
+        return [*studied, *top, *(_line(r, notes) for r in fitting)]
+
+    # A text of exactly `MAX_CHARS` still fits here.
+    return fit([], shown, [_LAST_LINE], left_out=left_out, limit=MAX_CHARS + 1, draw=draw)

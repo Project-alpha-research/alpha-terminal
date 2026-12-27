@@ -11,7 +11,6 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -32,18 +31,10 @@ from alpha_terminal.setup_lab.controls import (
 )
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import render
+from alpha_terminal.text import Reading as SetupLabResult
 
 CUTS = 8
 Rule = Callable[[pd.DataFrame], Any]
-
-
-@dataclass(frozen=True)
-class SetupLabResult:
-    text: str
-    data: dict
-
-    def __str__(self) -> str:
-        return self.text
 
 
 def answers(df: pd.DataFrame, rule: Rule) -> np.ndarray:

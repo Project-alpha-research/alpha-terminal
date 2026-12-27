@@ -9,13 +9,13 @@ plain sentence. The figures come from the carried metrics, so the maths is the p
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
 
 import numpy as np
 from lse_terminal.backtest.contract import Trade
 
 from alpha_core import DataError
 from alpha_terminal.engine.stats import measured_bars_per_year
+from alpha_terminal.text import day
 from alpha_validation.metrics import cagr, max_drawdown, sharpe_ratio, to_returns
 
 MIN_BARS = 30
@@ -38,10 +38,6 @@ UNDEFINED = (
     "Some split figures are not defined (too few bars, returns that do not vary, or equity at "
     "or below zero); they are shown as 0."
 )
-
-
-def _day(ts: float) -> str:
-    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
 
 
 def _figures(path: np.ndarray, per_year: int) -> tuple[float, float, float, bool]:
@@ -87,7 +83,7 @@ def split_reading(
         "Recent": sum(c >= cut for c in closed),
     }
 
-    out: dict = {"alphaSplitDate": _day(ts[first_recent])}
+    out: dict = {"alphaSplitDate": day(ts[first_recent])}
     notes: list[str] = []
     shown: dict[str, tuple[float, float, float, int]] = {}
     flag = False
@@ -114,8 +110,8 @@ def split_reading(
     (eg, es, ed, et), (rg, rs, rd, rt) = shown["Earlier"], shown["Recent"]
     split = out["alphaSplitDate"]
     reading = (
-        f"Split reading, earlier part ({_day(first)} to {split}) beside recent part "
-        f"({split} to {_day(last)}, the last third of the bars by time): "
+        f"Split reading, earlier part ({day(first)} to {split}) beside recent part "
+        f"({split} to {day(last)}, the last third of the bars by time): "
         f"return a year {eg:.1f}% beside {rg:.1f}%; Sharpe {es:.2f} beside {rs:.2f}; "
         f"trades {et} beside {rt}; worst fall {ed:.1f}% beside {rd:.1f}%."
     )

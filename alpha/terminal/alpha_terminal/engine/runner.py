@@ -25,7 +25,6 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 
 import numpy as np
 import pandas as pd
@@ -46,6 +45,7 @@ from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.state import CallState, call, current, note
 from alpha_terminal.engine.stats import bars_readings, honest_stats, measured_bars_per_year
 from alpha_terminal.engine.walkforward import sweep
+from alpha_terminal.text import minute
 
 
 @dataclass
@@ -58,13 +58,9 @@ class AlphaResult(BacktestResult):
         return {**super().to_json(), "alpha": self.alpha}
 
 
-def _utc_minute(ts: float) -> str:
-    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d %H:%M")
-
-
 def _readings(state: CallState) -> dict:
-    bars_from = _utc_minute(state.bars_from) if state.bars_from is not None else ""
-    bars_to = _utc_minute(state.bars_to) if state.bars_to is not None else ""
+    bars_from = minute(state.bars_from) if state.bars_from is not None else ""
+    bars_to = minute(state.bars_to) if state.bars_to is not None else ""
     readings = {
         "alphaEngine": ENGINE_NAME,
         "alphaEngineVersion": ENGINE_VERSION,
