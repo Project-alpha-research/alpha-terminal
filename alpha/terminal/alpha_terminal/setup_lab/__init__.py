@@ -11,12 +11,13 @@ or lost. `confirm_setup` comes before all of them: it shows what a rule of named
 and just misses, with the outcome hidden. `answer_setup` keeps the owner's yes and no to those
 pictures. `take_apart` removes the parts of such a rule one at a time, to show which of them do any
 work. `eye_test` shows pairs of charts of a setup without name or date, and the owner picks the
-better one.
+better one. `candle_table` tests 18 common candles as one family, corrected for their number.
 """
 
 from __future__ import annotations
 
 from alpha_terminal.setup_lab.apart import take_apart
+from alpha_terminal.setup_lab.candle_table import candle_table
 from alpha_terminal.setup_lab.compare import compare_setup
 from alpha_terminal.setup_lab.confirm import confirm_setup
 from alpha_terminal.setup_lab.confirm_answers import answer_setup
@@ -35,6 +36,7 @@ __all__ = [
     "SetupLabError",
     "SetupLabResult",
     "answer_setup",
+    "candle_table",
     "compare_setup",
     "confirm_setup",
     "event_days",
