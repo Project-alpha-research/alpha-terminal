@@ -28,9 +28,9 @@ from alpha_terminal.setup_lab.study import (
     horizon_figures,
     look_key,
     lookahead_facts,
+    plain_facts,
     read_matches,
     record,
-    result_facts,
 )
 
 ATR_BARS = 14
@@ -132,7 +132,7 @@ def _losing_run(results: np.ndarray) -> int:
 
 def _facts(data: dict) -> list[str]:
     row = data["trades"]
-    facts = result_facts(row, data["commission_pct"])
+    facts = plain_facts(row, data["commission_pct"])
     if row["too_recent"]:
         word = "match" if row["too_recent"] == 1 else "matches"
         facts.append(f"{row['too_recent']} {word} too recent for a full trade")
