@@ -3,7 +3,8 @@
 This is the one honest confirmation of an idea, so what was seen on a day is written down once, in
 an append-only journal (`journal.py`), and never corrected in place. It is paper only: no order is
 sent, and nothing here imports code that could send one. `replay.py` reruns a stored script,
-`book.py` starts, updates and ends a follow, and `show.py` prints them.
+`book.py` starts, updates and ends a follow, `show.py` prints them, and `table.py` puts them on
+Home.
 """
 
 from __future__ import annotations

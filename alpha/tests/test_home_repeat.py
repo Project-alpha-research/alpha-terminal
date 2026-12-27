@@ -1,0 +1,242 @@
+"""The nightly repeat of one recorded test: `repeat_oldest`, its table and its sentence.
+
+Each case records a run with the real engine, serves bars through the real app, and reads the
+sentence and the stored table. The bars are those of `f10`: open 100 + i, close 101 + i.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from alpha_terminal.engine import ENGINE_VERSION, clean, recording
+from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
+from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.home import repeat as repeat_module
+from alpha_terminal.home.bars import Pacer
+from alpha_terminal.home.board import WIDGETS_DIR
+from alpha_terminal.home.repeat import repeat_oldest
+from alpha_terminal.launcher import build_app
+from alpha_terminal.terminal_api import TerminalApi
+from fastapi.testclient import TestClient
+
+HOLD = 'trades = [{"entry_i": 2, "exit_i": 7}]'
+SAME = "Repeat check: run 1 gave the same figures"
+PRICES = ["open", "high", "low", "close"]
+
+
+class Served:
+    """The `lse` provider: it sends the frame a test put in it."""
+
+    name = "lse"
+    frame: pd.DataFrame
+
+    def configured(self) -> bool:
+        return True
+
+    def candles(self, symbol: str, timeframe: str, **_kwargs: object) -> pd.DataFrame:
+        if symbol == "GONE":
+            raise ValueError("no such market")
+        return self.frame.reset_index(drop=True)
+
+
+@pytest.fixture
+def served(state: Path, f10: Callable[..., pd.DataFrame]) -> Served:
+    made = Served()
+    made.frame = f10()
+    return made
+
+
+@pytest.fixture
+def api(served: Served) -> TerminalApi:
+    app = build_app()
+    app.state.registry.register(served)
+    return TerminalApi(client=TestClient(app, base_url="http://127.0.0.1"))
+
+
+def record(frame: pd.DataFrame, script: str = HOLD, symbol: str = "AAA", **options: object) -> int:
+    """Test the script as the owner does; the number of its run."""
+    return AlphaEngine().run(script, frame, symbol, "1d", options).stats["alphaRunId"]
+
+
+def repeat(api: TerminalApi) -> str:
+    (said,) = repeat_oldest(api, Pacer(sleep=lambda _s: None))
+    return said
+
+
+def row_of(api: TerminalApi) -> dict:
+    (row,) = api.get("/api/data/alpha_repeat/rows")["rows"]
+    return row
+
+
+def test_an_unchanged_run_gives_the_same_figures_and_adds_no_ledger_row(
+    served: Served, api: TerminalApi
+) -> None:
+    record(served.frame)
+    before = ledger_path().read_bytes()
+    assert repeat(api) == SAME
+    assert ledger_path().read_bytes() == before
+    row = row_of(api)
+    assert (row["run"], row["same"]) == (1, 1)
+
+
+def test_only_the_bars_of_the_run_and_its_own_settings_are_used(
+    served: Served, api: TerminalApi
+) -> None:
+    script = 'trades = [{"entry_i": params["n"], "exit_i": len(df) - 1}]'
+    record(served.frame.iloc[:8], script, params={"n": 1}, commission_pct=0.5, capital=5000)
+    served.frame.loc[8:, PRICES] *= 3  # later than the last bar of the run
+    assert repeat(api) == SAME
+
+
+def test_a_run_whose_first_bars_are_gone_gives_the_same_figures(
+    served: Served, api: TerminalApi
+) -> None:
+    record(served.frame)
+    served.frame = served.frame.iloc[4:]  # the trade began on bar 2
+    assert repeat(api) == SAME
+
+
+def test_the_stored_first_bars_are_brought_to_the_scale_of_today(
+    served: Served, api: TerminalApi
+) -> None:
+    record(served.frame)
+    served.frame = served.frame.iloc[4:].copy()
+    served.frame[PRICES] /= 4  # a split since the run
+    assert repeat(api) == SAME
+
+
+def test_a_changed_past_bar_gives_both_values(served: Served, api: TerminalApi) -> None:
+    # One unit bought at 102 and sold at 107 makes 5, and the last bar's exit price is changed by 2.
+    script = 'trades = [{"entry_i": 2, "exit_i": 7, "qty": 1}]'
+    record(served.frame, script, commission_pct=0)
+    stored = read_rows()[0]["readings"]
+    served.frame.loc[7, "open"] = 109.0
+    said = repeat(api)
+    row = row_of(api)
+    assert (row["same"], row["figure"]) == (0, 1)
+    digits = int(row["digits"])
+    assert row["stored"] == pytest.approx(stored["sharpeRatio"], abs=10**-digits)
+    assert row["now"] != row["stored"]
+    assert said == (
+        f"Repeat check: run 1 gave other figures (Sharpe {row['now']:.{digits}f}, "
+        f"stored {row['stored']:.{digits}f}). The data or the engine changed."
+    )
+
+
+def test_the_first_figure_that_differs_is_named_also_when_it_is_not_defined(
+    served: Served, api: TerminalApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record(served.frame)
+    (row,) = read_rows()
+    row["readings"]["profitFactor"] = None  # the ledger keeps a value that is not finite as null
+    monkeypatch.setattr(repeat_module, "read_rows", lambda: [row])
+    assert "stored not defined)" in repeat(api)
+    row["readings"]["totalTrades"] = 7
+    assert "(trades 1, stored 7)" in repeat(api)
+
+
+def test_the_status_widget_has_the_same_words_for_the_figures() -> None:
+    words = json.dumps([words for _, words, _ in repeat_module.FIGURES])
+    assert f"const FIGURES = {words};" in (WIDGETS_DIR / "status.js").read_text(encoding="utf-8")
+
+
+def test_a_change_of_the_engine_is_named_as_the_reason(
+    served: Served, api: TerminalApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(recording, "ENGINE_VERSION", 7)
+    record(served.frame)
+    assert repeat(api) == SAME
+    served.frame.loc[7, "open"] = 109.0
+    said = repeat(api)
+    assert said.endswith(f"The engine changed from version 7 to {ENGINE_VERSION}.")
+    row = row_of(api)
+    assert (row["stored_version"], row["version"]) == (7, ENGINE_VERSION)
+
+
+def test_weekend_bars_the_run_did_not_have_are_no_change(
+    served: Served, api: TerminalApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(clean, "lookup", lambda symbol: "stock")
+    record(served.frame)
+    monkeypatch.setattr(clean, "lookup", lambda symbol: None)  # the terminal cannot say it today
+    assert repeat(api) == SAME
+
+
+def test_the_run_repeated_longest_ago_is_next(served: Served, api: TerminalApi) -> None:
+    for _ in range(3):
+        record(served.frame)
+    said = [repeat(api) for _ in range(5)]
+    assert [sentence.split()[3] for sentence in said] == ["1", "2", "3", "1", "2"]
+
+
+def test_a_repeat_that_fails_is_a_sentence_and_the_next_run_follows(
+    served: Served, api: TerminalApi
+) -> None:
+    record(served.frame, symbol="GONE")
+    record(served.frame, "assert df.close[3] < 105; trades = []")
+    record(served.frame)
+    served.frame.loc[3, "close"] = 105.0
+    gone, breaks, last = repeat(api), repeat(api), repeat(api)
+    assert gone.startswith("Repeat check: run 1 could not be repeated. ")
+    assert "no such market" in gone
+    assert "run 2 could not be repeated" in breaks and "AssertionError" in breaks
+    assert "run 3 gave" in last
+
+
+def test_a_failed_repeat_leaves_no_older_answer_in_the_table(
+    served: Served, api: TerminalApi
+) -> None:
+    record(served.frame)
+    record(served.frame, symbol="GONE")
+    repeat(api)
+    repeat(api)
+    row = row_of(api)
+    assert row["run"] == 2
+    assert "same" not in row
+
+
+def test_bars_that_share_no_day_with_the_run_are_a_sentence(
+    served: Served, api: TerminalApi
+) -> None:
+    record(served.frame.iloc[:4], "trades = []")
+    served.frame = served.frame.iloc[5:]
+    assert "share no day" in repeat(api)
+
+
+def test_only_a_plain_daily_test_on_lse_bars_is_repeated(
+    served: Served, api: TerminalApi, tmp_path: Path
+) -> None:
+    frame = served.frame
+    side = tmp_path / "side.csv"
+    side.write_text("ts,value\n1577836800,4\n")
+    engine = AlphaEngine()
+    engine.run(HOLD, frame, "AAA", "1h")
+    engine.run('data["side"]; trades = []', frame, "AAA", "1d", {}, {"side": str(side)})
+    record(frame, alpha_data_source="My Data file 'AAA', a local file")
+    record(frame, symbol="SPY_LONG")
+    engine.montecarlo(HOLD, frame, 10, 1, {"permutations": 0})
+    append_row({"kind": "setup_trade", "market": "AAA|1d", "labels": [], "costs": {}})
+    assert repeat_oldest(api) == []
+    number = record(frame, alpha_data_source="LSE market data (My Data has no dataset 'AAA')")
+    assert f"run {number} gave the same figures" in repeat(api)
+
+
+def test_nothing_recorded_and_a_damaged_ledger_repeat_nothing(
+    served: Served, api: TerminalApi
+) -> None:
+    assert repeat_oldest(api) == []
+    ledger_path().parent.mkdir(parents=True, exist_ok=True)
+    ledger_path().write_text("not json\n")
+    assert repeat_oldest(api) == []
+
+
+def test_a_damaged_list_of_repeats_starts_again(
+    served: Served, api: TerminalApi, state: Path
+) -> None:
+    record(served.frame)
+    (state / "repeats.json").write_text("[")
+    assert repeat(api) == SAME
