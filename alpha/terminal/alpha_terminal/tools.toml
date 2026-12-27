@@ -263,8 +263,8 @@ call = "alpha_terminal.ideas.origin:idea_source"
 id = "run-idea"
 group = "Test it"
 name = "Run a published idea"
-what = "Runs an idea that has code by its id, and shows the result under its rule and its source."
-prompt = "Run the high-volume return premium on SPY: print run_idea('high-volume-premium', symbol='SPY') from alpha_terminal.ideas.find."
+what = "Runs an idea that has code by its id, also on several markets or in several versions."
+prompt = "Does this setup work on Bitcoin and gold? Print run_idea('high-volume-premium', symbol=['BTC/USD', 'GLD']) from alpha_terminal.ideas.find."
 call = "alpha_terminal.ideas.find:run_idea"
 
 [[tool]]
