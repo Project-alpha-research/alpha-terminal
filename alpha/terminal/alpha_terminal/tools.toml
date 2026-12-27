@@ -444,6 +444,14 @@ prompt = "Look harder at my last recorded plain backtest: print stress(run) from
 call = "alpha_terminal.stress:stress"
 
 [[tool]]
+id = "all-versions"
+group = "Can I trust it?"
+name = "All versions of a rule"
+what = "Shows every setting of a rule on one page, with the middle one and the equal average beside the best."
+prompt = "How much does my newest backtest depend on its settings? Print all_versions(run, grid) from alpha_terminal.versions with values around each setting, and explain it in plain words."
+call = "alpha_terminal.versions:all_versions"
+
+[[tool]]
 id = "ml-leaks"
 group = "Can I trust it?"
 name = "Leak check of the Machine Learning scripts"
