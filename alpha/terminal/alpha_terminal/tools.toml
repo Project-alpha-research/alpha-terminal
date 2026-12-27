@@ -524,6 +524,14 @@ prompt = "List the ideas I have saved: use saved_ideas from alpha_terminal.ideas
 call = "alpha_terminal.ideas.saved:saved_ideas"
 
 [[tool]]
+id = "ideas-together"
+group = "Follow it"
+name = "Do my ideas move together"
+what = "Shows whether your saved ideas win and lose on the same days, how an equal mix of them did, and about how many separate bets they are."
+prompt = "Do my saved ideas move together? Print ideas_together() from alpha_terminal.ideas.together and explain it in plain words."
+call = "alpha_terminal.ideas.together:ideas_together"
+
+[[tool]]
 id = "follow-idea"
 group = "Follow it"
 name = "Follow an idea on paper"

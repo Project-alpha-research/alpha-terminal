@@ -20,7 +20,7 @@ import pytest
 from alpha_terminal import context, follow, kept, setup_lab, sizing
 from alpha_terminal.alpha_panel import ToolsError, load_tools, tool_lines, write_guards
 from alpha_terminal.cli import main
-from alpha_terminal.ideas import card, find, saved
+from alpha_terminal.ideas import card, find, saved, together
 from alpha_terminal.launcher import build_app
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -34,6 +34,7 @@ RUN = "/api/alpha/system/run"
 NO_ENTRY = {
     "kept_on": "puts kept values on bars inside a rule; kept_since is what the owner asks for",
     "known_names": "the names known_on takes; the entry Outside data lists them",
+    "load_ideas": "the saved ideas as data; ideas_together reads them",
     "saved_idea": "one saved idea as data; follow reads it",
     "update_follows": "the daily scan calls it",
     "write_page_again": "the idea card calls it after a change",
@@ -143,7 +144,7 @@ def finished_calls() -> set[tuple[str, str]]:
         for name in package.__all__
         if not inspect.isclass(getattr(package, name))
     }
-    for module in (find, card, saved):
+    for module in (find, card, saved, together):
         for name, function in inspect.getmembers(module, inspect.isfunction):
             if function.__module__ == module.__name__ and not name.startswith("_"):
                 calls.add((module.__name__, name))
