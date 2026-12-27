@@ -24,4 +24,7 @@ A record may hold a `[run]` table: its exact rule, what our version does in anot
 data we hold for it, and the code for one of `setup_lab`, `panel_test` or `sweep`. Loading a record parses that
 code and never runs it. `alpha_terminal.ideas.find` has the two calls that use it: `find_ideas("price only")`
 lists the ideas that fit, those of the shelf too, and which were tried, and `run_idea("moving-average-trend")` runs one; the tool that
-runs it writes the ledger row. `alpha/tests/test_ideas_find.py` runs the code of every record that has some.
+runs it writes the ledger row. Two fields of the table are optional. `family` is `trend`, `ranking`, `setups` or
+`calendar`. `versions`, for `setup_lab` only, lists numbers or texts, the default first; the rule is then
+called as `rule(df, version=...)`. `run_idea` prints one line for each version, and for each market when `symbol` is a
+list; with one `version` and one market it prints the full text. `alpha/tests/test_ideas_find.py` runs the code of every record that has some.
