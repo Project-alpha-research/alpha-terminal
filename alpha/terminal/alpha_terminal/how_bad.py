@@ -2,7 +2,10 @@
 
 One history shows one worst fall, and the next one can be deeper. `how_bad(12, fall_pct=30)` draws
 a thousand paths as long as run 12 in each of three ways and reads the falls from them. A prompt
-that leads here: "Could I sit through run 12? How likely is a fall of 30%?"
+that leads here: "Could I sit through run 12? How likely is a fall of 30%?" Below them stand two
+readings of what is real: what the run did in six known market falls (`engine/crises.py`), and what
+one very bad day would do at the worst moment (`engine/shock.py`). A prompt for those: "What would
+run 12 have done in March 2020, and in a one-day crash of 20%?"
 
 Why it is built this way: no single way of drawing paths tells the whole truth. Blocks keep real
 streaks but know no worse day than the run's worst; fat tails know worse days but lose the streaks;
@@ -10,8 +13,8 @@ the calm and wild draw keeps wild weeks together. So the three stand side by sid
 sentence about what it cannot show. The drawing itself is the carried, tested code. A bar is calm
 or wild by the market's closes before it, never by its own.
 
-It is a reading: no cut-off, and the fall it counts is the one the owner names. Nothing is rerun and
-nothing is chosen, so the call writes one ledger row that adds no try.
+It is a reading: no cut-off, and the fall it counts is the one the owner names. Nothing is chosen,
+so the call writes one ledger row that adds no try.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_core import DataError
+from alpha_terminal.engine.crises import HINDSIGHT, replay
 from alpha_terminal.engine.montecarlo import CHUNK_CELLS, mean_block
 from alpha_terminal.engine.recorded import (
     SURVIVORS,
@@ -34,6 +38,7 @@ from alpha_terminal.engine.recorded import (
     load_run,
     record_look,
 )
+from alpha_terminal.engine.shock import shock_reading
 from alpha_terminal.text import Reading, table
 from alpha_validation.bootstrap import stationary_bootstrap_indices
 from alpha_validation.path_montecarlo import (
@@ -42,7 +47,7 @@ from alpha_validation.path_montecarlo import (
     student_t_return_paths,
 )
 
-FALL, FEWEST, PATHS, MOST = 30.0, 100, 1000, 20_000
+FALL, SHOCK, FEWEST, PATHS, MOST = 30.0, 20.0, 100, 1000, 20_000
 PERCENTILES = (5, 50, 95)
 DEVIATION_BARS = 20  # the bars behind one reading of how much the market moves
 MIDDLE_BARS = 60  # the readings needed before their middle value is used
@@ -206,20 +211,27 @@ def _table(own: tuple[float, int], made: dict[str, _Falls], per_year: float, fal
     return table(rows)
 
 
-def _asked(fall_pct: object, paths: object) -> tuple[float, int, list[str]]:
-    """The two settings as used, with a sentence for each that could not be read."""
-    said = []
-    real = isinstance(fall_pct, Real) and not isinstance(fall_pct, bool)
-    if not real or not 0 < fall_pct <= 100:
-        fall_pct = FALL
-        said.append(f"fall_pct must be above 0 and at most 100, so {FALL:g} is used.")
+def _percent(name: str, given: object, default: float, said: list[str]) -> float:
+    """A percent above 0 and at most 100; else the default, with a sentence added to `said`."""
+    real = isinstance(given, Real) and not isinstance(given, bool)
+    if real and 0 < given <= 100:
+        return float(given)
+    said.append(f"{name} must be above 0 and at most 100, so {default:g} is used.")
+    return default
+
+
+def _asked(fall_pct: object, paths: object, shock_pct: object) -> tuple[dict, list[str]]:
+    """The settings as used, with a sentence for each that could not be read."""
+    said: list[str] = []
+    fall = _percent("fall_pct", fall_pct, FALL, said)
+    shock = _percent("shock_pct", shock_pct, SHOCK, said)
     whole = isinstance(paths, Integral) and not isinstance(paths, bool)
     if not whole or not FEWEST <= paths <= MOST:
         paths = PATHS
         said.append(
             f"paths must be a whole number from {FEWEST} to {MOST:,}, so {PATHS:,} is used."
         )
-    return float(fall_pct), int(paths), said
+    return {"fall_pct": fall, "paths": int(paths), "shock_pct": shock}, said
 
 
 def _about_paths(made: dict[str, _Falls], count: int) -> list[str]:
@@ -257,26 +269,35 @@ def _figures(own: tuple[float, int], made: dict[str, _Falls]) -> dict:
     }
 
 
-def how_bad(run: int, *, fall_pct: float = FALL, paths: int = PATHS) -> Reading:
+def how_bad(
+    run: int, *, fall_pct: float = FALL, paths: int = PATHS, shock_pct: float = SHOCK
+) -> Reading:
     """The worst falls and the longest waits for a new high that run `run` could have had.
 
-    `fall_pct` is a fall you name; the share of paths that reached it is printed.
+    `fall_pct` is a fall you name; the share of paths that reached it is printed. `shock_pct` is
+    the size of one very bad day, which is put at the worst moment of the run.
     """
-    fall, count, said = _asked(fall_pct, paths)
+    used, said = _asked(fall_pct, paths, shock_pct)
     try:
         rec = load_run(run)
     except RecordedError as problem:
         return Reading(str(problem), {})
-    made, sentences = _families(rec, fall, count)
-    own = _own(rec)
+    made, sentences = _families(rec, used["fall_pct"], used["paths"])
+    own, seen = _own(rec), replay(rec)
+    shocked, shock_figures = shock_reading(rec, used["shock_pct"])
     lines = [
         rec.headline(),
-        _table(own, made, rec.per_year, fall),
+        _table(own, made, rec.per_year, used["fall_pct"]),
         *sentences,
-        *_about_paths(made, count),
+        *_about_paths(made, used["paths"]),
         "Below a high means: until the account makes a new high, or the path ends.",
+        "What this run did in known market falls:",
+        *(found.line() for found in seen),
+        HINDSIGHT,
+        *shocked,
         *said,
         SURVIVORS,
-        record_look(rec.row, "how_bad", {"fall_pct": fall, "paths": count}),
+        record_look(rec.row, "how_bad", used),
     ]
-    return Reading("\n".join(lines), _figures(own, made))
+    figures = {**_figures(own, made), "known_falls": seen, "shock": shock_figures}
+    return Reading("\n".join(lines), figures)
