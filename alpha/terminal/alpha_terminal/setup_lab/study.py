@@ -192,8 +192,8 @@ def record(
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
-    markets, a setup trade, `when_it_works`, `compare_setup`, `event_days` and `take_apart` send no
-    `readings`: they cannot be saved as an idea, so no page is drawn from them.
+    markets, a setup trade, `when_it_works`, `compare_setup`, `event_days`, `take_apart` and
+    `eye_score` send no `readings`: they cannot be saved as an idea, so no page is drawn from them.
     """
     pct = data["commission_pct"]
     row = {

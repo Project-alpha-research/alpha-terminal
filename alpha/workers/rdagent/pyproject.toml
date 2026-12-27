@@ -1,0 +1,35 @@
+# The RD-Agent worker's own environment: RD-Agent 1.0.0 as published, on Python 3.11 (it supports
+# 3.10 and 3.11; ALPHA is on 3.12). Outside ALPHA's workspace on purpose, so nothing here can
+# change ALPHA's own versions. `uv.lock` pins every package with its hash.
+#
+#     uv sync --project alpha/workers/rdagent
+[project]
+name = "alpha-rdagent-worker"
+version = "0.1.0"
+requires-python = "==3.11.*"
+# pandas 2 and scipy are pinned to what the first real loops ran on; models write pandas 2 code.
+dependencies = ["rdagent==1.0.0", "pandas==2.2.3", "scipy==1.14.1"]
+
+[tool.uv]
+package = false
+python-preference = "only-managed"
+# RD-Agent asks for the packages of all its programs. The factor loop imports none of these; they
+# are screens, cloud clients, browser drivers, PDF readers and trackers (290 packages become 94).
+exclude-dependencies = [
+    "autodoc-pydantic", "azure-ai-formrecognizer", "azure-ai-inference", "azure-identity",
+    "azureml-mlflow", "datasets", "duckduckgo-search", "flask", "flask-cors", "genson",
+    "humanize", "kaggle", "langchain", "langchain-community", "matplotlib", "mlflow", "nbformat",
+    "nest-asyncio", "networkx", "plotly", "prefect", "pydantic-ai-slim", "pymupdf", "pypdf",
+    "python-levenshtein", "randomname", "seaborn", "selenium", "setuptools-scm",
+    "st-theme", "streamlit", "tensorboard", "tree-sitter", "tree-sitter-python", "typer",
+    "types-pytz", "webdriver-manager",
+]
+
+[tool.ruff]
+extend = "../../pyproject.toml"
+target-version = "py311"
+# `gateway/` is carried from Project-ALPHA byte for byte.
+extend-exclude = ["gateway"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["factor_data", "loop", "parent", "plugins", "sandbox"]

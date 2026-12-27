@@ -48,8 +48,10 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pair: pairs[0].n, side }),
       });
-      if (!answer.ok) throw new Error(answer.status);
-      pairs.shift();
+      // 410: the score has ended this test, so no pair is left to answer.
+      if (answer.status === 410) pairs.length = 0;
+      else if (!answer.ok) throw new Error(answer.status);
+      else pairs.shift();
       show();
     } catch {
       at('said').textContent = 'Not saved. Try again.';
