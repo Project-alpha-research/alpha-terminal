@@ -33,6 +33,7 @@ from alpha_terminal.setup_lab.confirm_answers import (
     agreement,
 )
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, separate_matches
+from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.pictures import (
     LEFT,
@@ -49,7 +50,6 @@ from alpha_terminal.setup_lab.study import (
     Rule,
     check_lookahead,
     generator,
-    lookahead_facts,
 )
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import cut, day, fit

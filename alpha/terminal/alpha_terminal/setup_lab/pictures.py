@@ -186,7 +186,7 @@ def _document(
     returns: dict[int, dict[int, float]] = {}
     for horizon in (5, 20):
         usable = forward_returns(df, data["warmup"], horizon, pct)
-        complete, own = complete_returns(matches, usable, len(df), horizon)
+        complete, own = complete_returns(matches, usable)
         returns[horizon] = dict(zip(complete.tolist(), own.tolist(), strict=True))
     wrapped = "\n".join(textwrap.fill(line, WRAP) for line in table.split("\n"))
     lines = [Line(wrapped, size=14, mono=True), Line(LEGEND)]
