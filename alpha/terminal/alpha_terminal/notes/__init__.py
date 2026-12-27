@@ -13,7 +13,8 @@ holiday later.
 A note is a note: nothing is tested, so no ledger row is written, and nothing here imports code
 that could send an order. The notes are private and stay in the state folder.
 
-`market.py` knows a market's class and its days, `write.py` adds a line, and `show.py` prints them.
+`market.py` knows a market's class and its days, `write.py` adds a line, `show.py` prints them, and
+`score.py` lets the daily scan end the calls and signals and says how good the calls were.
 
 Example prompt: "Log my call: gold up in a month, 65%."
 
@@ -23,7 +24,8 @@ Example prompt: "Log my call: gold up in a month, 65%."
 
 from __future__ import annotations
 
+from alpha_terminal.notes.score import my_score
 from alpha_terminal.notes.show import notes
 from alpha_terminal.notes.write import catalyst, my_call, skip, took, what_happened
 
-__all__ = ["catalyst", "my_call", "notes", "skip", "took", "what_happened"]
+__all__ = ["catalyst", "my_call", "my_score", "notes", "skip", "took", "what_happened"]
