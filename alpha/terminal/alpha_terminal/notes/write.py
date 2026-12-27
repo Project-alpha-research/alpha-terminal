@@ -24,6 +24,7 @@ CALL = re.compile(
 )
 DIRECTIONS = {"higher": "higher", "up": "higher", "lower": "lower", "down": "lower"}
 KINDS = ("rumour", "fact", "view")
+RELEASE = "release"  # a line the daily scan writes (`home/tomorrow.py`); it is no note of the owner
 MAX_HOLD = 9999  # as long as the longest call that can be read
 TIMEOUT = 10.0  # seconds; a note must not wait long for a terminal that is busy
 
@@ -229,6 +230,10 @@ def what_happened(n: int, text: str) -> str:
         note = next((row for row in journal().read()[0] if row["n"] == n), None)
         if note is None:
             raise _NoteError(f"there is no note {str(n)[:20]} that can be used; see notes().")
+        if note["type"] == RELEASE:
+            raise _NoteError(
+                f"note {n} is a release the scan kept; the daily brief says what came."
+            )
         if note["type"] in ("outcome", "score"):
             raise _NoteError(f"note {n} says what happened to note {note['note']}; name that one.")
         row = _store({"type": "outcome", "note": note["n"], "symbol": note["symbol"], "text": said})
