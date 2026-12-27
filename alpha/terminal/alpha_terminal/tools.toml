@@ -52,6 +52,22 @@ prompt = "Show me three ideas from alpha-library that I can test on daily bars. 
 call = "alpha_terminal.ideas.library:load_records"
 
 [[tool]]
+id = "teacher-ideas"
+group = "Find an idea"
+name = "Ideas of one teacher"
+what = "Lists the ideas on your private shelf that came from one teacher, tested or not, and runs one by its id."
+prompt = "Give me five ideas from a teacher that I have not tested yet, then run the first: use find_ideas(creator=...) and run_idea from alpha_terminal.ideas.find. Ask me which teacher."
+call = "alpha_terminal.ideas.find:find_ideas"
+
+[[tool]]
+id = "shelf"
+group = "Find an idea"
+name = "My private shelf"
+what = "Shows your private pages on teachers and on your own past studies."
+prompt = "List the pages of my private shelf: print shelf() from alpha_terminal.ideas.shelf. Then ask me which page to open."
+call = "alpha_terminal.ideas.shelf:shelf"
+
+[[tool]]
 id = "bars-library"
 group = "Find an idea"
 name = "Bars library"
@@ -529,4 +545,20 @@ group = "System"
 name = "Write the idea library"
 what = "Writes the published ideas as pages into your workspace folder alpha-library, where the assistant reads them, and keeps pages that exist."
 prompt = "Write the published ideas into my workspace: use main from alpha_terminal.cli with ['seed-library'], and tell me its message."
+call = "alpha_terminal.cli:main"
+
+[[tool]]
+id = "add-shelf"
+group = "System"
+name = "Add private pages"
+what = "Puts a folder of your private pages on your shelf and into your workspace folder alpha-shelf, and keeps workspace pages that exist."
+prompt = "Add private pages to my shelf: use main from alpha_terminal.cli with ['add-shelf', folder], and tell me its message. Ask me for the folder first."
+call = "alpha_terminal.cli:main"
+
+[[tool]]
+id = "check-shelf"
+group = "System"
+name = "Privacy check"
+what = "Looks for sentences of your private shelf in the program's public folder and names each file that holds one."
+prompt = "Is any sentence of my private shelf in the public folder? Use main from alpha_terminal.cli with ['check-shelf'], and tell me its message."
 call = "alpha_terminal.cli:main"

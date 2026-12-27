@@ -1,1 +1,1 @@
-"""Ideas: the seed library of published ones to start from, and the ones the owner saved."""
+"""Ideas: the seed library of published ones, the owner's private shelf, and the ones he saved."""
