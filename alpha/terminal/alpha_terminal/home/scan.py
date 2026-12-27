@@ -20,6 +20,7 @@ import pandas as pd
 from alpha_terminal.engine.ledger import LedgerError
 from alpha_terminal.engine.runs_table import write_runs_table
 from alpha_terminal.follow import update_follows
+from alpha_terminal.follow.book import PROBLEMS, error_words
 from alpha_terminal.follow.table import write_follows_table
 from alpha_terminal.home.bars import (
     CleanBars,
@@ -28,6 +29,7 @@ from alpha_terminal.home.bars import (
     build_panel,
     clean_daily_bars,
     fetch_daily_bars,
+    last_completed_day,
 )
 from alpha_terminal.home.brief import write_daily_brief
 from alpha_terminal.home.momentum import momentum_tables
@@ -35,6 +37,7 @@ from alpha_terminal.home.repeat import repeat_oldest
 from alpha_terminal.home.seed import SeedResult, seed_home
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
 from alpha_terminal.home.things import things_tables
+from alpha_terminal.home.tomorrow import tomorrow_lines
 from alpha_terminal.home.trend import trend_tables
 from alpha_terminal.home.universe import Market, build_universe, universe_table
 from alpha_terminal.home.volatility import volatility_tables
@@ -69,14 +72,6 @@ class ScanReport:
     unwritten: list[str] = field(default_factory=list)
     brief_id: str | None = None
     library: RefreshSummary | None = None
-
-
-def last_completed_day(now: datetime) -> pd.Timestamp:
-    """The UTC day before the day that holds `now`, as a naive midnight."""
-    if now.tzinfo is None:
-        raise ValueError("`now` needs a time zone; a UTC day cannot be told from a naive time.")
-    today = pd.Timestamp(now.astimezone(UTC).date())
-    return today - pd.Timedelta(days=1)
 
 
 def _read_bars(
@@ -163,6 +158,22 @@ def _follow_and_repeat(api: TerminalApi, pacer: Pacer) -> list[str]:
     return notes + repeat_oldest(api, pacer)
 
 
+def _write_brief(
+    api: TerminalApi, done: Mapping[str, pd.DataFrame], findings: Mapping[str, int], now: datetime
+) -> tuple[str | None, list[str]]:
+    """The id of the day's page, and a sentence for each part that could not be written."""
+    notes: list[str] = []
+    ahead: list[str] = []
+    try:
+        ahead = tomorrow_lines(api, now, store=True)
+    except PROBLEMS as error:
+        notes.append(f"Daily brief: written without the part Tomorrow. {error_words(error)}")
+    try:
+        return write_daily_brief(api, done, findings, last_completed_day(now), ahead), notes
+    except ReportError as error:
+        return None, [*notes, f"Daily brief: not written. {error}"]
+
+
 def scan(
     api: TerminalApi,
     *,
@@ -221,10 +232,8 @@ def scan(
     findings = {m.symbol: c.findings for m, c in cleaned.items() if c.findings}
     brief_id = None
     if brief and done:
-        try:
-            brief_id = write_daily_brief(api, done, findings, day)
-        except ReportError as error:
-            notes.append(f"Daily brief: not written. {error}")
+        brief_id, more = _write_brief(api, done, findings, now)
+        notes += more
     return ScanReport(
         seed=seed,
         markets=len(universe.markets),

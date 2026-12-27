@@ -139,7 +139,8 @@ def with_kept(bars: pd.DataFrame, kept: pd.DataFrame, advice: str) -> pd.DataFra
     return pd.concat([older, bars], ignore_index=True)
 
 
-def _with_flat_bar(bars: pd.DataFrame, asset_class: str | None) -> pd.DataFrame:
+def with_flat_bar(bars: pd.DataFrame, asset_class: str | None) -> pd.DataFrame:
+    """The bars with one more, at the last close, on the next day the market trades."""
     last = bars.iloc[-1]
     ts = int(last["ts"]) + DAY_SECONDS
     while asset_class in WEEKEND_DROPPED and datetime.fromtimestamp(ts, UTC).weekday() >= 5:
@@ -167,7 +168,7 @@ def replay(
             bars = with_kept(bars, kept_bars(plan["bars_sha256"]), FOLLOW_AGAIN)
         if upto is not None:
             bars = bars[bars["ts"] <= pd.Timestamp(upto).timestamp()]
-        frame = _with_flat_bar(bars, plan["asset_class"])
+        frame = with_flat_bar(bars, plan["asset_class"])
         got = AlphaEngine().run(
             plan["script"], frame, plan["symbol"], "1d", dict(plan["options"]), files
         )

@@ -3,7 +3,8 @@
 Why it is built this way: the board shows today only, and an owner who wants to look back needs a
 record. So a scan writes the same fixed sentences as "Things to know" and a few plain readings
 (trend, breadth, volatility, crash flags) as text blocks, with no calculation of its own: every
-number is read from the tables the scan just made. The page goes through the report index under its
+number is read from the tables the scan just made. The part "Tomorrow" looks ahead and comes ready
+made from `home/tomorrow.py`. The page goes through the report index under its
 day, so a second scan on the same day rewrites it only while it is as we wrote it. When the owner
 wrote on it, or it is not in the index, it stays and the brief goes to a new page.
 
@@ -14,7 +15,8 @@ still counts. Only completed days are in the tables, so nothing here looks ahead
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import textwrap
+from collections.abc import Mapping, Sequence
 
 import pandas as pd
 
@@ -28,6 +30,7 @@ from alpha_terminal.terminal_api import TerminalApi
 
 BRIEF_FOLDER = "ALPHA briefs"
 TOP = 5
+WRAP = 90  # letters in one line of a block; the lines of "Tomorrow" can be longer than that
 _HIGH_VOLATILITY = (3, 4)
 
 
@@ -75,9 +78,14 @@ def _thing_lines(
 
 
 def brief_lines(
-    done: Mapping[str, pd.DataFrame], findings: Mapping[str, int], day: pd.Timestamp
+    done: Mapping[str, pd.DataFrame],
+    findings: Mapping[str, int],
+    day: pd.Timestamp,
+    ahead: Sequence[str] = (),
 ) -> list[str]:
     """The lines of the page, in the order it shows them; a table that is missing drops its line.
+
+    `ahead` holds the lines of the part "Tomorrow" (`home/tomorrow.py`), put before the last line.
 
     The share of markets in an uptrend is rounded with Python's `round`, so 62.5 reads 62%.
     """
@@ -102,8 +110,7 @@ def brief_lines(
         lines.append(
             f"Crash flag on: {_names(on)}." if len(on) else "Crash flag: off in every market."
         )
-    lines.append(footer_line(day))
-    return lines
+    return [*lines, *ahead, footer_line(day)]
 
 
 def write_daily_brief(
@@ -111,9 +118,12 @@ def write_daily_brief(
     done: Mapping[str, pd.DataFrame],
     findings: Mapping[str, int],
     day: pd.Timestamp,
+    ahead: Sequence[str] = (),
 ) -> str:
     """Write the page for `day` and return its id; a page the owner wrote on stays as it is."""
-    title, *rest = brief_lines(done, findings, day)
+    # A block is as high as its line breaks say, so a long line without them runs into the next.
+    wrapped = [textwrap.fill(line, WRAP) for line in ahead]
+    title, *rest = brief_lines(done, findings, day, wrapped)
     blocks, _ = layout([Line(title, size=28, bold=True), *(Line(text) for text in rest)])
     date = day.strftime("%Y-%m-%d")
     receipt = write_page(

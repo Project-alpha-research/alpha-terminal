@@ -8,14 +8,15 @@ one setup. `event_days` reads what the market did around scheduled releases such
 `show_setup` draws the matches as small charts on a Notebook page. `when_trades` asks of a recorded
 run what was different at entry when its trades won or lost. `confirm_setup` comes before all of
 them: it shows what a rule of named conditions marks and just misses, with the outcome hidden.
-`eye_test` shows pairs of charts of a setup without name or date, and the owner picks the better
-one.
+`answer_setup` keeps the owner's yes and no to those pictures. `eye_test` shows pairs of charts of a
+setup without name or date, and the owner picks the better one.
 """
 
 from __future__ import annotations
 
 from alpha_terminal.setup_lab.compare import compare_setup
 from alpha_terminal.setup_lab.confirm import confirm_setup
+from alpha_terminal.setup_lab.confirm_answers import answer_setup
 from alpha_terminal.setup_lab.events import event_days
 from alpha_terminal.setup_lab.eye import eye_test
 from alpha_terminal.setup_lab.load import SetupLabError, load_bars
@@ -30,6 +31,7 @@ from alpha_terminal.setup_lab.when_trades import when_trades
 __all__ = [
     "SetupLabError",
     "SetupLabResult",
+    "answer_setup",
     "compare_setup",
     "confirm_setup",
     "event_days",
