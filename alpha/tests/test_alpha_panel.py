@@ -17,7 +17,7 @@ from pathlib import Path
 import alpha_terminal
 import lse_terminal
 import pytest
-from alpha_terminal import context, kept, setup_lab, sizing
+from alpha_terminal import context, follow, kept, setup_lab, sizing
 from alpha_terminal.alpha_panel import ToolsError, load_tools, tool_lines, write_guards
 from alpha_terminal.cli import main
 from alpha_terminal.ideas import card, find, saved
@@ -34,6 +34,8 @@ RUN = "/api/alpha/system/run"
 NO_ENTRY = {
     "kept_on": "puts kept values on bars inside a rule; kept_since is what the owner asks for",
     "known_names": "the names known_on takes; the entry Outside data lists them",
+    "saved_idea": "one saved idea as data; follow reads it",
+    "update_follows": "the daily scan calls it",
     "write_page_again": "the idea card calls it after a change",
     "page_card": "the page of a saved idea calls it",
     "reason_lines": "the page of a saved idea calls it",
@@ -137,7 +139,7 @@ def finished_calls() -> set[tuple[str, str]]:
     """The module and the name of each finished call; classes are left out."""
     calls = {
         (package.__name__, name)
-        for package in (setup_lab, context, kept, sizing)
+        for package in (setup_lab, context, kept, sizing, follow)
         for name in package.__all__
         if not inspect.isclass(getattr(package, name))
     }

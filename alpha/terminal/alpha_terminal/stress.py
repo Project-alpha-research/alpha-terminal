@@ -31,8 +31,8 @@ from lse_terminal.backtest.contract import BacktestError, Trade
 from alpha_terminal.engine import ENGINE_VERSION
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.recorded import Recorded, RecordedError, load_run
-from alpha_terminal.engine.run_store import RunStoreError, load_data
 from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import call, current
 from alpha_terminal.engine.trials import look_key
 from alpha_terminal.reports.words import KIND_WORDS, NOT_DEFINED, day, market_parts, text_table
@@ -40,9 +40,6 @@ from alpha_terminal.reports.words import KIND_WORDS, NOT_DEFINED, day, market_pa
 COPIES = 50
 MAX_SETTINGS = 6  # two reruns each, so at most 12
 _PRICES = ["open", "high", "low", "close"]
-# The list of the look-ahead check: their reader of trades raises these on a bar or price it cannot
-# read, and `sys.exit()` in a script raises SystemExit, which their runner does not catch.
-_FAILURES = (BacktestError, ValueError, TypeError, KeyError, OverflowError, SystemExit)
 _RECORDER_LINE = "from alpha_terminal.stress import _Recorder; params = _Recorder(params)"
 _SEEN: ContextVar[dict] = ContextVar("alpha_stress_settings")
 _LATE = "it did not fit in the time"
@@ -108,8 +105,6 @@ class _Reruns:
     def __init__(self, rec: Recorded, deadline: float, clock: Callable[[], float]) -> None:
         row, self.script, self.files = rec.row, rec.script, rec.files
         self.bars = rec.bars.astype({name: "float64" for name in _PRICES})
-        for side in row["data"][1:]:  # the bars come first; `load_run` checks only them
-            load_data(side["sha256"])
         # The stored bars are already cut to the run's dates.
         kept = {k: v for k, v in row["options"].items() if k not in ("from", "to")}
         # The rate the run paid, not the option it sent: the default may have changed since.
@@ -137,7 +132,7 @@ class _Reruns:
                 result = (engine or AlphaEngine()).run(
                     script or self.script, fed, *self.market, options, self.files
                 )
-        except _FAILURES as error:
+        except FAILURES as error:
             named = "" if isinstance(error, BacktestError) else f"{type(error).__name__}: "
             late = self.clock() >= self.deadline
             return _Reading(problem=_LATE if late else _cut(f"{named}{error}", 80).rstrip("."))
@@ -369,7 +364,7 @@ def stress(
         reruns = _Reruns(load_run(run := row["run_index"]), deadline, clock)  # `run` may be 1.0
     except LedgerError as error:
         return str(error)
-    except (RecordedError, RunStoreError, KeyError) as error:  # KeyError: an old row, no hashes
+    except (RecordedError, KeyError) as error:  # KeyError: an old row, no hashes
         if "stored result" in str(error):
             return str(error)  # `load_run` opens the result too; the bars are not to blame for it
         return f"The stored script or bars of run {run} are missing or damaged: run the test again."
