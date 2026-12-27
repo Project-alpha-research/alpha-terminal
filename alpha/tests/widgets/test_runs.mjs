@@ -115,6 +115,13 @@ test('10i: an event days row is named', async () => {
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Event days');
 });
 
+test('10j: an eye test row is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 14, m_library: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Eye test');
+});
+
 test('20: a panel row is named', async () => {
   const one = tableOf([{ time: '2000-01-02', run: 1, kind: 5, m_panel_stock: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);

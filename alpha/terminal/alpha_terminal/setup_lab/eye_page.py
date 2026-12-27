@@ -55,6 +55,8 @@ def _answer(test_id: str, body: Answer) -> dict:
     of = len(key["pairs"])
     if not 1 <= body.pair <= of:
         raise HTTPException(422, f"The pair must be a number from 1 to {of}.")
+    if key.get("stopped"):
+        raise HTTPException(410, "This test was ended. Ask the assistant for your score.")
     return {"answered": answered(key), "of": of}
 
 

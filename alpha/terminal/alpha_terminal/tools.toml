@@ -308,6 +308,14 @@ prompt = "Test my eye on this setup, without names or dates: stocks after three 
 call = "alpha_terminal.setup_lab:eye_test"
 
 [[tool]]
+id = "eye-score"
+group = "Test it"
+name = "Eye test score"
+what = "Shows how your picks in an eye test did beside a coin and four simple rules on the same pairs."
+prompt = "How did my eye do on the pullback charts? Use eye_score from alpha_terminal.setup_lab."
+call = "alpha_terminal.setup_lab:eye_score"
+
+[[tool]]
 id = "setup-trade"
 group = "Test it"
 name = "Setup trade"
