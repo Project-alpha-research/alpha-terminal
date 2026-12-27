@@ -35,6 +35,14 @@ def ledger_path() -> Path:
     return state_dir() / "ledger" / "runs.jsonl"
 
 
+def market_key(symbol: str, timeframe: str) -> str:
+    """The key the tries are counted by.
+
+    SPY_LONG is SPY with older bars, so a look at either is a look at one market.
+    """
+    return f"{symbol.upper().removesuffix('_LONG')}|{timeframe}"
+
+
 def _unusable(path: Path, error: OSError) -> LedgerError:
     return LedgerError(
         f"The run ledger {path} cannot be used: {error}. No run is recorded until it can."

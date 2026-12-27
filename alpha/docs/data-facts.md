@@ -28,6 +28,28 @@ Counts of instruments per asset class:
 | commodity | 11 | candles |
 | volatility | 1 | candles |
 
+The bars library reads these groups each day. The counts are those of the catalogue on 2026-12-27:
+
+| Group | Markets | Chosen by |
+|---|---|---|
+| stocks | 300, and those on Home | money traded in a day, from the screener |
+| funds | 21, and those on Home (18 on the shipped list) | `research/funds.csv` |
+| coins | 54 of 56 | the whole catalogue, without USDC/USD and FDUSD/USD: they are made to stay at one dollar |
+| currency pairs | 54 | the whole catalogue; made of about 20 currencies |
+| futures | 31 of 33 | the whole catalogue, without MICRONASDAQ100.F and MICROSP500.F: small copies of two others |
+| commodities | 11 | the whole catalogue; a ranking needs 20 markets |
+
+- The groups after the stocks cost about 165 calls a day.
+- The catalogue comes in one call: `/api/instruments` with `provider=lse`, an empty `query` and
+  `all_current=true`.
+- A market that leaves the list is read once a week and keeps its file. The list of each day is
+  kept in our state folder under `lists`, from the first scan with this change on.
+
+## Futures
+
+- The names end in `.F` (`GOLD.F`). One series runs over many contracts. How LSE joins one contract
+  to the next is not known, so a jump at a change of contract can be in the returns.
+
 ## Survivors only
 
 - Well-known delisted US stocks and crypto pairs were probed and are absent.
@@ -47,6 +69,8 @@ Counts of instruments per asset class:
 - A daily bar is one UTC calendar day. It includes extended hours. Its timestamp is the bar open
   (00:00 UTC).
 - Stocks have weekend stub bars (some Saturdays carry a bar).
+- A Sunday bar of a currency, a future or a commodity is real trading: 10 Sunday bars in the newest
+  60 daily bars of each. An index and a volatility index have none.
 - The newest bar is still forming: its day has not ended.
 
 ## Long history on the owner's Mac
@@ -63,6 +87,27 @@ Data as `SPY_LONG`.
   the hours before and after.
 - Prices are adjusted for splits and leave dividends out.
 - All 29 names exist today (survivors only).
+
+## Coins that left
+
+These bars come from files on the owner's Mac, not from LSE. `coins()`
+(`alpha_terminal.research.coins`) shows what is in them, `load_coin("XMR")` gives the bars of one
+coin, and `wide_panel()` (`alpha_terminal.research.crypto_wide`) gives all coins at once.
+
+- 10,653 monthly tables of daily bars, pairs against USDT on Binance, 17 August 2017 to 31 October
+  2026. Only pairs that began by August 2020: coins born later are missing. There are no updates.
+- The first call joins them into `bars/crypto-wide.parquet` in the state folder (12 seconds, 8 MB).
+  Later calls take 0.3 seconds.
+- 140 coins: 87 still trade, 52 left, 1 merged (OCEAN went into FET, which already traded).
+- 20 pairs got a new name (LEND to AAVE, MATIC to POL). Each is one column with the new pair, with
+  the old prices in the new unit, so no coin counts twice. Seven of these coins left later too:
+  COMBO, FIRO, HIFI, OOKI, REI, STMX and VIC.
+- Some coins changed their unit under one name (COCOS, DREP, STRAX). Their older prices are in the
+  new unit.
+- LUNA before and after May 2022 are two coins. `LUNA-OLD` ends on 13 May 2022 after losing nearly
+  everything.
+- "Left" is not "dead": Monero left Binance and still trades elsewhere.
+- A day without a bar is empty in the panel and left out by `load_coin`; it is never filled.
 
 ## Outside data on the owner's Mac
 
@@ -137,7 +182,7 @@ The data hash of a ledger row covers the bars only. The notes of the test name t
 ## Rules that follow
 
 - Drop the newest bar: it is still forming.
-- Drop weekend stub bars for stocks.
+- Drop weekend stub bars for stocks and ETFs only. Every other class keeps its weekend bars.
 - State the UTC-day definition beside any daily reading.
 - Label every stock universe "survivors only".
 - Never use current-only screener fields in a test.

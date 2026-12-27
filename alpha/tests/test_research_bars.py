@@ -19,7 +19,7 @@ from alpha_terminal.cli import main
 from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home.bars import Pacer, clean_daily_bars, fetch_daily_bars
 from alpha_terminal.home.scan import scan
-from alpha_terminal.home.universe import Market
+from alpha_terminal.home.universe import Market, shipped_markets
 from alpha_terminal.launcher import build_app
 from alpha_terminal.research import universe as research_universe
 from alpha_terminal.research.bars_store import (
@@ -50,6 +50,13 @@ def rows_on(days) -> list[list[float]]:
 STOCK = rows_on([*STOCK_DAYS, "2026-12-05", "2026-12-08"])
 COIN = rows_on([*COIN_DAYS, "2026-12-08"])
 BARS = {"A": STOCK, "B": STOCK, "C": COIN}
+# The funds we ship come after the stocks on every list, then these two of LSE's catalogue.
+FUNDS = shipped_markets(Path(research_universe.__file__).with_name("funds.csv"))
+CATALOGUE = [
+    {"symbol": "EUR/USD", "name": "Euro", "category": "Forex", "live": True},
+    {"symbol": "GOLD.F", "name": "Gold", "category": "Futures", "live": True},
+]
+NEW_GROUPS = [*FUNDS, Market("EUR/USD", "forex"), Market("GOLD.F", "futures")]
 
 
 def terminal(
@@ -57,7 +64,8 @@ def terminal(
     screener: object = None,
     real: TestClient | None = None,
 ) -> tuple[TerminalApi, list[str]]:
-    """Answers candles (and the screener, when given) itself; the rest goes to the real app."""
+    """Answers candles, the whole catalogue (and the screener, when given) itself; the rest goes
+    to the real app."""
     asked: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -76,6 +84,8 @@ def terminal(
             if isinstance(screener, int):
                 return httpx.Response(screener, json={"detail": "no key"})
             return httpx.Response(200, content=json.dumps({"data": screener}))
+        if request.url.params.get("all_current"):
+            return httpx.Response(200, json=CATALOGUE)
         assert real is not None
         passed = real.request(
             request.method,
@@ -146,14 +156,14 @@ def test_the_research_list_is_home_then_the_most_traded_us_stocks(
 
     markets, notes = research_markets(api, home)
 
-    assert markets == [*home, Market("X", "stock"), Market("Y", "stock")]
+    assert markets == [*home, Market("X", "stock"), Market("Y", "stock"), *NEW_GROUPS]
     assert notes == []
 
 
-def test_a_refused_screener_leaves_the_home_list_and_a_dead_terminal_stops() -> None:
+def test_a_refused_screener_leaves_the_other_groups_and_a_dead_terminal_stops() -> None:
     api, _ = terminal({}, 409)
     markets, notes = research_markets(api, (A, C))
-    assert markets == [A, C]
+    assert markets == [A, C, *NEW_GROUPS]
     (sentence,) = notes
     assert sentence.startswith("The screener gave no list (")
 
@@ -182,6 +192,8 @@ def test_refresh_stores_the_cleaned_bars_and_their_index(state: Path) -> None:
         "last": "2026-12-07",
         "refreshed_at": "2026-12-08",
         "findings": 0,
+        "listed": "2026-12-08",
+        "ended": "",
     }
     assert listed[2]["rows"] == 330
 
@@ -300,12 +312,13 @@ def test_old_rows_stay_and_damage_is_said_plainly(state: Path) -> None:
     assert library_frame() is None
     assert load_panel().close.empty
     fill([A])
-    old_file, old_rows = (state / "bars" / "A.csv.gz").read_bytes(), index()
+    old_file, (old_row,) = (state / "bars" / "A.csv.gz").read_bytes(), index()
 
     summary, _ = fill([A], {"A": 404}, today=NEXT_DAY)
 
     assert list(summary.failed) == ["A"]
-    assert ((state / "bars" / "A.csv.gz").read_bytes(), index()) == (old_file, old_rows)
+    assert (state / "bars" / "A.csv.gz").read_bytes() == old_file
+    assert index() == [{**old_row, "listed": "2026-12-09"}]
     (state / "bars" / "A.csv.gz").write_bytes(b"not gzip")
     with pytest.raises(BarsStoreError, match="bars file for A cannot be read"):
         load_panel()
@@ -352,11 +365,12 @@ def test_a_scan_fills_the_library_and_leaves_home_as_it_was(http: TestClient, st
         return [(t.name, t.rows, t.columns, t.last) for t in tables.values()]
 
     assert home(report.tables) == home(without.tables)
-    assert len(asked) == 42
-    assert len(set(asked)) == 42
-    assert len(report.library.written) == 42
+    # 40 Home markets, 2 stocks of the screener, 21 funds and 2 markets of the catalogue.
+    assert len(asked) == 65
+    assert len(set(asked)) == 65
+    assert len(report.library.written) == 65
     (row,) = api.get("/api/data/alpha_bars_library/rows")["rows"]
-    assert (row["markets"], row["time"][:10]) == (42, "2026-12-07")
+    assert (row["markets"], row["time"][:10]) == (65, "2026-12-07")
 
 
 @pytest.fixture()
@@ -371,13 +385,14 @@ def in_process(http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch) -
             return NOW
 
     monkeypatch.setattr(scan_module, "datetime", Frozen)
+    monkeypatch.setattr(scan_module, "Pacer", quiet)  # the real one waits minutes here
 
 
 def test_the_command_says_what_the_library_holds(in_process: None, capsys) -> None:
     assert main(["scan"]) == 0
     out = capsys.readouterr().out
     assert out.count(UNIVERSE_NOTE) == 1
-    assert out.count("Bars library: wrote 40 markets") == 1
+    assert out.count("Bars library: wrote 63 markets") == 1
     assert "The screener gave no list (" in out
 
 

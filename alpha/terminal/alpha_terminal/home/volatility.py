@@ -6,7 +6,7 @@ implied volatility (that is per option chain at LSE, not per market) and not a f
 
 Why it is built this way: a bare volatility figure says little, since markets differ in how much
 they swing. The percentile asks the useful question: is this market calm or wild for itself? Each
-market is read on its own closes and its own year (252 or 365 bars), never against another class,
+market is read on its own closes and its own year (`bars_per_year`), never against another class,
 and the percentile waits for a full year of volatility values before it answers. The state words
 are fixed edges on the percentile, a way to read the number, not a rule that blocks anything.
 

@@ -13,7 +13,7 @@ import pytest
 from alpha_terminal import files
 from alpha_terminal.engine.ledger import LedgerError, append_row, ledger_path, read_rows
 from alpha_terminal.files import locked, write_whole
-from alpha_terminal.ideas import find, saved
+from alpha_terminal.ideas import saved, tried
 from alpha_terminal.ideas.records import RecordsError, append_note, notes_path
 from alpha_terminal.reports import write
 
@@ -96,9 +96,9 @@ STORES: dict[str, tuple[Callable[[Path], Path], Callable[[], object], type[Excep
     "ledger-read": (lambda _: ledger_path(), read_rows, LedgerError),
     "notes": (lambda _: notes_path("cards"), lambda: append_note("cards", {}), RecordsError),
     "tried": (
-        lambda state: state / find.NOTES_FILE,
-        lambda: find._note_runs("an-idea", [1]),
-        find.IdeaNotesError,
+        lambda state: state / tried.NOTES_FILE,
+        lambda: tried.note_runs("an-idea", [1]),
+        tried.IdeaNotesError,
     ),
     "saved": (
         lambda state: state / "saved-ideas.json",
