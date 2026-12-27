@@ -447,3 +447,35 @@ def test_the_saved_ideas_are_a_printable_table(client: TestClient, api: Terminal
     assert one[:-1] == ["One", "SPY", "1d", "Backtest", str(run)]
     assert two[:-1] == ["Two", "SPY", "1d", "Setup", "Lab", str(run + 1)]
     assert datetime.strptime(one[-1], "%Y-%m-%d")
+
+
+def test_many_saved_ideas_keep_the_newest_and_count_the_rest(state: Path) -> None:
+    first = datetime(2024, 1, 1)
+    ideas = [
+        {
+            "id": f"saved-{number}",
+            "name": f"Idea {number:03}",
+            "why": "",
+            "run": number + 1,
+            "kind": "run",
+            "symbol": "SPY",
+            "timeframe": "1d",
+            "saved_at": (first + timedelta(days=number)).isoformat(),
+        }
+        for number in range(200)
+    ]
+    # The first idea was saved again last, so it is the newest.
+    ideas[0]["saved_at"] = (first + timedelta(days=200)).isoformat()
+    state.mkdir(exist_ok=True)
+    (state / "saved-ideas.json").write_text(json.dumps(ideas))
+
+    text = saved_ideas()
+
+    assert len(text) < 3000
+    _, *rows, last = text.split("\n")
+    names = [row[:8] for row in rows]
+    hidden = 200 - len(rows)
+    assert 0 < hidden < 200
+    # The order of the file stays: the idea saved again first, then the newest of the others.
+    assert names == ["Idea 000", *(f"Idea {number:03}" for number in range(hidden + 1, 200))]
+    assert last == f"{hidden} older saved ideas are not shown."
