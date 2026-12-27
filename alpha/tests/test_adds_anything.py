@@ -21,6 +21,7 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS, KIND_WORDS
 from alpha_terminal.research import panel_test as panel_module
 from alpha_terminal.research.adds_anything import adds_anything
 from alpha_terminal.research.panel_test import PanelTestError, panel_test
+from scipy.stats import spearmanr
 
 # Run by its path: a test file is not a module that another one can import.
 made = runpy.run_path(str(Path(__file__).with_name("test_two_factors.py")))["made"]
@@ -115,6 +116,43 @@ def test_a_copy_leaves_nothing_and_changes_nothing() -> None:
     assert rows["Old alone"] == rows["New alone"] == rows["Both averaged"]
     assert rows["New without old"][-1] == "0"
     assert "correlation of the two is 1.00." in text
+
+
+def test_what_both_averaged_would_change_is_the_figure_worked_out_by_hand() -> None:
+    new, old, opened = made(1, own=0.002)
+    found = ask(known(new), known(old), opened)
+    opens = opened.to_numpy()
+    # Whole places and not shares of 1: equal sums stay equal, and the stable sort orders them.
+    places = {"old": old.rank(axis=1).to_numpy()}
+    places["both"] = places["old"] + new.rank(axis=1).to_numpy()
+    held: dict[str, set[int]] = {"old": set(), "both": set()}
+    differences = []
+    for day in range(0, 994, 5):
+        gains = opens[day + 6] / opens[day + 1] - 1
+        net = {}
+        for which, place in places.items():
+            top = np.argsort(place[day], kind="stable")[-20:]
+            replaced = len(set(top) - held[which]) / 20
+            held[which] = set(top)
+            net[which] = gains[top].mean() - 0.002 * replaced  # 0.1% to sell and 0.1% to buy
+        differences.append(net["both"] - net["old"])
+    # The made-up panel has a bar on every day of the calendar; periods of 5 days, in percent.
+    expected = np.mean(differences) * 365.25 / 5 * 100
+    change = found.data["change"]
+    assert change["n"] == len(differences) == 199
+    assert change["mean"] == pytest.approx(expected)
+    assert 0 < change["low"] < expected < change["high"]
+    said = re.search(r"alone, (\S+)% a year, 95% range (\S+)% to (\S+)% ", str(found))
+    assert said
+    assert said.groups() == tuple(f"{change[key]:.1f}" for key in ("mean", "low", "high"))
+
+
+def test_how_alike_is_the_middle_daily_correlation_of_the_two() -> None:
+    new, old, opened = made(1, own=0.002)
+    expected = np.median([spearmanr(new.loc[day], old.loc[day]).statistic for day in new.index])
+    assert 0.6 < expected < 0.8
+    text = str(ask(known(new), known(old), opened))
+    assert f"correlation of the two is {expected:.2f}." in text
 
 
 def test_the_ranking_turned_round_is_named_and_its_average_is_no_rule() -> None:
@@ -231,6 +269,16 @@ def test_a_ranking_with_its_own_panel_test_counts_once(horizon: int, variants: i
     row = read_rows()[-1]
     assert (row["variants"], len(row["variant_sharpes"])) == (variants, variants)
     assert found.data["tries"] == 1 + variants
+
+
+def test_the_sharpe_of_each_ranking_is_the_one_of_its_own_panel_test() -> None:
+    new, old, opened = made(1, own=0.002)
+    ask(known(new), known(old), opened)
+    for factor, name in ((new, "the new"), (old, "the old")):
+        panel_test(known(factor), name=name, panel=panel_of(opened))
+    row, *own = read_rows()
+    # Both averaged comes first and has no panel test of its own.
+    assert row["variant_sharpes"][1:] == pytest.approx([each["variant_sharpes"][0] for each in own])
 
 
 def test_an_error_of_the_panel_test_counted_nothing() -> None:
