@@ -27,7 +27,6 @@ BEFORE, AFTER = 40, 20  # bars drawn on each side of the match
 NEWEST, EXTREMES = 12, 3
 WIDTH, HEIGHT = 360, 260  # one chart, in the page's own units
 LEFT, RIGHT, TOP, BOTTOM = 8, 352, 28, 200  # the part of a chart that holds the candles
-SLOT = (RIGHT - LEFT) / (BEFORE + 1 + AFTER)
 COLUMNS, GAP, MARGIN = 3, 16, 40
 PAGE_WIDTH = COLUMNS * (WIDTH + GAP) - GAP
 WRAP = 125  # characters of the table's font that fit in the page's width
@@ -50,10 +49,11 @@ def _band(kind: str, x: float, width: float, colour: str) -> str:
     )
 
 
-def _plot(df: pd.DataFrame, match: int) -> list[str]:
+def _plot(df: pd.DataFrame, match: int, before: int, after: int) -> list[str]:
     """The candles around the match, which has the same place in each chart, also near an end."""
-    first = max(0, match - BEFORE)
-    bars = df.iloc[first : match + AFTER + 1]
+    first = max(0, match - before)
+    bars = df.iloc[first : match + after + 1]
+    slot = (RIGHT - LEFT) / (before + 1 + after)
     opened, closed = bars["open"].to_numpy(float), bars["close"].to_numpy(float)
     body_low, body_high = np.minimum(opened, closed), np.maximum(opened, closed)
     # A missing high or low leaves the body without a wick, and the other bars keep their scale.
@@ -65,21 +65,21 @@ def _plot(df: pd.DataFrame, match: int) -> list[str]:
         return BOTTOM - (BOTTOM - TOP) * (price - bottom) / span
 
     def left(bar: int) -> float:
-        return LEFT + SLOT * (bar - match + BEFORE)
+        return LEFT + slot * (bar - match + before)
 
-    drawn = [_band("match", left(match), SLOT, "#fdba74")]
-    has_entry = match + 1 < len(df)
+    drawn = [_band("match", left(match), slot, "#fdba74")]
+    has_entry = after > 0 and match + 1 < len(df)
     if has_entry:
         drawn.append(_band("after", left(match + 1), RIGHT - left(match + 1), "#e8f1fd"))
         drawn.append(_text(RIGHT - 2, TOP - 4, "after the match", 'text-anchor="end" fill="#555"'))
     for i in range(len(bars)):
         x, top = left(first + i), height(body_high[i])
         colour = "#15803d" if closed[i] >= opened[i] else "#b91c1c"
-        middle = x + SLOT / 2
+        middle = x + slot / 2
         drawn.append(
             f'<path d="M{middle:.1f} {height(highs[i]):.1f}V{height(lows[i]):.1f}" '
             f'stroke="{colour}"/>'
-            f'<rect class="body" x="{x + 0.8:.1f}" y="{top:.1f}" width="{SLOT - 1.6:.1f}" '
+            f'<rect class="body" x="{x + 0.8:.1f}" y="{top:.1f}" width="{slot - 1.6:.1f}" '
             f'height="{max(height(body_low[i]) - top, 0.8):.1f}" fill="{colour}"/>'
         )
     if has_entry:
@@ -91,10 +91,22 @@ def _plot(df: pd.DataFrame, match: int) -> list[str]:
     return drawn
 
 
-def _chart(
-    df: pd.DataFrame, match: int, title: str, returns: dict[int, dict[int, float]], after: str
+def chart(
+    df: pd.DataFrame, match: int, label: list[str], *, before: int = BEFORE, after: int = AFTER
 ) -> str:
-    """One match as a whole SVG text, with its date, its entry and its returns under it."""
+    """One match as a whole SVG text; `label` holds the text elements around the candles."""
+    body = [*_plot(df, match, before, after), *label]
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" '
+        f'viewBox="0 0 {WIDTH} {HEIGHT}" font-family="sans-serif" font-size="11">'
+        f'<rect width="{WIDTH}" height="{HEIGHT}" fill="#fff"/>{"".join(body)}</svg>'
+    )
+
+
+def _label(
+    df: pd.DataFrame, match: int, title: str, returns: dict[int, dict[int, float]], after: str
+) -> list[str]:
+    """The title of a chart, and under it the match's date, its entry and its returns."""
     if match + 1 < len(df):
         entry = f"entry: {df['open'].iloc[match + 1]:.7g}, the next open"
     else:
@@ -104,20 +116,14 @@ def _chart(
         for h, own in returns.items()
     )
     short = title if len(title) <= TITLE_CHARS else title[: TITLE_CHARS - 1] + "…"
-    body = [
+    return [
         _text(LEFT, 14, short, 'font-weight="bold"'),
-        *_plot(df, match),
         _text(LEFT, 218, day_text(int(df["ts"].iloc[match])), 'font-weight="bold"'),
         _text(RIGHT, 218, after, 'text-anchor="end"'),
         _text(LEFT, 235, entry),
         _text(LEFT, 252, five),
         _text(WIDTH / 2, 252, twenty),
     ]
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" '
-        f'viewBox="0 0 {WIDTH} {HEIGHT}" font-family="sans-serif" font-size="11">'
-        f'<rect width="{WIDTH}" height="{HEIGHT}" fill="#fff"/>{"".join(body)}</svg>'
-    )
 
 
 def _rows(matches: list[int], after_twenty: dict[int, float]) -> list[tuple[str, list[int]]]:
@@ -145,6 +151,7 @@ def _document(
         usable = forward_returns(df, data["warmup"], horizon, pct)
         complete, own = complete_returns(matches, usable, len(df), horizon)
         returns[horizon] = dict(zip(complete.tolist(), own.tolist(), strict=True))
+    costs = "after costs" if pct > 0 else "not after costs"
     wrapped = "\n".join(textwrap.fill(line, WRAP) for line in table.split("\n"))
     lines = [Line(wrapped, size=14, mono=True), Line(LEGEND)]
     blocks, y = layout(lines, w=PAGE_WIDTH)
@@ -156,7 +163,7 @@ def _document(
         blocks += head
         for place, match in enumerate(chosen):
             row, column = divmod(place, COLUMNS)
-            svg = _chart(df, match, title, returns, "after costs" if pct > 0 else "not after costs")
+            svg = chart(df, match, _label(df, match, title, returns, costs))
             blocks.append(
                 {
                     "id": f"b{len(blocks) + 1}",
