@@ -26,7 +26,7 @@ from alpha_terminal.setup_lab.study import (
     SetupLabResult,
     forward_returns,
     horizon_figures,
-    look_identity,
+    look_key,
     lookahead_facts,
     read_matches,
     record,
@@ -207,5 +207,6 @@ def trade_setup(
     data["notes"] += [*data_flags(df, spans)[1], *_facts(data)]
     if sentence := dividend_note(symbol, df):
         data["notes"].append(sentence)
-    record("setup_trade", data, 1, exits, look_identity(df, data, exits), source="setup_lab")
+    key = look_key(df, [symbol, data["match_bars"], exits, pct, warmup, seed])
+    record("setup_trade", data, 1, exits, key, source="setup_lab")
     return SetupLabResult(text=render_trade(data), data=data)

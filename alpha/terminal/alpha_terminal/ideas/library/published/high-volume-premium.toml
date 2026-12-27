@@ -18,3 +18,17 @@ year = 2001
 title = "The high-volume return premium"
 venue = "Journal of Finance 56(3)"
 url = "https://doi.org/10.1111/0022-1082.00349"
+
+[run]
+rule = "The setup is a day whose volume is one of the 5 largest of the last 50 days, that day included. Read the return of the next 20 days."
+differs = "The paper ranks many stocks against each other; our version reads one market at a time."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "Daily volume is held for each market we hold bars for."
+markets = ["SPY"]
+warmup = 50
+horizon = 20
+code = '''
+def rule(df):
+    return df["volume"].rolling(50).rank(ascending=False, method="max") <= 5
+'''

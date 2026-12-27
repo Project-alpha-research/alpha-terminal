@@ -80,8 +80,15 @@ test('10d: a setup scan row is named', async () => {
   assert.deepEqual([row.kind, row.market], ['Setup scan', 'LIBRARY']);
 });
 
-test('10e: a setup trade row is named', async () => {
+test('10e: a when-it-works row is named', async () => {
   const one = tableOf([{ time: '2000-01-02', run: 1, kind: 8, m_spy: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'When it works');
+});
+
+test('10f: a setup trade row is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 9, m_spy: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
   assert.equal(error, null);
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Setup trade');

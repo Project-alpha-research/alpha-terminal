@@ -33,6 +33,7 @@ KIND_WORDS = {
     "setup_lab": "Setup Lab",
     "setup_scan": "Setup scan",
     "stress": "Harder look",
+    "when_it_works": "When it works",
     "setup_trade": "Setup trade",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."

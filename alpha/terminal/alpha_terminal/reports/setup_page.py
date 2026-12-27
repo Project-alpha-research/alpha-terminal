@@ -1,8 +1,8 @@
 """The page of a saved Setup Lab idea, built from its ledger row.
 
 Why it is built this way: a Setup Lab run is no strategy with trades, so it has no equity line and
-none of the engine's readings; its page shows what the run printed, as tables. It is drawn from the
-row alone, so it needs no rerun and cannot differ from the recorded look.
+none of the engine's readings; its page shows what the run printed, as tables. Its figures are drawn
+from the row alone, so it needs no rerun and cannot differ from the recorded look.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from alpha_terminal.notebook import Line, layout
+from alpha_terminal.reports.page import idea_lines
 from alpha_terminal.reports.words import SAVED_RUN, SPLIT_NOTE, error_line, run_line, text_table
 from alpha_terminal.setup_lab.report import (
     costs_line,
@@ -71,11 +72,15 @@ def _results(row: Mapping) -> list[Line]:
     ]
 
 
-def setup_document(name: str, row: Mapping, code: str, remarks: Sequence[str]) -> list[dict]:
-    """`code` is the rule text the owner's idea was saved with; `remarks` are about the saving."""
+def setup_document(
+    name: str, row: Mapping, code: str, remarks: Sequence[str], stated: Sequence[str]
+) -> list[dict]:
+    """`code` is the rule text the owner's idea was saved with; `remarks` are about the saving, and
+    `stated` are the lines of the idea's card."""
     costs, failure = row["costs"], error_line(row)
     lines = [
         Line(name, 28, bold=True),
+        *idea_lines(stated),
         Line(run_line(row, SAVED_RUN)),
         Line(market_line(row)),
         Line(costs_line(costs["pct"], costs["from"])),
