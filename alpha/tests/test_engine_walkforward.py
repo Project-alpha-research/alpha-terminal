@@ -203,10 +203,10 @@ def test_the_test_slices_are_slices_of_the_run_the_script_makes_alone(
         start, end = fold["testStart"], fold["testEnd"]
         joined.extend(returns[start - 1 : end])
         assert fold["oosNetProfit"] == pytest.approx(
-            100000 * (eq[end] / eq[start - 1] - 1), rel=1e-9
+            100000 * (eq[end] / eq[start - 1] - 1), rel=1e-12
         )
         assert fold["trainNetProfit"] == pytest.approx(
-            100000 * (eq[fold["trainEnd"]] / eq[fold["trainStart"] - 1] - 1), rel=1e-9
+            100000 * (eq[fold["trainEnd"]] / eq[fold["trainStart"] - 1] - 1), rel=1e-12
         )
     assert len(got["folds"]) == 4
     assert got["alphaOosSharpe"] == pytest.approx(reading(joined) * math.sqrt(per_year), rel=1e-12)
@@ -425,7 +425,7 @@ def test_a_script_that_shortens_its_frame_is_read_on_the_windows_bars(walk400) -
         start, end = fold["testStart"], fold["testEnd"]
         before = at(alone.equity_curve, window[start - 1])
         net = 100000 * (at(alone.equity_curve, window[end]) / before - 1)
-        assert fold["oosNetProfit"] == pytest.approx(net, rel=1e-9)
+        assert fold["oosNetProfit"] == pytest.approx(net, rel=1e-12)
         entered = sum(
             start <= bisect.bisect_left(window, stamps[accounting._bars(t)[0]]) <= end
             for t in alone.trades
