@@ -9,12 +9,15 @@ ideas that have nothing to do with each other give n.
 Why it is built this way: only days on which every idea has data can compare them. A return of
 another day (a weekend of a coin beside a stock) is compounded into the next common day, so it is
 not lost. Nothing is run again: the returns are those the runs stored, or those the daily scan
-wrote for the followed ideas. So the call is a reading and adds no row to the ledger.
+wrote for the followed ideas. So the call is a reading and adds no row to the ledger. The table
+grows with the square of the number of ideas, so the text shows what fits, says how much it does
+not show, and `data` holds the rest.
 """
 
 from __future__ import annotations
 
 import math
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from functools import reduce
@@ -32,7 +35,7 @@ from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.ideas import KINDS
 from alpha_terminal.reports.words import KIND_WORDS, NOT_DEFINED, market_parts
-from alpha_terminal.text import Reading, day, table
+from alpha_terminal.text import MAX_TEXT, Reading, cut, day, fit, table
 
 DAY = 86400
 FEW_DAYS = 60
@@ -43,6 +46,11 @@ OPPOSITE = (
     "but they cancel each other."
 )
 CARRIED = "A return between two common days is counted on the next common day."
+NAME = 30  # characters of a name in the text; `data` holds the whole name
+SAID = 600  # characters for the lines on what was left out
+FIRST_PAIRS = 3  # the pairs that lost together most often stay longer than the ideas do
+# More than these can never fit in the text, and `fit` would try them one by one.
+MOST_IDEAS, MOST_PAIRS = 20, MAX_TEXT // 50
 
 
 class _LeftOut(ValueError):
@@ -53,6 +61,7 @@ class _LeftOut(ValueError):
 class _Idea:
     name: str
     about: str  # the run, the market, the commission and what must be said beside them
+    doubts: tuple[str, ...]  # what `about` says against the figures
     pct: float  # the commission a side
     days: np.ndarray  # the UTC day number of each return, rising; a day may come more than once
     returns: np.ndarray
@@ -84,11 +93,11 @@ def _stored(name: str, run: int) -> _Idea:
     pct = float((row.get("costs") or {}).get("pct") or 0.0)
     market = " ".join(market_parts(row)).strip()
     known = "" if name == f"run {run}" else f"run {run}, "
-    said = [f"{known}{market}, {cost_words(pct)}.", *warnings_of(row)]
-    if kind == "walkforward":
-        said.append(BEST_SETTINGS)
+    doubts = (*warnings_of(row), *([BEST_SETTINGS] if kind == "walkforward" else []))
+    about = " ".join([f"{known}{market}, {cost_words(pct)}.", *doubts])
     days = np.array(result["ts"], dtype="int64") // DAY
-    return _Idea(name, " ".join(said), pct, days, np.array(result["returns"], dtype="float64"))
+    returns = np.array(result["returns"], dtype="float64")
+    return _Idea(name, about, doubts, pct, days, returns)
 
 
 def _paper(rows: Sequence[Mapping], plan: Mapping) -> _Idea:
@@ -103,7 +112,8 @@ def _paper(rows: Sequence[Mapping], plan: Mapping) -> _Idea:
         f"{cost_words(pct)}."
     )
     days = np.array(list(seen), dtype="datetime64[D]").astype("int64")
-    return _Idea(plan["name"], about, pct, days, np.array([value.ret for value in seen.values()]))
+    returns = np.array([value.ret for value in seen.values()])
+    return _Idea(plan["name"], about, (), pct, days, returns)
 
 
 def _recorded_ideas(runs: Sequence[int] | None) -> tuple[list[_Idea], list[str]]:
@@ -117,7 +127,7 @@ def _recorded_ideas(runs: Sequence[int] | None) -> tuple[list[_Idea], list[str]]
         try:
             ideas.append(_stored(name, run))
         except (_LeftOut, RecordedError, RunStoreError) as error:
-            left_out.append(f"Left out: {name}: {error}")
+            left_out.append(f"Left out: {cut(name, NAME)}: {error}")
     return ideas, left_out
 
 
@@ -138,7 +148,7 @@ def _paper_ideas(runs: Sequence[int] | None) -> tuple[list[_Idea], list[str]]:
         try:
             ideas.append(_paper(rows, plan))
         except _LeftOut as error:
-            said.append(f"Left out: {plan['name']}: {error}")
+            said.append(f"Left out: {cut(plan['name'], NAME)}: {error}")
     return ideas, said
 
 
@@ -179,7 +189,12 @@ def _compare(ideas: Sequence[_Idea], common: np.ndarray) -> dict:
     return {
         "common_days": len(common),
         "ideas": [
-            {"name": idea.name, "commission_pct": idea.pct, **_figures(common, own)}
+            {
+                "name": idea.name,
+                "about": idea.about,
+                "commission_pct": idea.pct,
+                **_figures(common, own),
+            }
             for idea, own in zip(ideas, returns, strict=True)
         ],
         "correlations": [[None if np.isnan(c) else float(c) for c in row] for row in correlations],
@@ -201,24 +216,26 @@ def _shown(value: float | None, unit: str = "") -> str:
     return NOT_DEFINED if value is None else f"{value:,.2f}{unit}"
 
 
-def _correlation_table(data: Mapping) -> str:
-    rows = data["correlations"]
+def _correlation_table(data: Mapping, count: int) -> str:
+    """The correlations between the first `count` ideas."""
+    rows = [row[:count] for row in data["correlations"][:count]]
     numbers = [str(k) for k in range(1, len(rows) + 1)]
     return table(
         [["", *numbers]]
         + [
-            [f"{number} {idea['name']}", *map(_shown, row)]
-            for number, idea, row in zip(numbers, data["ideas"], rows, strict=True)
+            [f"{number} {cut(idea['name'], NAME)}", *map(_shown, row)]
+            for number, idea, row in zip(numbers, data["ideas"][:count], rows, strict=True)
         ]
     )
 
 
-def _figure_table(data: Mapping) -> str:
+def _figure_table(data: Mapping, count: int) -> str:
+    """The figures of the first `count` ideas and of the mix of all of them."""
     rows = [["", "a year", "volatility", "Sharpe", "deepest fall"]]
-    for row in [*data["ideas"], {"name": "Equal-weight mix", **data["mix"]}]:
+    for row in [*data["ideas"][:count], {"name": "Equal-weight mix", **data["mix"]}]:
         rows.append(
             [
-                row["name"],
+                cut(row["name"], NAME),
                 _shown(row["year_pct"], "%"),
                 _shown(row["volatility_pct"], "%"),
                 _shown(row["sharpe"]),
@@ -239,27 +256,73 @@ def _bets_lines(data: Mapping) -> list[str]:
     return lines
 
 
+def _said_lines(said: Sequence[str]) -> list[str]:
+    """What was left out and why; a long list is cut, and the rest is counted."""
+
+    def left_out(count: int) -> str:
+        return f"Lines like these that are not shown: {count}." if count else ""
+
+    return [fit([], said, [], left_out=left_out, limit=SAID)] if said else []
+
+
+def _not_shown(ideas: Sequence[_Idea], total: int, pairs: str) -> str:
+    """How much the text leaves away, with what must be said beside the figures of those ideas."""
+    if not ideas:
+        return f"Not shown to keep this short: {pairs}, which lost together no more often."
+    costs = [idea.pct for idea in ideas]
+    against = Counter(doubt for idea in ideas for doubt in idea.doubts)
+    if free := costs.count(0):
+        against[f"{cost_words(0)}."] = free
+    return " ".join(
+        [
+            f"Not shown to keep this short: {len(ideas)} of the {total} ideas and {pairs}. "
+            "These ideas count in the average, the mix and the separate bets. Their commission is "
+            f"{min(costs):.2f}% to {max(costs):.2f}% a side. To see them, choose runs with runs=.",
+            *(f"For {count} of these ideas: {doubt}" for doubt, count in against.items()),
+        ]
+    )
+
+
 def _text(ideas: Sequence[_Idea], said: Sequence[str], common: np.ndarray, data: Mapping) -> str:
     few = " (few common days)" if len(common) < FEW_DAYS else ""
-    lines = [
+    head = (
         f"{len(ideas)} ideas on {len(common):,} common days{few}, "
-        f"{day(int(common[0]) * DAY)} to {day(int(common[-1]) * DAY)}. {CARRIED}",
-        *(f"{number}. {idea.name}: {idea.about}" for number, idea in enumerate(ideas, start=1)),
-        *said,
-        "Correlation of the returns:",
-        _correlation_table(data),
-        f"Average correlation of the pairs: {_shown(data['average_correlation'])}.",
-        *(
-            f"{a} and {b}: both lost on {share * 100:.0f}% of the common days."
-            for a, b, share in data["both_lost"]
-        ),
-        "Each idea alone and the mix, over the common days. The mix is put back to equal parts "
-        "each common day, and that costs nothing here:",
-        _figure_table(data),
-        *_bets_lines(data),
-        SURVIVORS,
-    ]
-    return "\n".join(lines)
+        f"{day(int(common[0]) * DAY)} to {day(int(common[-1]) * DAY)}. {CARRIED}"
+    )
+    pairs = sorted(data["both_lost"], key=lambda pair: -pair[2])
+    # `fit` takes from the end: the other pairs go first, then the ideas, then the first pairs.
+    items = [*pairs[:FIRST_PAIRS], *ideas[:MOST_IDEAS], *pairs[FIRST_PAIRS:MOST_PAIRS]]
+
+    def split(shown: Sequence) -> tuple[list[_Idea], list[tuple]]:
+        own = [item for item in shown if isinstance(item, _Idea)]
+        return own, [item for item in shown if not isinstance(item, _Idea)]
+
+    def draw(shown: Sequence) -> list[str]:
+        own, lost = split(shown)
+        return [
+            *(f"{k}. {cut(idea.name, NAME)}: {idea.about}" for k, idea in enumerate(own, start=1)),
+            *_said_lines(said),
+            "Correlation of the returns:",
+            _correlation_table(data, len(own)),
+            f"Average correlation of the pairs: {_shown(data['average_correlation'])}.",
+            *(
+                f"{cut(a, NAME)} and {cut(b, NAME)}: both lost on {share * 100:.0f}% "
+                "of the common days."
+                for a, b, share in lost
+            ),
+            "Each idea alone and the mix, over the common days. The mix is put back to equal parts "
+            "each common day, and that costs nothing here:",
+            _figure_table(data, len(own)),
+        ]
+
+    def left_out(count: int) -> str:
+        own, lost = split(items[: len(items) - count])
+        if len(own) == len(ideas) and len(lost) == len(pairs):
+            return ""
+        hidden = f"{len(pairs) - len(lost)} of the {len(pairs)} pairs"
+        return _not_shown(ideas[len(own) :], len(ideas), hidden)
+
+    return fit([head], items, [*_bets_lines(data), SURVIVORS], left_out=left_out, draw=draw)
 
 
 def ideas_together(runs: Sequence[int] | None = None, *, paper: bool = False) -> Reading:
@@ -274,13 +337,13 @@ def ideas_together(runs: Sequence[int] | None = None, *, paper: bool = False) ->
     if len(ideas) < 2:
         kind = "followed ideas with days on paper" if paper else "ideas with daily returns"
         need = f"This needs at least two {kind}, and here the number is {len(ideas)}."
-        return Reading("\n".join([need, *said]), {})
+        return Reading("\n".join([need, *_said_lines(said)]), {"left_out": said})
     common = reduce(np.intersect1d, [idea.days for idea in ideas])
     if len(common) < 2:
         need = (
             "This needs at least two days on which every idea has data, and here the number is "
             f"{len(common)}; choose runs over the same years with runs=."
         )
-        return Reading("\n".join([need, *said]), {})
-    data = _compare(ideas, common)
+        return Reading("\n".join([need, *_said_lines(said)]), {"left_out": said})
+    data = {**_compare(ideas, common), "left_out": said}
     return Reading(_text(ideas, said, common, data), data)

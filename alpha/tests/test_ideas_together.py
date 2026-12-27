@@ -91,6 +91,13 @@ def test_the_mix_and_the_single_ideas_by_hand() -> None:
     assert found["ideas"][1]["worst_fall_pct"] == pytest.approx(10)
 
 
+def test_the_sharpe_a_year_by_hand() -> None:
+    found = ideas_together(runs=[run([0.1, 0.0, 0.2]), run([0.1, 0.0, 0.2])]).data
+    # Mean 0.1 over spread 0.1 is 1 a bar, times the square root of 365.25 bars a year.
+    assert found["ideas"][0]["sharpe"] == pytest.approx(19.1115, abs=1e-3)
+    assert found["mix"]["sharpe"] == pytest.approx(19.1115, abs=1e-3)
+
+
 def test_the_share_of_days_on_which_both_lost() -> None:
     a = run([-0.1, -0.1, 0.1, 0.1, 0.0, -0.1, 0.1, 0.1])
     b = run([-0.1, 0.1, -0.1, 0.1, -0.1, -0.2, 0.1, 0.1])
@@ -203,6 +210,56 @@ def test_the_saved_ideas_are_read_and_no_ledger_row_is_written(walk400: pd.DataF
     assert "Turn of the month and Dip: both lost on " in text
     assert "Left out: Three down: a run of the kind Setup Lab keeps no daily returns." in text
     assert ledger_path().read_bytes() == before
+
+
+# --- a text short enough to quote whole -----------------------------------------------------------
+
+
+def test_twenty_ideas_with_long_names_fit_and_say_what_is_not_shown() -> None:
+    api = TerminalApi(client=TestClient(build_app(), base_url="http://127.0.0.1"))
+    for k in range(20):
+        last = {"pct": 0, "labels": ["lookahead-suspected"]} if k == 19 else {}
+        number = run(noise(k, 80), **last)
+        save_idea(
+            f"{k} buys the dip after three down days {'x' * 60}",
+            run=number,
+            code="trades = []",
+            api=api,
+        )
+    found = ideas_together()
+    text = str(found)
+    assert len(text) < 3000
+    assert "20 ideas on 80 common days" in text
+    shown = len(re.findall(r"^\d+\. ", text, re.MULTILINE))
+    pairs = text.count(": both lost on ")
+    assert shown >= 5 and pairs >= 3
+    assert f"Not shown to keep this short: {20 - shown} of the 20 ideas" in text
+    assert f"and {190 - pairs} of the 190 pairs. " in text
+    # What must be said beside a figure is also said for the ideas that are not shown.
+    assert "For 1 of these ideas: commission 0, not after costs." in text
+    assert "For 1 of these ideas: Look-ahead suspected in this run" in text
+    assert f"Average correlation of the pairs: {found.data['average_correlation']:.2f}." in text
+    assert re.search(r"^Equal-weight mix +\S+% +\S+% +\S+ +\S+%$", text, re.MULTILINE)
+    assert f"These 20 ideas behave like about {found.data['bets']:.1f} separate bets." in text
+    assert [len(found.data[key]) for key in ("ideas", "correlations", "both_lost")] == [20, 20, 190]
+
+
+def test_the_pairs_that_lost_together_most_often_come_first() -> None:
+    a, b, c = (run(r) for r in ([-0.1, 0.1, 0.1], [0.1, -0.1, -0.2], [0.1, -0.1, 0.1]))
+    text = str(ideas_together(runs=[a, b, c]))
+    assert re.findall(r"both lost on (\d+)%", text) == ["33", "0", "0"]
+    assert "Not shown" not in text
+
+
+def test_many_left_out_ideas_are_counted_and_the_text_stays_short() -> None:
+    setups = [run([], kind="setup_lab", result_sha256=None) for _ in range(60)]
+    for good in ([], [run(noise(k, 80)) for k in range(10)]):
+        found = ideas_together(runs=[*good, *setups])
+        text = str(found)
+        assert len(text) < 3000
+        listed = text.count("Left out: ")
+        assert listed and f"Lines like these that are not shown: {60 - listed}." in text
+        assert len(found.data["left_out"]) == 60
 
 
 # --- the followed ideas ---------------------------------------------------------------------------
