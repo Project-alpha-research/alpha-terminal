@@ -44,6 +44,7 @@ from alpha_terminal.engine.runs_table import refresh_in_background
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.state import CallState, call, current, note
 from alpha_terminal.engine.stats import bars_readings, honest_stats, measured_bars_per_year
+from alpha_terminal.engine.stops import note_stops
 from alpha_terminal.engine.walkforward import sweep
 from alpha_terminal.text import minute
 
@@ -105,6 +106,7 @@ class AlphaEngine(PythonRunner):
 
     def _normalize(self, raw: list, df: pd.DataFrame) -> list[Trade]:
         trades = super()._normalize(raw, df)
+        note_stops(raw, trades, df)
         # `run` reads the count right after this call, in the same call state (never on `self`).
         current().fills_outside = check_fills(trades, df)
         return trades
