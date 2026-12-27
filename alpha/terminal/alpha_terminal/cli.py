@@ -105,6 +105,8 @@ def _scan(args: argparse.Namespace) -> int:
     api = TerminalApi(args.url)
     try:
         report = scan(api, brief=not args.no_brief, library=True)
+        # Read back, because the brief has a second page when the owner wrote on the first.
+        page = api.get(f"/api/notebooks/{report.brief_id}") if report.brief_id else None
     except (TerminalApiError, TableError, SeedError, BoardError, ScanError, BarsStoreError) as err:
         print(err, file=sys.stderr)
         return 1
@@ -123,8 +125,8 @@ def _scan(args: argparse.Namespace) -> int:
         print(UNIVERSE_NOTE)
     for sentence in [*report.skipped, *report.unwritten]:
         print(sentence)
-    if report.brief_id:
-        print(f"Wrote the daily brief: Home brief {report.tables['alpha_universe'].last}.")
+    if page is not None:
+        print(f"Wrote the daily brief: {page['name']}.")
     return 0
 
 
@@ -204,6 +206,18 @@ def _write_engine_row(app: FastAPI, state: EngineState) -> None:
         api.close()
 
 
+COMMANDS = {
+    "seed-home": _seed_home,
+    "seed-rules": _seed_rules,
+    "seed-library": _seed_library,
+    "add-shelf": _add_shelf,
+    "check-shelf": lambda _args: _check_shelf(),
+    "scan": _scan,
+    "runs-table": _runs_table,
+    "report": _report,
+}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="alpha-terminal", description="ALPHA Terminal: LSE Terminal with our defaults."
@@ -249,22 +263,16 @@ def main(argv: list[str] | None = None) -> int:
     report.add_argument("--idea", help="write only this idea, for example script-1a2b3c4d")
     report.add_argument("--url", default=default_url(), help="where the terminal answers")
     args = ap.parse_args(argv)
-    if args.command == "report":
-        return _report(args)
-    if args.command == "seed-home":
-        return _seed_home(args)
-    if args.command == "seed-rules":
-        return _seed_rules(args)
-    if args.command == "seed-library":
-        return _seed_library(args)
-    if args.command == "add-shelf":
-        return _add_shelf(args)
-    if args.command == "check-shelf":
-        return _check_shelf()
-    if args.command == "scan":
-        return _scan(args)
-    if args.command == "runs-table":
-        return _runs_table(args)
+    if args.command:
+        try:
+            return COMMANDS[args.command](args)
+        except OSError as err:
+            print(
+                f"ALPHA could not read or write a file: {err}. "
+                "Check the free disk space, then run the command again.",
+                file=sys.stderr,
+            )
+            return 1
 
     # The runs table is written from a thread of this process, which must reach this terminal.
     if not os.environ.get("ALPHA_TERMINAL_URL"):

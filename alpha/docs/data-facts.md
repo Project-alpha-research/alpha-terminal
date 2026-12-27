@@ -178,6 +178,8 @@ The data hash of a ledger row covers the bars only. The notes of the test name t
 - The economic calendar carries revised values (actual, consensus, forecast, previous, each with
   a revised field) and created and updated times.
 - The news wire answers with headlines, sources and times.
+  The daily scan keeps them, each story once, from its first run with this step on
+  (`kept_headlines`); old headlines cannot be fetched again.
 
 ## Rules that follow
 

@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from alpha_terminal.home.universe import ASSET_CLASSES, Market, shipped_markets
-from alpha_terminal.research.bars_store import listed
+from alpha_terminal.research.bars_store import listed, rows_or_copy
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 RESEARCH_STOCKS = 300
@@ -72,7 +72,8 @@ def research_markets(
 
 def _held(classes: Sequence[str]) -> list[Market]:
     """The markets of these classes on the newest list of the library."""
-    rows = [row for row in listed() if row.get("asset_class") in classes]
+    # A damaged index does not stop the scan here: the refresh comes next and writes it again.
+    rows = [row for row in listed(rows_or_copy()[0]) if row.get("asset_class") in classes]
     return [Market(row["symbol"], row["asset_class"]) for row in rows]
 
 

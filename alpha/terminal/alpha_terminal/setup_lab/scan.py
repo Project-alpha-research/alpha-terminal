@@ -19,12 +19,12 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
+from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research.bars_store import BarsStoreError, listed, stored_bars
 from alpha_terminal.setup_lab.controls import separate_matches
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import MAX_MARKETS, render_scan
 from alpha_terminal.setup_lab.study import (
-    RULE_ERRORS,
     Rule,
     SetupLabResult,
     answers,

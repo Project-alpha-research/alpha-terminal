@@ -12,12 +12,12 @@ the script.
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 import time
 from pathlib import Path
 
 from lse_terminal.engine.config import config_dir
+
+from alpha_terminal.files import write_whole
 
 KEEP = 500
 
@@ -47,13 +47,4 @@ def record_tested_run(
         "net_profit": net_profit,
         "ts": int(time.time()),
     }
-    kept = [first, *_read(path)][:KEEP]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tested-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w") as fh:
-            json.dump(kept, fh)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    write_whole(path, json.dumps([first, *_read(path)][:KEEP]).encode())

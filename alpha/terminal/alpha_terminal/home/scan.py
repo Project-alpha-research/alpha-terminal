@@ -35,7 +35,8 @@ from alpha_terminal.home.things import things_tables
 from alpha_terminal.home.trend import trend_tables
 from alpha_terminal.home.universe import Market, build_universe, universe_table
 from alpha_terminal.home.volatility import volatility_tables
-from alpha_terminal.kept.store import keep_rows
+from alpha_terminal.kept.headlines import keep_headlines
+from alpha_terminal.kept.store import keep_rows, rows_to_keep
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.research.bars_store import RefreshSummary, library_frame, refresh
 from alpha_terminal.research.universe import research_markets, screener_answer
@@ -100,7 +101,7 @@ def _fill_library(
     now: datetime,
     pacer: Pacer,
 ) -> tuple[RefreshSummary | None, list[str]]:
-    """Keep the screener's day and the research bars on disk; leave Home the one row it draws."""
+    """Keep the screener's day, the headlines and the research bars; leave Home the row it draws."""
     notes: list[str] = []
     try:
         answer, notes = screener_answer(api)
@@ -113,6 +114,7 @@ def _fill_library(
         else:
             notes = keep_rows(answer, markets, received)
         notes += more
+        notes += keep_headlines(api, rows_to_keep(answer, markets), datetime.now(UTC))
         summary = refresh(api, markets, pacer, today=now.astimezone(UTC).date(), known=known)
     except TerminalApiError as error:
         return None, [*notes, str(error)]  # the Home tables are written and stay
@@ -190,7 +192,12 @@ def scan(
         notes += more
     # Written last: the page is a record of the tables above, so it never holds a half-made scan.
     findings = {m.symbol: c.findings for m, c in cleaned.items() if c.findings}
-    brief_id = write_daily_brief(api, done, findings, day) if brief and done else None
+    brief_id = None
+    if brief and done:
+        try:
+            brief_id = write_daily_brief(api, done, findings, day)
+        except ReportError as error:
+            notes.append(f"Daily brief: not written. {error}")
     return ScanReport(
         seed=seed,
         markets=len(universe.markets),

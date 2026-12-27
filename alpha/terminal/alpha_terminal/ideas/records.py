@@ -16,11 +16,9 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
-import filelock
-
+from alpha_terminal.files import locked
 from alpha_terminal.paths import state_dir
 
-LOCK_TIMEOUT = 30  # seconds
 MAX_TEXT = 2000
 
 
@@ -46,8 +44,7 @@ def append_note(name: str, values: Mapping, *, now: datetime | None = None) -> d
     """Add one line and return it with its number and its UTC time."""
     path = notes_path(name)
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with filelock.FileLock(str(path) + ".lock", timeout=LOCK_TIMEOUT):
+        with locked(path, RecordsError):
             raw = path.read_bytes() if path.exists() else b""
             at = (now or datetime.now(UTC)).astimezone(UTC).isoformat()
             row = {**values, "n": raw.count(b"\n") + 1, "at": at}
@@ -58,10 +55,6 @@ def append_note(name: str, values: Mapping, *, now: datetime | None = None) -> d
                 fh.flush()
                 os.fsync(fh.fileno())
             return row
-    except filelock.Timeout:
-        raise RecordsError(
-            f"{path} is held by another program. Close it, then try again."
-        ) from None
     except OSError as error:
         raise RecordsError(f"{path} cannot be written: {error}. Nothing was saved.") from None
 

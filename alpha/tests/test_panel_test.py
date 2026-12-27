@@ -268,12 +268,29 @@ def test_13_a_failing_factor_is_an_error_row_and_not_a_try(six: None) -> None:
         (_raise(ValueError("boom")), "The factor function failed: ValueError: boom."),
         (lambda p: p.close["A"], "must return a DataFrame"),
         (_raise(KeyError("k")), "The factor function failed: KeyError"),
+        (_raise(NameError("n")), "The factor function failed: NameError: n."),
+        (_raise(RuntimeError("r")), "The factor function failed: RuntimeError: r."),
     ]
     for factor, sentence in cases:
         with pytest.raises(entry.PanelTestError, match=re.escape(sentence)):
             hand(factor=factor)
-    assert [(row["labels"], row["variants"]) for row in read_rows()] == [(["error"], 0)] * 3
+    rows = [(row["labels"], row["variants"]) for row in read_rows()]
+    assert rows == [(["error"], 0)] * len(cases)
     assert hand()["readings"]["alphaEarlierLooks"] == 0
+
+
+@pytest.mark.parametrize("error", [NameError, RuntimeError])
+def test_13_a_factor_that_fails_on_a_cut_panel_is_a_note(six: None, error: type[Exception]) -> None:
+    def factor(panel: SimpleNamespace) -> pd.DataFrame:
+        if len(panel.close) < 8:
+            raise error("too short")
+        return fix(panel)
+
+    result = hand(factor=factor)
+    # Eight days are cut at five places; the last cut keeps all eight, so four raise.
+    assert result["readings"]["alphaPanelLookaheadErrors"] == 4
+    assert "The factor raised an error on 4 of the cut panels" in result["text"]
+    assert len(read_rows()) == 1
 
 
 def test_14_bad_arguments_write_no_row() -> None:
