@@ -187,5 +187,5 @@ The data hash of a ledger row covers the bars only. The notes of the test name t
 - Label every stock universe "survivors only".
 - Never use current-only screener fields in a test.
   The kept copies are dated: `kept_on` puts a value only on bars that ended after it came.
-- The usable history starts at the plan window. Tests use all the data up to today. Each result shows the earlier years beside the recent years (the split reading).
+- LSE's bars start at the plan's 120-month window; 29 names go back further through `import_long`. Tests use all the data up to today. Each result shows the earlier years beside the recent years (the split reading).
 - A larger plan changes these facts. Measure again after an upgrade.

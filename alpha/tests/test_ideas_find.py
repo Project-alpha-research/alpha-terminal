@@ -338,8 +338,9 @@ def test_an_unknown_id_and_a_record_without_code_are_sentences() -> None:
     assert run_idea("nope").startswith("No library record named nope.")
     assert run_idea("accruals") == (
         "This idea has no code yet. Its page says what to build. "
-        + find_record("accruals").can_test_today
+        "ALPHA's note on data (old pipeline, before LSE): " + find_record("accruals").can_test_today
     )
+    assert "Its page says what to build. ALPHA's note on data (old" in run_idea("carry")
 
 
 def test_two_runs_at_once_are_both_kept(state: Path, one_market) -> None:

@@ -29,7 +29,7 @@ FIXED_NOTES = [
     "Prices leave dividends out.",
     "The markets are those on ALPHA's lists, chosen with hindsight, not the list that existed on "
     "each past day.",
-    "The history is the plan's 120-month window.",
+    "The history is from {first} to {last}.",
     "Rank correlation and the three thirds are before costs. The two figures a year are after a "
     "commission of 0.10% a side on each name replaced; top third minus all markets leaves the "
     "all-markets figure uncharged.",
@@ -99,7 +99,8 @@ def check(result: dict) -> dict:
     readings, text = result["readings"], result["text"]
     for key, value in readings.items():
         assert isinstance(value, str) or math.isfinite(value), key
-    assert "; ".join(FIXED_NOTES) in readings["alphaNotes"]
+    days = {"first": readings["alphaPanelFirstDay"], "last": readings["alphaPanelLastDay"]}
+    assert "; ".join(FIXED_NOTES).format(**days) in readings["alphaNotes"]
     for word in (*VERDICTS, "grade"):
         assert word not in readings["alphaNotes"].lower()
     assert text.count("A panel reading: no order fills were simulated.") == 1
@@ -116,6 +117,7 @@ def hand(panel: SimpleNamespace | None = None, factor=fix, **more: object) -> di
 def test_04_05_17_the_hand_panel(six: None) -> None:
     result = hand()
     r = check(result)
+    assert "The history is from 2021-01-04 to 2021-01-11." in r["alphaNotes"]
     expected = {"Periods": 6, "DaysSkipped": 0, "IcDays": 6, "IcPositiveShare": 1.0}
     assert {k: r[f"alphaPanel{k}"] for k in expected} == expected
     assert r["alphaPanelIcMean"] == pytest.approx(1.0, abs=1e-9)
