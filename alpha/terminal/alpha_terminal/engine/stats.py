@@ -7,10 +7,11 @@ on data with no gaps it equals theirs exactly, and with weekends, holidays or se
 
 The keys and their order are theirs (`PythonRunner._stats`), because the page reads them. The
 differences are the bars per year, the readings that stop at the first bar with equity at or below
-zero, a trade of exactly zero profit (flat: neither a win nor a loss), a profit factor of 999 where
-theirs is an infinity marker that breaks the page, and a plain note instead of a silent 0, an
-exception or a non-finite value. A note is a flag on the result; nothing here refuses or withholds
-a number.
+zero, a worst fall that counts from the starting money (theirs starts at the first bar's closing
+equity, so it leaves out a loss on that bar), a trade of exactly zero profit (flat: neither a win
+nor a loss), a profit factor of 999 where theirs is an infinity marker that breaks the page, and a
+plain note instead of a silent 0, an exception or a non-finite value. A note is a flag on the
+result; nothing here refuses or withholds a number.
 """
 
 from __future__ import annotations
