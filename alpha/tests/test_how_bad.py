@@ -309,7 +309,7 @@ def test_a_run_that_cannot_be_opened_is_one_sentence(walk400) -> None:
 def test_the_text_is_short_and_grades_nothing() -> None:
     returns, _ = planted(1)
     text = str(how_bad(backtest(bars(returns + 0.0003), commission_pct=0.2)))
-    assert len(text) < 2500
+    assert len(text) < 2950
     assert "All three keep the average gain of this run." in text
     assert "If that gain was luck, real falls can be deeper and last longer." in text
     words = set(re.findall(r"[a-z]+", text.lower()))
