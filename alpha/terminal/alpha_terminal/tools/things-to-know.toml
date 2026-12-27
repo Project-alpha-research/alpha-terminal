@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Things to know"
+what = "Says in short sentences what changed in each of your markets at the last completed day."
+prompt = "What changed in my markets at the last completed day? Decode my table alpha_things with THING_SENTENCES from alpha_terminal.home.things."
+call = "alpha_terminal.home.things:things_tables"
+place = 20

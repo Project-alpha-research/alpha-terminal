@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Idea library"
+what = "Holds published trading ideas with their sources; a page is a starting map, not evidence."
+prompt = "Show me three ideas from alpha-library that I can test on daily bars. Give the source of each."
+call = "alpha_terminal.ideas.library:load_records"
+place = 60

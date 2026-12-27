@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Stop following an idea"
+what = "Ends the paper follow of an idea and keeps what was written."
+prompt = "Stop following one of my ideas: use unfollow from alpha_terminal.follow. Ask me which one."
+call = "alpha_terminal.follow:unfollow"
+place = 910

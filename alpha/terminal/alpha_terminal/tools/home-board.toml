@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Home"
+what = "Opens your Home board: movers, news, this week's events, earnings and the readings of your markets."
+prompt = ""
+call = "page:workspace/sub-ws-dash"
+place = 10

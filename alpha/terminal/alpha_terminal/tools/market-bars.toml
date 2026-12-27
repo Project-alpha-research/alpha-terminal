@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Daily bars of a market"
+what = "Loads the completed daily bars of one market and says which bars were left out."
+prompt = "Load the daily bars of SPY with load_bars. How many are there, from which day to which day, and what was left out?"
+call = "alpha_terminal.setup_lab:load_bars"
+place = 480

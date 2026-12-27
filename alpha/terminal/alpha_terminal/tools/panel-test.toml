@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Ranking across stocks"
+what = "Ranks many stocks by one number and shows how the top and bottom thirds did next; stocks are survivors only."
+prompt = "If I rank the stocks by their 20-day return, do the top ones beat the bottom ones over the next week? Use panel_test."
+call = "alpha_terminal.research.panel_test:panel_test"
+place = 560
