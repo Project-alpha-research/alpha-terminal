@@ -215,8 +215,8 @@ def test_one_ledger_row_at_the_first_score(client, state: Path) -> None:
     assert "Recorded as run 1" in first
     assert str(eye_score("pullback")) == first
     assert len(read_rows()) == 1
-    assert runs_frame([row])["kind"].tolist() == [14]
-    assert list(KIND_CODES.values()).count(14) == 1
+    assert runs_frame([row])["kind"].tolist() == [15]
+    assert list(KIND_CODES.values()).count(15) == 1
     assert headline_lines(row)[0] == "Last run: run 1, Eye test, LIBRARY 1d."
 
 
