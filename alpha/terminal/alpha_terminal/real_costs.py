@@ -1,11 +1,13 @@
 """What is left of a backtest when a person trades it: other costs, later fills, jumped stops.
 
-Example prompt: "What is left of run 12 if I act a day late and pay more?"
+Example prompts: "What is left of run 12 if I act a day late and pay more?" and "What is left with
+5,000 dollars if I act a day late?"
 
 Why it is built this way: the script runs once, and every row is a new booking of the same trades
 with one thing changed. So a difference between two rows comes from that one thing and not from
 other trades. The trades go through the accounting of the engine (`engine.accounting.account`), so
-the row as tested equals the run. When a fill is late is decided in `engine/late.py`.
+the row as tested equals the run. When a fill is late is decided in `engine/late.py`; whole shares,
+a smallest fee and typed rates on a small account are worked out in `engine/small_account.py`.
 
 It shows rows side by side but chooses no setting of the idea, so a look adds one ledger row and
 no try. Every row is a reading: no limit is set on what may be left.
@@ -34,6 +36,7 @@ from alpha_terminal.engine.recorded import (
     raw_trades,
     record_look,
 )
+from alpha_terminal.engine.small_account import Terms, section, small_account
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year
 from alpha_terminal.engine.walkforward import returns_of
@@ -45,6 +48,9 @@ STOCK_OPEN = (
     "last close. Read the rows next close and one day later too."
 )
 OWN_TRADES = "The trades are the script's own. A late person may also have decided differently."
+ASK_ACCOUNT = "Add account=5000 to see a small account."
+LONGEST = 2900  # characters of the whole text; the two middle rates go first when it is longer
+LEFT_OUT = (0.05, 0.25)
 NO_JUMP = "No fill lies at a stop that the price jumped over."
 
 
@@ -112,12 +118,19 @@ def _costs(book: _Book, used: float) -> tuple[dict, list[str]]:
     return data, [*lines, break_even_line(data["break_even"])]
 
 
-def _cost_table(rows: Sequence[dict], used: float) -> list[str]:
+def _cost_table(rows: Sequence[dict], used: float, short: bool) -> list[str]:
+    out = [rate for rate in LEFT_OUT if short and rate != used]
     table = [["cost a side", "a year", "Sharpe", "worst fall"]]
     for row in rows:
+        if row["rate"] in out:
+            continue
         mark = " (this run)" if row["rate"] == used else ""
         table.append([_rate(row["rate"]) + mark, *_cells(row)])
-    return ["1. The same trades and prices at other costs:", text_table(table)]
+    lines = ["1. The same trades and prices at other costs:", text_table(table)]
+    if out:
+        left = " and ".join(map(_rate, out))
+        lines.append(f"Left out to keep this short: the cost of {left}.")
+    return lines
 
 
 def _names(rec: Recorded) -> dict[str, str]:
@@ -168,8 +181,10 @@ def _fills(book: _Book, rec: Recorded) -> tuple[dict, list[str]]:
     return {"fills": rows, "gap": gap}, notes
 
 
-def _fill_table(data: dict, rec: Recorded) -> list[str]:
+def _fill_table(data: dict, rec: Recorded, chosen: str) -> list[str]:
     names = _names(rec)
+    if chosen != "tested":
+        names[chosen] += " (chosen)"
     table = [["filled at", "trades", "return", "a year", "Sharpe", "worst fall"]]
     rows = [(names[row["when"]], row) for row in data["fills"]]
     for name, row in [*rows, ("stops after a gap", data["gap"])]:
@@ -178,8 +193,40 @@ def _fill_table(data: dict, rec: Recorded) -> list[str]:
     return [f"2. The same trades filled later, at {cost}:", text_table(table)]
 
 
-def real_costs(run: int) -> Reading:
-    """The trades of run `run` at five cost rates, filled later, and with stops after a gap."""
+def _account(book: _Book, rec: Recorded, terms: Terms) -> tuple[dict, list[str]]:
+    """The section on the owner's account, or the line that says how to ask for it."""
+    if terms.account is None:
+        return {}, [ASK_ACCOUNT]
+    found = small_account(
+        move(book.trades, book.bars, terms.when).trades,
+        book.bars,
+        capital=book.capital,
+        pct=rec.cost_pct,
+        symbol=rec.market[0],
+        terms=terms,
+    )
+    return {"account": found}, section(found, terms, rec.cost_pct, _names(rec)[terms.when])
+
+
+def real_costs(
+    run: int,
+    *,
+    account: float | None = None,
+    fee_per_share: float | None = None,
+    min_fee: float = 0.0,
+    when: str = "tested",
+    financing_pct: float | None = None,
+    tax_pct: float | None = None,
+    fx_pct: float | None = None,
+) -> Reading:
+    """The trades of run `run` at five cost rates, filled later, and with stops after a gap.
+
+    With `account`, also what they leave on that account in whole shares, filled as `when` says.
+    Interest, tax and currency are counted only when their rate is typed.
+    """
+    terms = Terms(account, fee_per_share, min_fee, when, financing_pct, tax_pct, fx_pct)
+    if problem := terms.problem():
+        return Reading(problem, {})
     try:
         rec = load_run(run)
         trades, bars = raw_trades(rec)
@@ -193,16 +240,25 @@ def real_costs(run: int) -> Reading:
     with call("look"):
         costs, cost_lines = _costs(book, rec.cost_pct)
         fills, fill_lines = _fills(book, rec)
+        small, account_lines = _account(book, rec, terms)
+    recorded = record_look(rec.row, "real_costs", terms.typed())
     symbol, frame = rec.market
-    lines = [
-        rec.headline(),
-        *_cost_table(costs["costs"], rec.cost_pct),
-        *cost_lines,
-        *_fill_table(fills, rec),
-        *fill_lines,
-        *([STOCK_OPEN] if frame == "1d" and "/" not in symbol else []),
-        OWN_TRADES,
-        record_look(rec.row, "real_costs", {}),
-        SURVIVORS,
-    ]
-    return Reading("\n".join(lines), {**costs, **fills})
+
+    def text(short: bool) -> str:
+        lines = [
+            rec.headline(),
+            *_cost_table(costs["costs"], rec.cost_pct, short),
+            *cost_lines,
+            *_fill_table(fills, rec, when),
+            *fill_lines,
+            *([STOCK_OPEN] if frame == "1d" and "/" not in symbol else []),
+            OWN_TRADES,
+            *account_lines,
+            recorded,
+            SURVIVORS,
+        ]
+        return "\n".join(lines)
+
+    whole = text(short=False)
+    shown = whole if len(whole) < LONGEST else text(short=True)
+    return Reading(shown, {**costs, **fills, **small})
