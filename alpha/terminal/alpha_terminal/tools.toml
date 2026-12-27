@@ -564,6 +564,14 @@ prompt = "How much of my newest backtest depends on when I started? Print luck_c
 call = "alpha_terminal.luck:luck_check"
 
 [[tool]]
+id = "luck-without"
+group = "Can I trust it?"
+name = "Without its best part"
+what = "Leaves out one year, one trade or one market of a test at a time, to show what the result hangs on."
+prompt = "Does my newest backtest hang on one lucky trade or one good year? Print luck_check(run) from alpha_terminal.luck with its run number, and explain the part that leaves things out."
+call = "alpha_terminal.luck:luck_check"
+
+[[tool]]
 id = "trade-anatomy"
 group = "Can I trust it?"
 name = "How far each trade fell and rose"
