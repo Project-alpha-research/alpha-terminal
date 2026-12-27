@@ -9,11 +9,12 @@ raising, because an old row, an error row or a row of another kind must still ma
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from collections.abc import Mapping
 
 from alpha_terminal.home.bars import NO_EDGE_LINE
 from alpha_terminal.reports.labels import PERCENT_OF_ONE, READING_LABELS
+from alpha_terminal.text import day
+from alpha_terminal.text import table as text_table
 
 # Whole words that grade a result. A test finds none of them in the text our code writes.
 FORBIDDEN_WORDS = (
@@ -82,23 +83,11 @@ def _shown(key: str, value: object) -> str:
     return NOT_DEFINED if value is None else format_value(key, value)
 
 
-def day(ts: int | None) -> str:
-    return "" if ts is None else datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
-
-
 def market_parts(row: Mapping) -> tuple[str, str]:
     """The symbol and the timeframe of a row, read from `market` and never from `timeframe`,
     which is empty for Monte Carlo and walk-forward rows."""
     symbol, _, frame = str(row.get("market") or "").partition("|")
     return symbol or "UNKNOWN", frame
-
-
-def text_table(rows: Sequence[Sequence[str]]) -> str:
-    """Columns separated by two spaces and padded to the widest cell, for a `mono` block."""
-    widths = [max(len(row[col]) for row in rows) for col in range(len(rows[0]))]
-    return "\n".join(
-        "  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip() for row in rows
-    )
 
 
 def _readings(row: Mapping) -> Mapping:

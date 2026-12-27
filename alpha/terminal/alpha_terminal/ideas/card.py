@@ -14,8 +14,8 @@ from dataclasses import dataclass, field
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.ideas.records import RecordsError, append_note, clean, key_of, read_notes
-from alpha_terminal.reports.words import text_table
 from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.text import MAX_TEXT, fit, table
 
 NOTES = "cards"
 # In the order the card shows them.
@@ -49,7 +49,6 @@ QUESTIONS = {
 MAX_QUESTIONS = 2
 OPTIONAL = "The card is optional. Any test runs without it."
 NO_NAME = "Nothing is written. Give the idea a name."
-MAX_PRINTED = 3000  # characters, so that the assistant can quote the text whole
 FIELD_LIMITS = (2000, 300, 80)  # each text is cut to the first of these that makes the card fit
 SHOWN_RUNS = 5
 LIST_NAME, LIST_CLAIM = 40, 60
@@ -153,7 +152,7 @@ def _text(card: _Card, damaged: int, said: list[str], limit: int) -> str:
 def _show(key: str, said: list[str]) -> str:
     found, damaged = _read()
     texts = (_text(found[key], damaged, said, limit) for limit in FIELD_LIMITS[:-1])
-    fitting = next((text for text in texts if len(text) < MAX_PRINTED), None)
+    fitting = next((text for text in texts if len(text) < MAX_TEXT), None)
     return fitting or _text(found[key], damaged, said, FIELD_LIMITS[-1])
 
 
@@ -281,15 +280,10 @@ def cards() -> str:
         ]
         for card in named
     ]
-    for shown in range(len(rows), 0, -1):
-        older = len(rows) - shown
-        text = "\n".join(
-            [
-                text_table([["Name", "Claim", "Runs", "Last change"], *rows[:shown]]),
-                *([f"{older} older cards are not shown."] if older else []),
-                *_damage(damaged),
-            ]
-        )
-        if len(text) < MAX_PRINTED:
-            break
-    return text
+    return fit(
+        [],
+        rows,
+        _damage(damaged),
+        left_out=lambda older: f"{older} older cards are not shown." if older else "",
+        draw=lambda shown: [table([["Name", "Claim", "Runs", "Last change"], *shown])],
+    )
