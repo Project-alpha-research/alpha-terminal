@@ -15,8 +15,8 @@ from alpha_terminal.setup_lab.report import (
     row_lines,
 )
 from alpha_terminal.setup_lab.study import lookahead_facts
+from alpha_terminal.text import fit
 
-COMPARE_CHARS = 3000
 ERROR_CHARS = 100
 NAMED_COPIES = 5
 # The comparisons with a range, as the plain facts name them.
@@ -102,32 +102,27 @@ def _comparison_lines(data: dict) -> list[str]:
     ]
 
 
+def _lookahead_left_out(count: int) -> str:
+    words = "sentence is" if count == 1 else "sentences are"
+    return f"{count} more look-ahead {words} left out." if count else ""
+
+
 def render_compare(data: dict) -> str:
     checks = lookahead_facts(data["lookahead"])
-
-    def text(shown: int) -> str:
-        left = len(checks) - shown
-        words = "sentence is" if left == 1 else "sentences are"
-        return "\n".join(
-            [
-                market_line(data),
-                *data["notes"],
-                *([data["bars_note"]] if data["bars_note"] else []),
-                costs_line(data["commission_pct"], data["commission_from"]),
-                *row_lines(data["horizon"], data["horizons"][data["horizon"]]),
-                *_comparison_lines(data),
-                *data["facts"],
-                *checks[:shown],
-                *([f"{left} more look-ahead {words} left out."] if left else []),
-                "In brackets: 95% range of the difference, the matches drawn again 2,000 times. "
-                + random_dates_line(data["seed"]),
-                *(["Recorded as one try."] if data["run_id"] else []),
-            ]
-        )
-
-    shown = len(checks)
-    full = text(shown)
-    while len(full) >= COMPARE_CHARS and shown > 1:
-        shown -= 1
-        full = text(shown)
-    return full
+    head = [
+        market_line(data),
+        *data["notes"],
+        *([data["bars_note"]] if data["bars_note"] else []),
+        costs_line(data["commission_pct"], data["commission_from"]),
+        *row_lines(data["horizon"], data["horizons"][data["horizon"]]),
+        *_comparison_lines(data),
+        *data["facts"],
+        # The first look-ahead sentence always stays, so it goes with the head.
+        *checks[:1],
+    ]
+    tail = [
+        "In brackets: 95% range of the difference, the matches drawn again 2,000 times. "
+        + random_dates_line(data["seed"]),
+        *(["Recorded as one try."] if data["run_id"] else []),
+    ]
+    return fit(head, checks[1:], tail, left_out=_lookahead_left_out)
