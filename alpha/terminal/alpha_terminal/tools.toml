@@ -300,6 +300,14 @@ prompt = "Show me the charts of this setup: SPY after three down days in a row. 
 call = "alpha_terminal.setup_lab:show_setup"
 
 [[tool]]
+id = "eye-test"
+group = "Test it"
+name = "Eye test"
+what = "Gives the address of a page with pairs of charts of one setup, without name, date or later bars, where you pick the better one; the stock list holds survivors only."
+prompt = "Test my eye on this setup, without names or dates: stocks after three down days in a row. Use eye_test from alpha_terminal.setup_lab and give the setup a name."
+call = "alpha_terminal.setup_lab:eye_test"
+
+[[tool]]
 id = "setup-trade"
 group = "Test it"
 name = "Setup trade"
@@ -556,6 +564,14 @@ prompt = "Could I sit through my newest backtest? How likely is a fall of 30%? P
 call = "alpha_terminal.how_bad:how_bad"
 
 [[tool]]
+id = "crisis-replay"
+group = "Can I trust it?"
+name = "Known market falls and one very bad day"
+what = "Shows what a test did in six known market falls, and what one very bad day would have done at its worst moment."
+prompt = "What would my newest backtest have done in March 2020, and in a one-day crash of 20%? Print how_bad(run, shock_pct=20) from alpha_terminal.how_bad with its run number."
+call = "alpha_terminal.how_bad:how_bad"
+
+[[tool]]
 id = "real-costs"
 group = "Can I trust it?"
 name = "Real costs and late fills"
@@ -572,12 +588,28 @@ prompt = "How much of my newest backtest depends on when I started? Print luck_c
 call = "alpha_terminal.luck:luck_check"
 
 [[tool]]
+id = "luck-without"
+group = "Can I trust it?"
+name = "Without its best part"
+what = "Leaves out one year, one trade or one market of a test at a time, to show what the result hangs on."
+prompt = "Does my newest backtest hang on one lucky trade or one good year? Print luck_check(run) from alpha_terminal.luck with its run number, and explain the part that leaves things out."
+call = "alpha_terminal.luck:luck_check"
+
+[[tool]]
 id = "trade-anatomy"
 group = "Can I trust it?"
 name = "How far each trade fell and rose"
 what = "Shows how far each trade of a test went against you and for you before it ended, and its result in R when the script gave a stop."
 prompt = "How far did the trades of my newest backtest go against me before they worked? Print trade_anatomy(run) from alpha_terminal.anatomy with its run number."
 call = "alpha_terminal.anatomy:trade_anatomy"
+
+[[tool]]
+id = "more-numbers"
+group = "Can I trust it?"
+name = "What one trade is worth"
+what = "Shows what one trade of a test is worth, how the test did in the market's rising and falling months, and a few more numbers, earlier beside recent."
+prompt = "What is one trade of my newest backtest worth, and how did it do in bad months? Print more_numbers(run) from alpha_terminal.reports.more_numbers with its run number."
+call = "alpha_terminal.reports.more_numbers:more_numbers"
 
 [[tool]]
 id = "position-size"
