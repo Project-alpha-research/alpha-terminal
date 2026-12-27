@@ -49,7 +49,7 @@ ROUNDING = 1e-12
 MONDAY = 3  # 1970-01-01 was a Thursday; so many days later, day 0 of a week is a Monday
 
 
-def _held(group: str) -> tuple[str, list[dict]]:
+def markets_of(group: str) -> tuple[str, list[dict]]:
     """The class the caller means, and the library's markets of it."""
     held = index()
     asked = str(group).strip().lower()
@@ -177,7 +177,7 @@ def setup_many(
         raise SetupLabError(
             "warmup must be 0 or more, and horizons one or more numbers of 1 or more."
         )
-    group, held = _held(group)
+    group, held = markets_of(group)
     if not held:
         return SetupLabResult(text=EMPTY, data={"markets": 0, "groups": {}})
     with call("setup_many") as state:
