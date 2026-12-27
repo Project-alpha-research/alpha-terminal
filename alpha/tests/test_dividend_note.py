@@ -1,6 +1,6 @@
 """A stock result says once that its prices leave dividends out, and no figure moves with it.
 
-Seams: `clean.dividend_note`, the engine's three calls, and `setup_lab`.
+Seams: `clean.dividend_note`, the engine's three calls, `setup_lab` and `trade_setup`.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.setup_lab import setup_lab
+from alpha_terminal.setup_lab import setup_lab, trade_setup
 
 SENTENCE = "Prices leave dividends out, for a strategy and for holding alike."
 FILE = "My Data file '{}', a local file and not LSE market data"
@@ -93,3 +93,11 @@ def test_setup_lab_ends_its_notes_with_it(f10, symbol: str, said: int) -> None:
         assert result.data["notes"][-1] == SENTENCE
     own = setup_lab(f10().assign(dividend=0.0), lambda df: df.index == 2, symbol=symbol)
     assert SENTENCE not in own.text
+
+
+@pytest.mark.parametrize(("symbol", "said"), [("SPY", 1), ("BTC/USD", 0)])
+def test_a_setup_trade_ends_its_notes_with_it(walk400, symbol: str, said: int) -> None:
+    result = trade_setup(walk400, lambda df: df.index == 20, symbol=symbol)
+    assert result.data["notes"].count(SENTENCE) == result.text.count(SENTENCE) == said
+    if said:
+        assert result.data["notes"][-1] == SENTENCE
