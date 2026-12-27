@@ -383,3 +383,24 @@ def test_two_positions_that_need_borrowed_money_together_are_said() -> None:
     found = account_of(backtest(steps((10, 100.0)), both))
     assert [made["shares"] for made in found["made"]] == [40, 10]
     assert found["smaller"] == 1
+
+
+@pytest.mark.parametrize("symbol", ["TEST", "BTC/USD"])
+def test_a_fee_that_lowers_the_small_account_is_not_called_borrowed_money(symbol: str) -> None:
+    # Half the account stays open while three trades use the free cash and pay the smallest fee.
+    trades = [{"entry_i": 2, "exit_i": 30, "qty": 500}]
+    trades += [{"entry_i": i, "exit_i": i + 4} for i in (4, 10, 16)]
+    run = backtest(steps((40, 100.0)), trades, symbol=symbol)
+    reading = real_costs(run, account=5000, min_fee=1.0)
+    assert len(reading.data["account"]["made"]) == 4
+    assert reading.data["account"]["smaller"] == 0
+    assert "borrow" not in str(reading)
+
+
+def test_a_borrowed_size_that_the_cash_can_pay_is_not_called_smaller() -> None:
+    # The run borrows for its second trade. The small account could not buy one share of the first
+    # one, so its cash is free and pays the second one in full.
+    frame = steps((3, 6000.0), (7, 100.0))
+    both = [{"entry_i": 1, "exit_i": 8, "qty": 15}, {"entry_i": 5, "exit_i": 8, "qty": 800}]
+    found = account_of(backtest(frame, both))
+    assert (found["made"][0]["shares"], found["none_fits"], found["smaller"]) == (40, 1, 0)

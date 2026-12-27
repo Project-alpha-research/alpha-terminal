@@ -89,19 +89,32 @@ def _events(trades: Sequence[Trade]) -> list[tuple[int, int, int]]:
     return sorted(events, key=lambda event: event[:2])
 
 
-def shares_of_account(booked: Sequence[Trade], capital: float) -> tuple[list[float], bool]:
-    """Each trade's value over the closed equity just before its entry, and whether any overlap."""
-    shares, closed, held, overlap = [0.0] * len(booked), capital, 0, False
+def shares_of_account(
+    booked: Sequence[Trade], capital: float
+) -> tuple[list[float], set[int], bool]:
+    """Each trade's value over the closed equity just before its entry, the numbers of the trades
+    for which the run borrowed, and whether any overlap.
+
+    A trade is borrowed when the open positions with it are worth more than that closed equity.
+    This is read from the run, because a fee on the small account can look the same there.
+    """
+    shares, borrowed, overlap = [0.0] * len(booked), set(), False
+    closed, committed, held = capital, 0.0, 0
     for _, phase, k in _events(booked):
+        value = booked[k].qty * booked[k].entry_price
         if phase != _ENTRY:
             closed += booked[k].pnl
+            committed -= value
             held -= 1
             continue
         overlap |= held > 0
         held += 1
+        committed += value
+        if committed > closed * (1 + ROUNDING):
+            borrowed.add(k)
         if closed > 0:
-            shares[k] = booked[k].qty * booked[k].entry_price / closed
-    return shares, overlap
+            shares[k] = value / closed
+    return shares, borrowed, overlap
 
 
 @dataclass
@@ -111,6 +124,7 @@ class _Walk:
     terms: Terms
     pct: float  # the run's own cost, used when no fee a share is typed
     whole: bool
+    borrowed: set[int]  # numbers of the trades for which the run itself borrowed
     charged: bool = False
     made: list[dict] = field(default_factory=list)
     none_fits: int = 0
@@ -188,16 +202,16 @@ class _Walk:
             self.no_money += 1
             return
         price, wanted = trade.entry_price, share * self.closed
-        count = max(0.0, self._value(wanted, price) / price)
+        value = self._value(wanted, price)
+        count = max(0.0, value / price)
         count = math.floor(count + ROUNDING) if self.whole else count
         # What rounding leaves of cash that is all in use is no trade, also where parts are sold.
         if count * price <= abs(self.closed) * ROUNDING:
             self.none_fits += 1
             return
         # Paying the fee out of the cash is not borrowing, so a size is only called smaller when
-        # the positions together were worth more than the whole closed equity.
-        if self.terms.financing_pct is None:
-            self.smaller += wanted + self.committed > self.closed * (1 + ROUNDING)
+        # the run itself borrowed for this trade.
+        self.smaller += k in self.borrowed and value < wanted * (1 - ROUNDING)
         self.committed += count * price
         self.held[k] = (count, self._order(count, price))
         self.made.append({"bar": trade._entry_i, "shares": count, "price": price})
@@ -249,9 +263,9 @@ def small_account(
     prices = bars.drop(columns=[name for name in INCOME if name in bars])
     booked = [copy.copy(trade) for trade in trades]
     exact = book(booked, prices, capital, pct / 100).final_equity / capital * terms.account
-    shares, overlap = shares_of_account(booked, capital)
+    shares, borrowed, overlap = shares_of_account(booked, capital)
     whole = "/" not in symbol
-    walk = _Walk(terms, pct, whole).run(booked, shares)
+    walk = _Walk(terms, pct, whole, borrowed).run(booked, shares)
     per_year = measured_bars_per_year(bars["ts"].to_numpy("float64"))
     years = len(bars) / per_year if per_year else 0.0
 
@@ -260,7 +274,7 @@ def small_account(
 
     rates = None
     if terms.rated:
-        paid = _Walk(terms, pct, whole, charged=True).run(booked, shares)
+        paid = _Walk(terms, pct, whole, borrowed, charged=True).run(booked, shares)
         tax = tax_due(paid.by_year, terms.tax_pct or 0.0)
         final = paid.closed - tax
         rates = {"interest": paid.interest, "currency": paid.currency, "tax": tax, "final": final}
