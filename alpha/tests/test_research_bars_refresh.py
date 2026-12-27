@@ -242,6 +242,23 @@ def test_bars_older_than_the_window_stay_in_the_file(new_state) -> None:
     assert row["rows"] == len(pd.bdate_range("2025-06-02", "2027-01-06"))
 
 
+@pytest.mark.parametrize("damage", ['{"markets": [{"sym', "{}", ""])
+def test_a_damaged_index_reads_every_market_whole_and_keeps_the_older_bars(
+    new_state, damage: str
+) -> None:
+    folder = new_state("daily")
+    read_whole(folder, FIVE, MONDAY, first="2025-06-02")
+    (folder / "index.json").write_text(damage)
+    fake = Fake(lambda _s: bars(TUESDAY, first="2025-07-01"))
+
+    summary = fake.refresh(FIVE, TUESDAY)
+
+    assert fake.calls == [(market.symbol, 5000) for market in FIVE]
+    assert summary.notes()[1:] == ["The bars index was damaged and was written again."]
+    assert sorted(market.symbol for market in FIVE) == [row["symbol"] for row in index()]
+    assert {(row["first"], row["last"]) for row in index()} == {("2025-06-02", "2026-12-07")}
+
+
 def test_old_bars_at_a_level_before_a_split_are_not_kept(new_state) -> None:
     whole = read_whole(new_state("whole"), [KO], TUESDAY, first="2025-07-01", split=True)
     folder = new_state("daily")

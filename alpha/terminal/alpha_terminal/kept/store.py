@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from alpha_terminal.engine.datastore import _write_atomically
+from alpha_terminal.files import write_whole
 from alpha_terminal.home.universe import Market
 from alpha_terminal.paths import state_dir
 from alpha_terminal.research.universe import _number
@@ -44,7 +44,7 @@ def keep_rows(answer: dict, markets: Sequence[Market], now: datetime) -> list[st
         payload = _frame(rows, answer.get("as_of"), received).to_parquet(
             index=False, compression="zstd"
         )
-        _write_atomically(folder, target, payload)
+        write_whole(target, payload)
         _write_columns(folder / COLUMNS_NAME, answer.get("columns"))
     # ValueError: a text that parquet cannot hold.
     except (OSError, ValueError) as error:
@@ -96,4 +96,4 @@ def _write_columns(target: Path, columns: object) -> None:
         return
     payload = json.dumps(columns, indent=1).encode()
     if not target.exists() or target.read_bytes() != payload:
-        _write_atomically(target.parent, target, payload)
+        write_whole(target, payload)

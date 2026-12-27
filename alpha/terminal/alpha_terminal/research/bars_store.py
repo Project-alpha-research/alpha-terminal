@@ -28,7 +28,8 @@ from urllib.parse import quote
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.datastore import _write_atomically, frame_bytes
+from alpha_terminal.engine.datastore import frame_bytes
+from alpha_terminal.files import write_whole
 from alpha_terminal.home.bars import (
     BAD_CLOSE,
     DUPLICATE,
@@ -67,6 +68,7 @@ class RefreshSummary:
     skipped: tuple[str, ...]
     failed: Mapping[str, str]
     extended: tuple[str, ...] = ()  # the written markets that needed their newest bars only
+    index_damaged: bool = False
 
     def reads(self) -> str:
         whole = len(self.written) - len(self.extended)
@@ -77,6 +79,8 @@ class RefreshSummary:
             f"Bars library: wrote {len(self.written)} markets, "
             f"{len(self.skipped)} already current, {len(self.failed)} failed."
         ]
+        if self.index_damaged:
+            lines.append("The bars index was damaged and was written again.")
         named = list(self.failed.items())[:NOTE_LIMIT]
         lines += [f"{symbol}: not stored ({reason})." for symbol, reason in named]
         if len(self.failed) > NOTE_LIMIT:
@@ -127,7 +131,10 @@ def refresh(
     known: Mapping[Market, CleanBars] | None = None,
 ) -> RefreshSummary:
     """Store each market's bars up to the day before `today`; `known` saves a second call."""
-    rows = {row["symbol"]: row for row in index()}
+    try:
+        rows, damaged = {row["symbol"]: row for row in index()}, False
+    except BarsStoreError:  # without a row a market is read whole, and its row is written again
+        rows, damaged = {}, True
     pacer = pacer.at(CALLS_PER_MINUTE, rest_after=SLOW_CALL_SECONDS)
     # Midnight, so the answer does not depend on the hour the job runs.
     now = datetime.combine(today, time(0), UTC)
@@ -172,7 +179,7 @@ def refresh(
             written.append(symbol)
     finally:
         _write_index(rows)
-    return RefreshSummary(tuple(written), tuple(skipped), failed, tuple(extended))
+    return RefreshSummary(tuple(written), tuple(skipped), failed, tuple(extended), damaged)
 
 
 def _held_bars(symbol: str) -> pd.DataFrame | None:
@@ -249,9 +256,7 @@ def _with_ts(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def _write_bars(symbol: str, frame: pd.DataFrame) -> None:
-    target = _file(symbol)
-    payload = gzip.compress(frame_bytes(_with_ts(frame)), mtime=0)
-    _write_atomically(target.parent, target, payload)
+    write_whole(_file(symbol), gzip.compress(frame_bytes(_with_ts(frame)), mtime=0))
 
 
 def _index_row(market: Market, cleaned: CleanBars, today: date) -> dict:
@@ -268,10 +273,9 @@ def _index_row(market: Market, cleaned: CleanBars, today: date) -> dict:
 
 
 def _write_index(rows: Mapping[str, dict]) -> None:
-    folder = state_dir() / FOLDER
     ordered = [rows[symbol] for symbol in sorted(rows)]
     payload = json.dumps({"markets": ordered}, indent=1).encode()
-    _write_atomically(folder, folder / INDEX_NAME, payload)
+    write_whole(state_dir() / FOLDER / INDEX_NAME, payload)
 
 
 def load_panel(

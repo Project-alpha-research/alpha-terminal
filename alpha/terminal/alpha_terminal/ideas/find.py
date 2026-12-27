@@ -17,11 +17,10 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-import filelock
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.datastore import _write_atomically
+from alpha_terminal.files import locked, write_whole
 from alpha_terminal.ideas.library import LibraryError, Record, Run, find_record, load_records
 from alpha_terminal.paths import state_dir
 from alpha_terminal.research.bars_store import BarsStoreError
@@ -31,7 +30,6 @@ from alpha_terminal.sweep import sweep
 from alpha_terminal.terminal_api import TerminalApiError
 
 NOTES_FILE = "idea-runs.json"
-LOCK_TIMEOUT = 30  # seconds
 MAX_CHARS = 2900  # the assistant reads up to 3,000 characters of a printed answer
 DEFAULT_HORIZON = 5
 # A record whose data list holds one of these words needs more than prices.
@@ -94,17 +92,10 @@ def _note_runs(record_id: str, run_ids: list[int]) -> None:
     path = state_dir() / NOTES_FILE
     day = datetime.now(UTC).strftime("%Y-%m-%d")
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with filelock.FileLock(str(path) + ".lock", timeout=LOCK_TIMEOUT):
+        with locked(path, IdeaNotesError):
             notes = _read_notes()
             notes.setdefault(record_id, []).extend({"run": n, "day": day} for n in run_ids)
-            payload = json.dumps(notes, indent=2, sort_keys=True).encode()
-            _write_atomically(path.parent, path, payload)
-    except filelock.Timeout:
-        raise IdeaNotesError(
-            f"The file of tried ideas {path} is held by another program for more than "
-            f"{LOCK_TIMEOUT} seconds. Close it, then run again."
-        ) from None
+            write_whole(path, json.dumps(notes, indent=2, sort_keys=True).encode())
     except OSError as error:
         raise _unusable(path, error) from None
 

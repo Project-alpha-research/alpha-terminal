@@ -12,16 +12,13 @@ each create the first page of an idea.
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-import filelock
-
 from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.files import locked, write_whole
 from alpha_terminal.notebook import REPORT_FOLDER, create_page, page_sha256, replace_own_page
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.ideas import group_ideas, page_name
@@ -65,18 +62,7 @@ def _unusable(path: Path, error: object) -> ReportError:
 
 
 def _save(path: Path, index: Index) -> None:
-    # A temporary file in the same folder, then a rename: a reader never sees half an index.
-    try:
-        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".index-", suffix=".tmp")
-    except OSError as error:
-        raise _unusable(path, error) from None
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(index, fh, indent=2, sort_keys=True)
-        os.replace(tmp, path)
-    except OSError as error:
-        Path(tmp).unlink(missing_ok=True)
-        raise _unusable(path, error) from None
+    write_whole(path, json.dumps(index, indent=2, sort_keys=True).encode())
 
 
 def _write_page(
@@ -135,19 +121,11 @@ def _write_ideas(api: TerminalApi, path: Path, idea: str | None) -> list[ReportR
 def _locked[T](work: Callable[[Path], T]) -> T:
     """Do `work` on the index file while no other writer can."""
     path = state_dir() / INDEX
-    lock = filelock.FileLock(str(path) + ".lock", timeout=LOCK_TIMEOUT)
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        with locked(path, ReportError, LOCK_TIMEOUT):
+            return work(path)
     except OSError as error:
         raise _unusable(path, error) from None
-    try:
-        with lock:
-            return work(path)
-    except filelock.Timeout:
-        raise ReportError(
-            f"The report lock {lock.lock_file} is held by another program for more than "
-            f"{LOCK_TIMEOUT} seconds. Close it, then run again."
-        ) from None
 
 
 def write_reports(api: TerminalApi, *, idea: str | None = None) -> list[ReportReceipt]:
