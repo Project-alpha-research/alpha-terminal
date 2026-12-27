@@ -556,6 +556,14 @@ prompt = "How many shares can I buy with 5,000 dollars, entry 100, stop 96, 1% r
 call = "alpha_terminal.sizing:position_size"
 
 [[tool]]
+id = "bet-size"
+group = "Trade plan"
+name = "Bet size"
+what = "Shows how large a position the trades of a run support, also at the low end of their edge."
+prompt = "How large could I bet with the trades of my newest backtest? Print bet_size(run) from alpha_terminal.sizing with its run number, and explain it in plain words."
+call = "alpha_terminal.sizing:bet_size"
+
+[[tool]]
 id = "my-ideas"
 group = "Follow it"
 name = "My tested ideas"
