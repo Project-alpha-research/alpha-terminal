@@ -94,6 +94,14 @@ def bars_per_month(asset_class: str) -> int:
     return _BARS_PER_MONTH.get(asset_class, 21)
 
 
+def last_completed_day(now: datetime) -> pd.Timestamp:
+    """The UTC day before the day that holds `now`, as a naive midnight."""
+    if now.tzinfo is None:
+        raise ValueError("`now` needs a time zone; a UTC day cannot be told from a naive time.")
+    today = pd.Timestamp(now.astimezone(UTC).date())
+    return today - pd.Timedelta(days=1)
+
+
 class Pacer:
     """Keeps calls to at most `calls_per_minute` in any 60 seconds.
 

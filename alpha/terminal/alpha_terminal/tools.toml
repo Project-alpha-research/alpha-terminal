@@ -764,6 +764,14 @@ prompt = "List the posts I kept as ideas: use kept_posts from alpha_terminal.kep
 call = "alpha_terminal.kept:kept_posts"
 
 [[tool]]
+id = "tomorrow"
+group = "Follow it"
+name = "Tomorrow"
+what = "Names your saved setups that match on the newest bar, the key US releases until the end of the next weekday, and what came of those kept for the last completed day."
+prompt = "What should I watch tomorrow? Print tomorrow() from alpha_terminal.home.tomorrow."
+call = "alpha_terminal.home.tomorrow:tomorrow"
+
+[[tool]]
 id = "report-pages"
 group = "Follow it"
 name = "Report pages"
