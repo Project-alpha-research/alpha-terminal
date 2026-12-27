@@ -471,7 +471,7 @@ call = "alpha_terminal.research.panel_test:panel_test"
 id = "rank-account"
 group = "Test it"
 name = "Strongest names in one account"
-what = "Holds a ranking's top names in one paper account, beside 200 random ones; survivors only."
+what = "Holds the top names on paper, beside 200 random accounts; survivors only."
 prompt = "Hold the 20 strongest stocks; sell only when they leave the top 60. Use rank_account from alpha_terminal.research.rank_account."
 call = "alpha_terminal.research.rank_account:rank_account"
 
