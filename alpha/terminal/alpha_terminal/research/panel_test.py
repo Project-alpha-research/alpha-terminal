@@ -26,9 +26,9 @@ from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.trials import look_key, trial_readings
 from alpha_terminal.home.universe import DAILY, SMALL
 from alpha_terminal.owner_code import RULE_ERRORS
-from alpha_terminal.research import bars_store, panel_stats
+from alpha_terminal.research import bars_store, panel_coins, panel_stats
 from alpha_terminal.research.market_lists import first_list_day
-from alpha_terminal.research.panel_report import notes_of, readings_of, text_of
+from alpha_terminal.research.panel_report import WIDE, notes_of, readings_of, text_of
 from alpha_terminal.research.small_stocks import second_cost_readings
 
 COMMISSION_PCT = costs.DEFAULT_COMMISSION_PCT
@@ -52,15 +52,19 @@ def panel_test(
     source: str | None = None,
     lookahead: tuple[int, int, int] | None = None,
 ) -> dict:
-    """Rank by `factor` each `horizon` days and read the thirds; returns readings, text, runId."""
+    """Rank by `factor` each `horizon` days and read the thirds; returns readings, text, runId.
+
+    `asset_class="crypto-wide"` also ranks the coins that left Binance, and shows what they change.
+    """
     started = time.monotonic()
     _check_arguments(factor, name, horizon, lookahead)
+    wide = asset_class == WIDE
     if panel is None:
-        panel = bars_store.load_panel(asset_class=asset_class)
+        panel = panel_coins.wide_panel() if wide else bars_store.load_panel(asset_class=asset_class)
     call = _call_facts(panel, factor, name, horizon, asset_class, source)
     values, first_seconds = _first_run(factor, panel, call)
 
-    fwd = panel_stats.forward_returns(panel.open, horizon)
+    fwd = panel_stats.forward_returns(panel.open, horizon, panel.close if wide else None)
     rows = panel_stats.rebalance_rows(values, horizon)
     table, skipped = panel_stats.period_table(values, fwd, rows)
     net = panel_stats.with_costs(table, COMMISSION_PCT)
@@ -77,9 +81,16 @@ def panel_test(
     readings = readings_of(call, whole, parts, per_year, skipped, split, looked)
     if asset_class == SMALL:
         readings.update(second_cost_readings(table, per_year))
-    readings["alphaPanelSeconds"] = round(time.monotonic() - started, 1)
     # Less all markets: the rise of every market is in the top third's own return, and is no skill.
     own = [] if whole["spread_sharpe"] is None else [whole["spread_sharpe"]]
+    more: list[str] = []
+    if wide:
+        coins = panel_coins.read_coins(panel, values, fwd, rows, horizon, per_year)
+        readings.update(coins.readings)
+        own += coins.sharpes
+        notes += coins.notes
+        more = coins.lines
+    readings["alphaPanelSeconds"] = round(time.monotonic() - started, 1)
     found, trial_notes = _trials(net["spread_net"].to_numpy(), own, call)
     readings.update(found)
     notes += trial_notes
@@ -87,7 +98,7 @@ def panel_test(
     run_id = _record(call, readings, own, notes)
     readings["alphaNotes"] = "; ".join(notes)  # again: a failed write adds its own note
     readings["alphaRunId"] = run_id
-    return {"readings": readings, "text": text_of(call, readings, notes), "runId": run_id}
+    return {"readings": readings, "text": text_of(call, readings, notes, more), "runId": run_id}
 
 
 def _check_arguments(factor: object, name: str, horizon: int, lookahead: object) -> None:
@@ -144,6 +155,14 @@ def _call_facts(
         raise PanelTestError("The panel needs at least 2 days.")
     script = _script_hash(factor, name, source)
     data = _sha(pd.util.hash_pandas_object(panel.close, index=True).to_numpy().tobytes())
+    left = 0
+    if asset_class == WIDE:
+        if not hasattr(panel, "coins"):
+            raise PanelTestError(
+                f'The asset class "{WIDE}" needs the panel of all coins: leave `panel` out, '
+                "or give wide_panel() from alpha_terminal.research.crypto_wide."
+            )
+        left = panel_coins.count_left(panel)
     options = {"params": {"horizon": horizon}, "commission_pct": COMMISSION_PCT}
     return {
         "name": name,
@@ -151,6 +170,8 @@ def _call_facts(
         "asset_class": asset_class,
         "market": f"PANEL:{asset_class}|1d",
         "markets": markets,
+        "left": left,
+        "variants": panel_coins.VARIANTS if asset_class == WIDE else 1,
         "first_list_day": first_list_day(SMALL if asset_class == SMALL else DAILY),
         "days": len(days),
         "first": f"{days[0]:%Y-%m-%d}",
@@ -281,13 +302,14 @@ def _trials(returns: np.ndarray, own: list[float], call: dict) -> tuple[dict, li
     market, key = call["market"], call["look_key"]
     if len(returns) >= 2:
         with state.call("panel") as made:
-            found = trial_readings(returns, own, 1, rows, market, key)
+            found = trial_readings(returns, own, call["variants"], rows, market, key)
         return found, made.notes
     earlier = trials.earlier_looks(rows, market, key)[0]
     found = {
-        "alphaOwnTrialCount": 1 + trials.earlier_looks(trials.own_rows(rows), market, key)[0],
+        "alphaOwnTrialCount": call["variants"]
+        + trials.earlier_looks(trials.own_rows(rows), market, key)[0],
         "alphaOwnDeflatedSharpe": None,
-        "alphaTrialCount": 1 + earlier,
+        "alphaTrialCount": call["variants"] + earlier,
         "alphaTrialCountNote": trials.TRIAL_NOTE,
         "alphaEarlierLooks": earlier,
         "alphaDeflatedSharpe": None,
@@ -341,7 +363,7 @@ def _record(call: dict, readings: dict, own: list[float], notes: list[str]) -> i
     flags = readings["alphaPanelLookaheadFlags"]
     row = {
         **_row(call),
-        "variants": 1,
+        "variants": call["variants"],
         "variant_sharpes": own,
         "readings": {
             **readings,

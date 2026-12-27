@@ -7,6 +7,8 @@ return and nothing decides anything.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import pandas as pd
 
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT as COMMISSION_PCT
@@ -20,7 +22,9 @@ from alpha_terminal.research.small_stocks import group_sentence
 _NO_FILLS = "A panel reading: no order fills were simulated."
 _SURVIVORS = "{} lists hold survivors only: delisted names are absent."
 _NO_DIVIDENDS = "Prices leave dividends out."
+WIDE = "crypto-wide"  # the coins with those that left
 # What the owner must know about the markets of one class. A class that is not here has no sentence.
+# A name in braces is a fact of the call.
 _CLASS_SENTENCES = {
     "stock": (_SURVIVORS.format("Stock"), _NO_DIVIDENDS),
     "etf": (_SURVIVORS.format("Fund"), _NO_DIVIDENDS),
@@ -32,6 +36,12 @@ _CLASS_SENTENCES = {
     "futures": (
         "How LSE joins one contract to the next is not known; a jump at a change of contract can "
         "be in these returns.",
+    ),
+    WIDE: (
+        "{markets} coins, {left} of them left Binance.",
+        "Only pairs that began on Binance by August 2020; coins born later are missing.",
+        "Every coin pays the same commission here; small coins cost more in life.",
+        "A day without a bar stays empty.",
     ),
 }
 _FIXED_NOTES = (
@@ -51,16 +61,18 @@ def class_sentences(call: dict) -> tuple[str, ...]:
     """The sentences on the markets of this class; the first line and the notes both carry them."""
     if call["asset_class"] == SMALL:
         return group_sentence(call["first_list_day"]), _NO_DIVIDENDS
-    return _CLASS_SENTENCES.get(call["asset_class"], ())
+    return tuple(s.format_map(call) for s in _CLASS_SENTENCES.get(call["asset_class"], ()))
 
 
 def _fixed_notes(call: dict) -> list[str]:
+    history = f"The history is from {call['first']} to {call['last']}."
+    if call["asset_class"] == WIDE:  # its coins come from files and not from ALPHA's lists
+        return [*class_sentences(call), history, *_FIXED_NOTES]
     since = f" since {call['first_list_day']}" if call["first_list_day"] else ""
     hindsight = (
         f"The markets are those on ALPHA's lists{since}, chosen with hindsight, "
         "not the list that existed on each past day."
     )
-    history = f"The history is from {call['first']} to {call['last']}."
     return [*class_sentences(call), hindsight, history, *_FIXED_NOTES]
 
 
@@ -166,7 +178,8 @@ def _second_cost(readings: dict) -> list[str]:
     ]
 
 
-def text_of(call: dict, readings: dict, notes: list[str]) -> str:
+def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = ()) -> str:
+    """The whole text; `more` are the lines of a class that has readings of its own."""
     r = {key.removeprefix("alphaPanel"): value for key, value in readings.items()}
     first, last, split, h = call["first"], call["last"], r["SplitDate"], call["horizon"]
     skipped = f" {r['DaysSkipped']} days skipped." if r["DaysSkipped"] else ""
@@ -177,8 +190,9 @@ def text_of(call: dict, readings: dict, notes: list[str]) -> str:
         )
     else:
         parts = f"Earlier part only: {_side(readings, 'Earlier')}."
+    tries = "one try" if call["variants"] == 1 else f"{call['variants']} tries"
     counted = (
-        f"Counted as one try at {call['market']} (run {readings['alphaRunId']}; "
+        f"Counted as {tries} at {call['market']} (run {readings['alphaRunId']}; "
         f"{readings['alphaTrialCount']} tries so far)."
         if readings["alphaRunId"]
         else "Not recorded; not counted as a try."
@@ -202,6 +216,7 @@ def text_of(call: dict, readings: dict, notes: list[str]) -> str:
         f"the same markets held equally {_a_year(r['AllPerYearPct'])}, without costs.",
         *_second_cost(readings),
         parts,
+        *more,
         *(note for note in notes if note not in fixed),
         f"{_NO_FILLS} {counted}",
     ]

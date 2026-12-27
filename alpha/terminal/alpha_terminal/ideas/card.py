@@ -5,7 +5,8 @@ line in the append-only notes (`ideas/records.py`) and the card is put together 
 the newest value of each field, beside the first wording of the four that make up the claim. A card
 is always optional. Nothing that runs a test imports this module, and no result depends on it. The
 calls answer in words, also when nothing could be written, and store the card before the page of
-the saved idea is written: a terminal that does not answer must not lose the text.
+the saved idea is written: a terminal that does not answer must not lose the text. Where the idea
+came from is shown in short; `ideas/origin.py` writes it.
 """
 
 from __future__ import annotations
@@ -13,7 +14,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
-from alpha_terminal.ideas.records import RecordsError, append_note, clean, key_of, read_notes
+from alpha_terminal.ideas.records import (
+    NO_NAME,
+    RecordsError,
+    append_note,
+    clean,
+    damage_lines,
+    key_of,
+    read_notes,
+)
+from alpha_terminal.ideas.source import Source, is_source_note, source_of
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import MAX_TEXT, fit, table
 
@@ -48,8 +58,8 @@ QUESTIONS = {
 }
 MAX_QUESTIONS = 2
 OPTIONAL = "The card is optional. Any test runs without it."
-NO_NAME = "Nothing is written. Give the idea a name."
 FIELD_LIMITS = (2000, 300, 80)  # each text is cut to the first of these that makes the card fit
+WITH_SOURCE = (*FIELD_LIMITS, 30)  # the lines about the source need room of their own
 SHOWN_RUNS = 5
 LIST_NAME, LIST_CLAIM = 40, 60
 
@@ -77,6 +87,8 @@ def _read() -> tuple[dict[str, _Card], int]:
     rows, damaged = read_notes(NOTES)
     found: dict[str, _Card] = {}
     for row in rows:
+        if is_source_note(row):
+            continue
         if not _usable(row):
             damaged += 1
             continue
@@ -125,23 +137,19 @@ def reason_lines(runs: dict[int, str]) -> list[str]:
     return [f"Run {run}: {reason or 'no reason given'}" for run, reason in runs.items()]
 
 
-def _damage(damaged: int) -> list[str]:
-    if not damaged:
-        return []
-    return [f"{damaged} line{'' if damaged == 1 else 's'} of the notes cannot be read."]
-
-
-def _text(card: _Card, damaged: int, said: list[str], limit: int) -> str:
+def _text(card: _Card, source: Source | None, damaged: int, said: list[str], limit: int) -> str:
     runs = {run: _cut(card.runs[run], limit) for run in list(card.runs)[-SHOWN_RUNS:]}
     older = len(card.runs) - len(runs)
     open_ones = [text for key, text in QUESTIONS.items() if key not in card.fields]
     return "\n".join(
         [
+            *(source.withdrawn_lines(limit) if source else []),
             _cut(card.name, limit),
             *_stated(card, limit),
+            *(source.short_lines(limit) if source else []),
             *reason_lines(runs),
             *([f"Runs added earlier and not shown here: {older}."] if older else []),
-            *_damage(damaged),
+            *damage_lines(damaged),
             *said,
             *open_ones[:MAX_QUESTIONS],
             OPTIONAL,
@@ -151,9 +159,10 @@ def _text(card: _Card, damaged: int, said: list[str], limit: int) -> str:
 
 def _show(key: str, said: list[str]) -> str:
     found, damaged = _read()
-    texts = (_text(found[key], damaged, said, limit) for limit in FIELD_LIMITS[:-1])
-    fitting = next((text for text in texts if len(text) < MAX_TEXT), None)
-    return fitting or _text(found[key], damaged, said, FIELD_LIMITS[-1])
+    source = source_of(key)
+    limits = WITH_SOURCE if source else FIELD_LIMITS
+    texts = [_text(found[key], source, damaged, said, limit) for limit in limits]
+    return next((text for text in texts if len(text) < MAX_TEXT), texts[-1])
 
 
 def _write_page(key: str, api: TerminalApi | None) -> list[str]:
@@ -256,10 +265,12 @@ def runs_of(name: str) -> list[tuple[int, str]]:
 def page_card(name: str) -> tuple[list[str], dict[int, str]]:
     """What the page of the saved idea `name` shows: the stated lines, and the reason of each run.
 
-    Both are empty when the idea has no card, so that its page stays as it was.
+    Both are empty when the idea has no card, so that its page stays as it was. A source that was
+    withdrawn is said first, also without a card.
     """
-    card = _read()[0].get(key_of(name), _Card())
-    return (_stated(card, FIELD_LIMITS[0]), card.runs) if card.name else ([], {})
+    card, source = _read()[0].get(key_of(name), _Card()), source_of(name)
+    marked = source.withdrawn_lines(FIELD_LIMITS[0]) if source else []
+    return (marked + _stated(card, FIELD_LIMITS[0]), card.runs) if card.name else (marked, {})
 
 
 def cards() -> str:
@@ -270,7 +281,7 @@ def cards() -> str:
         return str(error)
     named = [card for card in reversed(found.values()) if card.name]
     if not named:
-        return "\n".join(["No idea cards yet.", *_damage(damaged)])
+        return "\n".join(["No idea cards yet.", *damage_lines(damaged)])
     rows = [
         [
             _cut(card.name, LIST_NAME),
@@ -283,7 +294,7 @@ def cards() -> str:
     return fit(
         [],
         rows,
-        _damage(damaged),
+        damage_lines(damaged),
         left_out=lambda older: f"{older} older cards are not shown." if older else "",
         draw=lambda shown: [table([["Name", "Claim", "Runs", "Last change"], *shown])],
     )
