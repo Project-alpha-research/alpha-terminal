@@ -29,6 +29,7 @@ S = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
 P = "# run: AAPL 1d\n" + S
 DROP_SENTENCE = "Dropped 2 weekend stub bars and 1 unfinished bar."
 UNKNOWN = "The market's class is not known, so its weekend bars were kept."
+PRICES = ("open", "high", "low", "close", "volume")
 KEYS = ("Misplaced", "Duplicate", "Forming", "Weekend", "BadClose")
 
 
@@ -192,17 +193,51 @@ def test_every_fault_is_dropped_and_counted_in_order(lookup_gives) -> None:
     ]
 
 
-def test_everything_dropped_leaves_an_empty_frame_with_the_columns(lookup_gives) -> None:
+def test_everything_dropped_says_what_was_dropped_and_what_to_do(lookup_gives) -> None:
     lookup_gives("stock")
-    out, dropped, _ = prepared(bars([DAYS[7], (2026, 12, 6)]), "AAPL", S)
-    assert len(out) == 0 and list(out.columns) == list(bars().columns)
-    assert dropped["weekend"] == 2 and dropped["forming"] == 0
+    with pytest.raises(BacktestError) as told:
+        prepared(bars([DAYS[7], (2026, 12, 6)]), "AAPL", S)
+    assert str(told.value) == (
+        "Dropped 2 weekend stub bars. No bar is left to test: choose data with more days."
+    )
+
+
+def at_five(count: int) -> pd.DataFrame:
+    """Daily bars stamped at 05:00 UTC, as a file from another time zone has them."""
+    days = pd.date_range("2025-01-01 05:00", periods=count)
+    return pd.DataFrame({"ts": days.as_unit("s").asi8, **dict.fromkeys(PRICES, 100.0)})
+
+
+def test_a_daily_file_stamped_at_another_hour_says_how_to_stamp_it(lookup_gives) -> None:
+    lookup_gives("stock")
+    says = (
+        "Dropped 300 bars not stamped at 00:00 UTC. "
+        "Stamp each daily bar at 00:00 UTC of its day, then import the file again."
+    )
+    engine = AlphaEngine()
+    for call in (
+        lambda: engine.run(S, at_five(300), "AAPL", "1d"),
+        lambda: engine.montecarlo(S, at_five(300), runs=20, seed=1),
+        lambda: engine.walkforward(S, at_five(300), {"k": "1,2"}, folds=1, train=0.6),
+    ):
+        with pytest.raises(BacktestError) as told:
+            call()
+        assert str(told.value) == says
+
+
+def test_one_bar_at_another_hour_among_good_ones_is_dropped_and_counted(lookup_gives) -> None:
+    lookup_gives("crypto")
+    good = at_five(300).assign(ts=lambda df: df["ts"] - 5 * 3600)
+    frame = pd.concat([good, at_five(300).iloc[[150]]]).sort_values("ts", ignore_index=True)
+    out, dropped, notes = prepared(frame, "BTC", S)
+    assert rows_of(out) == rows_of(good)
+    assert dropped["misplaced"] == 1 and sum(dropped.values()) == 1
+    assert notes == ["Dropped 1 bar not stamped at 00:00 UTC."]
 
 
 def test_an_empty_or_missing_input_keeps_their_own_message(lookup_gives) -> None:
     lookup_gives("stock")
-    empty, _, _ = prepared(bars([DAYS[7], (2026, 12, 6)]), "AAPL", S)
-    for given in (empty, None):
+    for given in (bars([]), None):
         with pytest.raises(BacktestError, match="^no candles to backtest on$"):
             AlphaEngine().run(S, given, "AAPL", "1d")
 
@@ -216,6 +251,45 @@ def test_intraday_and_weekly_bars_go_on_untouched(lookup_gives) -> None:
         out, dropped, notes = prepared(frame, "AAPL", S)
         assert out is frame and notes == [] and not any(dropped.values())
     assert asked == []
+
+
+def spaced(last: str, freq: str) -> pd.DataFrame:
+    """30 bars of one length; the last one starts at `last`."""
+    days = pd.date_range(end=last, periods=30, freq=freq)
+    return pd.DataFrame({"ts": days.as_unit("s").asi8, **dict.fromkeys(PRICES, 100.0)})
+
+
+@pytest.mark.parametrize(
+    ("last", "freq", "minute", "gone"),
+    [
+        ("2026-12-27 10:00", "h", "10:20", 1),
+        ("2026-12-27 10:00", "h", "10:59", 1),
+        ("2026-12-27 10:00", "h", "11:00", 0),
+        ("2026-12-21", "7D", "10:20", 1),
+        ("2026-12-14", "7D", "10:20", 0),
+        ("2026-12-01", "MS", "10:20", 1),
+    ],
+)
+def test_an_unfinished_bar_of_any_length_is_dropped_and_said(
+    monkeypatch, last: str, freq: str, minute: str, gone: int
+) -> None:
+    now = datetime.fromisoformat(f"2026-12-27T{minute}+00:00")
+    monkeypatch.setattr(clean, "clock", lambda: now)
+    frame = spaced(last, freq)
+    frame.loc[5, "close"] = 200.0  # a jump of a bar that is not a day is not named
+    engine = AlphaEngine()
+    result = engine.run(S, frame, "BTC", "")
+    assert [t for t, _ in result.equity_curve] == rows_of(frame)[: 30 - gone]
+    walk = 'trades = [{"entry_i": int(params.get("k", 1)), "exit_i": 5}]'
+    for stats in (
+        result.stats,
+        engine.montecarlo(S, frame, runs=20, seed=1),
+        engine.walkforward(walk, frame, {"k": "1,2"}, folds=1, train=0.6),
+    ):
+        assert (stats["alphaBarsDroppedForming"], stats["alphaBarCount"]) == (gone, 30 - gone)
+        assert stats["alphaNotes"].count("Dropped 1 unfinished bar.") == gone
+        assert "alphaDataJumps" not in stats and "alphaDataGaps" not in stats
+        assert "one-day move" not in stats["alphaNotes"] and "7 days" not in stats["alphaNotes"]
 
 
 def stats_of(symbol: str, script: str = S, frame=None, **more):
@@ -323,7 +397,7 @@ def test_the_drop_counts_are_plain_ints_in_valid_json(lookup_gives) -> None:
 def test_the_engine_version_moved_up_one() -> None:
     from alpha_terminal.engine import ENGINE_VERSION
 
-    assert ENGINE_VERSION == 17  # 16 before clean-try-count
+    assert ENGINE_VERSION == 18  # 17 before clean-bar-edges
 
 
 def test_a_sweep_with_no_pin_cleans_by_the_carried_symbol(lookup_gives) -> None:  # 21
