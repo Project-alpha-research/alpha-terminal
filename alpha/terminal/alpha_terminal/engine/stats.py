@@ -76,9 +76,9 @@ def _returns(eq: np.ndarray, ts: np.ndarray) -> np.ndarray:
     return rets[np.isfinite(rets)]
 
 
-def _drawdown(eq: np.ndarray) -> tuple[float, float]:
-    if not len(eq):
-        return 0.0, 0.0
+def _drawdown(capital: float, eq: np.ndarray) -> tuple[float, float]:
+    """The worst fall in money and in percent; the starting money is the first peak."""
+    eq = np.r_[capital, eq]
     peak = np.maximum.accumulate(eq)
     with np.errstate(divide="ignore", invalid="ignore"):
         pct = np.where(peak > 0, (peak - eq) / peak, 0.0)
@@ -222,7 +222,7 @@ def honest_stats(
     if per_year is None:
         note(NEEDS_TWO_BARS)
     rets = _returns(eq, _times(equity_curve))
-    dd_abs, dd_pct = _drawdown(eq)
+    dd_abs, dd_pct = _drawdown(capital, eq)
     # The ledger records this per-bar figure for the trial count, so it is kept beside the Sharpe.
     per_bar = _per_bar_sharpe(rets)
     current().per_bar_sharpe = per_bar
@@ -248,7 +248,11 @@ def curve_figures(
     rets = _returns(eq, ts)
     per_bar = _per_bar_sharpe(rets)
     sharpe = 0.0 if per_bar is None or per_year is None else per_bar * math.sqrt(per_year)
-    return annual_return(capital, final_equity, len(eq), per_year), sharpe, _drawdown(eq)[1]
+    return (
+        annual_return(capital, final_equity, len(eq), per_year),
+        sharpe,
+        _drawdown(capital, eq)[1],
+    )
 
 
 def annual_return(capital: float, final_equity: float, n: int, per_year: float | None) -> float:

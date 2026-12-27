@@ -211,13 +211,16 @@ def _range_sentence(readings: Mapping) -> str | None:
     return f"Sharpe range (95% block-bootstrap interval): {low:.2f} to {high:.2f} a year."
 
 
-def _deflated_sentence(readings: Mapping) -> str | None:
+def _deflated_sentence(row: Mapping) -> str | None:
+    readings = _readings(row)
     deflated, tries = readings.get("alphaDeflatedSharpe"), readings.get("alphaTrialCount")
     if deflated is None or tries is None:
         return None
+    walk = row.get("kind") == "walkforward"
+    judged = "the best variant's Sharpe over all bars" if walk else "this Sharpe"
     sentence = (
         f"Deflated Sharpe {format_value('alphaDeflatedSharpe', deflated)}: "
-        f"the chance this Sharpe beats the best of {tries} no-skill tries."
+        f"the chance {judged} beats the best of {tries} no-skill tries."
     )
     note = str(readings.get("alphaTrialCountNote") or "").rstrip(".")
     return f"{sentence} {note[:1].upper() + note[1:]}." if note else sentence
@@ -268,7 +271,7 @@ def headline_lines(row: Mapping, lead: str = "Last run") -> list[str]:
         f"Details: {detail}." if detail else None,
         _sharpe_sentence(row),
         _range_sentence(readings),
-        _deflated_sentence(readings),
+        _deflated_sentence(row),
         None if trades is None else f"Trades: {format_value('totalTrades', trades)}.",
         _lookahead_sentence(readings),
         _fills_sentence(readings),

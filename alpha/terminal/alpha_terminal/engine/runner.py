@@ -178,11 +178,12 @@ class AlphaEngine(PythonRunner):
         )
         stats.update(account_readings(acct, state.fills_outside))
         readings = cost_readings(pct, source, acct.cost_total)
-        # Monte Carlo and walk-forward report the cost of their first run at their top level.
+        # Monte Carlo and walk-forward report the cost of their first run at their top level; the
+        # total of a walk-forward is then set from its best variant (`walkforward.sweep`).
         state.cost = state.cost or readings
         # A walk-forward's folds are already a train window then a test window.
         if state.kind != "walkforward" and not state.split:
-            state.split, sentences = split_reading(equity_curve, trades)
+            state.split, sentences = split_reading(equity_curve, trades, capital)
             for sentence in sentences:
                 note(sentence)
         seed_text = f"{script}\0{symbol}|{timeframe}\0{df['ts'].iloc[0]}-{df['ts'].iloc[-1]}"

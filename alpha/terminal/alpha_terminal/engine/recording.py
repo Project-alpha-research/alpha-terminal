@@ -174,8 +174,13 @@ def _row(
 
 
 def _sharpe_range(state: CallState) -> dict:
-    """The Sharpe range of the returns; 0 and 0, with a note saying why, when it has none."""
-    returns, candles = state.returns, state.fed_candles
+    """The range of the Sharpe the answer shows; 0 and 0, with a note saying why, when none.
+
+    A walk-forward shows the Sharpe of its joined test returns, so its range is read from them and
+    not from the best variant, which was chosen with hindsight.
+    """
+    returns = state.returns if state.oos_returns is None else state.oos_returns
+    candles = state.fed_candles
     per_year = measured_bars_per_year(candles["ts"].to_numpy()) if candles is not None else None
     found: tuple[float, float] | None = None
     if not per_year or len(returns) < 3:

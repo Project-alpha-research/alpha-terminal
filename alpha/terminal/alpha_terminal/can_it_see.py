@@ -27,6 +27,8 @@ from statistics import NormalDist
 
 import numpy as np
 
+from alpha_core import DataError
+from alpha_terminal.engine import checks
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.montecarlo import CHUNK_CELLS, mean_block
 from alpha_terminal.engine.recorded import (
@@ -172,10 +174,27 @@ def _head(row: Mapping, held: str, years: float) -> list[str]:
     return lines
 
 
-def _reading_lines(row: Mapping, sharpe: float, sight: _Sight) -> list[str]:
+def _sharpe_range(row: Mapping, returns: np.ndarray, per_year: float) -> tuple[float, float]:
+    """The 95% range of the Sharpe of `returns`; 0 and 0 when it was not computed.
+
+    A walk-forward's row holds the range of its joined test returns, and its stored result holds the
+    returns of its best settings. The range beside their Sharpe is therefore worked out here.
+    """
+    if row["kind"] != "walkforward":
+        readings = row.get("readings") or {}
+        return readings.get("alphaSharpeLow") or 0.0, readings.get("alphaSharpeHigh") or 0.0
+    if len(returns) > checks.SHARPE_INTERVAL_MAX_BARS:
+        return 0.0, 0.0
+    try:
+        return checks.sharpe_interval(returns, per_year) or (0.0, 0.0)
+    except DataError:
+        return 0.0, 0.0
+
+
+def _reading_lines(
+    row: Mapping, sharpe: float, sight: _Sight, low: float, high: float
+) -> list[str]:
     """The measured Sharpe beside its line and its range, and the sentence that tells them apart."""
-    readings = row.get("readings") or {}
-    low, high = (readings.get(f"alphaSharpe{end}") or 0.0 for end in ("Low", "High"))
     ranged = (low, high) != (0.0, 0.0)
     measured = (
         f"Sharpe {sharpe:.2f} a year. Above {_num(sight.line)} it counts as seen "
@@ -229,7 +248,8 @@ def _look(row: Mapping, edge: float) -> tuple[list[str], dict]:
         return [*head, few], {"years": years}
     sight = _from_returns(returns, per_year, row["run_index"], edge)
     sharpe = float(returns.mean() / returns.std(ddof=1) * math.sqrt(per_year))
-    lines = [*head, *_reading_lines(row, sharpe, sight), *sight.lines()]
+    low, high = _sharpe_range(row, returns, per_year)
+    lines = [*head, *_reading_lines(row, sharpe, sight, low, high), *sight.lines()]
     figures = {**sight.figures(), "sharpe": sharpe}
     if luck := _luck(row, years):
         figures["tries"], figures["luck"] = luck
