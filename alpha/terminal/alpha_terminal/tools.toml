@@ -548,6 +548,14 @@ prompt = "Could I sit through my newest backtest? How likely is a fall of 30%? P
 call = "alpha_terminal.how_bad:how_bad"
 
 [[tool]]
+id = "crisis-replay"
+group = "Can I trust it?"
+name = "Known market falls and one very bad day"
+what = "Shows what a test did in six known market falls, and what one very bad day would have done at its worst moment."
+prompt = "What would my newest backtest have done in March 2020, and in a one-day crash of 20%? Print how_bad(run, shock_pct=20) from alpha_terminal.how_bad with its run number."
+call = "alpha_terminal.how_bad:how_bad"
+
+[[tool]]
 id = "real-costs"
 group = "Can I trust it?"
 name = "Real costs and late fills"
