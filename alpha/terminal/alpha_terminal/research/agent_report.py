@@ -1,0 +1,118 @@
+"""What a research job found, in words: a short text for the assistant and a full page on disk.
+
+The short text stays under 3,000 characters, because `run_python` shows no more. It lists the
+newest factors first and says how many it leaves out; it never picks by result, so a poor reading
+cannot disappear. The page `report.md` in the job's folder holds every reading whole.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+
+from alpha_terminal.research import agent_files as files
+from alpha_terminal.research.agent_files import read_json, run_id
+
+LIMIT = 2900
+FIXED = (
+    "Panel readings, not tests of a tradable strategy: no order fills were simulated. Commission "
+    "0.10% a side. Stock lists hold survivors only. Each factor with a reading counted as one try."
+)
+
+
+def _money(job: Path, runs: int) -> str:
+    counts = files.spent()
+    own = [counts["runs"].get(run_id(job, run), {}) for run in range(1, runs + 1)]
+    calls, usd = (sum(entry.get(name, 0) for entry in own) for name in ("calls", "usd"))
+    month = counts["months"].get(f"{datetime.now(UTC):%Y-%m}", {}).get("usd", 0.0)
+    return (
+        f"Model calls: {calls}, {usd:.2f} USD (at most {files.RUN_CALLS} calls and "
+        f"{files.RUN_USD:.0f} USD a run). This month, all jobs: {month:.2f} of "
+        f"{files.MONTH_USD:.0f} USD."
+    )
+
+
+def _rounds(job: Path) -> list[dict]:
+    rounds = [read_json(path) for path in sorted((job / "rounds").glob("*.json"))]
+    for entry in rounds:
+        found = [read_json(job / "factors" / key / "reading.json") for key in entry["factors"]]
+        entry["readings"] = found or [
+            {"name": name, "error": entry["observations"]} for name in entry["names"]
+        ]
+    return rounds
+
+
+def _factor_line(number: int, reading: dict) -> str:
+    if "readings" not in reading:
+        return f"Round {number}, {reading['name']}: no reading. {reading['error'][:160]}"
+    value = reading["readings"].get
+    line = (
+        f"Round {number}, {reading['name']}: rank correlation "
+        f"{value('alphaPanelIcMean', 0.0):+.3f} (earlier "
+        f"{value('alphaPanelEarlierIcMean', 0.0):+.3f}, recent "
+        f"{value('alphaPanelRecentIcMean', 0.0):+.3f}); top third minus all markets "
+        f"{value('alphaPanelTopMinusAllPerYearPct', 0.0):+.1f}% a year after costs."
+    )
+    if value("alphaPanelLookaheadFlags", 0):
+        line += " Look-ahead suspected."
+    elif reading.get("lookaheadUnsure") or value("alphaPanelLookaheadErrors", 0):
+        line += " Look-ahead could not be ruled out."
+    return line
+
+
+def _state_line(job: Path, facts: dict, state: dict) -> str:
+    where = f"run {state['run']} of {facts['runs']}"
+    if state["state"] == "running":
+        return f"It is running, {where}, started {facts['created'][:16]} UTC."
+    return f"It is {state['state']}, {where}. {state['reason']}"
+
+
+def short_text(job: Path) -> str:
+    facts = read_json(job / "job.json")
+    state = read_json(job / "state.json", {"state": "running", "run": 1, "reason": ""})
+    rounds = _rounds(job)
+    lines = [
+        f"Research agent (RD-Agent) on '{facts['theme'][:200]}'. {_state_line(job, facts, state)}",
+        _money(job, state["run"]),
+    ]
+    if facts.get("markets"):
+        lines.append(
+            f"Panel: {facts['markets']} {facts['asset_class']} markets, {facts['first']} to "
+            f"{facts['last']}, held {facts['horizon']} days."
+        )
+    made = [
+        _factor_line(entry["round"], reading)
+        for entry in reversed(rounds)
+        for reading in reversed(entry["readings"])
+    ]
+    lines.append(f"Rounds done: {len(rounds)}. Factors tried: {len(made)}. Newest first:")
+    last = f"{FIXED}\nEvery reading in full: {job / 'report.md'}"
+    room = LIMIT - len("\n".join([*lines, last])) - 80
+    shown = 0
+    for line in made:
+        if len(line) + 1 > room:
+            break
+        room -= len(line) + 1
+        lines.append(line)
+        shown += 1
+    if shown < len(made):
+        lines.append(f"{len(made) - shown} older factors are not shown here; the page has them.")
+    return "\n".join([*lines, last])
+
+
+def write_report(job: Path) -> None:
+    """The full page: each round's idea, every reading whole, and what RD-Agent said."""
+    parts = ["# Research agent report", short_text(job)]
+    for entry in _rounds(job):
+        parts += [f"## Round {entry['round']}", entry["hypothesis"], f"Why: {entry['why']}"]
+        for reading in entry["readings"]:
+            parts += [
+                f"### {reading['name']}",
+                reading.get("text") or f"No reading. {reading['error']}",
+            ]
+        kept = "yes" if entry["built_on"] else "no"
+        parts += [
+            f"RD-Agent builds on this round: {kept} (its own search choice).",
+            f"RD-Agent's next idea: {entry['next_idea'] or 'none'}",
+        ]
+    files.write_text(job / "report.md", "\n\n".join(parts) + "\n")
