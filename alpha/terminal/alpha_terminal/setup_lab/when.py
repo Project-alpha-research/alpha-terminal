@@ -17,13 +17,13 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, RANDOM_DRAWS
+from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.report import render_when
 from alpha_terminal.setup_lab.states import QUESTIONS, states
 from alpha_terminal.setup_lab.study import (
     Rule,
     SetupLabResult,
     look_key,
-    lookahead_facts,
     read_one_horizon,
     record,
     split_parts,

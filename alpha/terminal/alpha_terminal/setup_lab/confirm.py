@@ -3,7 +3,8 @@
 A result cannot show the owner that the rule finds what they had in mind, and once they have seen
 the result they no longer judge the pictures freely. So each chart ends at its marked bar, the page
 holds no outcome, and the marks lie so far apart that no chart shows what came after another mark.
-The marks are kept in `setup-pages.json`, so that the owner's answers can be matched to them later.
+The marks are kept in `setup-pages.json`, so that `answer_setup` can match the
+owner's answers to them. A rule asked about again is first checked against those answers.
 
 Example prompt: "Show me what you marked before any numbers."
 """
@@ -24,7 +25,15 @@ from alpha_terminal.notebook import REPORT_FOLDER, Line, layout
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.write import ReportError
 from alpha_terminal.setup_lab.conditions import Conditions, evaluate, rule_of, sentence
+from alpha_terminal.setup_lab.confirm_answers import (
+    MATCH,
+    NEAR_MISS,
+    ORDINARY_DATE,
+    PAGES_FILE,
+    agreement,
+)
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, separate_matches
+from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.pictures import (
     LEFT,
@@ -41,16 +50,13 @@ from alpha_terminal.setup_lab.study import (
     Rule,
     check_lookahead,
     generator,
-    lookahead_facts,
 )
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import cut, day, fit
 
-PAGES_FILE = "setup-pages.json"
 SHOWN = 40  # bars in one chart, the marked bar included
 APART = 60  # so a chart starts more than 20 bars after any earlier mark
 MATCHES, NEAR_MISSES, ORDINARY = 8, 8, 4
-MATCH, NEAR_MISS, ORDINARY_DATE = "match", "near miss", "ordinary date"  # the groups, as kept
 UNDER_CHARS = 60  # characters of one line under a chart
 NAME_CHARS, RULE_CHARS = 60, 800  # of a condition and of the rule, in the printed text
 HEADINGS = {
@@ -164,7 +170,7 @@ def _lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, bars: Sequence[in
     return facts
 
 
-def _suspicions(
+def suspicions(
     conditions: Conditions, df: pd.DataFrame, table: pd.DataFrame, warmup: int
 ) -> list[tuple[str | None, str]]:
     """Each look-ahead sentence with its condition, or with None for the whole rule."""
@@ -177,7 +183,7 @@ def _suspicions(
     ]
 
 
-def _suspicion_line(name: str | None, fact: str) -> str:
+def suspicion_line(name: str | None, fact: str) -> str:
     return f"The whole rule: {fact}" if name is None else f'Condition "{name}": {fact}'
 
 
@@ -289,7 +295,8 @@ def confirm_setup(
 
     `conditions` is a dictionary, plain name to function; each function gives one True or False per
     bar of `df`, the frame of `load_bars`. `warmup` is the longest window a condition uses. The same
-    name on the same market replaces the page, unless the owner changed it.
+    name on the same market replaces the page, unless the owner changed it, and the text then starts
+    with how the rule agrees with the answers kept by `answer_setup`.
     """
     name, shown = one_line(name), one_line(symbol)
     if not name:
@@ -300,12 +307,13 @@ def confirm_setup(
     if len(df) <= warmup:
         return f"{shown} has {len(df)} bars, too few for a warmup of {warmup}."
     table = evaluate(conditions, df)
+    agreed = agreement(table, df["ts"], symbol=shown, name=name)
     found = _find(table, warmup)
     marks, skipped = _choose(found, f"confirm|{name}|{shown}")
-    suspicions = _suspicions(conditions, df, table, warmup)
+    suspected = suspicions(conditions, df, table, warmup)
     single = [ONE_CONDITION] if len(conditions) == 1 else []
     groups = [MATCH, NEAR_MISS] if single else [MATCH, NEAR_MISS, ORDINARY_DATE]
-    on_page = [stated, *(_suspicion_line(*each) for each in suspicions), *single]
+    on_page = [stated, *(suspicion_line(*each) for each in suspected), *single]
     blocks = _document(df, marks, on_page, name, shown, groups)
     try:
         page = write_charts(f"Is this what you meant? {name} on {shown}", blocks, api)
@@ -320,9 +328,9 @@ def confirm_setup(
             QUESTION,
         ]
     return fit(
-        _head(df, shown, stated, found, skipped),
+        [*agreed, *_head(df, shown, stated, found, skipped)],
         [
-            *(_suspicion_line(n and cut(n, NAME_CHARS), fact) for n, fact in suspicions),
+            *(suspicion_line(n and cut(n, NAME_CHARS), fact) for n, fact in suspected),
             "Near misses, more than 10 bars apart and not within 10 bars of a match:",
             *(f"Missed only: {cut(n, NAME_CHARS)}: {len(b)}" for n, b in found.near_misses.items()),
         ],

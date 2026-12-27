@@ -22,6 +22,7 @@ url = "https://doi.org/10.1111/j.1540-6261.2004.00695.x"
 [run]
 rule = "Rank the stocks by the close divided by the highest high of the last 252 days. A stock near its high ranks first."
 differs = "The paper ranks once a month and holds for six months; our version ranks every 20 days and holds for 20 days."
+family = "ranking"
 run_with = "panel_test"
 data_held = "partly"
 data_note = "Daily bars are held for today's names only; delisted stocks are absent."

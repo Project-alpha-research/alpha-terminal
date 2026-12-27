@@ -27,6 +27,7 @@ from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.notebook import Line, ink_line, layout
 from alpha_terminal.reports.beside import comparison_table, random_line
 from alpha_terminal.reports.ideas import ACTIVE, STATUS_WORDS
+from alpha_terminal.reports.more_numbers import table_of
 from alpha_terminal.reports.words import (
     CHECKS_MISSING,
     CONFIRMATION_LINE,
@@ -194,6 +195,14 @@ def _checks(newest: Mapping) -> list[Line]:
     return lines + [Line(text) for text in sentences]
 
 
+def _more(newest: Mapping) -> list[Line]:
+    """The extra numbers of the shown run, as `more_numbers` prints them."""
+    found = table_of(newest)
+    table = [Line(found.table, mono=True)] if found.table else []
+    head = Line("More numbers", 18, bold=True)
+    return [head, *table, *(Line(text) for text in found.remarks)]
+
+
 def idea_lines(stated: Sequence[str]) -> list[Line]:
     """The block "The idea" with the lines of the idea's card; nothing without a card."""
     if not stated:
@@ -222,6 +231,7 @@ def _deep(
     ]
     if newest is not None:
         lines += _checks(newest)
+        lines += _more(newest)
         lines.append(Line(f"All readings of run {newest.get('run_index')}", 18, bold=True))
         lines += [Line(text) for text in reading_lines(newest.get("readings") or {})]
         notes = _notes(newest.get("readings") or {})

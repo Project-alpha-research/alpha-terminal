@@ -104,11 +104,11 @@ def chart_svg(
 ) -> str:
     """One marked bar as a whole SVG text, with `under` (made by `svg_text`) below the candles.
 
-    With `after=0` the picture reads no bar after the marked one.
+    With `after=0` the picture reads no bar after the marked one. An empty title is not drawn.
     """
     short = title if len(title) <= TITLE_CHARS else title[: TITLE_CHARS - 1] + "…"
     body = [
-        svg_text(LEFT, 14, short, 'font-weight="bold"'),
+        *([svg_text(LEFT, 14, short, 'font-weight="bold"')] if short else []),
         *_plot(df, match, before, after),
         *under,
     ]
@@ -186,7 +186,7 @@ def _document(
     returns: dict[int, dict[int, float]] = {}
     for horizon in (5, 20):
         usable = forward_returns(df, data["warmup"], horizon, pct)
-        complete, own = complete_returns(matches, usable, len(df), horizon)
+        complete, own = complete_returns(matches, usable)
         returns[horizon] = dict(zip(complete.tolist(), own.tolist(), strict=True))
     wrapped = "\n".join(textwrap.fill(line, WRAP) for line in table.split("\n"))
     lines = [Line(wrapped, size=14, mono=True), Line(LEGEND)]

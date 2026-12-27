@@ -246,14 +246,19 @@ def _guarded[T](work: Callable[[], T]) -> T:
 
 
 def raw_trades(
-    rec: Recorded, *, params: Mapping | None = None, bars: pd.DataFrame | None = None
+    rec: Recorded,
+    *,
+    params: Mapping | None = None,
+    bars: pd.DataFrame | None = None,
+    seconds: float | None = None,
 ) -> tuple[list[Trade], pd.DataFrame]:
     """The script's trades before the accounting, and the bars their bar numbers count.
 
     `qty` is nan where the script gave none. A script may drop rows from its frame, so book the
     trades on the frame returned here and never on `rec.bars`. `engine.accounting.account` writes
     sizes and profits onto the trades it is given: hand it `copy.copy` of each trade when the same
-    trades are booked more than once.
+    trades are booked more than once. `seconds` stops a script that runs longer; without it the
+    engine's own limit holds.
     """
     from alpha_terminal.engine.runner import AlphaEngine
 
@@ -264,7 +269,8 @@ def raw_trades(
         with call("look"):
             datasets = PythonRunner._load_datasets(rec.files)
             used = dict(rec.params if params is None else params)
-            raw, _ = engine._execute(rec.script, frame, used, datasets, _DEFAULT_TIMEOUT)
+            limit = _DEFAULT_TIMEOUT if seconds is None else seconds
+            raw, _ = engine._execute(rec.script, frame, used, datasets, limit)
             return PythonRunner._normalize(engine, raw, frame), frame.reset_index(drop=True)
 
     return _guarded(work)

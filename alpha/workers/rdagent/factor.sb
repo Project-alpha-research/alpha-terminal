@@ -1,0 +1,22 @@
+; What generated factor code may do on this Mac: read Python, its data and its own folder; write its
+; own folder. No network, no other process, no other file. Everything not named here is refused.
+(version 1)
+(deny default)
+(import "system.sb")
+; No second process: one that is left behind would hold memory for hours and could change the
+; folder while the worker writes to it.
+(deny process-fork)
+(allow ipc-posix-sem)
+(allow process-exec (subpath (param "PYTHON_HOME")) (subpath (param "VENV")))
+(allow file-read-metadata)
+(allow file-read* (subpath (param "PYTHON_HOME")) (subpath (param "VENV"))
+                  (subpath (param "DATA")) (subpath (param "WORK")) (literal "/"))
+(allow file-write* (subpath (param "WORK")))
+; RD-Agent writes the code through a link when it finds one, so the code may not leave one.
+(deny file-write* (literal (string-append (param "WORK") "/factor.py")))
+(deny file-write-create (vnode-type SYMLINK))
+(allow signal (target self))
+; system.sb lets a process read the start-up environment of every other process of this user.
+(deny process-info*)
+(allow process-info* (target self))
+(deny sysctl-read (sysctl-name-prefix "kern.procargs"))

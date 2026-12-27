@@ -77,6 +77,8 @@ class Seen:
 class Replay:
     days: dict[str, Seen]  # each day after the start, oldest first
     result: dict  # the engine's stored result of this rerun, the added bar included
+    bars: pd.DataFrame  # the bars the script saw, the added one last
+    made: float  # the net profit of this rerun, in money
 
 
 def data_files() -> dict[str, str]:
@@ -139,7 +141,8 @@ def with_kept(bars: pd.DataFrame, kept: pd.DataFrame, advice: str) -> pd.DataFra
     return pd.concat([older, bars], ignore_index=True)
 
 
-def _with_flat_bar(bars: pd.DataFrame, asset_class: str | None) -> pd.DataFrame:
+def with_flat_bar(bars: pd.DataFrame, asset_class: str | None) -> pd.DataFrame:
+    """The bars with one more, at the last close, on the next day the market trades."""
     last = bars.iloc[-1]
     ts = int(last["ts"]) + DAY_SECONDS
     while asset_class in WEEKEND_DROPPED and datetime.fromtimestamp(ts, UTC).weekday() >= 5:
@@ -167,15 +170,17 @@ def replay(
             bars = with_kept(bars, kept_bars(plan["bars_sha256"]), FOLLOW_AGAIN)
         if upto is not None:
             bars = bars[bars["ts"] <= pd.Timestamp(upto).timestamp()]
-        frame = _with_flat_bar(bars, plan["asset_class"])
+        frame = with_flat_bar(bars, plan["asset_class"])
         got = AlphaEngine().run(
             plan["script"], frame, plan["symbol"], "1d", dict(plan["options"]), files
         )
         result = state.stored_result or {}
+        seen = frame if state.fed_candles is None else state.fed_candles
     stamps = [int(ts) for ts, _ in got.equity_curve]
     returns = returns_of(np.array([equity for _, equity in got.equity_curve], dtype="float64"))
     by_day = dict(zip(stamps[1:], returns.tolist(), strict=True))
     days = [int(ts) for ts in bars["ts"] if day_of(ts) > plan["start"]]
     if any(ts not in by_day for ts in days):
         raise FollowError("The script took bars out of its data, so its days cannot be read.")
-    return Replay({day_of(ts): Seen(_position(got.trades, ts), by_day[ts]) for ts in days}, result)
+    by_name = {day_of(ts): Seen(_position(got.trades, ts), by_day[ts]) for ts in days}
+    return Replay(by_name, result, seen.reset_index(drop=True), got.net_profit)

@@ -296,7 +296,7 @@ def test_the_text_is_short_starts_with_the_run_and_grades_nothing() -> None:
     text = str(luck_check(run))
     assert text.startswith(load_run(run).headline())
     assert text.endswith(SURVIVORS)
-    assert len(text) < 2300
+    assert len(text) < 2950  # with the part of `luck.without`
     assert "The script starts cold: a slow average has no value in its first bars." in text
     words = set(re.findall(r"[a-z]+", text.lower()))
     assert not words & {*FORBIDDEN_WORDS, "lucky", "robust", "luck"}
