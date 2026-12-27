@@ -37,8 +37,7 @@ from alpha_terminal.engine.recorded import (
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year
 from alpha_terminal.engine.walkforward import returns_of
-from alpha_terminal.reports.checks_words import break_even_line
-from alpha_terminal.reports.words import NOT_DEFINED, text_table
+from alpha_terminal.reports.words import NOT_DEFINED, break_even_line, text_table
 
 RATES = (0.0, 0.05, 0.10, 0.25, 0.50)  # percent a side
 STOCK_OPEN = (
