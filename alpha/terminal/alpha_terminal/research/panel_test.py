@@ -24,6 +24,7 @@ from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.trials import look_key, trial_readings
 from alpha_terminal.research import bars_store, panel_stats
+from alpha_terminal.research.market_lists import first_list_day
 from alpha_terminal.research.panel_report import notes_of, readings_of, text_of
 
 COMMISSION_PCT = costs.DEFAULT_COMMISSION_PCT
@@ -69,7 +70,7 @@ def panel_test(
     }
 
     looked, look_note = _look(factor, panel, values, first_seconds, lookahead)
-    notes = notes_of(whole, skipped, looked, look_note)
+    notes = notes_of(call, whole, skipped, looked, look_note)
     readings = readings_of(call, whole, parts, per_year, skipped, split, looked)
     readings["alphaPanelSeconds"] = round(time.monotonic() - started, 1)
     own = [] if whole["period_sharpe"] is None else [whole["period_sharpe"]]
@@ -144,6 +145,7 @@ def _call_facts(
         "asset_class": asset_class,
         "market": f"PANEL:{asset_class}|1d",
         "markets": markets,
+        "first_list_day": first_list_day(),
         "days": len(days),
         "first": f"{days[0]:%Y-%m-%d}",
         "last": f"{days[-1]:%Y-%m-%d}",

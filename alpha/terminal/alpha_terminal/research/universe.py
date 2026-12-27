@@ -1,26 +1,35 @@
-"""The markets the bars library holds: the Home list, then the most traded US stocks.
+"""The markets the bars library holds: Home, the most traded US stocks, and whole other groups.
 
 Why it is built this way: every market costs one call of one shared rate budget, so the list is
 cut at a size a nightly job can read. The stocks are chosen from today's screener, which costs one
 call and needs no list file to keep up to date. Price and 20-day volume only choose names; no
-calculation reads them.
+calculation reads them. The funds are a short list we ship; the coins, currency pairs, futures and
+commodities are all that LSE's catalogue holds, which is one more call. The new groups come after
+the stocks, so a scan that stops early loses the least.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from pathlib import Path
 
-from alpha_terminal.home.universe import Market
+from alpha_terminal.home.universe import ASSET_CLASSES, Market, shipped_markets
+from alpha_terminal.research.bars_store import listed
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 RESEARCH_STOCKS = 300
 # The floor the movers widget uses.
 MIN_PRICE = 5
 US_EXCHANGES = ("NASDAQ", "NYSE", "AMEX", "CBOE")
+CATALOGUE_CLASSES = ("crypto", "forex", "futures", "commodity")
+# The first two are made to stay at one dollar, so a ranking of coins would hold them by mistake.
+# The last two are small copies of two other futures, so each would count twice.
+LEFT_OUT = ("USDC/USD", "FDUSD/USD", "MICRONASDAQ100.F", "MICROSP500.F")
 UNIVERSE_NOTE = (
-    "The research list is today's names (survivors only), "
-    "chosen with today's 20-day average volume."
+    "The research list is Home, the US stocks with the most money traded (today's 20-day average "
+    "volume), a fixed list of funds, and LSE's coins, currencies, futures and commodities. "
+    "It holds today's names; stocks, funds and coins are survivors only."
 )
 
 
@@ -32,15 +41,13 @@ def screener_answer(api: TerminalApi) -> tuple[dict, list[str]]:
     except TerminalApiError as error:
         if error.status is None:
             raise
-        return {}, [
-            f"The screener gave no list ({error}), so the research list is the Home list only."
-        ]
+        return {}, [f"The screener gave no list ({error}), so the stocks are those already held."]
 
 
 def research_markets(
     api: TerminalApi, home: Sequence[Market], answer: dict | None = None
 ) -> tuple[list[Market], list[str]]:
-    """The markets to keep, and a sentence when the screener gave no list.
+    """The markets to keep, and a sentence for each list that LSE did not give.
 
     `answer` is a screener answer the caller has; without it the screener is asked here.
     """
@@ -52,9 +59,45 @@ def research_markets(
         value = _traded_value(row)
         if value is not None:
             traded.append((-value, row["symbol"]))
-    known = {market.symbol for market in home}
-    picked = [symbol for _, symbol in sorted(traded)[:RESEARCH_STOCKS]]
-    return [*home, *(Market(s, "stock") for s in picked if s not in known)], notes
+    stocks = [Market(symbol, "stock") for _, symbol in sorted(traded)[:RESEARCH_STOCKS]]
+    # A day without an answer is no news on any market, so none leaves the list for it.
+    stocks = stocks or _held(("stock",))
+    funds = shipped_markets(Path(__file__).with_name("funds.csv"))
+    others, more = _catalogue_markets(api)
+    chosen: dict[str, Market] = {}
+    for market in [*home, *stocks, *funds, *others]:
+        chosen.setdefault(market.symbol, market)
+    return list(chosen.values()), [*notes, *more]
+
+
+def _held(classes: Sequence[str]) -> list[Market]:
+    """The markets of these classes on the newest list of the library."""
+    rows = [row for row in listed() if row.get("asset_class") in classes]
+    return [Market(row["symbol"], row["asset_class"]) for row in rows]
+
+
+def _catalogue_markets(api: TerminalApi) -> tuple[list[Market], list[str]]:
+    """Every coin, pair, future and commodity of LSE, or those held when it gives no list."""
+    reason = "its answer held none"
+    try:
+        rows = api.get("/api/instruments", {"provider": "lse", "query": "", "all_current": "true"})
+    except TerminalApiError as error:
+        # No answer at all is a note too: the bars are asked next, and stop when nothing answers.
+        rows, reason = [], str(error)
+    found = []
+    for row in rows:
+        symbol = row.get("symbol")
+        asset_class = ASSET_CLASSES.get(str(row.get("category", "")).lower())
+        if not isinstance(symbol, str) or not symbol or symbol in LEFT_OUT:
+            continue
+        if asset_class in CATALOGUE_CLASSES:
+            found.append(Market(symbol, asset_class))
+    if found:
+        return found, []
+    return _held(CATALOGUE_CLASSES), [
+        f"LSE's catalogue gave no coins, currencies, futures or commodities ({reason}); "
+        "the ones already held stay on the list."
+    ]
 
 
 def _traded_value(row: dict) -> float | None:

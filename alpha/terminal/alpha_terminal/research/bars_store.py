@@ -13,6 +13,9 @@ file is extended; when they do not (a split moved the old levels, or the file la
 span), the whole history is read again.
 Once in 30 days each market is read whole anyway, to find an old correction by the vendor. The
 vendor's history window rolls, so the file keeps the bars that have left it.
+
+A market never leaves the library. One that is no longer on the day's list is read once a week, so
+its file does not look as if the market had ended; one that did end keeps its file and says so.
 """
 
 from __future__ import annotations
@@ -41,6 +44,8 @@ from alpha_terminal.home.bars import (
 )
 from alpha_terminal.home.universe import Market
 from alpha_terminal.paths import state_dir
+from alpha_terminal.research.market_lists import list_on as list_on  # read from here by callers
+from alpha_terminal.research.market_lists import write_list
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 FOLDER = "bars"
@@ -49,6 +54,10 @@ MIN_DAYS = 250
 NOTE_LIMIT = 10
 NEWEST_BARS = 40
 WHOLE_READ_DAYS = 30
+OFF_LIST_DAYS = 7
+ENDED_ASK_DAYS = 30
+# A market whose newest bar is older than this many days has ended; a long holiday is shorter.
+ENDED_AFTER_DAYS = 10
 # Below Home's rate, and with a rest after a slow call: this part is long and nobody waits for it.
 CALLS_PER_MINUTE = 25
 SLOW_CALL_SECONDS = 5.0
@@ -119,6 +128,13 @@ def index() -> list[dict]:
     return sorted(rows, key=lambda row: row["symbol"])
 
 
+def listed() -> list[dict]:
+    """The rows of `index` that were on the newest list; a row of before that field counts too."""
+    rows = index()
+    newest = max((row["listed"] for row in rows if "listed" in row), default=None)
+    return [row for row in rows if row.get("listed", newest) == newest]
+
+
 def refresh(
     api: TerminalApi,
     markets: Sequence[Market],
@@ -127,8 +143,14 @@ def refresh(
     today: date,
     known: Mapping[Market, CleanBars] | None = None,
 ) -> RefreshSummary:
-    """Store each market's bars up to the day before `today`; `known` saves a second call."""
+    """Store each market's bars up to the day before `today`; `known` saves a second call.
+
+    `markets` is the list of the day. The held markets that are not on it are read after it, each
+    on its own day.
+    """
     rows = {row["symbol"]: row for row in index()}
+    write_list(today, markets)
+    off_list = _off_list(rows, markets, today)
     pacer = pacer.at(CALLS_PER_MINUTE, rest_after=SLOW_CALL_SECONDS)
     # Midnight, so the answer does not depend on the hour the job runs.
     now = datetime.combine(today, time(0), UTC)
@@ -137,7 +159,7 @@ def refresh(
     failed: dict[str, str] = {}
     extended: list[str] = []
     try:
-        for market in markets:
+        for market in [*markets, *off_list]:
             symbol = market.symbol
             held = _held_bars(symbol)
             refreshed = _refreshed_on(rows.get(symbol))
@@ -165,15 +187,35 @@ def refresh(
                 extended.append(symbol)
             elif cleaned.frame.empty:
                 failed[symbol] = "LSE sent no daily bars"
+                if symbol in rows:
+                    rows[symbol]["ended"] = rows[symbol].get("last", "")
                 continue
             elif held is not None:
                 cleaned = _with_older(held, cleaned, market, now)
             _write_bars(symbol, cleaned.frame)
-            rows[symbol] = _index_row(market, cleaned, today)
+            rows[symbol] = _index_row(market, cleaned, today, rows.get(symbol))
             written.append(symbol)
     finally:
         _write_index(rows)
     return RefreshSummary(tuple(written), tuple(skipped), failed, tuple(extended))
+
+
+def _off_list(rows: dict[str, dict], markets: Sequence[Market], today: date) -> list[Market]:
+    """Stamp the rows of today's list with the day; give the other held markets due today."""
+    on_list = {market.symbol for market in markets}
+    due = []
+    for symbol, row in rows.items():
+        if symbol in on_list:
+            row["listed"] = today.isoformat()
+            continue
+        if "listed" not in row:  # written before the field: read on a day means listed on that day
+            refreshed = _refreshed_on(row)
+            row["listed"] = refreshed.isoformat() if refreshed else ""
+        every = ENDED_ASK_DAYS if row.get("ended") else OFF_LIST_DAYS
+        turn = today.toordinal() % every == zlib.crc32(symbol.encode()) % every
+        if turn and "asset_class" in row:
+            due.append(Market(symbol, row["asset_class"]))
+    return due
 
 
 def _held_bars(symbol: str) -> pd.DataFrame | None:
@@ -260,16 +302,20 @@ def _write_bars(symbol: str, frame: pd.DataFrame) -> None:
     _write_atomically(target.parent, target, payload)
 
 
-def _index_row(market: Market, cleaned: CleanBars, today: date) -> dict:
+def _index_row(market: Market, cleaned: CleanBars, today: date, before: Mapping | None) -> dict:
     days = cleaned.frame.index
+    last = f"{days[-1]:%Y-%m-%d}"
     return {
         "symbol": market.symbol,
         "asset_class": market.asset_class,
         "rows": len(days),
         "first": f"{days[0]:%Y-%m-%d}",
-        "last": f"{days[-1]:%Y-%m-%d}",
+        "last": last,
         "refreshed_at": today.isoformat(),
         "findings": cleaned.findings,
+        # A market without a row is new, and only the list of today brings one.
+        "listed": before["listed"] if before else today.isoformat(),
+        "ended": last if (today - days[-1].date()).days > ENDED_AFTER_DAYS else "",
     }
 
 

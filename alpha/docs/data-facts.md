@@ -28,6 +28,28 @@ Counts of instruments per asset class:
 | commodity | 11 | candles |
 | volatility | 1 | candles |
 
+The bars library reads these groups each day. The counts are those of the catalogue on 2026-12-27:
+
+| Group | Markets | Chosen by |
+|---|---|---|
+| stocks | 300, and those on Home | money traded in a day, from the screener |
+| funds | 21, and those on Home (18 on the shipped list) | `research/funds.csv` |
+| coins | 54 of 56 | the whole catalogue, without USDC/USD and FDUSD/USD: they are made to stay at one dollar |
+| currency pairs | 54 | the whole catalogue; made of about 20 currencies |
+| futures | 31 of 33 | the whole catalogue, without MICRONASDAQ100.F and MICROSP500.F: small copies of two others |
+| commodities | 11 | the whole catalogue; a ranking needs 20 markets |
+
+- The groups after the stocks cost about 165 calls a day.
+- The catalogue comes in one call: `/api/instruments` with `provider=lse`, an empty `query` and
+  `all_current=true`.
+- A market that leaves the list is read once a week and keeps its file. The list of each day is
+  kept in our state folder under `lists`, from the first scan with this change on.
+
+## Futures
+
+- The names end in `.F` (`GOLD.F`). One series runs over many contracts. How LSE joins one contract
+  to the next is not known, so a jump at a change of contract can be in the returns.
+
 ## Survivors only
 
 - Well-known delisted US stocks and crypto pairs were probed and are absent.

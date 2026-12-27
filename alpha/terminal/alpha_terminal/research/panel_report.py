@@ -15,9 +15,23 @@ from alpha_terminal.home.bars import DAY_DEFINITION
 from alpha_terminal.research import panel_stats
 
 _NO_FILLS = "A panel reading: no order fills were simulated."
+_SURVIVORS = "{} lists hold survivors only: delisted names are absent."
+_NO_DIVIDENDS = "Prices leave dividends out."
+# What the owner must know about the markets of one class. A class that is not here has no sentence.
+_CLASS_SENTENCES = {
+    "stock": (_SURVIVORS.format("Stock"), _NO_DIVIDENDS),
+    "etf": (_SURVIVORS.format("Fund"), _NO_DIVIDENDS),
+    "crypto": (_SURVIVORS.format("Coin"),),
+    "forex": (
+        "Interest between the two currencies is left out. The pairs are made of about 20 "
+        "currencies, so many of them rise and fall together.",
+    ),
+    "futures": (
+        "How LSE joins one contract to the next is not known; a jump at a change of contract can "
+        "be in these returns.",
+    ),
+}
 _FIXED_NOTES = (
-    "Stock lists hold survivors only: delisted names are absent.",
-    "The markets are today's list, not the list that existed on each past day.",
     "The history is the plan's 120-month window.",
     "Rank correlation and the three thirds are before costs. The two figures a year are after a "
     f"commission of {COMMISSION_PCT:.2f}% a side on each name replaced; top third minus all "
@@ -27,8 +41,24 @@ _FIXED_NOTES = (
 )
 
 
-def notes_of(whole: dict, skipped: int, looked: dict, look_notes: list[str]) -> list[str]:
-    notes = list(_FIXED_NOTES)
+def class_sentences(asset_class: str) -> tuple[str, ...]:
+    """The sentences on the markets of this class; the first line and the notes both carry them."""
+    return _CLASS_SENTENCES.get(asset_class, ())
+
+
+def _fixed_notes(call: dict) -> list[str]:
+    since = f" since {call['first_list_day']}" if call["first_list_day"] else ""
+    hindsight = (
+        f"The markets are those on ALPHA's lists{since}, chosen with hindsight, "
+        "not the list that existed on each past day."
+    )
+    return [*class_sentences(call["asset_class"]), hindsight, *_FIXED_NOTES]
+
+
+def notes_of(
+    call: dict, whole: dict, skipped: int, looked: dict, look_notes: list[str]
+) -> list[str]:
+    notes = _fixed_notes(call)
     periods = whole["periods"]
     if skipped:
         notes.append(
@@ -78,6 +108,7 @@ def readings_of(
         "Turnover": whole["turnover"],
         "TopReturnPerYearPct": whole["top_year"],
         "TopMinusAllPerYearPct": whole["spread_year"],
+        "AllPerYearPct": whole["all"] * per_year,
         "Sharpe": whole["sharpe"],
         "SplitDate": "" if split is None else f"{split:%Y-%m-%d}",
         "LookaheadChecked": looked["checked"],
@@ -126,9 +157,11 @@ def text_of(call: dict, readings: dict, notes: list[str]) -> str:
         if readings["alphaRunId"]
         else "Not recorded; not counted as a try."
     )
+    fixed = _fixed_notes(call)
     lines = [
         f"Panel test: {call['name']}. {call['markets']} {call['asset_class']} markets, "
-        f"{call['days']} UTC days ({first} to {last}). Stock lists hold survivors only.",
+        f"{call['days']} UTC days "
+        + " ".join([f"({first} to {last}).", *class_sentences(call["asset_class"])]),
         f"Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
         f"{h} days later. Every {h}th day, so periods do not overlap. "
         f"Commission {COMMISSION_PCT:.2f}% a side.",
@@ -140,9 +173,10 @@ def text_of(call: dict, readings: dict, notes: list[str]) -> str:
         f"all markets {r['AllMeanPct']:+.2f}%.",
         f"Top third replaces {r['Turnover']:.0%} of its names each period. After costs: "
         f"top third {r['TopReturnPerYearPct']:+.1f}% a year; "
-        f"top third minus all markets {r['TopMinusAllPerYearPct']:+.1f}% a year.",
+        f"top third minus all markets {r['TopMinusAllPerYearPct']:+.1f}% a year; "
+        f"the same markets held equally {r['AllPerYearPct']:+.1f}% a year, without costs.",
         parts,
-        *(note for note in notes if note not in _FIXED_NOTES),
+        *(note for note in notes if note not in fixed),
         f"{_NO_FILLS} {counted}",
     ]
     return "\n".join(lines)
