@@ -40,7 +40,7 @@ STOP, TARGET, TIME = range(3)
 NO_RISK = 1e-9
 
 
-def _exits(
+def exit_settings(
     direction: str,
     stop_atr: float | None,
     stop_pct: float | None,
@@ -66,8 +66,13 @@ def _exits(
     }
 
 
-def _risk(bars: OHLCV, positions: np.ndarray, exits: dict) -> np.ndarray:
-    """The distance from the entry to the stop, known at each match bar's close and the entry."""
+def risks(
+    bars: OHLCV, positions: np.ndarray, exits: dict, instead: str = "Send stop_pct instead."
+) -> np.ndarray:
+    """The distance from the entry to the stop, known at each match bar's close and the entry.
+
+    `instead` tells the caller's user what to do on bars where that distance is 0.
+    """
     entry = bars.open[positions + 1]
     if exits["stop_pct"] is not None:
         return entry * exits["stop_pct"] / 100
@@ -75,21 +80,24 @@ def _risk(bars: OHLCV, positions: np.ndarray, exits: dict) -> np.ndarray:
     if np.any(risk <= entry * NO_RISK):
         raise SetupLabError(
             f"The price did not move for {ATR_BARS} bars in a row, so a stop from the average "
-            "true range has no distance there. Send stop_pct instead."
+            f"true range has no distance there. {instead}"
         )
     return risk
 
 
-def _outcomes(
-    bars: OHLCV, positions: np.ndarray, risk: np.ndarray, exits: dict
+def outcomes(
+    bars: OHLCV, positions: np.ndarray, risk: np.ndarray, exits: dict, *, use_stop: bool = True
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """For a trade of each position: the gain in price, how it ended, and the bars it was held."""
+    """For a trade of each position: the gain in price, how it ended, and the bars it was held.
+
+    Without `use_stop` nothing ends at the stop, and the target keeps its distance in risks.
+    """
     opened, high, low, close = bars.open, bars.high, bars.low, bars.close
     if exits["direction"] == "short":
         # A short trade is a long trade on the prices turned upside down.
         opened, high, low, close = -opened, -low, -high, -close
     entry = opened[positions + 1]
-    stop = entry - risk
+    stop = entry - (risk if use_stop else math.inf)
     target = entry + (math.inf if exits["target_r"] is None else exits["target_r"]) * risk
     left_at = close[positions + exits["max_bars"]]
     ended = np.full(len(positions), TIME)
@@ -109,6 +117,13 @@ def _outcomes(
         left_at[done], ended[done], held[done] = fill[done], how[done], bar
         is_open &= ~done
     return left_at - entry, ended, held
+
+
+def tradable_bars(df: pd.DataFrame) -> OHLCV:
+    try:
+        return ohlcv(df)
+    except DataError as error:
+        raise SetupLabError(f"These bars cannot be traded: {error}. Fix them first.") from None
 
 
 def _one_at_a_time(matches: list[int], held: np.ndarray, first: int) -> list[int]:
@@ -161,18 +176,15 @@ def trade_setup(
     """
     if warmup < 0:
         raise SetupLabError("warmup must be 0 or more.")
-    exits = _exits(direction, stop_atr, stop_pct, target_r, max_bars)
+    exits = exit_settings(direction, stop_atr, stop_pct, target_r, max_bars)
     limit = exits["max_bars"]
     first = warmup if exits["stop_atr"] is None else max(warmup, ATR_BARS)
     data = read_matches(df, rule, symbol, warmup, first, commission_pct, seed)
     pct = data["commission_pct"]
     positions, _ = forward_returns(df, first, limit, pct)
-    try:
-        bars = ohlcv(df)
-    except DataError as error:
-        raise SetupLabError(f"These bars cannot be traded: {error}. Fix them first.") from None
-    risk = _risk(bars, positions, exits)
-    gain, ended, held = _outcomes(bars, positions, risk, exits)
+    bars = tradable_bars(df)
+    risk = risks(bars, positions, exits)
+    gain, ended, held = outcomes(bars, positions, risk, exits)
     entry = bars.open[positions + 1]
     net = gain - entry * 2 * pct / 100
 

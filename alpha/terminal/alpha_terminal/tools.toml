@@ -292,6 +292,14 @@ prompt = "Trade SPY after three down days in a row with a stop, a target of 2R a
 call = "alpha_terminal.setup_lab:trade_setup"
 
 [[tool]]
+id = "take-apart"
+group = "Test it"
+name = "Rule taken apart"
+what = "Removes the parts of a rule one at a time on the same bars, so you see which conditions and exits do any work."
+prompt = "Which parts of this rule do any work: SPY after 3 lower closes above its 200-day average? Use take_apart from alpha_terminal.setup_lab."
+call = "alpha_terminal.setup_lab:take_apart"
+
+[[tool]]
 id = "setup-many"
 group = "Test it"
 name = "Setup on many markets"
