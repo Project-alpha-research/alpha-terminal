@@ -213,6 +213,40 @@ def test_trades_the_run_held_with_nothing_are_not_counted(walk400) -> None:
     assert "Some trades overlap" not in str(second)
 
 
+def in_turn_overlapping(**extra) -> list[dict]:
+    exits = [110.0, 95.0, 100.0] * 4
+    return [
+        {"entry_i": 2 * k, "exit_i": 2 * k + 3, "entry": 100.0, "exit": price} | extra
+        for k, price in enumerate(exits)
+    ]
+
+
+def test_break_even_trades_that_overlap_are_counted() -> None:
+    # Each holds 1,000 of 100,000, so the account is never fully in use.
+    reading = bet_size(backtest(wide(30), in_turn_overlapping(qty=10)))
+    assert (reading.data["trades"], reading.data["empty"]) == (12, 0)
+    assert reading.data["mean_pct"] == pytest.approx(5 / 3)
+    apart = bet_size(planted([0.1, -0.05, 0.0] * 4, qty=10))
+    assert reading.data["low_pct"] == pytest.approx(apart.data["low_pct"])
+    assert "held none" not in str(reading) and "Some trades overlap" in str(reading)
+
+
+def test_break_even_trades_on_borrowed_money_are_counted() -> None:
+    # Each holds 80% of the start, so two at a time hold more than the account has.
+    reading = bet_size(backtest(wide(30), in_turn_overlapping(qty=800)))
+    assert (reading.data["trades"], reading.data["empty"]) == (12, 0)
+
+
+@pytest.mark.parametrize("pct", [0.0, 0.1])
+def test_a_trade_beside_two_that_fill_the_account_held_nothing(pct: float) -> None:
+    # The second takes what the first and its commission leave, so the third holds no money.
+    first = {"entry_i": 2, "exit_i": 20, "exit": 110.0, "qty": 400}
+    rest = [(4, 20, 95.0), (6, 8, 103.0), (22, 24, 102.0)]
+    trades = [first, *({"entry_i": i, "exit_i": j, "exit": price} for i, j, price in rest)]
+    reading = bet_size(backtest(wide(30), trades, pct))
+    assert (reading.data["trades"], reading.data["empty"]) == (3, 1)
+
+
 def test_a_trade_that_ends_flat_on_its_own_is_a_trade() -> None:
     reading = bet_size(planted([0.1, 0.0, -0.05, 0.02]))
     assert (reading.data["trades"], reading.data["empty"]) == (4, 0)

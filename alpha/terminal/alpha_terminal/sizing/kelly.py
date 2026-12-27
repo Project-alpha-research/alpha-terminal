@@ -18,7 +18,7 @@ reads closed trades only and gives no signal, so it cannot look ahead.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 
 import numpy as np
 from scipy.optimize import brentq
@@ -111,38 +111,61 @@ def _mean_range(ret: np.ndarray) -> tuple[float, float] | None:
     return ends if all(map(math.isfinite, ends)) else None
 
 
-def _during(trades: Sequence[Mapping]) -> list[bool]:
-    """For each trade, in the order of their entries, whether an earlier one is still open then.
+def _still_open(trades: Sequence[Mapping]) -> Iterator[list[Mapping]]:
+    """For each trade, in the order of their entries, the earlier ones that are still open then.
 
     On one bar the engine first closes the trades of earlier bars, so of the trades that end there
     only one that also started there is still open.
     """
-    found, until, since = [], -math.inf, -math.inf
+    still: list[Mapping] = []
     for trade in trades:
         opened = trade["entry_ts"]
-        found.append(opened < until or opened == since)
-        until, since = max(until, trade["exit_ts"]), opened
-    return found
+        still = [t for t in still if t["exit_ts"] > opened or t["entry_ts"] == opened]
+        yield still
+        still.append(trade)
 
 
-def _money_in(trade: Mapping) -> float:
-    return trade["pnl"] * 100 / trade["pnl_pct"] if trade["pnl"] and trade["pnl_pct"] else 0.0
+def _during(trades: Sequence[Mapping]) -> list[bool]:
+    return [bool(still) for still in _still_open(trades)]
 
 
-def _held(result: Mapping) -> tuple[list[dict], int]:
+def _money_in(trade: Mapping) -> float | None:
+    """The money in a trade; None when its profit is exactly 0, for then the result cannot tell."""
+    return trade["pnl"] * 100 / trade["pnl_pct"] if trade["pnl"] and trade["pnl_pct"] else None
+
+
+def _all_in_use(still: Sequence[Mapping], equity: float, side_rate: float) -> bool:
+    """Whether the known money in the open trades adds up to the closed equity.
+
+    The entry costs of the open trades are paid and not yet in the closed equity, so the money may
+    be short of it by that much. More money than equity comes from quantities that the script set,
+    and those do not run out, so it does not show that a trade held nothing.
+    """
+    money = sum(_money_in(trade) or 0.0 for trade in still)
+    return money * (1 + side_rate) >= equity * (1 - NOTHING) and money <= equity * (1 + NOTHING)
+
+
+def _held(result: Mapping, side_rate: float) -> tuple[list[dict], int]:
     """The closed trades that held money, and the number of those that held none.
 
     While one trade uses the whole account, the engine books a second one with nothing, or with the
     billionth of a cent that rounding leaves. Counted as a trade it would move the mean, its range
-    and the size that the run used.
+    and the size that the run used. A trade that broke even also has a profit of 0, so a profit of
+    0 is left out only where the account was fully in use.
     """
     closed = [trade for trade in result["trades"] if trade["pnl_pct"] is not None]
     closed.sort(key=lambda trade: (trade["entry_ts"], trade["exit_ts"]))
-    held = [
-        trade
-        for trade, during in zip(closed, _during(closed), strict=True)
-        if not during or _money_in(trade) > NOTHING * result["capital"]
-    ]
+    held, booked = [], float(result["capital"])
+    for trade, still in zip(closed, _still_open(closed), strict=True):
+        money = _money_in(trade)
+        if money is None:
+            equity = booked - sum(t["pnl"] for t in still)
+            empty = bool(still) and _all_in_use(still, equity, side_rate)
+        else:
+            empty = bool(still) and money <= NOTHING * result["capital"]
+        if not empty:
+            held.append(trade)
+        booked += trade["pnl"]
     return held, len(closed) - len(held)
 
 
@@ -212,7 +235,8 @@ def bet_size(run: int) -> Reading:
         row, result = _load(run)
     except (RecordedError, RunStoreError) as error:
         return Reading(str(error), {})
-    trades, empty = _held(result)
+    side_rate = ((row.get("costs") or {}).get("pct") or 0.0) / 100
+    trades, empty = _held(result, side_rate)
     if len(trades) < FEWEST:
         made = "no trades" if not trades else f"only {len(trades)} closed"
         return Reading(f"Run {run} made {made}, and a size needs at least {FEWEST} trades.", {})
