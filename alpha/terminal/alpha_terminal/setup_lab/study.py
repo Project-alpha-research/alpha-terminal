@@ -16,7 +16,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from pandas.errors import DataError, IndexingError, InvalidIndexError, SpecificationError
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 from alpha_terminal.engine.clean import dividend_note
@@ -24,6 +23,7 @@ from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.ledger import LedgerError, append_row
 from alpha_terminal.engine.state import call
+from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.setup_lab.controls import (
     RANDOM_DRAWS,
     eligible_returns,
@@ -34,23 +34,6 @@ from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import render
 
 CUTS = 8
-# What a rule written by hand can raise. An interrupt or an exit is not in it and stops the scan.
-# The last four are pandas' own: they derive from Exception alone, so no built-in kind covers them.
-RULE_ERRORS = (
-    ArithmeticError,
-    AssertionError,
-    AttributeError,
-    ImportError,
-    LookupError,
-    NameError,
-    RuntimeError,
-    TypeError,
-    ValueError,
-    DataError,
-    IndexingError,
-    InvalidIndexError,
-    SpecificationError,
-)
 Rule = Callable[[pd.DataFrame], Any]
 
 
@@ -147,7 +130,8 @@ def horizon_figures(
     picked = sample_dates(positions, n, rng, RANDOM_DRAWS)
     random_means = returns[picked - positions[0]].mean(axis=1)
     event_means = own[rng.integers(0, n, (RANDOM_DRAWS, n))].mean(axis=1)
-    low, high = np.percentile(event_means - random_means, [2.5, 97.5])
+    # Less the average of all draws, as `diff` is: one draw's own noise would widen the range.
+    low, high = np.percentile(event_means - random_means.mean(), [2.5, 97.5])
     row.update(
         mean=float(own.mean()),
         median=float(np.median(own)),

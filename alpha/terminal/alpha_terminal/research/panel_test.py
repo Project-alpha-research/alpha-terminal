@@ -23,6 +23,7 @@ from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, costs, state, tri
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.trials import look_key, trial_readings
+from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research import bars_store, panel_stats
 from alpha_terminal.research.panel_report import notes_of, readings_of, text_of
 
@@ -30,7 +31,6 @@ COMMISSION_PCT = costs.DEFAULT_COMMISSION_PCT
 CUT_FRACTIONS = (0.2, 0.9)
 CUT_COUNT = 5
 CHECK_SKIP_SECONDS = 20.0
-_FAILURES = (ArithmeticError, AttributeError, LookupError, TypeError, ValueError)
 _EPOCH = pd.Timestamp("1970-01-01")
 
 
@@ -178,7 +178,7 @@ def _first_run(factor: object, panel: object, call: dict) -> tuple[pd.DataFrame,
     except PanelTestError as error:
         _record_error(call, str(error))
         raise
-    except _FAILURES as error:
+    except RULE_ERRORS as error:
         sentence = f"The factor function failed: {type(error).__name__}: {error}."
         _record_error(call, sentence)
         raise PanelTestError(sentence) from error
@@ -197,7 +197,7 @@ def _cut_runs(factor: Callable, panel: object, values: pd.DataFrame) -> tuple[di
             object.__setattr__(cut, frame, getattr(panel, frame).loc[:cut_date])
         try:
             again = _as_values(factor(cut), panel)
-        except (PanelTestError, *_FAILURES):
+        except RULE_ERRORS:  # PanelTestError is a RuntimeError
             found["errors"] += 1
             continue
         found["checked"] += 1
