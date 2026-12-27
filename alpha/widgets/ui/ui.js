@@ -293,8 +293,8 @@
   const STARTS = [
     ['Find an idea', 'Help me find a swing idea to test. Offer three from alpha-library, with the source of each.'],
     ['Test a setup', 'I want to test a setup. Ask me for the market and the rule, then show with the Setup Lab what happened after it.'],
-    ['What matches today?', 'Which of my markets stand out at the last completed day? Read my tables alpha_things, alpha_trend, alpha_mom_rank and alpha_vol_state.'],
-    ['My ideas', 'Which ideas have I tested so far? Use read_rows from alpha_terminal.engine.ledger and give the last result of each.'],
+    ['What matches today?', 'Which markets match my setup now? Ask me for the rule, then use scan_setup from alpha_terminal.setup_lab and print its text.'],
+    ['My ideas', 'Which ideas do I have? First use saved_ideas from alpha_terminal.ideas.saved, then give the last result of each test with read_rows from alpha_terminal.engine.ledger.'],
     ['Carry on', 'Carry on with the last idea I tested: use read_rows from alpha_terminal.engine.ledger, say what we know, and offer the next step.'],
   ];
 

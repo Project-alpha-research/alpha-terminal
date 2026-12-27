@@ -52,6 +52,14 @@ prompt = "Show me three ideas from alpha-library that I can test on daily bars. 
 call = "alpha_terminal.ideas.library:load_records"
 
 [[tool]]
+id = "find-ideas"
+group = "Find an idea"
+name = "Find an idea by its words"
+what = "Lists the published ideas and those of your private shelf that fit your words, and says which have code and which you ran."
+prompt = "Which ideas about a trend need only prices? Print find_ideas('trend price only') from alpha_terminal.ideas.find."
+call = "alpha_terminal.ideas.find:find_ideas"
+
+[[tool]]
 id = "teacher-ideas"
 group = "Find an idea"
 name = "Ideas of one teacher"
@@ -106,6 +114,14 @@ name = "Market list of an old day"
 what = "Reads back which markets were on the research list on a day, or on the newest day before it."
 prompt = "Which markets were on my research list a week ago? Use list_on from alpha_terminal.research.bars_store and print its text."
 call = "alpha_terminal.research.bars_store:list_on"
+
+[[tool]]
+id = "setup-scan"
+group = "Find an idea"
+name = "Markets that match a setup now"
+what = "Names the markets of the bars library that show a setup on the newest completed day, each beside its own past; the stock list holds survivors only."
+prompt = "Which markets have closed down three days in a row now? Use scan_setup from alpha_terminal.setup_lab and print its text."
+call = "alpha_terminal.setup_lab:scan_setup"
 
 [[tool]]
 id = "chart-swings"
@@ -226,6 +242,14 @@ name = "Idea card"
 what = "Writes down what an idea claims and what would show it wrong, before you test it; it is always optional."
 prompt = "Write a card for this idea, then test it: use idea_card from alpha_terminal.ideas.card."
 call = "alpha_terminal.ideas.card:idea_card"
+
+[[tool]]
+id = "run-idea"
+group = "Test it"
+name = "Run a published idea"
+what = "Runs an idea that has code by its id, and shows the result under its rule and its source."
+prompt = "Run the high-volume return premium on SPY: print run_idea('high-volume-premium', symbol='SPY') from alpha_terminal.ideas.find."
+call = "alpha_terminal.ideas.find:run_idea"
 
 [[tool]]
 id = "setup-lab"
@@ -404,6 +428,14 @@ prompt = "Which scripts of the Machine Learning tab let test data leak into thei
 call = "alpha_terminal.ml_leaks:leak_table"
 
 [[tool]]
+id = "leak-label"
+group = "Can I trust it?"
+name = "Leak check of one script"
+what = "Says for one script of the Machine Learning tab whether test data leaks into its training."
+prompt = "Does test data leak into the training of the LSTM Price Forecast? Print leak_label('LSTM Price Forecast') from alpha_terminal.ml_leaks."
+call = "alpha_terminal.ml_leaks:leak_label"
+
+[[tool]]
 id = "try-count"
 group = "Can I trust it?"
 name = "Number of tries"
@@ -476,6 +508,14 @@ prompt = "Add my newest test to the card of its idea with the reason for it: use
 call = "alpha_terminal.ideas.card:add_run"
 
 [[tool]]
+id = "kept-values"
+group = "Follow it"
+name = "Kept screener values"
+what = "Shows how the option prices and other screener values of a stock changed since the daily scan began to keep them."
+prompt = "How has NVDA's option price changed since we started keeping it? Print kept_since('NVDA') from alpha_terminal.kept."
+call = "alpha_terminal.kept:kept_since"
+
+[[tool]]
 id = "report-pages"
 group = "Follow it"
 name = "Report pages"
@@ -506,6 +546,14 @@ name = "Explain a published idea"
 what = "Explains one idea of the library: where it comes from, how it works and what can go wrong."
 prompt = "Explain time-series momentum from alpha-library in plain words: the source, the rule, and what can go wrong."
 call = "alpha_terminal.ideas.library:find_record"
+
+[[tool]]
+id = "what-alpha-can-do"
+group = "Learn"
+name = "What ALPHA can do"
+what = "Lists the ALPHA tools for ideas, tests, trade plans and learning, with what each one does."
+prompt = "What can ALPHA do for me? Print tool_lines() from alpha_terminal.alpha_panel and explain each group in plain words."
+call = "alpha_terminal.alpha_panel:tool_lines"
 
 [[tool]]
 id = "walkthrough"

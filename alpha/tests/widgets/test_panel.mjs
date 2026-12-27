@@ -284,6 +284,13 @@ test('the start buttons stand above the message box while the chat is empty', ()
   });
   assert.equal(new Set(texts).size, 5);
   assert.ok(texts.every((t) => t.length > 0 && t.length < 200 && !t.startsWith('/')));
+  // What matches today asks for the rule first; My ideas reads the saved ones before the ledger.
+  const inOrder = (text, words) => {
+    const at = words.map((word) => text.indexOf(word));
+    assert.ok(at.every((place, i) => place >= 0 && (i === 0 || place > at[i - 1])), text);
+  };
+  inOrder(texts[2], ['Ask me for the rule', 'scan_setup from alpha_terminal.setup_lab']);
+  inOrder(texts[3], ['saved_ideas from alpha_terminal.ideas.saved', 'read_rows from alpha_terminal.engine.ledger']);
   assert.deepEqual(it.sent, []);
   it.welcome(false);
   assert.equal(row.hidden, true);
