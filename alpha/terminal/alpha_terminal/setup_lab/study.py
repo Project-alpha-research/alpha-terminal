@@ -171,8 +171,8 @@ def record(
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
-    markets, a setup trade, `when_it_works`, `compare_setup` and `event_days` send no `readings`:
-    they cannot be saved as an idea, so no page is drawn from them.
+    markets, a setup trade, `when_it_works`, `compare_setup`, `event_days` and `take_apart` send no
+    `readings`: they cannot be saved as an idea, so no page is drawn from them.
     """
     pct = data["commission_pct"]
     row = {
@@ -252,6 +252,26 @@ def horizon_facts(data: dict) -> list[str]:
     return facts
 
 
+def read_market(
+    df: pd.DataFrame, symbol: str, warmup: int, commission_pct: float | None, seed: int
+) -> dict:
+    """What a result says of its bars and its cost, before any rule is read."""
+    with call("setup_lab") as state:
+        pct, source = cost_pct({"commission_pct": commission_pct})
+    return {
+        "symbol": symbol,
+        "bars_from": int(df["ts"].iloc[0]),
+        "bars_to": int(df["ts"].iloc[-1]),
+        "bar_count": len(df),
+        "bars_note": df.attrs.get("note", ""),
+        "commission_pct": pct,
+        "commission_from": source,
+        "warmup": warmup,
+        "seed": seed,
+        "notes": list(state.notes),
+    }
+
+
 def read_matches(
     df: pd.DataFrame,
     rule: Rule,
@@ -263,25 +283,13 @@ def read_matches(
 ) -> dict:
     """The separate matches from bar `first` on, the cost, and what the look-ahead check saw."""
     mask = answers(df, rule)
-    with call("setup_lab") as state:
-        pct, source = cost_pct({"commission_pct": commission_pct})
     true_bars = [int(p) for p in np.flatnonzero(mask) if p >= first]
     matches = separate_matches(true_bars)
-    ts = df["ts"].to_numpy(dtype=np.int64)
     return {
-        "symbol": symbol,
-        "bars_from": int(ts[0]),
-        "bars_to": int(ts[-1]),
-        "bar_count": len(df),
-        "bars_note": df.attrs.get("note", ""),
-        "commission_pct": pct,
-        "commission_from": source,
-        "warmup": warmup,
-        "seed": seed,
+        **read_market(df, symbol, warmup, commission_pct, seed),
         "match_days": len(true_bars),
         "match_bars": matches,
         "lookahead": check_lookahead(df, rule, mask, matches),
-        "notes": list(state.notes),
     }
 
 
