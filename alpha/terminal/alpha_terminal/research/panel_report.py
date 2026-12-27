@@ -12,8 +12,10 @@ import pandas as pd
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT as COMMISSION_PCT
 from alpha_terminal.engine.split import MIN_BARS
 from alpha_terminal.home.bars import DAY_DEFINITION
+from alpha_terminal.home.universe import SMALL
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research import panel_stats
+from alpha_terminal.research.small_stocks import group_sentence
 
 _NO_FILLS = "A panel reading: no order fills were simulated."
 _SURVIVORS = "{} lists hold survivors only: delisted names are absent."
@@ -45,9 +47,11 @@ _FIXED_NOTES = (
 )
 
 
-def class_sentences(asset_class: str) -> tuple[str, ...]:
+def class_sentences(call: dict) -> tuple[str, ...]:
     """The sentences on the markets of this class; the first line and the notes both carry them."""
-    return _CLASS_SENTENCES.get(asset_class, ())
+    if call["asset_class"] == SMALL:
+        return group_sentence(call["first_list_day"]), _NO_DIVIDENDS
+    return _CLASS_SENTENCES.get(call["asset_class"], ())
 
 
 def _fixed_notes(call: dict) -> list[str]:
@@ -57,7 +61,7 @@ def _fixed_notes(call: dict) -> list[str]:
         "not the list that existed on each past day."
     )
     history = f"The history is from {call['first']} to {call['last']}."
-    return [*class_sentences(call["asset_class"]), hindsight, history, *_FIXED_NOTES]
+    return [*class_sentences(call), hindsight, history, *_FIXED_NOTES]
 
 
 def notes_of(
@@ -150,6 +154,18 @@ def _side(readings: dict, side: str) -> str:
     )
 
 
+def _second_cost(readings: dict) -> list[str]:
+    """The line on the higher commission, for a group whose readings hold one."""
+    if "alphaPanelSecondCostPct" not in readings:
+        return []
+    return [
+        f"After costs of {readings['alphaPanelSecondCostPct']:.2f}% a side: "
+        f"top third {_a_year(readings['alphaPanelSecondTopReturnPerYearPct'])}; top third minus "
+        f"all markets {_a_year(readings['alphaPanelSecondTopMinusAllPerYearPct'])}. "
+        "It is the same try, so it adds none."
+    ]
+
+
 def text_of(call: dict, readings: dict, notes: list[str]) -> str:
     r = {key.removeprefix("alphaPanel"): value for key, value in readings.items()}
     first, last, split, h = call["first"], call["last"], r["SplitDate"], call["horizon"]
@@ -170,8 +186,7 @@ def text_of(call: dict, readings: dict, notes: list[str]) -> str:
     fixed = _fixed_notes(call)
     lines = [
         f"Panel test: {call['name']}. {call['markets']} {call['asset_class']} markets, "
-        f"{call['days']} UTC days "
-        + " ".join([f"({first} to {last}).", *class_sentences(call["asset_class"])]),
+        f"{call['days']} UTC days " + " ".join([f"({first} to {last}).", *class_sentences(call)]),
         f"Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
         f"{h} days later. Every {h}th day, so periods do not overlap. "
         f"Commission {COMMISSION_PCT:.2f}% a side.",
@@ -185,6 +200,7 @@ def text_of(call: dict, readings: dict, notes: list[str]) -> str:
         f"top third {_a_year(r['TopReturnPerYearPct'])}; "
         f"top third minus all markets {_a_year(r['TopMinusAllPerYearPct'])}; "
         f"the same markets held equally {_a_year(r['AllPerYearPct'])}, without costs.",
+        *_second_cost(readings),
         parts,
         *(note for note in notes if note not in fixed),
         f"{_NO_FILLS} {counted}",

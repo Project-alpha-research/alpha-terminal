@@ -28,11 +28,13 @@ Counts of instruments per asset class:
 | commodity | 11 | candles |
 | volatility | 1 | candles |
 
-The bars library reads these groups each day. The counts are those of the catalogue on 2026-12-27:
+The bars library reads these groups each day, and the small stocks once a week. The counts are those
+of the catalogue on 2026-12-27:
 
 | Group | Markets | Chosen by |
 |---|---|---|
 | stocks | 300, and those on Home | money traded in a day, from the screener |
+| small stocks | the next 1,000, without those on Home or the fund list | the same ranking, ranks 301 to 1,300 |
 | funds | 21, and those on Home (18 on the shipped list) | `research/funds.csv` |
 | coins | 54 of 56 | the whole catalogue, without USDC/USD and FDUSD/USD: they are made to stay at one dollar |
 | currency pairs | 54 | the whole catalogue; made of about 20 currencies |
@@ -40,6 +42,15 @@ The bars library reads these groups each day. The counts are those of the catalo
 | commodities | 11 | the whole catalogue; a ranking needs 20 markets |
 
 - The groups after the stocks cost about 165 calls a day.
+- A small stock is read on one day of the week, about 143 a day: near 6 minutes at 25 calls a
+  minute. The first full week fills the group, and the scan says how many are held.
+- Its bars can be a week old. So `index()`, `listed()`, a setup scan and `load_panel("stock")` leave
+  the group out; `index(group="small")` and `load_panel("small")` give it. That panel ends on the
+  newest day that at least 90% of its markets still trading have.
+- The small list is today's list. Stocks that failed before the first day it was kept are missing,
+  and that flatters small stocks most. Their gap between buyer and seller is wider, so a ranking
+  gives its figures after costs at 0.10% and at 0.50% a side. The 0.50% is a choice, not a measured
+  cost.
 - The catalogue comes in one call: `/api/instruments` with `provider=lse`, an empty `query` and
   `all_current=true`.
 - A market that leaves the list is read once a week and keeps its file. The list of each day is

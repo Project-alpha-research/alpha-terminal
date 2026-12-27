@@ -24,10 +24,12 @@ from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, costs, state, tri
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.trials import look_key, trial_readings
+from alpha_terminal.home.universe import DAILY, SMALL
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research import bars_store, panel_stats
 from alpha_terminal.research.market_lists import first_list_day
 from alpha_terminal.research.panel_report import notes_of, readings_of, text_of
+from alpha_terminal.research.small_stocks import second_cost_readings
 
 COMMISSION_PCT = costs.DEFAULT_COMMISSION_PCT
 CUT_FRACTIONS = (0.2, 0.9)
@@ -73,6 +75,8 @@ def panel_test(
     looked, look_note = _look(factor, panel, values, first_seconds, lookahead)
     notes = notes_of(call, whole, skipped, looked, look_note)
     readings = readings_of(call, whole, parts, per_year, skipped, split, looked)
+    if asset_class == SMALL:
+        readings.update(second_cost_readings(table, per_year))
     readings["alphaPanelSeconds"] = round(time.monotonic() - started, 1)
     # Less all markets: the rise of every market is in the top third's own return, and is no skill.
     own = [] if whole["spread_sharpe"] is None else [whole["spread_sharpe"]]
@@ -147,7 +151,7 @@ def _call_facts(
         "asset_class": asset_class,
         "market": f"PANEL:{asset_class}|1d",
         "markets": markets,
-        "first_list_day": first_list_day(),
+        "first_list_day": first_list_day(SMALL if asset_class == SMALL else DAILY),
         "days": len(days),
         "first": f"{days[0]:%Y-%m-%d}",
         "last": f"{days[-1]:%Y-%m-%d}",

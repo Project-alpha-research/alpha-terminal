@@ -53,6 +53,8 @@ CLASS_WORDS = {
 WEEKEND_DROPPED = frozenset({"stock", "etf"})
 # Classes that rest at the weekend, so their open can gap. It does not say which bars are dropped.
 WEEKDAY_CLASSES = frozenset(CLASS_CODES) - {"crypto"}
+# The two groups of the bars library: read each day, or once a week (`research.universe`).
+DAILY, SMALL = "daily", "small"
 # At 40 bar calls a minute, a full scan of this many markets takes about 3 minutes.
 MAX_MARKETS = 120
 _LISTED = 10
@@ -65,6 +67,7 @@ _SEARCH_LIMIT = 5000
 class Market:
     symbol: str
     asset_class: str
+    group: str = DAILY
 
 
 @dataclass(frozen=True)
