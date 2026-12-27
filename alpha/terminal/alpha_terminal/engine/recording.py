@@ -52,7 +52,7 @@ ROW_OPTIONS = (
 )
 NO_RANGE_NOTE = (
     "The Sharpe range is not computed: fewer than three returns, or returns that do not vary. "
-    "It is shown as 0."
+    "It is shown as not defined."
 )
 ROW_RESULT_KEYS = ("sharpeRatio", "totalTrades", "maxDrawdownPct", "profitFactor")
 
@@ -174,7 +174,7 @@ def _row(
 
 
 def _sharpe_range(state: CallState) -> dict:
-    """The range of the Sharpe the answer shows; 0 and 0, with a note saying why, when none.
+    """The range of the Sharpe the answer shows; None and None, with a note why, when none.
 
     A walk-forward shows the Sharpe of its joined test returns, so its range is read from them and
     not from the best variant, which was chosen with hindsight.
@@ -188,17 +188,17 @@ def _sharpe_range(state: CallState) -> dict:
     elif len(returns) > checks.SHARPE_INTERVAL_MAX_BARS:
         note(
             f"The Sharpe range is not computed above {checks.SHARPE_INTERVAL_MAX_BARS:,} returns "
-            "(its cost grows with the square of the length). It is shown as 0."
+            "(its cost grows with the square of the length). It is shown as not defined."
         )
     else:
         try:
             found = checks.sharpe_interval(returns, per_year)
         except DataError as error:
-            note(f"The Sharpe range is not computed ({error}); it is shown as 0.")
+            note(f"The Sharpe range is not computed ({error}); it is shown as not defined.")
         else:
             if found is None:
                 note(NO_RANGE_NOTE)
-    low, high = found or (0.0, 0.0)
+    low, high = found or (None, None)
     return {"alphaSharpeLow": low, "alphaSharpeHigh": high}
 
 

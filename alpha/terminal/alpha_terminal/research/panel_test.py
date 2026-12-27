@@ -283,9 +283,9 @@ def _trials(returns: np.ndarray, own: list[float], call: dict) -> tuple[dict, li
         "alphaTrialCount": 1 + earlier,
         "alphaTrialCountNote": trials.TRIAL_NOTE,
         "alphaEarlierLooks": earlier,
-        "alphaDeflatedSharpe": 0.0,
-        "alphaProbSharpePositive": 0.0,
-        "alphaExpectedMaxSharpe": 0.0,
+        "alphaDeflatedSharpe": None,
+        "alphaProbSharpePositive": None,
+        "alphaExpectedMaxSharpe": None,
     }
     return found, []
 

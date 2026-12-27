@@ -196,6 +196,7 @@ def test_20_the_block_names_the_sharpe_range_and_the_two_plain_facts() -> None:
         assert word in B
     assert "Cannot be told apart from no edge." in B
     assert "Order `judge-checks`" not in B
+    assert "When the range was computed (not empty, and not 0 and 0) and includes 0, say" in B
 
 
 def test_12_the_block_sends_the_assistant_to_the_library_pages() -> None:

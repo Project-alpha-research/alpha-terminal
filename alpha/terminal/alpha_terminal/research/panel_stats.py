@@ -15,6 +15,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
+from alpha_terminal.engine.stats import annual_return
+
 MIN_MARKETS = 20
 _COLUMNS = ("ic", "top", "mid", "bottom", "all", "turnover", "n")
 
@@ -78,6 +80,15 @@ def _std(values: pd.Series) -> float:
     return float(values.std(ddof=1)) if len(values) >= 2 else 0.0
 
 
+def _year(returns: pd.Series, per_year: float) -> float | None:
+    """The compounded return a year in percent, by the engine's own formula, like every other
+    yearly figure; None when a huge gain over a very short time is too large for a number."""
+    if not len(returns):
+        return 0.0
+    found = annual_return(1.0, float((1 + returns).prod()), len(returns), per_year)
+    return found if math.isfinite(found) else None
+
+
 def summarise(table: pd.DataFrame, per_year: float) -> dict:
     """The figures of a table from `with_costs`: returns in percent, never NaN."""
     ic = table["ic"].dropna()
@@ -85,6 +96,7 @@ def summarise(table: pd.DataFrame, per_year: float) -> dict:
     spread = _std(net)
     # Equal returns leave rounding dust, not a spread: a Sharpe on it would be nonsense.
     sharpe = _mean(net) / spread if spread > 1e-12 else None
+    top_year, all_year = _year(net, per_year), _year(table["all"], per_year)
     return {
         "periods": len(table),
         "ic_days": len(ic),
@@ -93,8 +105,9 @@ def summarise(table: pd.DataFrame, per_year: float) -> dict:
         "ic_positive": _mean(ic > 0),
         **{name: _mean(table[name]) * 100 for name in ("top", "mid", "bottom", "all")},
         "turnover": _mean(table["turnover"].iloc[1:]),
-        "top_year": _mean(net) * per_year * 100,
-        "spread_year": _mean(table["spread_net"]) * per_year * 100,
+        "top_year": top_year,
+        "all_year": all_year,
+        "spread_year": None if top_year is None or all_year is None else top_year - all_year,
         "sharpe": 0.0 if sharpe is None else sharpe * math.sqrt(per_year),
         "period_sharpe": sharpe,
     }

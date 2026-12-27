@@ -26,27 +26,29 @@ from alpha_terminal.engine.checks import (
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.notebook import Line, ink_line, layout
 from alpha_terminal.reports.beside import comparison_table, random_line
+from alpha_terminal.reports.checks_words import (
+    CHECKS_MISSING,
+    break_even_line,
+    concentration_line,
+    kit_lines,
+    streaks_line,
+)
 from alpha_terminal.reports.ideas import ACTIVE, STATUS_WORDS
 from alpha_terminal.reports.words import (
-    CHECKS_MISSING,
     CONFIRMATION_LINE,
     KIND_WORDS,
     SAVED_RUN,
     SPLIT_NOTE,
-    break_even_line,
-    concentration_line,
     day,
     error_line,
     footer_line,
     format_value,
     headline_lines,
-    kit_lines,
     market_parts,
     plain_reading,
     reading_lines,
     run_line,
     split_table,
-    streaks_line,
     text_table,
 )
 

@@ -150,8 +150,8 @@ def trial_readings(
             # Returns equal but for rounding make the carried moments nan without raising.
             raise DataError("the returns are too nearly equal to measure their shape")
     except DataError as error:
-        note(f"Deflated Sharpe is not defined for this run ({error}); it is shown as 0.")
-        deflated = probable = expected_max = 0.0
+        note(f"Deflated Sharpe is not defined for this run ({error}); it is shown as not defined.")
+        deflated = probable = expected_max = None
     return {
         "alphaTrialCount": variants + earlier,
         "alphaTrialCountNote": TRIAL_NOTE,
