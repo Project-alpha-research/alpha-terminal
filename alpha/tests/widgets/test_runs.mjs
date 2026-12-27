@@ -94,6 +94,13 @@ test('10f: a row of a setup on many markets is named', async () => {
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Setup on many markets');
 });
 
+test('10g: a row of a setup beside its comparisons is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 10, m_spy: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Setup beside comparisons');
+});
+
 test('20: a panel row is named', async () => {
   const one = tableOf([{ time: '2000-01-02', run: 1, kind: 5, m_panel_stock: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);

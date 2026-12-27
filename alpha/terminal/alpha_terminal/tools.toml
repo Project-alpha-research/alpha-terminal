@@ -204,6 +204,14 @@ prompt = "Does this setup work on other markets too: three down days in a row? U
 call = "alpha_terminal.setup_lab:setup_many"
 
 [[tool]]
+id = "setup-compare"
+group = "Test it"
+name = "Setup beside comparisons"
+what = "Puts five fair comparisons beside a setup, such as dates in the same kind of market, shuffled histories and the same entries sold short."
+prompt = "Is this my signal, or was everything going up: SPY after three down days in a row? Use compare_setup from alpha_terminal.setup_lab, with a run_python timeout of 600."
+call = "alpha_terminal.setup_lab:compare_setup"
+
+[[tool]]
 id = "when-it-works"
 group = "Test it"
 name = "When it works"
