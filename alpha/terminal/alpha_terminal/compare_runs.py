@@ -22,9 +22,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from difflib import unified_diff
 
-import numpy as np
-import pandas as pd
-
 from alpha_terminal.engine.changed_bars import changed_closes
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.paired import sharpe_difference
@@ -37,6 +34,7 @@ from alpha_terminal.engine.recorded import (
     record_look,
 )
 from alpha_terminal.engine.run_series import returns_by_bar, side_by_bar
+from alpha_terminal.engine.split_bars import past_split
 from alpha_terminal.engine.trials import earlier_looks
 from alpha_terminal.text import cut, day, fit, minute, table
 
@@ -125,33 +123,33 @@ def _hashes(rec: Recorded) -> dict[str, str]:
     return {entry["name"]: entry["sha256"] for entry in rec.row["data"]}
 
 
-def _same_values(first: pd.DataFrame, second: pd.DataFrame) -> bool:
-    """Whether the bars that both copies hold are equal in every price and in volume."""
-    columns = ["open", "high", "low", "close", "volume"]
-    one, two = (f.drop_duplicates("ts").set_index("ts")[columns] for f in (first, second))
-    common = one.index.intersection(two.index)
-    return np.array_equal(one.loc[common], two.loc[common], equal_nan=True)
-
-
-def _bars_line(first: Recorded, second: Recorded) -> tuple[str, bool]:
-    """The sentence on the bars of one market, and whether a bar that both runs hold differs."""
+def _bars_line(first: Recorded, second: Recorded) -> tuple[str, str]:
+    """The sentences on the bars of one market, and what differs in them: "bars", "split" or ""."""
     if _hashes(first)["candles"] == _hashes(second)["candles"]:
-        return "The bars are the same.", False
+        return "The bars are the same.", ""
     found = changed_closes(first.bars, second.bars)
     unit = "days" if _daily(first) else "bars"
     if not found.common:
-        return f"The two runs hold no common {unit}.", False
+        return f"The two runs hold no common {unit}.", ""
     line = f"On the {found.common:,} {unit} both hold, "
     if count := len(found.changed):
         when = (day if _daily(first) else minute)(found.changed[0])
         said = f"1 close differs by more than 0.1%, on {when}"
         if count > 1:
             said = f"{count:,} closes differ by more than 0.1%, the first on {when}"
-        return f"{line}{said}. The source changed its data.", True
+        return f"{line}{said}. The source changed its data.", "bars"
     line += "0 closes differ."
-    if _same_values(first.bars, second.bars):
-        return line, False
-    return f"{line} Other values of these bars differ.", True
+    values = past_split(first.bars, second.bars)
+    for ratio, count in values.splits:
+        line += (
+            f" A split accounts for {count:,} of them: there the prices of run {second.run} are "
+            f"{ratio:.4g} times those of run {first.run}."
+        )
+    if not values.same:
+        return f"{line} Other values of these bars differ.", "bars"
+    if values.splits:
+        return f"{line} Past the split, no price differs by more than 0.1%.", "split"
+    return line, ""
 
 
 def _file_lines(first: Recorded, second: Recorded) -> list[str]:
@@ -192,13 +190,13 @@ def _add_data_and_settings(found: _Changes, first: Recorded, second: Recorded) -
     lines = [_beside(n, first, one[n][1], second, two[n][1]) for n in differ]
     if same:
         lines.append(f"The same in both: {', '.join(same)}.")
-    data = ["market"] if "Market" in differ else []
+    data, changed = ["market"] if "Market" in differ else [], ""
     if any(name in differ for name in _DATES):
         data.append("dates")
     if "Market" not in differ:
-        sentence, corrected = _bars_line(first, second)
+        sentence, changed = _bars_line(first, second)
         lines.append(sentence)
-        data += ["bars"] if corrected else []
+        data += ["bars"] if changed == "bars" else []
     data += ["other data"] if files else []
     found.settings = [*lines, *files, *settings.values()]
     # The data is one cause, whatever part of it differs; one part alone goes by its own name.
@@ -206,6 +204,9 @@ def _add_data_and_settings(found: _Changes, first: Recorded, second: Recorded) -
     found.causes += [name.lower() for name in ("Commission", "Capital") if name in differ]
     found.causes += [f"setting {cut(name, 24)}" for name in settings]
     found.causes += ["engine version"] if "Engine version" in differ else []
+    # A split is no change of the data, so it is a cause only when nothing else can be one.
+    if not found.causes and changed == "split":
+        found.causes.append("split")
 
 
 def _middle(found: _Changes, shown: Sequence[tuple[str, str]]) -> list[str]:

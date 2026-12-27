@@ -148,6 +148,58 @@ def test_later_bars_with_corrected_opens_are_not_only_other_dates(walk400: pd.Da
     assert f"Only the data differs, {REASON}." in text
 
 
+def split(frame: pd.DataFrame, shares: int, before: int = 400) -> pd.DataFrame:
+    """The bars as the source sends them after a split: cents, and whole shares."""
+    after = frame.astype({"volume": "float64"})
+    rows = after.index < before
+    prices = ["open", "high", "low", "close"]
+    after.loc[rows, prices] = (after.loc[rows, prices] / shares).round(2)
+    after.loc[rows, "volume"] = (after.loc[rows, "volume"] * shares).round()
+    return after
+
+
+def test_a_split_is_not_named_beside_a_commission(walk400: pd.DataFrame) -> None:
+    first = backtest(walk400, commission_pct=0.10)
+    reading = compare(first, backtest(split(walk400, 2), commission_pct=0.50))
+    text = str(reading)
+    assert (
+        "On the 400 days both hold, 0 closes differ. A split accounts for 400 of them: there the "
+        "prices of run 2 are 0.5 times those of run 1. Past the split, no price differs by more "
+        "than 0.1%." in text
+    )
+    assert f"Only the commission differs, {REASON}." in text
+    assert reading.data["causes"] == ["commission"]
+    assert "Other values" not in text and CANNOT_SAY not in text
+
+
+def test_a_split_and_later_bars_name_only_the_dates(walk400: pd.DataFrame) -> None:
+    text = str(compare(backtest(walk400.iloc[:390]), backtest(split(walk400, 3))))
+    assert "On the 390 days both hold, 0 closes differ. A split accounts for 390 of them" in text
+    assert f"Only the dates differ, {REASON}." in text
+    # The split came on day 300 of the common days, and the first copy was not adjusted yet.
+    text = str(compare(backtest(walk400.iloc[:390]), backtest(split(walk400, 2, before=300))))
+    assert "A split accounts for 300 of them" in text
+    assert f"Only the dates differ, {REASON}." in text
+
+
+def test_a_split_alone_is_named_and_not_random_numbers(walk400: pd.DataFrame) -> None:
+    reading = compare(backtest(walk400), backtest(split(walk400, 2)))
+    assert f"Only the split differs, {REASON}." in str(reading)
+    assert reading.data["causes"] == ["split"]
+    assert "Nothing on record differs" not in str(reading)
+
+
+def test_a_corrected_value_is_still_found_past_a_split(walk400: pd.DataFrame) -> None:
+    first = backtest(walk400)
+    for column in ("open", "volume"):
+        changed = split(walk400, 2)
+        changed.loc[45, column] *= 1.01
+        text = str(compare(first, backtest(changed)))
+        assert "0 closes differ. A split accounts for 399 of them" in text
+        assert "Other values of these bars differ." in text
+        assert "Only the bars differ" in text
+
+
 def test_code_and_dates_together_name_no_reason(walk400: pd.DataFrame) -> None:
     first = backtest(walk400.iloc[:390])
     second = backtest(walk400, SCRIPT.replace("range(20", "range(30"))
