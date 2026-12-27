@@ -4,7 +4,8 @@
 happened after it on all of them, each class of market apart. `trade_setup` trades the setup with a
 stop, a target and a time limit. `when_it_works` reads the matches of one market over fixed slices,
 each beside ordinary dates of the same slice, and `compare_setup` puts five fair comparisons beside
-one setup. `event_days` reads what the market did around scheduled releases such as Fed days.
+one setup. `event_days` reads what the market did around scheduled releases such as Fed days, and
+`show_setup` draws the matches as small charts on a Notebook page.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from alpha_terminal.setup_lab.compare import compare_setup
 from alpha_terminal.setup_lab.events import event_days
 from alpha_terminal.setup_lab.load import SetupLabError, load_bars
 from alpha_terminal.setup_lab.many import setup_many
+from alpha_terminal.setup_lab.pictures import show_setup
 from alpha_terminal.setup_lab.scan import scan_setup
 from alpha_terminal.setup_lab.study import SetupLabResult, setup_lab
 from alpha_terminal.setup_lab.trade import trade_setup
@@ -27,6 +29,7 @@ __all__ = [
     "scan_setup",
     "setup_lab",
     "setup_many",
+    "show_setup",
     "trade_setup",
     "when_it_works",
 ]
