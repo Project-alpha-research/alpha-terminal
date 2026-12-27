@@ -145,7 +145,8 @@ def is_source_note(row: Mapping) -> bool:
     if not isinstance(row.get("at"), str):
         return False
     if row.get("type") == "withdrawn":
-        return isinstance(row.get("origin"), str) and isinstance(row.get("why"), str)
+        texts = (row.get("origin"), row.get("why"), row.get("day", ""))
+        return all(isinstance(text, str) for text in texts)
     return (
         row.get("type") == "source"
         and isinstance(row.get("key"), str)
@@ -176,7 +177,8 @@ def read_sources() -> tuple[dict[str, Source], int]:
                 adapted[row["key"]] = clean(row.get("adapted")) or adapted.get(row["key"], "")
             damaged += row.get("type") in ("source", "withdrawn")
         elif row["type"] == "withdrawn":
-            withdrawals[row["origin"]] = (row["at"][:10], row["why"])
+            # A mark carried to a new link has the day of the withdrawal, not of the carrying.
+            withdrawals[row["origin"]] = (row.get("day", row["at"])[:10], row["why"])
         else:
             found[row["key"]] = with_line(found.pop(row["key"], Source()), row)
     return (

@@ -5,6 +5,7 @@ The cases call the functions as the assistant's `run_python` does. Every source 
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from itertools import combinations
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from alpha_terminal.alpha_panel import load_tools
 from alpha_terminal.engine.ledger import append_row, ledger_path
 from alpha_terminal.ideas.card import idea_card
 from alpha_terminal.ideas.origin import idea_source, sources, withdraw_source
-from alpha_terminal.ideas.records import notes_path, read_notes
+from alpha_terminal.ideas.records import append_note, notes_path, read_notes
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
 from alpha_terminal.terminal_api import TerminalApi
@@ -297,6 +298,42 @@ def test_a_withdrawal_that_names_no_single_origin_writes_nothing() -> None:
     assert "No card rests on this source" in withdraw_source("nobody", "deleted")
     assert "Say why" in withdraw_source(LINK, " ")
     assert notes_path("cards").read_bytes() == before
+
+
+def test_a_card_without_a_link_can_be_withdrawn_beside_one_with_a_link() -> None:
+    idea_source("One", SOURCE, LINK)
+    idea_source("Two", SOURCE)
+    lines = withdraw_source(SOURCE, "deleted").split("\n")
+    line = withdrawn("deleted")
+    assert lines == [
+        line,
+        "Marked: Two.",
+        "Not marked: One. The source has the same name there, and a link: "
+        "withdraw it by that link too.",
+    ]
+    assert idea_source("Two").split("\n")[0] == line
+    assert "withdrawn" not in idea_source("One")
+    assert withdraw_source(LINK, "deleted").split("\n")[1:] == ["Marked: One."]
+    assert "withdrawn" in idea_source("One")
+    assert "Not marked" not in withdraw_source(SOURCE, "deleted")
+
+
+def test_an_address_given_as_the_name_is_withdrawn_with_the_same_link() -> None:
+    idea_source("One", SOURCE, LINK)
+    idea_source("Two", LINK)  # the address stands in the name, so only that text can mark it
+    assert "Marked: One, Two." in withdraw_source(LINK, "deleted")
+    for name in ("One", "Two"):
+        assert idea_source(name).split("\n")[0] == withdrawn("deleted")
+
+
+def test_a_link_added_later_keeps_the_day_of_the_withdrawal() -> None:
+    idea_source("One", SOURCE)
+    note = {"type": "withdrawn", "origin": f"name {SOURCE.casefold()}", "why": "deleted"}
+    append_note("cards", note, now=datetime(2020, 3, 1, tzinfo=UTC))
+    line = "The source was withdrawn on 2020-03-01: deleted."
+    assert idea_source("One").split("\n")[0] == line
+    assert idea_source("One", link=LINK).split("\n")[0] == line
+    assert idea_card("One").split("\n")[0] == line
 
 
 def test_a_link_added_later_does_not_lose_the_withdrawal() -> None:

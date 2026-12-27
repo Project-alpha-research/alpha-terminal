@@ -175,8 +175,8 @@ def _carry_withdrawal(key: str, old: Source, api: TerminalApi | None) -> list[st
     new = read_sources()[0][key]
     only_a_link = not bare_link(old.link) and key_of(new.source) == key_of(old.source)
     if old.withdrawal and only_a_link and new.withdrawal is None:
-        why = old.withdrawal[1]
-        append_note(NOTES, {"type": "withdrawn", "origin": new.origin, "why": why})
+        day, why = old.withdrawal
+        append_note(NOTES, {"type": "withdrawn", "origin": new.origin, "day": day, "why": why})
         new = read_sources()[0][key]
     return _write_page(key, api) if new.withdrawal != old.withdrawal else []
 
@@ -198,25 +198,47 @@ def withdraw_source(link_or_name: str, why: str, *, api: TerminalApi | None = No
         by_name = {
             one.origin for one in found.values() if key_of(one.source) == key_of(wanted.source)
         }
-        matching = {wanted.origin} & origins or by_name
-        if len(matching) > 1:
+        # A card without a link has only its name to be marked by, so its exact name always works.
+        exact = {wanted.origin, replace(wanted, link="").origin} & origins
+        matching = exact or by_name
+        if not exact and len(matching) > 1:
             return (
                 f"Nothing is written: {len(matching)} origins have this name. "
                 "Give the link of the one you mean; sources() lists them."
             )
         if not matching:
             return "Nothing is written. No card rests on this source; sources() lists them."
-        (origin,) = matching
-        marked = {key: one for key, one in found.items() if one.origin == origin}
-        before = next(iter(marked.values())).withdrawal
-        said: list[str] = []
-        if before is None or before[1] != why:
+        marked = {key: one for key, one in found.items() if one.origin in matching}
+        changed = {
+            one.origin
+            for one in marked.values()
+            if one.withdrawal is None or one.withdrawal[1] != why
+        }
+        for origin in sorted(changed):
             append_note(NOTES, {"type": "withdrawn", "origin": origin, "why": why})
-            said = [line for key in marked for line in _write_page(key, api)]
+        said = [
+            line
+            for key, card in marked.items()
+            if card.origin in changed
+            for line in _write_page(key, api)
+        ]
+        others = ", ".join(
+            cut(card.name, CELL)
+            for card in found.values()
+            if card.origin in by_name - matching and card.withdrawal is None
+        )
+        by_link = (
+            f"Not marked: {cut(others, 500)}. The source has the same name there, and a link: "
+            "withdraw it by that link too."
+        )
         one = read_sources()[0][next(iter(marked))]
         names = ", ".join(cut(card.name, CELL) for card in marked.values())
         return fit(
-            [*one.withdrawn_lines(LIMITS[0]), f"Marked: {cut(names, 1000)}."],
+            [
+                *one.withdrawn_lines(LIMITS[0]),
+                f"Marked: {cut(names, 1000)}.",
+                *([by_link] if others else []),
+            ],
             said,
             [],
             left_out=lambda more: f"{more} more lines about pages are not shown." if more else "",
