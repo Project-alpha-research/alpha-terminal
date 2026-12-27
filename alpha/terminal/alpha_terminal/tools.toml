@@ -52,6 +52,14 @@ prompt = "Show me three ideas from alpha-library that I can test on daily bars. 
 call = "alpha_terminal.ideas.library:load_records"
 
 [[tool]]
+id = "published-returns"
+group = "Find an idea"
+name = "Published effects"
+what = "Shows what a published effect, such as momentum or value, earned before and after it was published, from a file on this computer."
+prompt = "Does momentum still work since it was published? Use published from alpha_terminal.ideas.published_returns."
+call = "alpha_terminal.ideas.published_returns:published"
+
+[[tool]]
 id = "bars-library"
 group = "Find an idea"
 name = "Bars library"

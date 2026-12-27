@@ -34,6 +34,7 @@ KIND_WORDS = {
     "setup_scan": "Setup scan",
     "stress": "Harder look",
     "when_it_works": "When it works",
+    "published": "Published effect",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"

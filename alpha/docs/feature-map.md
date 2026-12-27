@@ -110,7 +110,7 @@ A note that says "phase inferred" means this: the fork plan keeps the part but n
 | `setup-trade`: Trade setup occurrences with declared exits | Measures setup trades after costs, in percent and in R. | Carried in Phase 4 | engine plug-in (`setup`) | Thin-market costs use the EDGE spread estimator. |
 | `data-health`: Daily data health report | Checks a daily series for adjustments, gaps and survivorship. | Carried in Phase 1 | worker (daily job) | The plan carries the check functions into the daily jobs. |
 | `data-health-on-runs`: Data health on rule tests and setup runs | Records the worst health reading for the data a run used. | Carried in Phase 2 | engine plug-in | Phase inferred: the engine records the data it was fed. |
-| `published-factor-reference`: Published factor catalogue and returns | Browses published predictor signals and their published returns. | Carried in Phase 3 | data-library table; MCP tool (Phase 5) | Phase inferred: a toolbox comparison reads it. |
+| `published-factor-reference`: Published factor catalogue and returns | Browses published predictor signals and their published returns. | Carried in Phase 3 | data-library table; MCP tool (Phase 5) | Phase inferred: a toolbox comparison reads it. `published("momentum")` (`alpha_terminal.ideas.published_returns`) shows what an effect earned before and after publication, through `run_python`. |
 
 ## Decision cards
 
