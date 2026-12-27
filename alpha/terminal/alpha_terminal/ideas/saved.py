@@ -18,7 +18,6 @@ from hashlib import sha256
 from pathlib import Path
 
 import filelock
-import httpx
 
 from alpha_terminal.engine.datastore import _write_atomically
 from alpha_terminal.engine.ledger import LedgerError, read_rows
@@ -38,7 +37,7 @@ SETUP_LAB = "setup_lab"
 # What a reader of the file may count on; a file without them is damaged.
 FIELDS = ("id", "name", "why", "run", "kind", "symbol", "timeframe", "saved_at")
 # What can keep a page from being written after its idea or its card is stored.
-PAGE_ERRORS = (ReportError, TerminalApiError, RecordsError, httpx.HTTPError, OSError)
+PAGE_ERRORS = (ReportError, TerminalApiError, RecordsError, OSError)
 
 
 class SavedIdeaError(RuntimeError):
@@ -186,7 +185,7 @@ def _page_again(idea: Mapping, rows: Sequence[Mapping], api: TerminalApi | None)
     try:
         return _write(idea, row, rows, about, api)
     except PAGE_ERRORS as error:
-        silent = isinstance(error, TerminalApiError) and error.status is None
+        silent = isinstance(error, TerminalApiError) and error.status is None and not error.slow
         # Its own sentence says to run the command again, and the same card again writes nothing.
         reason = "ALPHA Terminal does not answer." if silent else str(error)
         return (

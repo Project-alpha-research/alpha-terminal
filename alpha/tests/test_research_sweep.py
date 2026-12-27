@@ -270,6 +270,19 @@ def test_a_terminal_that_does_not_answer_stops_the_sweep() -> None:
     assert "4 of 5 markets are left" in result["text"]
 
 
+def test_a_connection_that_breaks_at_the_third_market_keeps_the_two_finished_rows() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if json.loads(request.content)["symbol"] == "C":
+            raise httpx.RemoteProtocolError("Server disconnected", request=request)
+        return httpx.Response(200, json=answer())
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://127.0.0.1")
+    result = sweep("x", list("ABCD"), api=TerminalApi(client=client), pacer=Counter([]))
+    assert [r["symbol"] for r in result["rows"]] == ["A", "B"]
+    assert result["left"] == ["C", "D"]
+    assert "Stopped at C: ALPHA Terminal stopped answering during POST" in result["text"]
+
+
 # --- the text --------------------------------------------------------------------------------
 
 

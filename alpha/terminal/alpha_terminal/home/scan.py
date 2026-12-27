@@ -25,6 +25,7 @@ from alpha_terminal.home.bars import (
     Panel,
     build_panel,
     clean_daily_bars,
+    count_slow,
     fetch_daily_bars,
 )
 from alpha_terminal.home.brief import write_daily_brief
@@ -81,14 +82,15 @@ def _read_bars(
 ) -> tuple[dict[Market, CleanBars], list[str]]:
     cleaned: dict[Market, CleanBars] = {}
     skipped: list[str] = []
+    slow = 0
     for market in markets:
         try:
             raw = fetch_daily_bars(api, market.symbol, pacer)
         except TerminalApiError as error:
-            if error.status is None:
-                raise  # the terminal itself is gone; the next market would fail the same way
+            slow = count_slow(error, slow)
             skipped.append(f"{market.symbol}: LSE gave no daily bars ({error}); left out.")
             continue
+        slow = 0
         cleaned[market] = clean_daily_bars(raw, market.asset_class, now)
     return cleaned, skipped
 

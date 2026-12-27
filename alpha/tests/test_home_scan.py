@@ -280,6 +280,53 @@ def test_a_scan_stops_when_the_terminal_stops_answering(
     assert asked == ["AAA"]
 
 
+SLOW_ANSWER = httpx.ReadTimeout("slow")
+SLOW_SENTENCE = (
+    "The terminal is running but did not answer /api/candles in time. Try again in a minute."
+)
+
+
+def test_a_slow_market_is_left_out_with_a_note_and_the_next_one_is_read(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    api, asked = terminal(http, {"AAA": weekday_rows(), "BBB": SLOW_ANSWER, "CCC": weekday_rows()})
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert asked == ["AAA", "BBB", "CCC"]
+    assert report.tables["alpha_data_check"].columns == ("aaa", "ccc")
+    (note,) = report.skipped
+    assert note.startswith("BBB: ")
+    assert SLOW_SENTENCE in note
+
+
+def test_the_third_slow_market_in_a_row_ends_the_scan(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    names = ["S0", "S1", "S2", "S3"]
+    monkeypatch.setattr(
+        universe_module, "default_markets", lambda: [Market(s, "stock") for s in names]
+    )
+    api, asked = terminal(http, lambda _s: SLOW_ANSWER)
+    with pytest.raises(TerminalApiError) as error:
+        scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert str(error.value) == SLOW_SENTENCE
+    assert asked == ["S0", "S1", "S2"]
+
+
+@pytest.mark.parametrize("between", [weekday_rows(), 502], ids=["bars", "a refusal"])
+def test_an_answer_in_time_starts_the_count_of_slow_markets_again(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch, between: Answer
+) -> None:
+    answers: dict[str, Answer] = {f"S{n}": SLOW_ANSWER for n in range(5)}
+    answers |= {"S2": between, "S5": weekday_rows()}
+    monkeypatch.setattr(
+        universe_module, "default_markets", lambda: [Market(s, "stock") for s in answers]
+    )
+    api, asked = terminal(http, answers)
+    scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert asked == list(answers)
+
+
 def test_a_scan_writes_the_trend_tables_after_the_data_check(
     http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
