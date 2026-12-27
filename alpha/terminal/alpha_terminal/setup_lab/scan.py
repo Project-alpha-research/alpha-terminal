@@ -8,9 +8,15 @@ that counts each market as one try.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import math
+from collections.abc import Callable
+from dataclasses import dataclass
+from time import monotonic
+
 import numpy as np
 import pandas as pd
-from pandas.errors import DataError, IndexingError, InvalidIndexError, SpecificationError
 
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.research.bars_store import BarsStoreError, index, stored_bars
@@ -18,6 +24,7 @@ from alpha_terminal.setup_lab.controls import separate_matches
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import MAX_MARKETS, render_scan
 from alpha_terminal.setup_lab.study import (
+    RULE_ERRORS,
     Rule,
     SetupLabResult,
     answers,
@@ -31,23 +38,18 @@ SEED = 7  # the default of `setup_lab`, so both draw the same random dates
 VOLUME_BARS = 20
 ERROR_CHARS = 200
 EMPTY = "The bars library is empty: run alpha-terminal scan to fill it, then ask again."
-# What a rule written by hand can raise. An interrupt or an exit is not in it and stops the scan.
-# The last four are pandas' own: they derive from Exception alone, so no built-in kind covers them.
-RULE_ERRORS = (
-    ArithmeticError,
-    AssertionError,
-    AttributeError,
-    ImportError,
-    LookupError,
-    NameError,
-    RuntimeError,
-    TypeError,
-    ValueError,
-    DataError,
-    IndexingError,
-    InvalidIndexError,
-    SpecificationError,
-)
+
+
+@dataclass(frozen=True)
+class MarketRead:
+    """One market of the library with the rule's answers on it."""
+
+    symbol: str
+    asset_class: str
+    df: pd.DataFrame
+    mask: np.ndarray
+    true_bars: list[int]  # every bar where the rule is True, from the warm-up on
+    matches: list[int]  # the separate matches among them
 
 
 def _error_words(symbol: str, error: Exception) -> str:
@@ -56,22 +58,22 @@ def _error_words(symbol: str, error: Exception) -> str:
     return f"{symbol}: {said}{kind}."
 
 
-def _match(symbol: str, df: pd.DataFrame, mask: np.ndarray, warmup: int, within: int) -> list:
+def _match(read: MarketRead, within: int) -> list:
     """The latest match when it is recent enough, as a list of one or none."""
-    true_bars = [int(p) for p in np.flatnonzero(mask) if p >= warmup]
-    if not true_bars or len(df) - 1 - true_bars[-1] > within:
+    df = read.df
+    if not read.true_bars or len(df) - 1 - read.true_bars[-1] > within:
         return []
-    latest = true_bars[-1]
+    latest = read.true_bars[-1]
     traded = (df["close"] * df["volume"]).tail(VOLUME_BARS).mean()
     return [
         {
-            "symbol": symbol,
+            "symbol": read.symbol,
             "ts": int(df["ts"].iloc[latest]),
             "close": float(df["close"].iloc[latest]),
             "bars_since": len(df) - 1 - latest,
             "dollar_volume": 0.0 if pd.isna(traded) else float(traded),
             # The last separate match is the present one, however long it has been true.
-            "earlier": separate_matches(true_bars)[:-1],
+            "earlier": read.matches[:-1],
         }
     ]
 
@@ -88,11 +90,27 @@ def _past(match: dict, warmup: int) -> dict | str:
     return horizon_figures(ts, match["earlier"], eligible, HORIZON, seed_text)
 
 
-def _read_library(held: list[dict], rule: Rule, warmup: int, within: int) -> dict:
-    """Run the rule on every market; count what was read, what was skipped and why."""
-    found: dict = {"markets": 0, "short": 0, "rule_errors": 0, "unreadable": 0, "bar_count": 0}
-    found |= {"first_error": "", "bars_from": None, "bars_to": None, "matches": []}
-    for symbol in (row["symbol"] for row in held):
+def read_library(
+    held: list[dict],
+    rule: Rule,
+    warmup: int,
+    use: Callable[[MarketRead], None],
+    seconds: float = math.inf,
+) -> dict:
+    """Run the rule on every market and give each one to `use`; count what was skipped and why.
+
+    `use` raises `SetupLabError` when the prices of a market cannot be used. The reading stops when
+    `seconds` are used up, and `left` says how many markets were not reached.
+    """
+    found: dict = {"markets": 0, "short": 0, "rule_errors": 0, "unreadable": 0, "bad_prices": 0}
+    found |= {"left": 0, "bar_count": 0, "first_error": "", "bars_from": None, "bars_to": None}
+    found["looks"] = []
+    started = monotonic()
+    for done, row in enumerate(held):
+        if monotonic() - started >= seconds:
+            found["left"] = len(held) - done
+            break
+        symbol = row["symbol"]
         try:
             df = stored_bars(symbol)
         except BarsStoreError:
@@ -107,13 +125,25 @@ def _read_library(held: list[dict], rule: Rule, warmup: int, within: int) -> dic
             found["rule_errors"] += 1
             found["first_error"] = found["first_error"] or _error_words(symbol, error)
             continue
+        true_bars = [int(p) for p in np.flatnonzero(mask) if p >= warmup]
+        matches = separate_matches(true_bars)
+        try:
+            use(MarketRead(symbol, row.get("asset_class") or "", df, mask, true_bars, matches))
+        except SetupLabError:
+            found["bad_prices"] += 1
+            continue
         first, last = int(df["ts"].iloc[0]), int(df["ts"].iloc[-1])
         found["markets"] += 1
         found["bar_count"] += len(df)
         found["bars_from"] = min(first, found["bars_from"] or first)
         found["bars_to"] = max(last, found["bars_to"] or last)
-        found["matches"] += _match(symbol, df, mask, warmup, within)
+        found["looks"].append([symbol, last, matches])
     return found
+
+
+def library_look_key(kind: str, settings: list, looks: list) -> str:
+    """One identity per look at the library: without it the try count takes all looks as one."""
+    return hashlib.sha256(json.dumps([kind, settings, looks]).encode()).hexdigest()
 
 
 def scan_setup(
@@ -128,8 +158,11 @@ def scan_setup(
     held = index()
     if not held:
         return SetupLabResult(text=EMPTY, data={"markets": 0, "matches": []})
-    data = _read_library(held, rule, warmup, within)
+    matches: list[dict] = []
+    data = read_library(held, rule, warmup, lambda read: matches.extend(_match(read, within)))
+    key = library_look_key("setup_scan", [within, warmup], data.pop("looks"))
     data |= {
+        "matches": matches,
         "symbol": "library",
         "name": name,
         "warmup": warmup,
@@ -145,5 +178,5 @@ def scan_setup(
     for match in data["matches"][:MAX_MARKETS]:
         match["past"] = _past(match, warmup)
     options = {"name": name, "within": within, "horizons": [HORIZON]}
-    record("setup_scan", data, data["markets"], options, None)
+    record("setup_scan", data, data["markets"], options, key)
     return SetupLabResult(text=render_scan(data), data=data)
