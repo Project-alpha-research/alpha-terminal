@@ -639,7 +639,7 @@ call = "alpha_terminal.anatomy:trade_anatomy"
 id = "why-losing"
 group = "Can I trust it?"
 name = "Why it lost"
-what = "Shows how much of a test's fall each of six causes can account for."
+what = "Shows how much of a test's or a followed idea's fall each of six causes can explain."
 prompt = "Why did my newest backtest lose in its deepest fall? Print why_losing(run) from alpha_terminal.why_losing with its run number, and explain it in plain words."
 call = "alpha_terminal.why_losing:why_losing"
 
