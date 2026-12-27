@@ -7,6 +7,7 @@ test. The command cases run over HTTP against the real terminal in process.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import alpha_terminal.ideas.library as library
@@ -15,6 +16,7 @@ from alpha_terminal import cli
 from alpha_terminal.cli import main
 from alpha_terminal.ideas.library import (
     LIBRARY_DIR,
+    PUBLISHED_DIR,
     LibraryError,
     find_record,
     library_page,
@@ -25,7 +27,9 @@ from alpha_terminal.paths import state_dir
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 
-ALL_NEW = "Library pages: 28 written, 0 updated, 0 kept, 0 of them changed by you."
+CHECKED = len(list(PUBLISHED_DIR.glob("*.toml")))
+IMPORTED = 212
+ALL_NEW = f"Library pages: {CHECKED} written, 0 updated, 0 kept, 0 of them changed by you."
 GOOD = """id = "my-idea"
 name = "My idea"
 year_published = 2001
@@ -62,9 +66,21 @@ def api(monkeypatch: pytest.MonkeyPatch) -> TerminalApi:
     return real
 
 
-def test_1_the_library_holds_28_checked_and_212_imported_records() -> None:
+@pytest.mark.parametrize("added", [False, True])
+def test_1_the_library_holds_the_first_ideas_and_a_record_for_each_file(
+    first_ideas: frozenset[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, added: bool
+) -> None:
+    published = PUBLISHED_DIR
+    if added:
+        published = Path(shutil.copytree(PUBLISHED_DIR, tmp_path / "published"))
+        (published / "my-idea.toml").write_text(GOOD, encoding="utf-8")
+        monkeypatch.setattr(library, "PUBLISHED_DIR", published)
     checked, imported, both = load_records("checked"), load_records("imported"), load_records("all")
-    assert (len(checked), len(imported), len(both)) == (28, 212, 240)
+    files = len(list(published.glob("*.toml")))
+    assert files == CHECKED + added
+    assert (len(checked), len(imported), len(both)) == (files, IMPORTED, files + IMPORTED)
+    assert len(first_ideas) == 28
+    assert first_ideas <= {r.id for r in checked}
     for records in (checked, imported, both):
         ids = [r.id for r in records]
         assert ids == sorted(ids)
@@ -76,7 +92,7 @@ def test_1_the_library_holds_28_checked_and_212_imported_records() -> None:
 
 def test_2_every_file_is_named_after_its_record() -> None:
     files = list(LIBRARY_DIR.rglob("*.toml"))
-    assert len(files) == 240
+    assert len(files) == CHECKED + IMPORTED
     ids = {r.id for r in load_records("all")}
     assert {p.stem for p in files} == ids
 
@@ -162,7 +178,7 @@ def test_8_an_unknown_id_points_to_the_command() -> None:
         find_record("nope")
 
 
-def test_9_the_command_writes_28_then_212_more(
+def test_9_the_command_writes_the_checked_then_212_more(
     api: TerminalApi, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert main(["seed-library"]) == 0
@@ -170,12 +186,12 @@ def test_9_the_command_writes_28_then_212_more(
     assert main(["seed-library", "--tier", "all"]) == 0
     out = capsys.readouterr().out
     assert out == (
-        "Library pages: 212 written, 0 updated, 28 kept, 0 of them changed by you. "
+        f"Library pages: 212 written, 0 updated, {CHECKED} kept, 0 of them changed by you. "
         "They are in the strategy workspace, folder alpha-library.\n"
     )
     paths = {f["path"] for f in api.get("/api/ws-files")["files"]}
     assert "alpha-library/osap/osap-accruals.md" in paths
-    assert len([p for p in paths if p.startswith("alpha-library/")]) == 240
+    assert len([p for p in paths if p.startswith("alpha-library/")]) == CHECKED + IMPORTED
 
 
 def test_10_a_page_is_read_back_as_written(
@@ -195,7 +211,7 @@ def test_11_a_page_that_exists_is_kept_unless_refreshed(
     assert main(["seed-library"]) == 0
     assert main(["seed-library"]) == 0
     assert (
-        "Library pages: 0 written, 0 updated, 28 kept, 0 of them changed by you."
+        f"Library pages: 0 written, 0 updated, {CHECKED} kept, 0 of them changed by you."
         in capsys.readouterr().out.splitlines()[-1]
     )
     api.post(
@@ -308,11 +324,13 @@ In run_python: `from alpha_terminal.ideas.find import run_idea`, then `print(run
 ## Start"""
 
 
+@pytest.mark.parametrize("family", ["", 'family = "trend"\n'])
 @pytest.mark.parametrize("old", [OLD_PAGE, OLD_PAGE.replace("## Start", OLD_RUN)])
 def test_a_page_without_a_hash_is_ours_only_word_for_word(
-    api: TerminalApi, own_library: Path, capsys: pytest.CaptureFixture[str], old: str
+    api: TerminalApi, own_library: Path, capsys: pytest.CaptureFixture[str], old: str, family: str
 ) -> None:
-    (own_library / "my-idea.toml").write_text(GOOD + RUN, encoding="utf-8")
+    # A family that came after the page was written does not make the page the owner's.
+    (own_library / "my-idea.toml").write_text(GOOD + RUN + family, encoding="utf-8")
     changed = old.replace("Direction: long", "Direction: short")
     write(api, changed)
     assert counts(capsys) == "0 written, 0 updated, 1 kept, 1"
