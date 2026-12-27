@@ -124,7 +124,7 @@ READING_LABELS: dict[str, str] = {
     "alphaBarsDroppedMisplaced": "Bars dropped for not being stamped at 00:00 UTC",
     "alphaBarsDroppedDuplicate": "Repeated days dropped",
     "alphaBarsDroppedBadClose": "Bars dropped for a missing or zero close",
-    "alphaDataJumps": "One-day moves over 50% in the bars",
+    "alphaDataJumps": "One-day moves over 50% up or 30% down in the bars",
     "alphaDataGaps": "Holes over 7 days in the bars",
     "alphaDataSource": "Where the bars came from",
     "alphaDataHash": "Fingerprint of the bars",

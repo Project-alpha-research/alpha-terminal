@@ -13,7 +13,7 @@ from collections.abc import Iterable, Sequence
 
 import pandas as pd
 
-from alpha_terminal.home.bars import GAP_DAYS, JUMP, Fault, gaps_and_jumps
+from alpha_terminal.home.bars import GAP_DAYS, JUMP_WORDS, Fault, gaps_and_jumps
 
 Span = tuple[int, int]  # the first and the last day of a trade, in epoch seconds
 
@@ -43,7 +43,7 @@ def data_flags(candles: pd.DataFrame, trades: Iterable[Span]) -> tuple[dict[str,
     if jumps:
         top, one = _largest(jumps), len(jumps) == 1
         sentences.append(
-            f"{len(jumps)} one-day {'move' if one else 'moves'} over {JUMP:.0%} "
+            f"{len(jumps)} one-day {'move' if one else 'moves'} {JUMP_WORDS} "
             f"(largest {top.size:+.0%} on {top.day:%Y-%m-%d}): "
             f"check that {'it is a real price' if one else 'they are real prices'}."
             + _open_then(jumps, list(trades))
