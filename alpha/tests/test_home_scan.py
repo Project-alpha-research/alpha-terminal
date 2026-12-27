@@ -17,6 +17,7 @@ import pandas as pd
 import pytest
 from alpha_terminal import cli
 from alpha_terminal.cli import main
+from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.follow import follow, followed
@@ -27,6 +28,7 @@ from alpha_terminal.home.scan import ScanError, last_completed_day, scan
 from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
+from alpha_terminal.notes import my_call, my_score, write
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 
@@ -193,6 +195,26 @@ def test_a_scan_adds_the_new_day_of_a_followed_idea_and_goes_on_when_another_bre
     assert "AssertionError" in broken
     assert report.brief_id  # the scan went on to its last step
     assert "1 day followed" in followed()
+
+
+def test_a_scan_scores_the_open_calls_from_the_library_it_has_just_filled(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    rows = [*weekday_rows()[:-1], [MON, 10.0, 11.0, 9.0, 11.0, 1.0]]
+    api, asked = terminal(http, lambda s: 502 if s == "GONE" else rows)
+    monkeypatch.setattr(write, "TerminalApi", lambda **_options: api)
+    monkeypatch.setattr(api, "close", lambda: None)
+    monkeypatch.setattr(clean, "clock", lambda: datetime(2026, 12, 4, 21, tzinfo=UTC))
+    for symbol in ("AAA", "GONE"):
+        my_call(f"{symbol} higher in 1 day", chance=60)
+    asked.clear()
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer(), library=True)
+    assert asked.count("AAA") == 1  # the score reads the library, not the terminal again
+    assert "1 call scored, 1 open; 1 of 1 were right" in str(my_score())
+    (sentence,) = [text for text in report.unwritten if "Notes on GONE" in text]
+    assert "stay open" in sentence
+    assert report.brief_id  # the scan went on to its last step
 
 
 @pytest.fixture()
