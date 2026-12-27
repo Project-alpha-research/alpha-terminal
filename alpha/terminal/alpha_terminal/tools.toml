@@ -580,6 +580,14 @@ prompt = "How many shares can I buy with 5,000 dollars, entry 100, stop 96, 1% r
 call = "alpha_terminal.sizing:position_size"
 
 [[tool]]
+id = "small-account"
+group = "Trade plan"
+name = "A run on your account"
+what = "Books the trades of a run on a small account, in whole shares, with your broker's smallest fee and the rates you type."
+prompt = "What is left of my newest backtest with 5,000 dollars if I act a day late? Print real_costs(run, account=5000, when='day_late') from alpha_terminal.real_costs, with its run number."
+call = "alpha_terminal.real_costs:real_costs"
+
+[[tool]]
 id = "bet-size"
 group = "Trade plan"
 name = "Bet size"
