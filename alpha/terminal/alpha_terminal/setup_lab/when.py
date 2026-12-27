@@ -64,7 +64,8 @@ def surprise(own: np.ndarray, ordinary: np.ndarray, rng: np.random.Generator) ->
 
 def corrected(ps: Sequence[float]) -> list[float]:
     """Each p value corrected for all of them (Benjamini and Hochberg 1995, JRSS B 57(1))."""
-    return benjamini_hochberg(ps).qvalues.tolist()
+    # The correction refuses an empty list, and a run can have no slice with a trade.
+    return benjamini_hochberg(ps).qvalues.tolist() if ps else []
 
 
 def slice_rows(

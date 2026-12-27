@@ -308,6 +308,14 @@ prompt = "When does this setup work, and when not: SPY after three down days in 
 call = "alpha_terminal.setup_lab:when_it_works"
 
 [[tool]]
+id = "when-trades"
+group = "Test it"
+name = "When trades win"
+what = "Shows what was different on the bar before entry when the trades of a recorded backtest won or lost, with each slice counted as a try."
+prompt = "Why do some trades of run 12 win and others lose? Print when_trades(12) from alpha_terminal.setup_lab, and explain it in plain words."
+call = "alpha_terminal.setup_lab:when_trades"
+
+[[tool]]
 id = "event-days"
 group = "Test it"
 name = "Event days"
