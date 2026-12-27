@@ -55,12 +55,12 @@ def panel_test(
     `asset_class="crypto-wide"` also ranks the coins that left Binance, and shows what they change.
     """
     started = time.monotonic()
-    _check_arguments(factor, name, horizon, lookahead)
+    check_arguments(factor, name, horizon, lookahead)
     wide = asset_class == WIDE
     if panel is None:
-        panel = panel_coins.wide_panel() if wide else bars_store.load_panel(asset_class=asset_class)
-    call = _call_facts(panel, factor, name, horizon, asset_class, source)
-    values, first_seconds = _first_run(factor, panel, call)
+        panel = read_panel(asset_class)
+    call = call_facts(panel, factor, name, horizon, asset_class, source)
+    values, first_seconds = first_run(factor, panel, call)
 
     fwd = panel_stats.forward_returns(panel.open, horizon, panel.close if wide else None)
     rows = panel_stats.rebalance_rows(values, horizon)
@@ -74,7 +74,7 @@ def panel_test(
         "Recent": panel_stats.summarise(recent, per_year),
     }
 
-    looked, look_note = _look(factor, panel, values, first_seconds, lookahead)
+    looked, look_note = check_lookahead(factor, panel, values, first_seconds, lookahead)
     notes = notes_of(call, whole, skipped, looked, look_note)
     readings = readings_of(call, whole, parts, per_year, skipped, split, looked)
     # Less all markets: the rise of every market is in the top third's own return, and is no skill.
@@ -97,7 +97,14 @@ def panel_test(
     return {"readings": readings, "text": text_of(call, readings, notes, more), "runId": run_id}
 
 
-def _check_arguments(factor: object, name: str, horizon: int, lookahead: object) -> None:
+def read_panel(asset_class: str) -> object:
+    """The daily bars of one group of markets, from the library or, for all coins, the files."""
+    if asset_class == WIDE:
+        return panel_coins.wide_panel()
+    return bars_store.load_panel(asset_class=asset_class)
+
+
+def check_arguments(factor: object, name: str, horizon: int, lookahead: object) -> None:
     if not isinstance(name, str) or not name:
         raise PanelTestError('Give the test a name: panel_test(factor, name="...").')
     if not isinstance(horizon, int) or not 1 <= horizon <= 60:
@@ -131,7 +138,7 @@ def _script_hash(factor: object, name: str, source: str | None) -> str:
     return _sha(name.encode())
 
 
-def _call_facts(
+def call_facts(
     panel: object,
     factor: object,
     name: str,
@@ -192,7 +199,13 @@ def _as_values(made: object, panel: object) -> pd.DataFrame:
     return values.replace([np.inf, -np.inf], np.nan)
 
 
-def _first_run(factor: object, panel: object, call: dict) -> tuple[pd.DataFrame, float]:
+def first_run(
+    factor: object, panel: object, call: dict, whose: str = ""
+) -> tuple[pd.DataFrame, float]:
+    """The factor's values and its seconds; an error is a row, and a sentence that begins `whose`.
+
+    With two factors in one call the sentence must say which of them to repair.
+    """
     started = time.monotonic()
     try:
         if isinstance(factor, pd.DataFrame):
@@ -201,10 +214,11 @@ def _first_run(factor: object, panel: object, call: dict) -> tuple[pd.DataFrame,
         seconds = time.monotonic() - started
         return _as_values(made, panel), seconds
     except PanelTestError as error:
-        _record_error(call, str(error))
-        raise
+        sentence = f"{whose}{error}"
+        _record_error(call, sentence)
+        raise PanelTestError(sentence) from error
     except RULE_ERRORS as error:
-        sentence = f"The factor function failed: {type(error).__name__}: {error}."
+        sentence = f"{whose}The factor function failed: {type(error).__name__}: {error}."
         _record_error(call, sentence)
         raise PanelTestError(sentence) from error
 
@@ -233,7 +247,7 @@ def _cut_runs(factor: Callable, panel: object, values: pd.DataFrame) -> tuple[di
     return found, first_flag
 
 
-def _look(
+def check_lookahead(
     factor: object,
     panel: object,
     values: pd.DataFrame,
@@ -272,7 +286,7 @@ def _look(
     return found, notes
 
 
-def _ledger_rows() -> list[dict]:
+def ledger_rows() -> list[dict]:
     try:
         return read_rows()
     except LedgerError:
@@ -294,7 +308,7 @@ def _at_horizon(row: dict, call: dict) -> dict:
 
 
 def _trials(returns: np.ndarray, own: list[float], call: dict) -> tuple[dict, list[str]]:
-    rows = [_at_horizon(row, call) for row in _ledger_rows()]
+    rows = [_at_horizon(row, call) for row in ledger_rows()]
     market, key = call["market"], call["look_key"]
     if len(returns) >= 2:
         with state.call("panel") as made:
@@ -315,11 +329,11 @@ def _trials(returns: np.ndarray, own: list[float], call: dict) -> tuple[dict, li
     return found, []
 
 
-def _row(call: dict) -> dict:
+def blank_row(call: dict) -> dict:
     """An error row; a result row replaces its variants, readings and labels."""
     return {
         "source": "panel",
-        "kind": "panel",
+        "kind": call.get("kind", "panel"),
         "engine": ENGINE_NAME,
         "engine_version": ENGINE_VERSION,
         "script_hash": call["script_hash"],
@@ -351,14 +365,14 @@ def _row(call: dict) -> dict:
 
 def _record_error(call: dict, sentence: str) -> None:
     with contextlib.suppress(LedgerError):  # the caller raises the factor's own error
-        append_row({**_row(call), "error": sentence})
+        append_row({**blank_row(call), "error": sentence})
 
 
 def _record(call: dict, readings: dict, own: list[float], notes: list[str]) -> int:
     """Write the row and return its number; 0, with a loud first note, when it cannot be."""
     flags = readings["alphaPanelLookaheadFlags"]
     row = {
-        **_row(call),
+        **blank_row(call),
         "variants": call["variants"],
         "variant_sharpes": own,
         "readings": {
@@ -368,10 +382,18 @@ def _record(call: dict, readings: dict, own: list[float], notes: list[str]) -> i
         },
         "labels": [trials.SUSPECT] if flags else [],
     }
+    run_id, lost = write_row(row)
+    if lost:
+        notes.insert(0, lost)
+    return run_id
+
+
+def write_row(row: dict) -> tuple[int, str]:
+    """The number of the written row; 0 and a loud sentence when it cannot be written."""
     try:
-        return append_row(row)["run_index"]
+        return append_row(row)["run_index"], ""
     except LedgerError as error:
-        notes.insert(
-            0, f"Not recorded; not in the try count. The run ledger could not be written: {error}"
+        return (
+            0,
+            f"Not recorded; not in the try count. The run ledger could not be written: {error}",
         )
-        return 0
