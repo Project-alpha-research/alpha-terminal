@@ -300,6 +300,14 @@ prompt = "When does this setup work, and when not: SPY after three down days in 
 call = "alpha_terminal.setup_lab:when_it_works"
 
 [[tool]]
+id = "event-days"
+group = "Test it"
+name = "Event days"
+what = "Shows what a market did around Fed, inflation and jobs days, beside random dates, and how far it moved on those days."
+prompt = "What does SPY do around Fed days? Use event_days from alpha_terminal.setup_lab with the event fed."
+call = "alpha_terminal.setup_lab:event_days"
+
+[[tool]]
 id = "market-bars"
 group = "Test it"
 name = "Daily bars of a market"
