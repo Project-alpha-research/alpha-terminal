@@ -239,4 +239,4 @@ def test_the_kind_look_has_a_code_and_words() -> None:
     assert list(KIND_CODES.values()).count(KIND_CODES["look"]) == 1
     assert KIND_WORDS["look"] == "Closer look"
     row = {"run_index": 1, "kind": "look", "market": "SPY|1d", "labels": []}
-    assert list(runs_frame([row])["kind"]) == [8]
+    assert list(runs_frame([row])["kind"]) == [9]

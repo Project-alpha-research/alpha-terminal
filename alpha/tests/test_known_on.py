@@ -1,0 +1,168 @@
+"""Outside data on bars, only from the moment it was known. Every file here is made up."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+from alpha_terminal.context import known_names, known_on
+from alpha_terminal.local_data import LocalDataError
+
+
+@pytest.fixture
+def folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("ALPHA_DATA_DIR", str(tmp_path / "data"))
+    return tmp_path / "data" / "main" / "context"
+
+
+def store(path: Path, table: pd.DataFrame) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    table.to_parquet(path, index=False)
+    told = {"sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    path.with_suffix(".json").write_text(json.dumps(told))
+
+
+def fred(folder: Path, name: str, rows: list[tuple[str, float | None, str]]) -> None:
+    table = pd.DataFrame(rows, columns=["obs_date", "value", "known_from"])
+    for column in ("obs_date", "known_from"):
+        table[column] = pd.to_datetime(table[column]).dt.date
+    store(folder / "fred" / f"{name}.parquet", table.assign(series_id=name, known_until=None))
+
+
+def bars(first: str, last: str, freq: str = "B") -> pd.DataFrame:
+    days = pd.date_range(first, last, freq=freq)
+    return pd.DataFrame({"ts": days.as_unit("s").asi8, "close": 100.0})
+
+
+def by_day(df: pd.DataFrame, name: str) -> dict[str, float]:
+    days = pd.to_datetime(df["ts"], unit="s").dt.strftime("%Y-%m-%d")
+    return dict(zip(days, df[name], strict=True))
+
+
+JOBS = [
+    ("2020-01-01", 100.0, "2020-02-07"),
+    ("2020-01-01", 90.0, "2020-03-06"),
+    ("2020-02-01", 110.0, "2020-03-06"),
+    ("2020-02-01", 112.0, "2020-03-20"),
+]
+
+
+def test_a_corrected_number_is_not_seen_before_its_day(folder: Path) -> None:
+    fred(folder, "PAYEMS", JOBS)
+    got = known_on(bars("2020-02-03", "2020-03-31"), ["PAYEMS", "PAYEMS_change"])
+    jobs, change = by_day(got, "PAYEMS"), by_day(got, "PAYEMS_change")
+    assert np.isnan(jobs["2020-02-06"])
+    assert [jobs[d] for d in ("2020-02-07", "2020-03-05", "2020-03-06")] == [100.0, 100.0, 110.0]
+    assert [jobs[d] for d in ("2020-03-19", "2020-03-20")] == [110.0, 112.0]
+    # Against the corrected January (90), as it stood that day, and not against the first 100.
+    assert [change[d] for d in ("2020-03-06", "2020-03-20")] == [20.0, 22.0]
+    assert np.isnan(change["2020-03-05"])
+
+
+def test_later_rows_change_nothing_earlier(folder: Path) -> None:
+    fred(folder, "PAYEMS", JOBS[:1])
+    df = bars("2020-02-03", "2020-03-05")
+    before = known_on(df, ["PAYEMS"])
+    fred(folder, "PAYEMS", JOBS)
+    pd.testing.assert_frame_equal(known_on(df, ["PAYEMS"]), before)
+
+
+def test_an_old_value_is_empty_and_never_carried_on(folder: Path) -> None:
+    fred(folder, "VIXCLS", [("2024-01-02", 14.0, "2024-01-03"), ("2024-01-03", None, "2024-01-04")])
+    vix = by_day(known_on(bars("2024-01-02", "2024-01-15"), ["VIXCLS"]), "VIXCLS")
+    assert np.isnan(vix["2024-01-02"])
+    assert vix["2024-01-03"] == vix["2024-01-12"] == 14.0  # 10 days old on the 12th
+    assert np.isnan(vix["2024-01-15"])
+
+
+def test_a_daily_number_is_never_there_on_its_own_day(folder: Path) -> None:
+    rows = [("2024-01-02", 3.4, "2024-01-02"), ("2024-01-03", 3.5, "2024-01-02")]
+    fred(folder, "BAMLH0A0HYM2", rows)
+    spread = by_day(known_on(bars("2024-01-02", "2024-01-04"), ["BAMLH0A0HYM2"]), "BAMLH0A0HYM2")
+    assert np.isnan(spread["2024-01-02"])
+    assert [spread[d] for d in ("2024-01-03", "2024-01-04")] == [3.4, 3.5]
+
+
+def test_a_recession_counts_from_the_day_it_was_announced(folder: Path) -> None:
+    got = by_day(known_on(bars("2020-02-03", "2021-07-30"), ["recession"]), "recession")
+    days = ("2020-06-05", "2020-06-08", "2021-07-16", "2021-07-19")
+    assert [got[d] for d in days] == [0.0, 1.0, 1.0, 0.0]
+
+
+def settle(folder: Path, rates: list[float]) -> None:
+    at = pd.date_range("2024-01-01 08:00", periods=len(rates), freq="8h", tz="UTC")
+    table = pd.DataFrame({"symbol": "BTCUSDT", "funding_time": at, "funding_rate": rates})
+    table = table.assign(interval_hours=8, known_from=at)
+    store(folder / "bybit" / "linear" / "funding" / "BTCUSDT.parquet", table)
+
+
+def test_funding_is_there_from_the_second_it_settles(folder: Path) -> None:
+    settle(folder, [0.0001, 0.0002, 0.0003, 0.0004, 0.0005])  # the last on 2 January, 16:00
+    minutes = bars("2024-01-02 15:57", "2024-01-02 16:00", "min")
+    got = known_on(minutes, ["funding"], symbol="BTC/USD")["funding"]
+    # Bars that end at 15:58, 15:59, 16:00 and 16:01: 0.02 + 0.03 + 0.04, then 0.03 + 0.04 + 0.05.
+    assert got.tolist() == pytest.approx([0.09, 0.09, 0.12, 0.12])
+
+
+def test_a_days_funding_is_its_three_settlements(folder: Path) -> None:
+    settle(folder, [0.0001, 0.0002, 0.0003])
+    day = known_on(bars("2023-12-31", "2024-01-04", "D"), ["funding"], symbol="BTC/USD")["funding"]
+    assert np.isnan(day[0])
+    # The last settlement is at 00:00 on 2 January, the end of the bar of 1 January.
+    assert day[1] == pytest.approx(0.06)
+    assert day[3] == day[1]  # one day old when the bar of 3 January starts: the limit
+    assert np.isnan(day[4])
+
+
+def test_a_day_with_a_missing_settlement_is_empty(folder: Path) -> None:
+    settle(folder, [0.0001, 0.0002])
+    got = known_on(bars("2024-01-01", "2024-01-01"), ["funding"], symbol="BTC/USD")["funding"]
+    assert got.isna().all()
+
+
+def positions(folder: Path, basis: str, count: int = 1) -> None:
+    tuesday = pd.date_range("2024-01-02", periods=count, freq="7D")
+    known = (tuesday + pd.Timedelta(days=3, hours=20, minutes=30)).tz_localize("UTC")
+    table = pd.DataFrame({"report_date": tuesday.date, "known_from": known, "known_basis": basis})
+    table["open_interest"] = 200
+    table["noncomm_long"] = [100 + i for i in range(count)]
+    table["noncomm_short"] = 50
+    store(folder / "cftc" / "cot" / "088691.parquet", table)
+
+
+@pytest.mark.parametrize(("basis", "first"), [("stamp", "2024-01-05"), ("rule", "2024-01-08")])
+def test_tuesdays_report_comes_with_its_release(folder: Path, basis: str, first: str) -> None:
+    positions(folder, basis)
+    got = known_on(bars("2024-01-02", "2024-01-31"), ["gold_speculators"])
+    have = {day: value for day, value in by_day(got, "gold_speculators").items() if value == value}
+    assert min(have) == first
+    assert max(have) == "2024-01-19"  # 17 days after the Tuesday it speaks of
+    assert set(have.values()) == {25.0}
+
+
+def test_crowding_needs_three_years_of_reports(folder: Path) -> None:
+    positions(folder, "stamp", count=156)
+    got = known_on(bars("2024-01-02", "2026-12-31"), ["gold_crowding"])["gold_crowding"].dropna()
+    assert got.unique().tolist() == [100.0]  # each report is higher than all before it
+    assert len(got) <= 13  # the 156th report only, until it is too old
+
+
+def test_the_frame_and_the_sentences(folder: Path) -> None:
+    fred(folder, "VIXCLS", [("2024-01-02", 14.0, "2024-01-03")])
+    df = bars("2024-01-02", "2024-01-04")
+    df.attrs["note"] = "kept"
+    got = known_on(df, ["VIXCLS"])
+    assert list(df) == ["ts", "close"]
+    assert got.attrs["note"] == "kept"
+    assert got.attrs["known"] == ["VIXCLS: VIX; on 2 of 3 bars, 2024-01-03 to 2024-01-04."]
+    with pytest.raises(LocalDataError, match="No outside series named vix. Names: VIXCLS"):
+        known_on(df, ["vix"])
+    with pytest.raises(LocalDataError, match="Crypto funding needs the coin"):
+        known_on(df, ["funding"])
+    with pytest.raises(LocalDataError, match="This computer has no file"):
+        known_on(df, ["DFF"])
+    assert len(known_names()) == 44
