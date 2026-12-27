@@ -20,6 +20,7 @@ from alpha_terminal.files import locked
 from alpha_terminal.paths import state_dir
 
 MAX_TEXT = 2000
+NO_NAME = "Nothing is written. Give the idea a name."
 
 
 class RecordsError(RuntimeError):
@@ -38,6 +39,13 @@ def clean(text: object) -> str:
 def key_of(name: str) -> str:
     """The same idea under small differences of case and spaces."""
     return clean(name).casefold()
+
+
+def damage_lines(damaged: int) -> list[str]:
+    """The sentence about lines that could not be used, or nothing."""
+    if not damaged:
+        return []
+    return [f"{damaged} line{'' if damaged == 1 else 's'} of the notes cannot be read."]
 
 
 def append_note(name: str, values: Mapping, *, now: datetime | None = None) -> dict:

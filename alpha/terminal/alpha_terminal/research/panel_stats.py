@@ -21,10 +21,24 @@ MIN_MARKETS = 20
 _COLUMNS = ("ic", "top", "mid", "bottom", "all", "turnover", "n")
 
 
-def forward_returns(open_: pd.DataFrame, horizon: int) -> pd.DataFrame:
-    """Row t: bought at the open of day t+1, sold at the open of day t+1+horizon."""
+def forward_returns(
+    open_: pd.DataFrame, horizon: int, close: pd.DataFrame | None = None
+) -> pd.DataFrame:
+    """Row t: bought at the open of day t+1, sold at the open of day t+1+horizon.
+
+    With `close`, a market with no open on the exit day is sold at its newest close from the entry
+    day to the day before the exit day. Without that, the last fall of a market that ends is lost.
+    """
     held = open_.where(open_ > 0)
-    found = held.shift(-(1 + horizon)) / held.shift(-1) - 1
+    sold = held.shift(-(1 + horizon))
+    if close is not None:
+        newest = close.where(close > 0)
+        if horizon > 1:
+            newest = newest.ffill(limit=horizon - 1)
+        newest = newest.shift(-horizon)
+        newest.iloc[-(1 + horizon) :] = np.nan  # the exit day itself is not in the table yet
+        sold = sold.fillna(newest)
+    found = sold / held.shift(-1) - 1
     return found.replace([np.inf, -np.inf], np.nan)
 
 

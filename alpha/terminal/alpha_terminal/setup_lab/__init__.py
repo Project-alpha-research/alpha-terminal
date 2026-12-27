@@ -8,7 +8,8 @@ one setup. `event_days` reads what the market did around scheduled releases such
 `show_setup` draws the matches as small charts on a Notebook page. `when_trades` asks of a recorded
 run what was different at entry when its trades won or lost. `confirm_setup` comes before all of
 them: it shows what a rule of named conditions marks and just misses, with the outcome hidden.
-`take_apart` removes the parts of such a rule one at a time, to show which of them do any work.
+`answer_setup` keeps the owner's yes and no to those pictures. `take_apart` removes the parts of
+such a rule one at a time, to show which of them do any work.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from __future__ import annotations
 from alpha_terminal.setup_lab.apart import take_apart
 from alpha_terminal.setup_lab.compare import compare_setup
 from alpha_terminal.setup_lab.confirm import confirm_setup
+from alpha_terminal.setup_lab.confirm_answers import answer_setup
 from alpha_terminal.setup_lab.events import event_days
 from alpha_terminal.setup_lab.load import SetupLabError, load_bars
 from alpha_terminal.setup_lab.many import setup_many
@@ -29,6 +31,7 @@ from alpha_terminal.setup_lab.when_trades import when_trades
 __all__ = [
     "SetupLabError",
     "SetupLabResult",
+    "answer_setup",
     "compare_setup",
     "confirm_setup",
     "event_days",

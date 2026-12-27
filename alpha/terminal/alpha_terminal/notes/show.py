@@ -8,7 +8,7 @@ from datetime import UTC
 from alpha_terminal.engine import clean
 from alpha_terminal.journal import JournalError, Line
 from alpha_terminal.notes.market import first_and_last
-from alpha_terminal.notes.write import journal, one_line
+from alpha_terminal.notes.write import RELEASE, journal, one_line
 
 SHOWN = 25
 NAMED = 20  # damaged notes that are named by number
@@ -74,12 +74,16 @@ def _named(numbers: Sequence[int], one: str, many: str) -> list[str]:
 
 def _chain(lines: Sequence[Line]) -> str:
     """Whether the chain is whole, or the number of each line that is changed or missing."""
-    good = [line.row["type"] for line in lines if line.row is not None]
-    scored = good.count("score")
-    written = len(good) - scored
-    count = f"{written} {'note' if written == 1 else 'notes'}"
+    kinds = [line.row["type"] for line in lines if line.row is not None]
+    scored, releases = kinds.count("score"), kinds.count(RELEASE)
+    written = len(kinds) - scored - releases
+    counts = [f"{written} {'note' if written == 1 else 'notes'}"]
     if scored:
-        count += f" and {scored} {'score' if scored == 1 else 'scores'}"
+        counts.append(f"{scored} {'score' if scored == 1 else 'scores'}")
+    if releases:
+        counts.append(f"{releases} {'release' if releases == 1 else 'releases'}")
+    *most, last = counts
+    count = f"{', '.join(most)} and {last}" if most else last
     changed = [line.number for line in lines if line.row is None]
     missing: list[int] = []
     moved: list[int] = []
@@ -115,7 +119,7 @@ def notes(symbol: str = "", open_only: bool = False) -> str:
         return str(error)
     if not lines:
         return "There are no notes yet."
-    rows = [line.row for line in lines if line.row is not None]
+    rows = [r for line in lines if (r := line.row) is not None and r["type"] != RELEASE]
     answered = {row["note"] for row in rows if row["type"] == "outcome"}
     scores = {row["note"]: row for row in rows if row["type"] == "score"}
     today = clean.clock().astimezone(UTC).date().isoformat()

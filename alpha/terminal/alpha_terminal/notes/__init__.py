@@ -13,6 +13,9 @@ holiday later.
 A note is a note: nothing is tested, so no ledger row is written, and nothing here imports code
 that could send an order. The notes are private and stay in the state folder.
 
+The daily scan keeps the releases it shows in the same file, as lines of the type `release`, so that
+the consensus people had stays; `notes()` counts them and does not list them.
+
 `market.py` knows a market's class and its days, `write.py` adds a line, `show.py` prints them, and
 `score.py` lets the daily scan end the calls and signals and says how good the calls were.
 
