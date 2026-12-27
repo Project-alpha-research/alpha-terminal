@@ -34,6 +34,7 @@ from lse_terminal.backtest.contract import BacktestError, BacktestResult, Trade
 from lse_terminal.backtest.runner import PythonRunner
 
 from alpha_terminal.engine.datastore import RecordedDatasets
+from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import CallState, note
 
 DEFAULT_CHECKS = 8
@@ -182,11 +183,7 @@ def check(
             try:
                 raw, _ = runner._execute(script, frame, params, fresh(), timeout)
                 rerun = PythonRunner._normalize(runner, raw, frame)
-            # ValueError, TypeError, KeyError and OverflowError: their reader of trades raises
-            # them on a rerun that returns a bar or a price it cannot read. SystemExit: a guard
-            # such as `if len(df) < 100: sys.exit()` fires on the cut history, and their runner
-            # catches only Exception.
-            except (BacktestError, ValueError, TypeError, KeyError, OverflowError, SystemExit):
+            except FAILURES:
                 errors += 1
                 continue
             if moved(base, rerun, bar):

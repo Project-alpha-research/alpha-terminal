@@ -5,6 +5,7 @@ Each case makes one real run through our engine on the seeded bars of `walk400` 
 
 from __future__ import annotations
 
+import gzip
 from pathlib import Path
 
 import numpy as np
@@ -98,6 +99,50 @@ def test_a_side_dataset_is_read_from_its_stored_copy(walk400, tmp_path: Path) ->
     backtest(walk400, script, data_files={"SIDE": str(path)})
     path.unlink()
     assert [t.bars_held for t in rerun(load_run(1)).trades] == [4]
+
+
+def test_the_bars_equal_the_fed_frame_bit_for_bit(walk400, tmp_path: Path) -> None:
+    fed = tmp_path / "fed.pkl"
+    backtest(walk400, f"df.to_pickle({str(fed)!r})\ntrades = []")
+    want, bars = pd.read_pickle(fed), load_run(1).bars
+    assert max(len(repr(price).replace(".", "")) for price in want["close"].tolist()) >= 17
+    assert list(bars.columns) == list(want.columns)
+    for name in ("ts", "open", "high", "low", "close"):
+        assert bars[name].dtype == want[name].dtype
+        assert bars[name].to_numpy().tobytes() == want[name].to_numpy().tobytes(), name
+    # The copy holds no column types: a volume of whole numbers comes back as integers.
+    assert (bars["volume"] == want["volume"]).all()
+
+
+@pytest.mark.parametrize("damage", ["changed", "missing"])
+def test_a_damaged_side_copy_is_one_plain_sentence(
+    walk400, tmp_path: Path, state: Path, damage: str
+) -> None:
+    path = tmp_path / "side.csv"
+    path.write_text("ts,value\n1,2\n")
+    script = 'v = data["SIDE"]["value"]\ntrades = [{"entry_i": 5, "exit_i": 9}]'
+    backtest(walk400, script, data_files={"SIDE": str(path)})
+    (sha,) = [d["sha256"] for d in read_rows()[0]["data"] if d["name"] == "SIDE"]
+    copy = state / "data" / f"{sha}.csv.gz"
+    if damage == "changed":
+        copy.write_bytes(gzip.compress(b"ts,value\n1,3\n"))
+    else:
+        copy.unlink()
+    with pytest.raises(RecordedError, match=f"^The stored data {sha[:12]} is damaged or missing"):
+        load_run(1)
+
+
+@pytest.mark.parametrize("payload", [b"not a copy", gzip.compress(b"ts,open\n1,2\n")])
+def test_a_damaged_bars_copy_is_one_plain_sentence(walk400, state: Path, payload: bytes) -> None:
+    backtest(walk400)
+    (copy,) = (state / "data").iterdir()
+    copy.write_bytes(payload)
+    with pytest.raises(RecordedError) as caught:
+        load_run(1)
+    assert str(caught.value) == (
+        "The stored bars of run 1 are missing or damaged. "
+        "Run the test again, then use the new run's number."
+    )
 
 
 def test_a_script_that_does_not_finish_is_one_plain_sentence(walk400) -> None:
