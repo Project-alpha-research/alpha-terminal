@@ -34,6 +34,7 @@ RUN = "/api/alpha/system/run"
 NO_ENTRY = {
     "kept_on": "puts kept values on bars inside a rule; kept_since is what the owner asks for",
     "known_names": "the names known_on takes; the entry Outside data lists them",
+    "load_ideas": "all saved ideas as data; saved_ideas prints them",
     "saved_idea": "one saved idea as data; follow reads it",
     "update_follows": "the daily scan calls it",
     "write_page_again": "the idea card calls it after a change",

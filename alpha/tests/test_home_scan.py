@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -17,6 +17,7 @@ import pandas as pd
 import pytest
 from alpha_terminal import cli
 from alpha_terminal.cli import main
+from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.follow import follow, followed, unfollow
@@ -27,6 +28,7 @@ from alpha_terminal.home.scan import ScanError, last_completed_day, scan
 from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
+from alpha_terminal.notes import notes
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 
@@ -499,3 +501,69 @@ def test_the_command_names_the_second_page_when_the_owner_wrote_on_the_first(
     capsys.readouterr()
     assert main(["scan"]) == 0
     assert "Wrote the daily brief: Home brief 2026-12-07 (page 2)." in capsys.readouterr().out
+
+
+class Calendar:
+    """The `lse` provider for the calendar alone; the fake terminal answers the bars."""
+
+    name = "lse"
+
+    def __init__(self) -> None:
+        self.rows: list[dict] = []
+
+    def configured(self) -> bool:
+        return True
+
+    def economic_calendar(self, **_asked: object) -> list[dict]:
+        return self.rows
+
+
+def brief_texts(api: TerminalApi, page: str | None) -> list[str]:
+    return [block["text"] for block in api.get(f"/api/notebooks/{page}")["blocks"]]
+
+
+def test_two_scans_keep_the_consensus_and_say_what_came(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    calendar = Calendar()
+    http.app.state.registry.register(calendar)
+    release = {"id": "r1", "event": "CPI YoY", "datetime": "2026-12-08T13:30:00Z"}
+    calendar.rows = [{**release, "consensus": "3.1%", "previous": "3.0%", "actual": None}]
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    monkeypatch.setattr(clean, "clock", lambda: NOW)
+    first = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert "Tue 2026-12-08 13:30 UTC, CPI YoY: consensus 3.1%, previous 3.0%." in brief_texts(
+        api, first.brief_id
+    )
+    kept = (state / "notes" / "journal.jsonl").read_bytes()
+    # A second app, because their route keeps a calendar answer for a minute.
+    later = TestClient(build_app(), base_url="http://127.0.0.1")
+    later.app.state.registry.register(calendar)
+    calendar.rows = [{**release, "consensus": "3.0%", "previous": "3.0%", "actual": "3.3%"}]
+    api, _ = terminal(later, lambda _s: weekday_rows())
+    day_after = NOW + timedelta(days=1)
+    monkeypatch.setattr(clean, "clock", lambda: day_after)
+    second = scan(api, now=day_after, state=state, pacer=Quiet().pacer())
+    assert "CPI YoY: expected 3.1%, came 3.3%, above." in brief_texts(api, second.brief_id)
+    assert (state / "notes" / "journal.jsonl").read_bytes() == kept
+    assert notes().startswith("The chain is whole")
+    assert not ledger_path().exists()
+
+
+def test_when_the_part_tomorrow_raises_the_brief_is_written_without_it(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+
+    def broken(*_args: object, **_more: object) -> list[str]:
+        raise ValueError("no such day")
+
+    monkeypatch.setattr(scan_module, "tomorrow_lines", broken)
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert "Tomorrow" not in " ".join(brief_texts(api, report.brief_id))
+    assert (
+        "Daily brief: written without the part Tomorrow. ValueError: no such day"
+        in report.unwritten
+    )

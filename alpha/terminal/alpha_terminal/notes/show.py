@@ -8,7 +8,7 @@ from datetime import UTC
 from alpha_terminal.engine import clean
 from alpha_terminal.journal import JournalError, Line
 from alpha_terminal.notes.market import first_and_last
-from alpha_terminal.notes.write import journal, one_line
+from alpha_terminal.notes.write import RELEASE, journal, one_line
 
 SHOWN = 25
 NAMED = 20  # damaged notes that are named by number
@@ -66,8 +66,12 @@ def _named(numbers: Sequence[int], one: str, many: str) -> list[str]:
 
 def _chain(lines: Sequence[Line]) -> str:
     """Whether the chain is whole, or the number of each line that is changed or missing."""
-    good = sum(line.row is not None for line in lines)
+    kinds = [line.row["type"] for line in lines if line.row is not None]
+    releases = kinds.count(RELEASE)
+    good = len(kinds) - releases
     count = f"{good} {'note' if good == 1 else 'notes'}"
+    if releases:
+        count += f" and {releases} {'release' if releases == 1 else 'releases'}"
     changed = [line.number for line in lines if line.row is None]
     missing: list[int] = []
     moved: list[int] = []
@@ -103,7 +107,7 @@ def notes(symbol: str = "", open_only: bool = False) -> str:
         return str(error)
     if not lines:
         return "There are no notes yet."
-    rows = [line.row for line in lines if line.row is not None]
+    rows = [r for line in lines if (r := line.row) is not None and r["type"] != RELEASE]
     answered = {row["note"] for row in rows if row["type"] == "outcome"}
     today = clean.clock().astimezone(UTC).date().isoformat()
     wanted = one_line(symbol).upper()
