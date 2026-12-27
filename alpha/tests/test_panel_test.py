@@ -32,10 +32,18 @@ FIXED_NOTES = [
     "The history is from {first} to {last}.",
     "Rank correlation and the three thirds are before costs. The two figures a year are after a "
     "commission of 0.10% a side on each name replaced; top third minus all markets leaves the "
-    "all-markets figure uncharged.",
+    "all-markets figure uncharged. Each return a year is compounded: the growth of all periods "
+    "multiplied together and brought to one year; top third minus all markets is the difference of "
+    "two such figures.",
     DAY_DEFINITION,
     "A panel reading: no order fills were simulated.",
 ]
+DEFLATED = (
+    "alphaDeflatedSharpe",
+    "alphaProbSharpePositive",
+    "alphaExpectedMaxSharpe",
+    "alphaOwnDeflatedSharpe",
+)
 VERDICTS = ("passed", "failed", "supported", "rejected", "significant", "proven", "validated")
 
 
@@ -97,8 +105,10 @@ def peek(p: SimpleNamespace) -> pd.DataFrame:
 def check(result: dict) -> dict:
     """Case 18, run on the results of the other cases: finite, the fixed notes, no verdict."""
     readings, text = result["readings"], result["text"]
+    json.dumps(readings, allow_nan=False)
     for key, value in readings.items():
-        assert isinstance(value, str) or math.isfinite(value), key
+        undefined = value is None and key in DEFLATED
+        assert undefined or isinstance(value, str) or math.isfinite(value), key
     days = {"first": readings["alphaPanelFirstDay"], "last": readings["alphaPanelLastDay"]}
     assert "; ".join(FIXED_NOTES).format(**days) in readings["alphaNotes"]
     for word in (*VERDICTS, "grade"):
@@ -126,12 +136,21 @@ def test_04_05_17_the_hand_panel(six: None) -> None:
     assert means == pytest.approx([5.5, 3.5, 1.5, 3.5], abs=1e-7)
     assert r["alphaPanelTurnover"] == 0.0
     assert r["alphaPanelPeriodsPerYear"] == pytest.approx(365.25, abs=1e-9)
-    assert r["alphaPanelTopReturnPerYearPct"] == pytest.approx(5.4666667 * 365.25, abs=1e-4)
-    assert r["alphaPanelTopMinusAllPerYearPct"] == pytest.approx(1.9666667 * 365.25, abs=1e-4)
+    assert r["alphaPanelTopReturnPerYearPct"] == pytest.approx(
+        ((1.053 * 1.055**5) ** (365.25 / 6) - 1) * 100, rel=1e-9
+    )
+    assert r["alphaPanelAllPerYearPct"] == pytest.approx((1.035**365.25 - 1) * 100, rel=1e-9)
+    assert r["alphaPanelTopMinusAllPerYearPct"] == pytest.approx(
+        r["alphaPanelTopReturnPerYearPct"] - r["alphaPanelAllPerYearPct"], rel=1e-9
+    )
     assert r["alphaPanelSplitDate"] == "2021-01-09"
     assert (r["alphaPanelEarlierPeriods"], r["alphaPanelRecentPeriods"]) == (4, 2)
-    assert r["alphaPanelEarlierTopReturnPerYearPct"] == pytest.approx(5.45 * 365.25, abs=1e-4)
-    assert r["alphaPanelRecentTopReturnPerYearPct"] == pytest.approx(5.5 * 365.25, abs=1e-4)
+    assert r["alphaPanelEarlierTopReturnPerYearPct"] == pytest.approx(
+        ((1.053 * 1.055**3) ** (365.25 / 4) - 1) * 100, rel=1e-9
+    )
+    assert r["alphaPanelRecentTopReturnPerYearPct"] == pytest.approx(
+        (1.055**365.25 - 1) * 100, rel=1e-9
+    )
     assert r["alphaPanelEarlierIcMean"] == pytest.approx(1.0)
     assert r["alphaPanelRecentIcMean"] == pytest.approx(1.0)
 
@@ -350,7 +369,9 @@ def test_23_no_day_with_enough_markets() -> None:
     assert (r["alphaPanelPeriods"], r["alphaPanelIcMean"], r["alphaPanelSharpe"]) == (0, 0, 0)
     assert r["alphaPanelSplitDate"] == ""
     assert "No day had enough markets, so no reading was made." in r["alphaNotes"]
+    assert [r[key] for key in DEFLATED] == [None] * 4
     (row,) = read_rows()
+    assert [row["readings"][key] for key in DEFLATED] == [None] * 4
     assert (row["variants"], row["variant_sharpes"]) == (1, [])
 
 
@@ -370,6 +391,17 @@ def test_24_the_text(six: None) -> None:
     assert earlier.equals(one)
     assert recent.empty
     assert split is None
+
+
+def test_a_year_too_large_for_a_number_is_said_and_not_an_error(six: None) -> None:
+    panel = p6(4)
+    for name in ("open", "high", "low", "close"):
+        getattr(panel, name).iloc[-1] *= 1000
+    result = hand(panel, factor=lambda p: fix(p).iloc[:4], horizon=2)
+    json.dumps(result, allow_nan=False)
+    assert result["readings"]["alphaPanelTopReturnPerYearPct"] is None
+    assert "top third not defined; top third minus all markets not defined;" in result["text"]
+    assert "the same markets held equally not defined, without costs." in result["text"]
 
 
 def test_25_a_factor_table_in_place_of_a_function(six: None) -> None:

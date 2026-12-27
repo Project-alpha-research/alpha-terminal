@@ -20,6 +20,7 @@ from alpha_terminal.engine import accounting
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.walkforward import Variant, folds, sharpe, walk_forward
+from alpha_terminal.reports.words import reading_lines
 from lse_terminal.backtest.contract import BacktestError
 
 HOLD = (
@@ -214,9 +215,24 @@ def test_the_test_slices_are_slices_of_the_run_the_script_makes_alone(
 
 def test_one_variant_has_no_overfitting_probability(f10) -> None:  # 12
     got = AlphaEngine().walkforward(HOLD, f10(), {"k": "1"}, folds=2, train=0.6, options=NO_COST)
-    assert got["alphaProbOverfit"] == 0.0
+    assert got["alphaProbOverfit"] is None
     assert got["alphaPboSplits"] == 0
-    assert "Overfitting probability not computed: fewer than two variants" in got["alphaNotes"]
+    assert (
+        "Overfitting probability not computed: fewer than two variants; "
+        "it is shown as not defined." in got["alphaNotes"]
+    )
+    (row,) = read_rows()
+    assert row["readings"]["alphaProbOverfit"] is None
+    assert "Probability that the best variant is overfitted: not defined" in reading_lines(
+        row["readings"]
+    )
+    # Their page formats these keys, so none of them may be missing.
+    json.dumps(got, allow_nan=False)
+    for key in ("combosPerFold", "totalOosNetProfit", "totalOosTrades", "meanEfficiency"):
+        assert isinstance(got[key], int | float), key
+    for fold in got["folds"]:
+        for key in ("trainNetProfit", "oosNetProfit", "oosTrades", "efficiency"):
+            assert isinstance(fold[key], int | float), key
 
 
 def test_another_metric_is_not_used_and_lookahead_is_checked_on_the_best(f10) -> None:  # 13
@@ -285,7 +301,8 @@ def test_an_input_their_engine_refuses_is_read_with_a_note(f10, kwargs: dict, se
 def test_more_than_five_hundred_variants_are_run_and_no_probability_is_computed(f10) -> None:
     got = AlphaEngine().walkforward(HOLD, f10(), grid_of(501), folds=2, train=0.6, options=NO_COST)
     assert got["alphaVariants"] == 501
-    assert got["alphaProbOverfit"] == 0.0
+    assert got["alphaProbOverfit"] is None
+    json.dumps(got, allow_nan=False)
     assert "not computed: more than 500 variants" in got["alphaNotes"]
     assert [f["bestParams"] for f in got["folds"]] == [{"k": 1.0}, {"k": 1.0}]
     assert len(got["alpha"]["variants"]) == 501

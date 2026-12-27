@@ -111,6 +111,10 @@ def _one(value: float | None) -> str:
     return "none" if value is None else f"{value:.1f}"
 
 
+def _two(value: float | None) -> str:
+    return "none" if value is None else f"{value:.2f}"
+
+
 def _row_line(row: Mapping) -> str:
     if not row["ok"]:
         return f"{row['symbol']} | {row['reason']}"
@@ -118,15 +122,15 @@ def _row_line(row: Mapping) -> str:
     cells = [
         row["symbol"],
         _one(row["returnPerYearPct"]),
-        _one(row["sharpe"]),
+        _two(row["sharpe"]),
         str(row["trades"]),
         _one(row["maxDrawdownPct"]),
-        _one(row["commissionPct"]),
+        f"{row['commissionPct']:g}",
         str(row["trials"]),
         _one(earlier["returnPerYearPct"]),
-        _one(earlier["sharpe"]),
+        _two(earlier["sharpe"]),
         _one(recent["returnPerYearPct"]),
-        _one(recent["sharpe"]),
+        _two(recent["sharpe"]),
         "; ".join(row["flags"]),
     ]
     return " | ".join(cells)
@@ -138,7 +142,7 @@ def _summary_line(summary: Mapping) -> str:
         f"errors {summary['errors']}, gain after costs {summary['gain_after_costs']}, "
         f"gain in both parts {summary['gain_in_both_parts']}, flagged {summary['flagged']}, "
         f"median return/yr {_one(summary['median_return_per_year_pct'])}%, "
-        f"median Sharpe {_one(summary['median_sharpe'])}."
+        f"median Sharpe {_two(summary['median_sharpe'])}."
     )
 
 

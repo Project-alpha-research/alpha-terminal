@@ -55,6 +55,9 @@ SPLIT_NOT_COMPUTED = (
 LOST_MONEY = "Lost money after costs."
 NO_EDGE_FACT = "Cannot be told apart from no edge."
 
+# Two digits would show these small numbers as nothing.
+_DIGITS = {"alphaExpectedMaxSharpe": 4, "alphaPermutationP": 3}
+
 
 def format_value(key: str, value: object) -> str:
     if isinstance(value, bool):
@@ -64,7 +67,7 @@ def format_value(key: str, value: object) -> str:
             return f"{value * 100:.0f}%"
         if key.endswith("Pct"):
             return f"{value:.2f}%"
-        return str(value) if isinstance(value, int) else f"{value:.2f}"
+        return str(value) if isinstance(value, int) else f"{value:.{_DIGITS.get(key, 2)}f}"
     return str(value)
 
 

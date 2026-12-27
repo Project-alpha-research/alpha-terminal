@@ -282,13 +282,13 @@ def _trials(returns: np.ndarray, own: list[float], call: dict) -> tuple[dict, li
     earlier = trials.earlier_looks(rows, market, key)[0]
     found = {
         "alphaOwnTrialCount": 1 + trials.earlier_looks(trials.own_rows(rows), market, key)[0],
-        "alphaOwnDeflatedSharpe": 0.0,
+        "alphaOwnDeflatedSharpe": None,
         "alphaTrialCount": 1 + earlier,
         "alphaTrialCountNote": trials.TRIAL_NOTE,
         "alphaEarlierLooks": earlier,
-        "alphaDeflatedSharpe": 0.0,
-        "alphaProbSharpePositive": 0.0,
-        "alphaExpectedMaxSharpe": 0.0,
+        "alphaDeflatedSharpe": None,
+        "alphaProbSharpePositive": None,
+        "alphaExpectedMaxSharpe": None,
     }
     return found, []
 

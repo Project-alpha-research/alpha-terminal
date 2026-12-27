@@ -12,6 +12,7 @@ import pandas as pd
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT as COMMISSION_PCT
 from alpha_terminal.engine.split import MIN_BARS
 from alpha_terminal.home.bars import DAY_DEFINITION
+from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research import panel_stats
 
 _NO_FILLS = "A panel reading: no order fills were simulated."
@@ -34,7 +35,9 @@ _CLASS_SENTENCES = {
 _FIXED_NOTES = (
     "Rank correlation and the three thirds are before costs. The two figures a year are after a "
     f"commission of {COMMISSION_PCT:.2f}% a side on each name replaced; top third minus all "
-    "markets leaves the all-markets figure uncharged.",
+    "markets leaves the all-markets figure uncharged. Each return a year is compounded: the growth "
+    "of all periods multiplied together and brought to one year; top third minus all markets is "
+    "the difference of two such figures.",
     DAY_DEFINITION,
     _NO_FILLS,
     "The luck number reads the top third after costs less all markets, not the top third's own "
@@ -110,7 +113,7 @@ def readings_of(
         "Turnover": whole["turnover"],
         "TopReturnPerYearPct": whole["top_year"],
         "TopMinusAllPerYearPct": whole["spread_year"],
-        "AllPerYearPct": whole["all"] * per_year,
+        "AllPerYearPct": whole["all_year"],
         "Sharpe": whole["sharpe"],
         "SpreadSharpe": whole["spread_sharpe_year"],
         "SplitDate": "" if split is None else f"{split:%Y-%m-%d}",
@@ -133,12 +136,16 @@ def readings_of(
     }
 
 
+def _a_year(value: float | None) -> str:
+    return NOT_DEFINED if value is None else f"{value:+.1f}% a year"
+
+
 def _side(readings: dict, side: str) -> str:
     key = f"alphaPanel{side}"
     return (
         f"rank correlation {readings[key + 'IcMean']:.3f}, "
-        f"top third {readings[key + 'TopReturnPerYearPct']:+.1f}% a year, "
-        f"top minus all {readings[key + 'TopMinusAllPerYearPct']:+.1f}% a year "
+        f"top third {_a_year(readings[key + 'TopReturnPerYearPct'])}, "
+        f"top minus all {_a_year(readings[key + 'TopMinusAllPerYearPct'])} "
         f"({readings[key + 'Periods']} periods)"
     )
 
@@ -175,9 +182,9 @@ def text_of(call: dict, readings: dict, notes: list[str]) -> str:
         f"middle third {r['MidMeanPct']:+.2f}%, bottom third {r['BottomMeanPct']:+.2f}%, "
         f"all markets {r['AllMeanPct']:+.2f}%.",
         f"Top third replaces {r['Turnover']:.0%} of its names each period. After costs: "
-        f"top third {r['TopReturnPerYearPct']:+.1f}% a year; "
-        f"top third minus all markets {r['TopMinusAllPerYearPct']:+.1f}% a year; "
-        f"the same markets held equally {r['AllPerYearPct']:+.1f}% a year, without costs.",
+        f"top third {_a_year(r['TopReturnPerYearPct'])}; "
+        f"top third minus all markets {_a_year(r['TopMinusAllPerYearPct'])}; "
+        f"the same markets held equally {_a_year(r['AllPerYearPct'])}, without costs.",
         parts,
         *(note for note in notes if note not in fixed),
         f"{_NO_FILLS} {counted}",
