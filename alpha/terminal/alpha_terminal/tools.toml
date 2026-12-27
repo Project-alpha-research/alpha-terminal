@@ -79,7 +79,7 @@ call = "alpha_terminal.ideas.shelf:shelf"
 id = "bars-library"
 group = "Find an idea"
 name = "Bars library"
-what = "Reads the stored daily bars of many stocks, funds, coins, currencies, futures and commodities at once; its stock, fund and coin lists hold survivors only."
+what = "Reads the stored daily bars of many stocks, funds, coins, currencies, futures and commodities at once; stocks, funds and coins are survivors only."
 prompt = "How many markets does my bars library hold, and for which days? Use load_panel from alpha_terminal.research.bars_store."
 call = "alpha_terminal.research.bars_store:load_panel"
 
@@ -127,7 +127,7 @@ call = "alpha_terminal.research.bars_store:list_on"
 id = "setup-scan"
 group = "Find an idea"
 name = "Markets that match a setup now"
-what = "Names the markets of the bars library that show a setup on the newest completed day, each beside its own past; the stock list holds survivors only."
+what = "Names the library markets that show a setup on the newest completed day, each beside its own past; stocks are survivors only."
 prompt = "Which markets have closed down three days in a row now? Use scan_setup from alpha_terminal.setup_lab and print its text."
 call = "alpha_terminal.setup_lab:scan_setup"
 
@@ -300,6 +300,14 @@ prompt = "Show me the charts of this setup: SPY after three down days in a row. 
 call = "alpha_terminal.setup_lab:show_setup"
 
 [[tool]]
+id = "eye-test"
+group = "Test it"
+name = "Eye test"
+what = "Gives a page with pairs of charts of one setup, without name, date or later bars, where you pick the better one; stocks are survivors only."
+prompt = "Test my eye on this setup, without names or dates: stocks after three down days in a row. Use eye_test from alpha_terminal.setup_lab and give the setup a name."
+call = "alpha_terminal.setup_lab:eye_test"
+
+[[tool]]
 id = "setup-trade"
 group = "Test it"
 name = "Setup trade"
@@ -311,7 +319,7 @@ call = "alpha_terminal.setup_lab:trade_setup"
 id = "setup-many"
 group = "Test it"
 name = "Setup on many markets"
-what = "Shows what happened after a setup on every market of the bars library, with stocks, ETFs and coins apart; the stock list holds survivors only."
+what = "Shows what came after a setup on every library market, with stocks, ETFs and coins apart; stocks are survivors only."
 prompt = "Does this setup work on other markets too: three down days in a row? Use setup_many from alpha_terminal.setup_lab, with a run_python timeout of 600."
 call = "alpha_terminal.setup_lab:setup_many"
 
@@ -319,7 +327,7 @@ call = "alpha_terminal.setup_lab:setup_many"
 id = "setup-coins"
 group = "Test it"
 name = "Setup on all coins"
-what = "Shows what happened after a setup on all coins, also those that left Binance, beside the coins that still trade and beside a total loss."
+what = "Reads a setup on all coins, also those that left Binance, beside those that still trade and a total loss."
 prompt = "Does this setup still work on coins when the dead ones count: three down days in a row? Use setup_many from alpha_terminal.setup_lab, group crypto-wide, with a run_python timeout of 600."
 call = "alpha_terminal.setup_lab:setup_many"
 
@@ -327,7 +335,7 @@ call = "alpha_terminal.setup_lab:setup_many"
 id = "setup-compare"
 group = "Test it"
 name = "Setup beside comparisons"
-what = "Puts five fair comparisons beside a setup, such as dates in the same kind of market, shuffled histories and the same entries sold short."
+what = "Puts five fair comparisons beside a setup, such as dates in a like market, shuffled histories and the same entries sold short."
 prompt = "Is this my signal, or was everything going up: SPY after three down days in a row? Use compare_setup from alpha_terminal.setup_lab, with a run_python timeout of 600."
 call = "alpha_terminal.setup_lab:compare_setup"
 
@@ -439,7 +447,7 @@ call = "alpha_terminal.research.panel_test:panel_test"
 id = "panel-test-coins-that-left"
 group = "Test it"
 name = "Ranking across coins, with those that left"
-what = "Asks the ranking question of coins on Binance with those that left, beside the coins that still trade and in thirds by traded value; pairs that began after August 2020 are missing."
+what = "Asks the ranking question of Binance coins with those that left, beside those that still trade and in thirds by traded value; pairs begun after August 2020 are missing."
 prompt = "Does momentum among coins survive when dead coins count? Use panel_test from alpha_terminal.research.panel_test with asset_class crypto-wide."
 call = "alpha_terminal.research.panel_test:panel_test"
 
@@ -551,8 +559,16 @@ call = "alpha_terminal.can_it_see:can_it_see"
 id = "how-bad"
 group = "Can I trust it?"
 name = "How bad a fall could get"
-what = "Shows how deep and how long a fall of a test could get, in three families of made-up paths, and how many of them reach a fall you name."
+what = "Shows how deep and long a fall of a test could get, in three families of made-up paths, and how many reach a fall you name."
 prompt = "Could I sit through my newest backtest? How likely is a fall of 30%? Print how_bad(run, fall_pct=30) from alpha_terminal.how_bad with its run number, and explain it."
+call = "alpha_terminal.how_bad:how_bad"
+
+[[tool]]
+id = "crisis-replay"
+group = "Can I trust it?"
+name = "Known market falls and one very bad day"
+what = "Shows what a test did in six known market falls, and what one very bad day would have done at its worst moment."
+prompt = "What would my newest backtest have done in March 2020, and in a one-day crash of 20%? Print how_bad(run, shock_pct=20) from alpha_terminal.how_bad with its run number."
 call = "alpha_terminal.how_bad:how_bad"
 
 [[tool]]
@@ -572,12 +588,28 @@ prompt = "How much of my newest backtest depends on when I started? Print luck_c
 call = "alpha_terminal.luck:luck_check"
 
 [[tool]]
+id = "luck-without"
+group = "Can I trust it?"
+name = "Without its best part"
+what = "Leaves out one year, one trade or one market of a test at a time, to show what the result hangs on."
+prompt = "Does my newest backtest hang on one lucky trade or one good year? Print luck_check(run) from alpha_terminal.luck with its run number, and explain the part that leaves things out."
+call = "alpha_terminal.luck:luck_check"
+
+[[tool]]
 id = "trade-anatomy"
 group = "Can I trust it?"
 name = "How far each trade fell and rose"
-what = "Shows how far each trade of a test went against you and for you before it ended, and its result in R when the script gave a stop."
+what = "Shows how far each trade of a test went against and for you before it ended, and its result in R when the script gave a stop."
 prompt = "How far did the trades of my newest backtest go against me before they worked? Print trade_anatomy(run) from alpha_terminal.anatomy with its run number."
 call = "alpha_terminal.anatomy:trade_anatomy"
+
+[[tool]]
+id = "more-numbers"
+group = "Can I trust it?"
+name = "What one trade is worth"
+what = "Shows what one trade of a test is worth, its return in the market's rising and falling months, and more, earlier beside recent."
+prompt = "What is one trade of my newest backtest worth, and how did it do in bad months? Print more_numbers(run) from alpha_terminal.reports.more_numbers with its run number."
+call = "alpha_terminal.reports.more_numbers:more_numbers"
 
 [[tool]]
 id = "position-size"
@@ -631,7 +663,7 @@ call = "alpha_terminal.ideas.saved:saved_ideas"
 id = "ideas-together"
 group = "Follow it"
 name = "Do my ideas move together"
-what = "Shows whether your saved ideas win and lose on the same days, how an equal mix of them did, and about how many separate bets they are."
+what = "Shows whether your saved ideas win and lose on the same days, how an equal mix did, and about how many separate bets they are."
 prompt = "Do my saved ideas move together? Print ideas_together() from alpha_terminal.ideas.together and explain it in plain words."
 call = "alpha_terminal.ideas.together:ideas_together"
 

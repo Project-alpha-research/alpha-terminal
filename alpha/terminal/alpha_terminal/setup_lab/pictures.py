@@ -104,11 +104,11 @@ def chart_svg(
 ) -> str:
     """One marked bar as a whole SVG text, with `under` (made by `svg_text`) below the candles.
 
-    With `after=0` the picture reads no bar after the marked one.
+    With `after=0` the picture reads no bar after the marked one. An empty title is not drawn.
     """
     short = title if len(title) <= TITLE_CHARS else title[: TITLE_CHARS - 1] + "…"
     body = [
-        svg_text(LEFT, 14, short, 'font-weight="bold"'),
+        *([svg_text(LEFT, 14, short, 'font-weight="bold"')] if short else []),
         *_plot(df, match, before, after),
         *under,
     ]

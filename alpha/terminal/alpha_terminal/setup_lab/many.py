@@ -55,8 +55,11 @@ ROUNDING = 1e-12
 MONDAY = 3  # 1970-01-01 was a Thursday; so many days later, day 0 of a week is a Monday
 
 
-def _held(group: str) -> tuple[str, list[dict]]:
-    """The class the caller means, and the library's markets of it."""
+def markets_of(group: str, *also: str) -> tuple[str, list[dict]]:
+    """The class the caller means, and the library's markets of it.
+
+    `also` names the groups the caller reads from elsewhere, for the sentence of the error.
+    """
     held = index()
     asked = str(group).strip().lower()
     classes = {words.lower(): name for name, words in GROUP_WORDS.items()} | {"coin": "crypto"}
@@ -65,10 +68,10 @@ def _held(group: str) -> tuple[str, list[dict]]:
         return asked, held
     chosen = [row for row in held if row.get("asset_class") == asked]
     if not chosen:
+        known = ["all", *(GROUP_WORDS.get(c, c) for c in _classes(held)), *also]
         raise SetupLabError(
             f"The bars library holds no markets of the group {group!r}. "
-            f"Ask for one of: all, {', '.join(GROUP_WORDS.get(c, c) for c in _classes(held))}, "
-            f"{WIDE}."
+            f"Ask for one of: {', '.join(known)}."
         )
     return asked, chosen
 
@@ -228,7 +231,7 @@ def setup_many(
             "warmup must be 0 or more, and horizons one or more numbers of 1 or more."
         )
     panel = wide_panel() if str(group).strip().lower() == WIDE else None
-    group, held = (WIDE, _coin_rows(panel)) if panel else _held(group)
+    group, held = (WIDE, _coin_rows(panel)) if panel else markets_of(group, WIDE)
     load = partial(load_coin, panel=panel) if panel else stored_bars
     if not held:
         return SetupLabResult(text=EMPTY, data={"markets": 0, "groups": {}})
