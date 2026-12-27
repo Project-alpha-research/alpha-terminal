@@ -15,6 +15,7 @@ import os
 import sys
 import threading
 import webbrowser
+from pathlib import Path
 
 import pandas as pd
 import uvicorn
@@ -30,6 +31,7 @@ from alpha_terminal.home.scan import ScanError, scan
 from alpha_terminal.home.seed import SeedError, seed_home
 from alpha_terminal.home.tables import TableError, write_table
 from alpha_terminal.ideas.library import LibraryError, library_page, load_records
+from alpha_terminal.ideas.shelf_add import ShelfError, add_shelf, check_shelf
 from alpha_terminal.launcher import EngineState, build_app
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.research.bars_store import BarsStoreError
@@ -86,6 +88,29 @@ def _seed_library(args: argparse.Namespace) -> int:
         "They are in the strategy workspace, folder alpha-library."
     )
     return 0
+
+
+def _add_shelf(args: argparse.Namespace) -> int:
+    api = TerminalApi(args.url)
+    try:
+        print(add_shelf(api, Path(args.folder).expanduser(), refresh=args.refresh))
+    except (TerminalApiError, ShelfError) as err:
+        print(err, file=sys.stderr)
+        return 1
+    finally:
+        api.close()
+    status = _check_shelf()
+    print(
+        "The pages are in your workspace. LSE's own assistant runs on LSE's servers; "
+        "if you choose it, it can read them there."
+    )
+    return status
+
+
+def _check_shelf() -> int:
+    lines, clean = check_shelf()
+    print("\n".join(lines))
+    return 0 if clean else 1
 
 
 def _scan(args: argparse.Namespace) -> int:
@@ -213,6 +238,11 @@ def main(argv: list[str] | None = None) -> int:
     library.add_argument(
         "--tier", choices=("checked", "all"), default="checked", help="checked (28) or all (240)"
     )
+    shelf = commands.add_parser("add-shelf", help="put your private pages on your own shelf")
+    shelf.add_argument("folder", help="the folder with creators, studies and ideas")
+    shelf.add_argument("--url", default=default_url(), help="where the terminal answers")
+    shelf.add_argument("--refresh", action="store_true", help="rewrite workspace pages that exist")
+    commands.add_parser("check-shelf", help="look for your shelf's sentences in this folder")
     scan_cmd = commands.add_parser("scan", help="read the markets and write the Home tables")
     scan_cmd.add_argument("--url", default=default_url(), help="where the terminal answers")
     scan_cmd.add_argument(
@@ -232,6 +262,10 @@ def main(argv: list[str] | None = None) -> int:
         return _seed_rules(args)
     if args.command == "seed-library":
         return _seed_library(args)
+    if args.command == "add-shelf":
+        return _add_shelf(args)
+    if args.command == "check-shelf":
+        return _check_shelf()
     if args.command == "scan":
         return _scan(args)
     if args.command == "runs-table":
