@@ -1,6 +1,6 @@
-"""Which markets of the bars library show a setup now, each beside its own past with that rule.
+"""Which markets of the library's newest list show a setup now, each beside its own past.
 
-It reads the stored bars and never the terminal, so a scan of the whole library takes seconds. The
+It reads the stored bars and never the terminal, so a scan of the whole list takes seconds. The
 past is worked out by the functions of `study.py`, and only for the markets the text can show. A
 market that cannot be read is counted and never stops the others. The whole call is one ledger row
 that counts each market as one try.
@@ -20,7 +20,7 @@ import pandas as pd
 
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.owner_code import RULE_ERRORS
-from alpha_terminal.research.bars_store import BarsStoreError, index, stored_bars
+from alpha_terminal.research.bars_store import BarsStoreError, listed, stored_bars
 from alpha_terminal.setup_lab.controls import separate_matches
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import MAX_MARKETS, render_scan
@@ -155,7 +155,8 @@ def scan_setup(
     """
     if warmup < 0 or within < 0:
         raise SetupLabError("warmup and within must be 0 or more.")
-    held = index()
+    # A market that left the list may have ended, and then it has no today.
+    held = listed()
     if not held:
         return SetupLabResult(text=EMPTY, data={"markets": 0, "matches": []})
     matches: list[dict] = []

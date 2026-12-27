@@ -107,11 +107,12 @@ def _fill_library(
         # Not the scan's `now`: the answer comes minutes later, and a value has to carry the time
         # it was known, not an earlier one.
         received = datetime.now(UTC)
-        markets, _ = research_markets(api, home, answer)
+        markets, more = research_markets(api, home, answer)
         if notes:
             notes = [f"{notes[0]} Nothing was kept from the screener in this scan."]
         else:
             notes = keep_rows(answer, markets, received)
+        notes += more
         summary = refresh(api, markets, pacer, today=now.astimezone(UTC).date(), known=known)
     except TerminalApiError as error:
         return None, [*notes, str(error)]  # the Home tables are written and stay

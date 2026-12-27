@@ -119,6 +119,13 @@ def test_8_a_crypto_market_with_the_same_bars_has_no_gap_bits() -> None:
     assert code_at(codes, 24, "BTC") == 0
 
 
+def test_8_a_currency_keeps_its_gap_bits_although_it_has_sunday_bars() -> None:
+    up = stock_panel(open_last=102.5, symbol="EUR/USD", kind="forex")
+    down = stock_panel(open_last=97.0, symbol="EUR/USD", kind="forex")
+    assert code_at(things_codes(up, {}), 24, "EUR/USD") == 16
+    assert code_at(things_codes(down, {}), 24, "EUR/USD") == 32
+
+
 # --- case 9: a union index with a weekend row --------------------------------------------------
 
 

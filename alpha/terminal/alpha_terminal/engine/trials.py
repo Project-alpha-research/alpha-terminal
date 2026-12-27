@@ -5,7 +5,10 @@ the ledger holds every look. A result therefore counts its own variants plus eve
 its market, and reads its Sharpe against the best Sharpe that many no-skill tries would show
 (Bailey and López de Prado, from the carried `alpha_validation.dsr`). The count is by script and
 market only, with no grouping of scripts into idea families, and each identical script, data and
-options combination counts once: running the same look again is not a new try.
+options combination counts once: running the same look again is not a new try, and neither is
+sending an option's default in words. Every counted try is in the deflated Sharpe, also one that
+has no Sharpe of its own (a Setup Lab look, a failed variant): the spread comes from the Sharpes
+there are, and the number of tries is the number shown.
 
 A look the engine labelled look-ahead suspected still counts as a try, but its Sharpe does not
 set the spread of tries: a Sharpe that reads future bars is not a no-skill try.
@@ -23,13 +26,16 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 
 from alpha_core import DataError
+from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
+from alpha_terminal.engine.ledger import market_key
 from alpha_terminal.engine.state import note
-from alpha_validation.dsr import deflated_sharpe, expected_max_sharpe, probabilistic_sharpe_ratio
+from alpha_validation.dsr import expected_max_sharpe, probabilistic_sharpe_ratio
 
 SUSPECT = "lookahead-suspected"
 TRIAL_NOTE = "lower bound: earlier ALPHA tests are not counted yet"
 # The options that change the strategy's returns. Monte Carlo draws, folds and the like do not.
 LOOK_OPTIONS = ("from", "to", "params", "commission_pct", "capital")
+OPTION_DEFAULTS = {"capital": 100_000, "commission_pct": DEFAULT_COMMISSION_PCT}
 
 
 def look_key(script_hash: str, data_hashes: Sequence[str], options: Mapping) -> str:
@@ -45,6 +51,35 @@ def look_key(script_hash: str, data_hashes: Sequence[str], options: Mapping) -> 
     )
 
 
+def _is_default(name: str, value: object) -> bool:
+    try:
+        return name in OPTION_DEFAULTS and float(value) == OPTION_DEFAULTS[name]
+    except (TypeError, ValueError):
+        return False
+
+
+def _compared(key: str | None) -> str | None:
+    """The key as it is compared: without the options that equal their default.
+
+    Done here and not in `look_key`, so that the keys already in the ledger, which is never
+    rewritten, compare the same way as new ones. Setup Lab's key is a hash: it stays as it is.
+    """
+    try:
+        look = json.loads(key)
+    except (TypeError, ValueError):
+        return key
+    if not isinstance(look, dict) or not isinstance(look.get("options"), dict):
+        return key
+    look["options"] = {k: v for k, v in look["options"].items() if not _is_default(k, v)}
+    return json.dumps(look, sort_keys=True)
+
+
+def _compared_market(market: str | None) -> str:
+    """The market as it is compared: older rows can still be named SPY_LONG."""
+    symbol, _, timeframe = (market or "").partition("|")
+    return market_key(symbol, timeframe)
+
+
 def earlier_looks(rows: list[dict], market: str, own_key: str) -> tuple[int, list[float], int]:
     """The earlier looks at this market: all their tries, the Sharpes of the clean ones, and the
     tries of the looks labelled look-ahead suspected (counted in the first, left out of the second).
@@ -52,10 +87,11 @@ def earlier_looks(rows: list[dict], market: str, own_key: str) -> tuple[int, lis
     seen: set[str | None] = set()
     variants = suspect = 0
     sharpes: list[float] = []
+    market, own_key = _compared_market(market), _compared(own_key)
     for row in rows:
-        key = row.get("look_key")
-        if row.get("market") != market or "error" in row.get("labels", []):
+        if _compared_market(row.get("market")) != market or "error" in row.get("labels", []):
             continue
+        key = _compared(row.get("look_key"))
         if key == own_key or key in seen:
             continue
         seen.add(key)
@@ -79,10 +115,18 @@ def _suspect_note(n: int) -> str:
     )
 
 
-def _spread_without_suspects(returns: np.ndarray, clean: list[float], suspect: int) -> tuple:
-    """The readings when suspect tries count but their Sharpes do not set the spread."""
-    variance = float(np.var(clean, ddof=1)) if len(clean) >= 2 else 0.0
-    expected_max = expected_max_sharpe(variance, len(clean) + suspect)
+def _read_against_tries(returns: np.ndarray, clean: list[float], tries: int) -> tuple:
+    """The readings against the best of all `tries`, whose spread is that of the clean Sharpes."""
+    sharpes = np.asarray(clean, dtype=float)
+    # Equal Sharpes are found by their range: rounding of the mean can leave their variance above 0.
+    spread_known = len(sharpes) >= 2 and np.ptp(sharpes) > 0
+    variance = float(np.var(sharpes, ddof=1)) if spread_known else 0.0
+    if tries > 1 and not spread_known:
+        note(
+            f"The {tries} tries at this market could not be used in the deflated Sharpe, "
+            "because their spread is not known."
+        )
+    expected_max = expected_max_sharpe(variance, tries)
     deflated = probabilistic_sharpe_ratio(returns, benchmark_sr=expected_max)
     return deflated, probabilistic_sharpe_ratio(returns), expected_max
 
@@ -96,20 +140,12 @@ def trial_readings(
     own_key: str,
 ) -> dict:
     earlier, sharpes, suspect = earlier_looks(rows, market, own_key)
-    trial_sharpes = sharpes + own_sharpes
     if suspect:
         note(_suspect_note(suspect))
     try:
-        if suspect:
-            deflated, probable, expected_max = _spread_without_suspects(
-                returns, trial_sharpes, suspect
-            )
-        else:
-            if len(trial_sharpes) >= 2:
-                found = deflated_sharpe(returns, trial_sharpes=trial_sharpes)
-            else:
-                found = deflated_sharpe(returns)
-            deflated, probable, expected_max = found.dsr, found.psr, found.expected_max_sharpe
+        deflated, probable, expected_max = _read_against_tries(
+            returns, sharpes + own_sharpes, variants + earlier
+        )
         if not all(math.isfinite(v) for v in (deflated, probable, expected_max)):
             # Returns equal but for rounding make the carried moments nan without raising.
             raise DataError("the returns are too nearly equal to measure their shape")

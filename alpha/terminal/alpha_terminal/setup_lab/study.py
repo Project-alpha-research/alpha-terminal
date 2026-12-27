@@ -21,7 +21,7 @@ from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
-from alpha_terminal.engine.ledger import LedgerError, append_row
+from alpha_terminal.engine.ledger import LedgerError, append_row, market_key
 from alpha_terminal.engine.state import call
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.setup_lab.controls import (
@@ -190,7 +190,7 @@ def record(
         "engine_version": ENGINE_VERSION,
         "symbol": data["symbol"],
         "timeframe": "1d",
-        "market": f"{data['symbol'].upper()}|1d",
+        "market": market_key(data["symbol"], "1d"),
         "bars_from": data["bars_from"],
         "bars_to": data["bars_to"],
         "bar_count": data["bar_count"],
