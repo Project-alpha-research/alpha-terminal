@@ -300,6 +300,14 @@ prompt = "When does this setup work, and when not: SPY after three down days in 
 call = "alpha_terminal.setup_lab:when_it_works"
 
 [[tool]]
+id = "event-days"
+group = "Test it"
+name = "Event days"
+what = "Shows what a market did around Fed, inflation and jobs days, beside random dates, and how far it moved on those days."
+prompt = "What does SPY do around Fed days? Use event_days from alpha_terminal.setup_lab with the event fed."
+call = "alpha_terminal.setup_lab:event_days"
+
+[[tool]]
 id = "market-bars"
 group = "Test it"
 name = "Daily bars of a market"
@@ -508,6 +516,30 @@ prompt = "List the ideas I have saved: use saved_ideas from alpha_terminal.ideas
 call = "alpha_terminal.ideas.saved:saved_ideas"
 
 [[tool]]
+id = "follow-idea"
+group = "Follow it"
+name = "Follow an idea on paper"
+what = "Follows a saved idea on days that did not exist when it was tested; each daily scan adds the new days, and no order is sent."
+prompt = "Follow one of my saved ideas on paper: use follow from alpha_terminal.follow. Ask me which idea, and for a Setup Lab idea how many bars to hold."
+call = "alpha_terminal.follow:follow"
+
+[[tool]]
+id = "followed-ideas"
+group = "Follow it"
+name = "My followed ideas"
+what = "Shows each followed idea: its days, paper return and position now, beside what its own backtest did in as many days."
+prompt = "How do my followed ideas do on new days? Print followed() from alpha_terminal.follow."
+call = "alpha_terminal.follow:followed"
+
+[[tool]]
+id = "unfollow-idea"
+group = "Follow it"
+name = "Stop following an idea"
+what = "Ends the paper follow of an idea and keeps what was written."
+prompt = "Stop following one of my ideas: use unfollow from alpha_terminal.follow. Ask me which one."
+call = "alpha_terminal.follow:unfollow"
+
+[[tool]]
 id = "idea-cards"
 group = "Follow it"
 name = "My idea cards"
@@ -599,7 +631,7 @@ call = "page:guide"
 id = "scan"
 group = "System"
 name = "Daily scan"
-what = "Reads the markets and writes the Home tables, the day's page and the report pages; the Scan now button starts it."
+what = "Reads the markets and writes the Home tables, the day's page and the report pages, and adds the new days of the ideas you follow; the Scan now button starts it."
 prompt = "When did the last scan write my Home tables, and which markets did it read? Read my tables alpha_universe and alpha_data_check."
 call = "alpha_terminal.home.scan:scan"
 

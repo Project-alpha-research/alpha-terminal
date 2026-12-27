@@ -12,27 +12,30 @@ for each, because the owner may keep the best one.
 
 from __future__ import annotations
 
-import gzip
 import json
-import zlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from lse_terminal.backtest.contract import BacktestError, Trade
+from lse_terminal.backtest.contract import Trade
 from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
-from alpha_terminal.engine.run_store import RunStoreError, load_result, load_script
+from alpha_terminal.engine.run_store import (
+    RunStoreError,
+    data_path,
+    load_data,
+    load_result,
+    load_script,
+)
 from alpha_terminal.engine.runs_table import refresh_in_background
+from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.walkforward import returns_of, sharpe
-from alpha_terminal.paths import state_dir
 from alpha_terminal.text import Reading as Reading  # the calls that look at a run import it here
 from alpha_terminal.text import day
 
@@ -42,8 +45,6 @@ _DOUBTS = {
     "lookahead-suspected": "Look-ahead suspected in this run: the figures may use future prices.",
     "fills-outside-bar": "Some fills of this run lie outside their bar: nobody could trade them.",
 }
-# What their trade reader and a script on other bars can raise; the look-ahead check has this list.
-_BROKEN = (BacktestError, ValueError, TypeError, KeyError, IndexError, OverflowError, SystemExit)
 
 
 class RecordedError(ValueError):
@@ -162,10 +163,6 @@ def sizes_used(result: Mapping) -> np.ndarray:
     return sizes
 
 
-def _copy(sha: str) -> Path:
-    return state_dir() / "data" / f"{sha}.csv.gz"
-
-
 def _bars(row: Mapping) -> pd.DataFrame:
     missing = RecordedError(
         f"The stored bars of run {row['run_index']} are missing or damaged. "
@@ -175,11 +172,9 @@ def _bars(row: Mapping) -> pd.DataFrame:
     if entry is None:
         raise missing
     try:
-        raw = gzip.decompress(_copy(entry["sha256"]).read_bytes())
-    except (OSError, EOFError, zlib.error):
+        raw = load_data(entry["sha256"])
+    except RunStoreError:
         raise missing from None
-    if sha256(raw).hexdigest() != entry["sha256"]:
-        raise missing
     return pd.read_csv(BytesIO(raw), float_precision="round_trip")
 
 
@@ -191,18 +186,19 @@ def load_run(run: int) -> Recorded:
     try:
         script = load_script(row["script_sha256"])
         result = load_result(row["result_sha256"] or "")
+        side = {d["name"]: d["sha256"] for d in row["data"] if d["name"] != "candles"}
+        for sha in side.values():
+            load_data(sha)
     except RunStoreError as error:
         raise RecordedError(str(error)) from None
-    side = [d for d in row["data"] if d["name"] != "candles"]
-    return Recorded(
-        row, script, _bars(row), {d["name"]: str(_copy(d["sha256"])) for d in side}, result
-    )
+    files = {name: str(data_path(sha)) for name, sha in side.items()}
+    return Recorded(row, script, _bars(row), files, result)
 
 
 def _guarded[T](work: Callable[[], T]) -> T:
     try:
         return work()
-    except _BROKEN as error:
+    except FAILURES as error:
         raise RecordedError(f"The script did not finish: {error}") from None
 
 

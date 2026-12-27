@@ -40,10 +40,14 @@ KIND_WORDS = {
     "when_it_works": "When it works",
     "look": "Closer look",
     "setup_trade": "Setup trade",
+    "event_days": "Event days",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"
-CONFIRMATION_LINE = "Confirmation: the forward test on new data. Not started."
+CONFIRMATION_LINE = (
+    "Confirmation: the forward test on new data. followed() from alpha_terminal.follow shows it "
+    "for the ideas you follow."
+)
 NOT_DEFINED = "not defined"
 SPLIT_NOT_COMPUTED = (
     "Split reading: not computed (it needs at least 2 bars with time between them)."

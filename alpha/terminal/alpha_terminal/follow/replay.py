@@ -1,0 +1,176 @@
+"""One rerun of a followed script, as it would have stood at the close of one day.
+
+Scripts close an open trade on the last bar, so on plain bars the newest day would show no position
+and its return would change a day later. Each rerun therefore gets one flat bar more, on the next
+day the market trades, at the day's own close: the script sees that a next bar exists and learns
+nothing from it. A missed day gets its own rerun on the bars up to that day.
+
+The rerun is inner work of the engine: no ledger row and no new try, because it chooses nothing.
+The engine does not clean the bars of an inner run, so `prepare` is called here.
+
+LSE's history loses its first day every day. The days before its first bar come from the copy that
+was kept when the follow began, with prices scaled to today's (a split changes the whole history).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from io import BytesIO
+
+import numpy as np
+import pandas as pd
+from lse_terminal.providers import userdata
+
+from alpha_terminal.engine.clean import DAY_SECONDS, prepare
+from alpha_terminal.engine.run_store import load_data
+from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.engine.state import call
+from alpha_terminal.engine.walkforward import returns_of
+from alpha_terminal.home.bars import Pacer, fetch_daily_bars
+from alpha_terminal.home.universe import WEEKEND_DROPPED
+from alpha_terminal.terminal_api import TerminalApi
+
+PRICES = ["open", "high", "low", "close"]
+# Put after the owner's rule text, so that the line numbers of an error are those of the rule. The
+# imports are there because a rule from the idea library uses `np` and `pd` without its own.
+SETUP_SCRIPT = """{rule}
+
+# From here on: one trade for each match, written by the follow journal of ALPHA Terminal.
+import numpy as np
+import pandas as pd
+from alpha_terminal.setup_lab.controls import separate_matches as _separate_matches
+from alpha_terminal.setup_lab.study import answers as _answers
+
+trades, _free_from = [], 0
+_true_bars = [int(_p) for _p in np.flatnonzero(_answers(df, rule)) if _p >= {warmup}]
+for _match in _separate_matches(_true_bars):
+    if _match < _free_from or _match + 1 >= len(df):
+        continue
+    _free_from = _match + {hold}
+    _left = min(_free_from, len(df) - 1)
+    trades.append(
+        {{"entry_i": _match + 1, "exit_i": _left, "exit": float(df["close"].iloc[_left])}}
+    )
+"""
+
+
+class FollowError(RuntimeError):
+    """An idea cannot be followed or read again; the message is a plain sentence."""
+
+
+@dataclass(frozen=True)
+class Seen:
+    """What the idea did on one day."""
+
+    position: str  # after the close: long, short or none
+    ret: float  # the return of the day, after costs
+
+    def as_json(self) -> dict:
+        return {"position": self.position, "return": self.ret}
+
+
+@dataclass(frozen=True)
+class Replay:
+    days: dict[str, Seen]  # each day after the start, oldest first
+    result: dict  # the engine's stored result of this rerun, the added bar included
+
+
+def day_of(ts: float) -> str:
+    return datetime.fromtimestamp(int(ts), UTC).strftime("%Y-%m-%d")
+
+
+def data_files() -> dict[str, str]:
+    """The owner's My Data files under both names a script may use, as their test route gives them.
+
+    Their function for it lives inside their route and cannot be called from here.
+    """
+    files: dict[str, str] = {}
+    for name in userdata.load_manifest():
+        path = userdata.dataset_path(name)
+        if path is not None and path.exists():
+            files[name] = str(path)
+            files.setdefault(userdata._slug(name).lower(), str(path))
+    return files
+
+
+def read_bars(api: TerminalApi, symbol: str, pacer: Pacer) -> pd.DataFrame:
+    """The daily bars as LSE sends them, in the shape a test runs on; not cleaned yet."""
+    raw = fetch_daily_bars(api, symbol, pacer)
+    if raw.empty:
+        raise FollowError(f"LSE sent no daily bars for {symbol}.")
+    bars = raw.reset_index(drop=True)
+    bars.insert(0, "ts", pd.DatetimeIndex(raw.index).as_unit("s").asi8)
+    return bars
+
+
+def cleaned(plan: Mapping, raw: pd.DataFrame) -> pd.DataFrame:
+    """The completed bars. For use inside an engine call, as `prepare` is."""
+    bars = prepare(raw, plan["symbol"], plan["script"])
+    if plan["asset_class"] in WEEKEND_DROPPED:
+        # `prepare` keeps them when the terminal cannot say the class today, and a stub bar would
+        # then be written down as a day.
+        bars = bars[pd.to_datetime(bars["ts"], unit="s").dt.day_of_week < 5]
+    if bars.empty:
+        raise FollowError(f"LSE sent no completed daily bar for {plan['symbol']}.")
+    return bars.reset_index(drop=True)
+
+
+def _with_kept(bars: pd.DataFrame, sha: str) -> pd.DataFrame:
+    kept = pd.read_csv(BytesIO(load_data(sha)), float_precision="round_trip")
+    older = kept[kept["ts"] < bars["ts"].iloc[0]].copy()
+    if older.empty:
+        return bars
+    shared = kept[kept["ts"].isin(bars["ts"])]
+    if shared.empty:
+        raise FollowError(
+            "The bars kept when the follow began and LSE's bars of today share no day, so the "
+            "older prices cannot be brought to today's scale. Unfollow the idea, then follow it "
+            "again."
+        )
+    now = bars.loc[bars["ts"] == shared["ts"].iloc[0], "close"].iloc[0]
+    older[PRICES] *= now / shared["close"].iloc[0]
+    return pd.concat([older, bars], ignore_index=True)
+
+
+def _with_flat_bar(bars: pd.DataFrame, asset_class: str | None) -> pd.DataFrame:
+    last = bars.iloc[-1]
+    ts = int(last["ts"]) + DAY_SECONDS
+    while asset_class in WEEKEND_DROPPED and datetime.fromtimestamp(ts, UTC).weekday() >= 5:
+        ts += DAY_SECONDS
+    flat = {"ts": ts, **dict.fromkeys(PRICES, last["close"]), "volume": 0.0}
+    return pd.concat([bars, pd.DataFrame([flat])], ignore_index=True)
+
+
+def _position(trades: list, ts: int) -> str:
+    held = sum(
+        trade.qty * (1 if trade.direction == "long" else -1)
+        for trade in trades
+        if trade.entry_ts <= ts < trade.exit_ts
+    )
+    return "long" if held > 0 else "short" if held < 0 else "none"
+
+
+def replay(
+    plan: Mapping, raw: pd.DataFrame, files: dict[str, str], upto: str | None = None
+) -> Replay:
+    """Run the stored script on every bar up to the day `upto`, or up to the newest day."""
+    with call("follow") as state:
+        bars = cleaned(plan, raw)
+        if plan["bars_sha256"]:
+            bars = _with_kept(bars, plan["bars_sha256"])
+        if upto is not None:
+            bars = bars[bars["ts"] <= pd.Timestamp(upto).timestamp()]
+        frame = _with_flat_bar(bars, plan["asset_class"])
+        got = AlphaEngine().run(
+            plan["script"], frame, plan["symbol"], "1d", dict(plan["options"]), files
+        )
+        result = state.stored_result or {}
+    stamps = [int(ts) for ts, _ in got.equity_curve]
+    returns = returns_of(np.array([equity for _, equity in got.equity_curve], dtype="float64"))
+    by_day = dict(zip(stamps[1:], returns.tolist(), strict=True))
+    days = [int(ts) for ts in bars["ts"] if day_of(ts) > plan["start"]]
+    if any(ts not in by_day for ts in days):
+        raise FollowError("The script took bars out of its data, so its days cannot be read.")
+    return Replay({day_of(ts): Seen(_position(got.trades, ts), by_day[ts]) for ts in days}, result)

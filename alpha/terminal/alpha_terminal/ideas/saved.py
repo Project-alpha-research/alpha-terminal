@@ -87,6 +87,12 @@ def _store(facts: Mapping) -> tuple[dict, bool]:
     return idea, old is not None
 
 
+def saved_idea(name: str) -> dict | None:
+    """The saved idea of that name; raises `SavedIdeaError` when the file cannot be used."""
+    wanted = " ".join(name.split())
+    return next((idea for idea in _load() if idea["name"] == wanted), None)
+
+
 def _find(rows: Sequence[Mapping], run: int) -> Mapping:
     """The run to save; a kind that cannot be saved is named."""
     if not rows:

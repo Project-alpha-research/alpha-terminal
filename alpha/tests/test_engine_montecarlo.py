@@ -268,9 +268,16 @@ _NAN_BAR = (
     "bar = 1 if df.open[1] == 101.0 else float('nan')\ntrades = [{'entry_i': bar, 'exit_i': 3}]"
 )
 _EXITS = "import sys\nif df.open[1] != 101.0:\n    sys.exit()\ntrades = []"
+# No bar is left on a shuffled copy, so their reader looks up the price of a trade in an empty list.
+_NO_BARS = (
+    "if df.open[1] != 101.0:\n    df.drop(df.index, inplace=True)\n"
+    "trades = [{'entry_ts': 1, 'exit_ts': 2}]"
+)
 
 
-@pytest.mark.parametrize("script", [_NAN_BAR, _EXITS], ids=["nan_bar", "system_exit"])
+@pytest.mark.parametrize(
+    "script", [_NAN_BAR, _EXITS, _NO_BARS], ids=["nan_bar", "system_exit", "index_error"]
+)
 def test_a_rerun_that_raises_anything_scores_zero_and_is_counted(f10, script: str) -> None:
     got = AlphaEngine().montecarlo(script, f10(), runs=20, seed=1, options={"permutations": 10})
     assert got["alphaPermutationErrors"] > 0

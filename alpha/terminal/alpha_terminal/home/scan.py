@@ -19,6 +19,7 @@ import pandas as pd
 
 from alpha_terminal.engine.ledger import LedgerError
 from alpha_terminal.engine.runs_table import write_runs_table
+from alpha_terminal.follow import update_follows
 from alpha_terminal.home.bars import (
     CleanBars,
     Pacer,
@@ -128,6 +129,24 @@ def _fill_library(
     return summary, notes
 
 
+def _write_research(api: TerminalApi) -> list[str]:
+    """The table and the pages of the run ledger; a sentence for each that could not be written."""
+    # The pages read the same ledger, so a damaged ledger is said once, by the runs table's note.
+    notes: list[str] = []
+    ledger_usable = True
+    try:
+        write_runs_table(api)
+    except (TableError, LedgerError) as error:
+        notes.append(f"Research runs: table not written. {error}")
+        ledger_usable = not isinstance(error, LedgerError)
+    if ledger_usable:
+        try:
+            write_reports(api)
+        except ReportError as error:
+            notes.append(f"Report pages: not written. {error}")
+    return notes
+
+
 def scan(
     api: TerminalApi,
     *,
@@ -174,18 +193,9 @@ def scan(
                 notes.append(f"{name}: no market has enough history yet; table not written.")
                 continue
             tables[name] = write_table(api, name, recent)
-    # The pages read the same ledger, so a damaged ledger is said once, by the runs table's note.
-    ledger_usable = True
-    try:
-        write_runs_table(api)
-    except (TableError, LedgerError) as error:
-        notes.append(f"Research runs: table not written. {error}")
-        ledger_usable = not isinstance(error, LedgerError)
-    if ledger_usable:
-        try:
-            write_reports(api)
-        except ReportError as error:
-            notes.append(f"Report pages: not written. {error}")
+    notes += _write_research(api)
+    # After the Home tables: a slow script of an idea must not hold them back.
+    notes += update_follows(api, pacer)
     summary = None
     if library:
         summary, more = _fill_library(api, universe.markets, cleaned, now, pacer)
