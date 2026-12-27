@@ -52,18 +52,22 @@ MOST_DIGITS = 6
 ROUNDING = 1e-6  # bringing old prices to today's scale moves the last digits only
 
 
-def _symbol(row: Mapping) -> str:
-    """The market the run asked for; the ledger's `market` key has it in another spelling."""
-    return (row.get("pin") or {}).get("symbol") or row.get("symbol") or ""
+def _tested(row: Mapping, key: str) -> str:
+    """The `symbol` or `timeframe` of the bars the run was tested on.
+
+    The script's `# run:` line speaks only when the call named none: on LSE bars the terminal tests
+    the chart's market and leaves that line aside. The ledger's `market` key puts the line first.
+    """
+    return row.get(key) or (row.get("pin") or {}).get(key) or ""
 
 
 def _can_repeat(row: Mapping) -> bool:
     source = str((row.get("readings") or {}).get("alphaDataSource", ""))
-    symbol = _symbol(row)
+    symbol = _tested(row, "symbol")
     return bool(
         row.get("kind") == "run"
         and "error" not in (row.get("labels") or [])
-        and str(row.get("market") or "").endswith("|1d")
+        and _tested(row, "timeframe") == "1d"
         and [entry["name"] for entry in row.get("data") or []] == ["candles"]
         and row.get("script_sha256")
         and symbol
@@ -90,7 +94,7 @@ def _take_next(rows: list[dict]) -> dict:
 
 def _run_again(api: TerminalApi, pacer: Pacer, row: Mapping) -> dict:
     """The readings of the same script on the same days, from the bars LSE sends today."""
-    symbol, script = _symbol(row), load_script(row["script_sha256"])
+    symbol, script = _tested(row, "symbol"), load_script(row["script_sha256"])
     kept = kept_bars(row["data"][0]["sha256"])
     raw = read_bars(api, symbol, pacer)
     with call("repeat"):

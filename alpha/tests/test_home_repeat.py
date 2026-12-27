@@ -225,6 +225,31 @@ def test_only_a_plain_daily_test_on_lse_bars_is_repeated(
     assert f"run {number} gave the same figures" in repeat(api)
 
 
+def test_a_run_on_another_market_than_its_script_names_is_repeated_on_its_own_market(
+    served: Served, api: TerminalApi
+) -> None:
+    # The provider refuses GONE, so an answer proves that AAA was asked for.
+    record(served.frame, f"# run: GONE 1d\n{HOLD}")
+    assert repeat(api) == SAME
+
+
+def test_the_market_the_script_names_is_used_when_the_call_named_none(
+    served: Served, api: TerminalApi
+) -> None:
+    AlphaEngine().run(f"# run: AAA 1d\n{HOLD}", served.frame, "", "")
+    assert repeat(api) == SAME
+
+
+def test_the_bars_of_the_run_and_not_its_script_say_if_it_can_be_repeated(
+    served: Served, api: TerminalApi
+) -> None:
+    AlphaEngine().run(f"# run: AAA 1d\n{HOLD}", served.frame, "AAA", "1h")
+    record(served.frame, f"# run: AAA 1d\n{HOLD}", symbol="SPY_LONG")
+    assert repeat_oldest(api) == []
+    number = record(served.frame, f"# run: SPY_LONG 1h\n{HOLD}")
+    assert f"run {number} gave the same figures" in repeat(api)
+
+
 def test_nothing_recorded_and_a_damaged_ledger_repeat_nothing(
     served: Served, api: TerminalApi
 ) -> None:
