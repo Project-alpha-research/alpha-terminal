@@ -412,6 +412,14 @@ prompt = "Does momentum work among currencies? Use panel_test from alpha_termina
 call = "alpha_terminal.research.panel_test:panel_test"
 
 [[tool]]
+id = "panel-test-coins-that-left"
+group = "Test it"
+name = "Ranking across coins, with those that left"
+what = "Asks the ranking question of coins on Binance with those that left, beside the coins that still trade and in thirds by traded value; pairs that began after August 2020 are missing."
+prompt = "Does momentum among coins survive when dead coins count? Use panel_test from alpha_terminal.research.panel_test with asset_class crypto-wide."
+call = "alpha_terminal.research.panel_test:panel_test"
+
+[[tool]]
 id = "algo-development"
 group = "Test it"
 name = "Algo Development"
