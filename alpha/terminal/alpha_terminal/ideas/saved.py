@@ -55,7 +55,8 @@ def _unusable(error: object) -> SavedIdeaError:
     )
 
 
-def _load() -> list[dict]:
+def load_ideas() -> list[dict]:
+    """Every saved idea, oldest first; raises `SavedIdeaError` when the file cannot be used."""
     try:
         ideas = json.loads(_path().read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -74,7 +75,7 @@ def _store(facts: Mapping) -> tuple[dict, bool]:
     path = _path()
     try:
         with locked(path, lambda held: SavedIdeaError(f"Nothing is saved. {held}")):
-            ideas = _load()
+            ideas = load_ideas()
             old = next((idea for idea in ideas if idea["name"] == facts["name"]), None)
             idea = {"id": f"saved-{uuid.uuid4().hex[:8]}"} if old is None else old
             # A second save without a reason keeps the reason given before.
@@ -90,7 +91,7 @@ def _store(facts: Mapping) -> tuple[dict, bool]:
 def saved_idea(name: str) -> dict | None:
     """The saved idea of that name; raises `SavedIdeaError` when the file cannot be used."""
     wanted = " ".join(name.split())
-    return next((idea for idea in _load() if idea["name"] == wanted), None)
+    return next((idea for idea in load_ideas() if idea["name"] == wanted), None)
 
 
 def _find(rows: Sequence[Mapping], run: int) -> Mapping:
@@ -196,7 +197,7 @@ def _page_again(idea: Mapping, rows: Sequence[Mapping], api: TerminalApi | None)
 def write_page_again(key: str, api: TerminalApi | None = None) -> list[str]:
     """Write the page of each saved idea whose name has this key; one sentence for each page."""
     try:
-        ideas = [idea for idea in _load() if key_of(idea["name"]) == key]
+        ideas = [idea for idea in load_ideas() if key_of(idea["name"]) == key]
         rows = read_rows() if ideas else []
         return [_page_again(idea, rows, api) for idea in ideas]
     except (SavedIdeaError, LedgerError) as error:
@@ -261,7 +262,7 @@ def save_idea(
 def saved_ideas() -> str:
     """The saved ideas as a table to print; the newest stay when not all of them fit."""
     try:
-        ideas = _load()
+        ideas = load_ideas()
     except SavedIdeaError as error:
         return str(error)
     if not ideas:
