@@ -31,9 +31,17 @@ def read_table(relative: str, *, checked: bool = False) -> pd.DataFrame:
     """One parquet file under `data_dir()`.
 
     With `checked`, the file's own `.json` neighbour must hold its SHA-256 under `sha256`.
+    A name can hold a symbol that somebody typed, so a path that leaves the folder is not opened.
     """
-    path = data_dir() / relative
+    folder = data_dir()
+    path = folder / relative
     try:
+        # Both are resolved, so a data folder that is itself a link still works.
+        if not Path(os.path.realpath(path)).is_relative_to(os.path.realpath(folder)):
+            raise LocalDataError(
+                f"The data file {relative} is outside the data folder {folder}, "
+                "so it is not opened."
+            )
         raw = path.read_bytes()
         told = json.loads(path.with_suffix(".json").read_bytes())["sha256"] if checked else None
     except FileNotFoundError as error:
