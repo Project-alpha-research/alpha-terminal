@@ -321,13 +321,20 @@ def render_when_trades(data: dict) -> str:
         f"{data['short']} short.",
         "This describes trades that are already known. A rule made from it is a new idea and "
         "needs its own test.",
-        "Each slice describes the bar before the entry; the weekday is that bar's day.",
     ]
+    first_bar = (
+        [f"Entered on the first bar, so in no slice: {data['no_state']}."]
+        if data["no_state"]
+        else []
+    )
+    if not data["slices"]:
+        # Every trade is on the first bar, so there is no table for the other lines to explain.
+        return "\n".join([*lines, *first_bar, DAYS_AND_SURVIVORS])
+    lines.append("Each slice describes the bar before the entry; the weekday is that bar's day.")
     if frame != "1d":
         lines.append(f"The number of bars in a slice counts {frame} bars, not days.")
-    if data["no_state"]:
-        lines.append(f"Entered on the first bar, so in no slice: {data['no_state']}.")
     lines += [
+        *first_bar,
         "slice | trades, won, lost, won % | mean %, others % | earlier % n, recent % n | "
         "p, corrected p",
         f"all trades | {_trade_counts(every)} | {_bare(every['mean'])} | {_parts_cell(every)}",

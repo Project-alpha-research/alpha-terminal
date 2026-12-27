@@ -213,6 +213,22 @@ def test_a_trade_on_the_first_bar_is_counted_and_in_no_slice() -> None:
     assert "200-bar average 2" in result.text
 
 
+def test_a_run_whose_only_trade_is_on_the_first_bar_has_no_table_and_adds_no_try() -> None:
+    run = engine_run(full_walk(5, 60), 'trades = [{"entry_i": 0, "exit_i": 1}]')
+    result = when_trades(run)
+    lines = result.text.splitlines()
+    assert lines[0].startswith("Run 1: TEST 1d, 2015-01-01 to ")
+    assert lines[1:] == [
+        "1 trade: 1 long, 0 short.",
+        f"{KNOWN} its own test.",
+        "Entered on the first bar, so in no slice: 1.",
+        "UTC days with extended hours; survivors only.",
+        "Recorded as run 2; it adds no try, because it chooses nothing.",
+    ]
+    assert result.data["slices"] == []
+    assert earlier_looks(read_rows(), "TEST|1d", "none")[0] == 1
+
+
 # The figures
 
 
