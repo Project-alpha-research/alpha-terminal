@@ -18,3 +18,15 @@ year = 1990
 title = "Evidence of predictable behavior of security returns"
 venue = "Journal of Finance 45(3)"
 url = "https://doi.org/10.1111/j.1540-6261.1990.tb05110.x"
+
+[run]
+rule = "Rank the stocks by their return over the last 21 days. The stock that fell most ranks first."
+differs = "The paper ranks by calendar month; our version ranks by the last 21 bars and holds for 20 days."
+run_with = "panel_test"
+data_held = "partly"
+data_note = "Daily bars are held for today's names only; delisted stocks are absent."
+horizon = 20
+code = '''
+def factor(p):
+    return -p.close.pct_change(21, fill_method=None)
+'''

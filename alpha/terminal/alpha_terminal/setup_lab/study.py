@@ -116,6 +116,12 @@ def generator(seed_text: str) -> np.random.Generator:
     return np.random.default_rng(int.from_bytes(hashlib.sha256(seed_text.encode()).digest()[:8]))
 
 
+def split_parts(ts: np.ndarray, matches: np.ndarray, own: np.ndarray) -> dict:
+    """The split reading: the last third of the bars' own time, by the entry bar."""
+    earlier = ts[matches + 1] < ts[0] + (ts[-1] - ts[0]) * 2 / 3
+    return {"earlier": part(own[earlier]), "recent": part(own[~earlier])}
+
+
 def horizon_figures(
     ts: np.ndarray, matches: list[int], eligible: tuple[Any, Any], horizon: int, seed_text: str
 ) -> dict:
@@ -123,8 +129,6 @@ def horizon_figures(
     positions, returns = eligible
     complete, own = complete_returns(matches, eligible, len(ts), horizon)
     n = len(complete)
-    # The split reading: the last third of the bars' own time, by the entry bar.
-    earlier = ts[complete + 1] < ts[0] + (ts[-1] - ts[0]) * 2 / 3
     row = {
         "n": n,
         "too_recent": len(matches) - n,
@@ -134,8 +138,7 @@ def horizon_figures(
         "random_mean": None,
         "diff": None,
         "range": None,
-        "earlier": part(own[earlier]),
-        "recent": part(own[~earlier]),
+        **split_parts(ts, complete, own),
         "overlap": bool(np.any(np.diff(complete) < horizon)),
     }
     if not n:
@@ -162,16 +165,8 @@ def _spans(ts: np.ndarray, matches: list[int], horizons: Sequence[int]) -> list[
     return [(int(ts[p + 1]), int(ts[p + h])) for p, h in longest.items() if h]
 
 
-def _look_key(df: pd.DataFrame, data: dict) -> str:
+def look_key(df: pd.DataFrame, settings: list) -> str:
     """One identity per look: the same market, bars, matches and settings are the same try."""
-    settings = [
-        data["symbol"],
-        data["match_bars"],
-        list(data["horizons"]),
-        data["commission_pct"],
-        data["warmup"],
-        data["seed"],
-    ]
     digest = hashlib.sha256(json.dumps(settings).encode())
     digest.update(df["ts"].to_numpy(dtype=np.int64).tobytes())
     digest.update(df["close"].to_numpy(dtype=np.float64).tobytes())
@@ -198,8 +193,8 @@ def record(
 ) -> None:
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
-    A setup scan and a setup on many markets send no `readings`: neither can be saved as an idea,
-    so no page is drawn from them.
+    A setup scan, a setup on many markets and `when_it_works` send no `readings`: they cannot be
+    saved as an idea, so no page is drawn from them.
     """
     pct = data["commission_pct"]
     row = {
@@ -252,7 +247,7 @@ def plain_facts(row: dict, commission_pct: float) -> list[str]:
 
 
 def lookahead_facts(check: dict) -> list[str]:
-    """What the look-ahead check saw, as sentences; none when it saw nothing."""
+    """What `check_lookahead` saw, in sentences; none when it saw nothing."""
     facts = [
         f"Look-ahead suspected at bar {t}: the rule gave a different answer when later bars "
         "were removed (a rule that reads the clock or random numbers does this too)."
@@ -266,8 +261,8 @@ def lookahead_facts(check: dict) -> list[str]:
     return facts
 
 
-def _facts(data: dict) -> list[str]:
-    """The plain facts of each horizon, then what the look-ahead check saw."""
+def _horizon_facts(data: dict) -> list[str]:
+    """The plain facts of each horizon."""
     facts = []
     for h, row in data["horizons"].items():
         facts += [f"h={h}: {fact}" for fact in plain_facts(row, data["commission_pct"])]
@@ -276,7 +271,7 @@ def _facts(data: dict) -> list[str]:
             facts.append(f"{row['too_recent']} {word} too recent for h={h}")
         if row["overlap"]:
             facts.append(f"h={h}: matches overlap, so they are not independent")
-    return facts + lookahead_facts(data["lookahead"])
+    return facts
 
 
 def setup_lab(
@@ -323,9 +318,15 @@ def setup_lab(
         },
     }
     _, flagged = data_flags(df, _spans(ts, matches, horizons))
-    data["notes"] = [*state.notes, *flagged, *_facts(data)]
+    data["notes"] = [
+        *state.notes,
+        *flagged,
+        *_horizon_facts(data),
+        *lookahead_facts(data["lookahead"]),
+    ]
     if sentence := dividend_note(symbol, df):
         data["notes"].append(sentence)
-    options, look_key = {"horizons": list(horizons)}, _look_key(df, data)
-    record("setup_lab", data, len(horizons), options, look_key, _readings(data))
+    key = look_key(df, [symbol, matches, list(horizons), pct, warmup, seed])
+    options = {"horizons": list(horizons)}
+    record("setup_lab", data, len(horizons), options, key, _readings(data))
     return SetupLabResult(text=render(data), data=data)

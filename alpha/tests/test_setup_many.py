@@ -263,7 +263,7 @@ def test_one_call_is_one_ledger_row() -> None:
     assert len(row["look_key"]) == 64
     assert "Recorded as run 1, 14 tries (7 markets, 2 horizons)." in text
     assert "not after costs" in text
-    assert runs_frame([row])["kind"].tolist() == [8]
+    assert runs_frame([row])["kind"].tolist() == [9]
     assert headline_lines(row)[0].startswith("Last run: run 1, Setup on many markets, ")
 
 

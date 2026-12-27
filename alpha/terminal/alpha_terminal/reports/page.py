@@ -5,11 +5,13 @@ answers "what was tested and what did the engine measure" in a few sentences, an
 every number for the owner who wants to look closer. The page is a reading and states no verdict.
 It is built whole from the ledger on each write, so the same rows always give the same blocks;
 that is what lets the writer skip a page whose content would not change. The page of an idea the
-owner saved has the same parts, but it holds the figures of the saved run, not of the newest one.
+owner saved has the same parts, but it holds the figures of the saved run, not of the newest one,
+and what the owner wrote on the idea's card.
 """
 
 from __future__ import annotations
 
+import textwrap
 from collections.abc import Mapping, Sequence
 
 import numpy as np
@@ -55,6 +57,7 @@ NO_EQUITY_LINE = (
     "damaged."
 )
 LINE_HEIGHT = 120
+WRAP = 90  # characters; the height of a block follows its line breaks
 RUN_HEADER = [
     "Run",
     "Kind",
@@ -182,13 +185,31 @@ def _checks(newest: Mapping) -> list[Line]:
     return lines + [Line(text) for text in sentences]
 
 
-def _deep(rows: Sequence[Mapping], newest: Mapping | None) -> list[Line]:
+def idea_lines(stated: Sequence[str]) -> list[Line]:
+    """The block "The idea" with the lines of the idea's card; nothing without a card."""
+    if not stated:
+        return []
+    text = "\n".join(textwrap.fill(line, WRAP) for line in stated)
+    return [Line("The idea", 18, bold=True), Line(text)]
+
+
+def _runs_table(shown: Sequence[Mapping], reasons: Mapping[int, str]) -> str:
+    """One line a run; the owner's reason stands beside it when a shown run has one."""
+    table = [RUN_HEADER, *(_run_cells(row) for row in shown)]
+    if any(row.get("run_index") in reasons for row in shown):
+        beside = ["Reason", *(reasons.get(row.get("run_index"), "") for row in shown)]
+        table = [[*cells, reason] for cells, reason in zip(table, beside, strict=True)]
+    return text_table(table)
+
+
+def _deep(
+    rows: Sequence[Mapping], newest: Mapping | None, reasons: Mapping[int, str]
+) -> list[Line]:
     shown = list(reversed(rows))[:MAX_TABLE_RUNS]
-    table = text_table([RUN_HEADER, *(_run_cells(row) for row in shown)])
     lines = [
         Line("Deep view", 22, bold=True),
         Line("Every run", 18, bold=True),
-        Line(table, mono=True),
+        Line(_runs_table(shown, reasons), mono=True),
     ]
     if newest is not None:
         lines += _checks(newest)
@@ -201,7 +222,12 @@ def _deep(rows: Sequence[Mapping], newest: Mapping | None) -> list[Line]:
 
 
 def _document(
-    head: list[Line], after: list[Line], rows: Sequence[Mapping], shown: Mapping | None, last: str
+    head: list[Line],
+    after: list[Line],
+    rows: Sequence[Mapping],
+    shown: Mapping | None,
+    last: str,
+    reasons: Mapping[int, str],
 ) -> list[dict]:
     """The whole page. `shown` is the run whose figures it holds, or None when there are none."""
     blocks, y = layout([*head, Line(CONFIRMATION_LINE)])
@@ -209,7 +235,7 @@ def _document(
         drawn, y, _ = _equity(shown, len(blocks) + 1, y)
         blocks += drawn
         after = [*(Line(text) for text in plain_reading(shown)), *after]
-    lines = [*after, *_deep(rows, shown), Line(last)]
+    lines = [*after, *_deep(rows, shown, reasons), Line(last)]
     return blocks + layout(lines, y=y, first_id=len(blocks) + 1)[0]
 
 
@@ -224,18 +250,24 @@ def idea_document(idea: str, rows: Sequence[Mapping]) -> list[dict]:
     head += [Line(NO_FINISHED_RUN)] if newest is None else _measured(newest)
     markets = ", ".join(dict.fromkeys(_market(row) for row in rows))
     after = [Line(f"Runs of this idea: {_errors(rows)}. Markets: {markets}.")]
-    return _document(head, after, rows, newest, footer_line(newest or rows[-1]))
+    return _document(head, after, rows, newest, footer_line(newest or rows[-1]), {})
 
 
 def saved_document(
-    name: str, saved: Mapping, rows: Sequence[Mapping], remarks: Sequence[str]
+    name: str,
+    saved: Mapping,
+    rows: Sequence[Mapping],
+    remarks: Sequence[str],
+    stated: Sequence[str],
+    reasons: Mapping[int, str],
 ) -> list[dict]:
     """The page of an idea the owner saved: the figures of the `saved` run, whatever ran later.
 
     `rows` are the runs of its script on its market; `remarks` are sentences about the saving.
+    `stated` are the lines of the idea's card, and `reasons` say why a run was made.
     """
     failure = error_line(saved)
-    head = [Line(name, 28, bold=True)]
+    head = [Line(name, 28, bold=True), *idea_lines(stated)]
     if failure is None:
         head += _measured(saved, SAVED_RUN)
     else:
@@ -243,4 +275,4 @@ def saved_document(
     after = [Line(text) for text in remarks]
     after.append(Line(f"Runs of this script on this market: {_errors(rows)}."))
     shown = None if failure else saved
-    return _document(head, after, rows, shown, footer_line(saved))
+    return _document(head, after, rows, shown, footer_line(saved), reasons)

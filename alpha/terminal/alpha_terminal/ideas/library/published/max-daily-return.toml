@@ -18,3 +18,15 @@ year = 2011
 title = "Maxing out: stocks as lotteries and the cross-section of expected returns"
 venue = "Journal of Financial Economics 99(2)"
 url = "https://doi.org/10.1016/j.jfineco.2010.08.014"
+
+[run]
+rule = "Rank the stocks by their largest one-day gain of the last 21 days. The stock with the smallest one ranks first."
+differs = "The paper ranks by calendar month; our version ranks by the last 21 bars and holds for 20 days."
+run_with = "panel_test"
+data_held = "partly"
+data_note = "Daily bars are held for today's names only; delisted stocks are absent."
+horizon = 20
+code = '''
+def factor(p):
+    return -p.close.pct_change(fill_method=None).rolling(21, min_periods=15).max()
+'''

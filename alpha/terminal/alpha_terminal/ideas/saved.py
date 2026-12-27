@@ -4,7 +4,8 @@ Why it is built this way: the ledger holds runs and never changes, so a name for
 in a small file beside it. The call is one line for the assistant's `run_python`, and it answers in
 one sentence for the owner, also when nothing could be saved. The idea is stored before its page is
 written: a terminal that does not answer must not lose the name. The page is keyed by the id of the
-saved idea, so a second save of the name finds the same page and two ideas never share one.
+saved idea, so a second save of the name finds the same page and two ideas never share one. The page
+also shows the idea's card (`ideas/card.py`), which asks for the page again when the card changes.
 """
 
 from __future__ import annotations
@@ -22,9 +23,11 @@ import httpx
 from alpha_terminal.engine.datastore import _write_atomically
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.run_store import RunStoreError, load_script
+from alpha_terminal.ideas.card import page_card, reason_lines
+from alpha_terminal.ideas.records import RecordsError, key_of
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.ideas import KINDS, idea_of
-from alpha_terminal.reports.page import saved_document
+from alpha_terminal.reports.page import MAX_TABLE_RUNS, saved_document
 from alpha_terminal.reports.setup_page import setup_document
 from alpha_terminal.reports.words import KIND_WORDS, error_line, market_parts, text_table
 from alpha_terminal.reports.write import ReportError, write_saved_page
@@ -34,6 +37,8 @@ LOCK_TIMEOUT = 30  # seconds
 SETUP_LAB = "setup_lab"
 # What a reader of the file may count on; a file without them is damaged.
 FIELDS = ("id", "name", "why", "run", "kind", "symbol", "timeframe", "saved_at")
+# What can keep a page from being written after its idea or its card is stored.
+PAGE_ERRORS = (ReportError, TerminalApiError, RecordsError, httpx.HTTPError, OSError)
 
 
 class SavedIdeaError(RuntimeError):
@@ -142,28 +147,62 @@ def _code(row: Mapping, sent: str | None) -> tuple[str, list[str]]:
 def _page(idea: Mapping, row: Mapping, rows: Sequence[Mapping], about: list[str]) -> list[dict]:
     remarks = [f"Why: {idea['why']}"] if idea["why"] else []
     remarks += about
+    stated, reasons = page_card(idea["name"])
     if row["kind"] == SETUP_LAB:
-        return setup_document(idea["name"], row, idea["code"], remarks)
+        stated += reason_lines(reasons)
+        return setup_document(idea["name"], row, idea["code"], remarks, stated)
     same = [
         other
         for other in rows
         if other.get("kind") in KINDS
         and all(other.get(key) == row.get(key) for key in ("script_hash", "market"))
     ]
-    return saved_document(idea["name"], row, same, remarks)
+    # A run of another script is not in the page's table, so its reason stands with the card.
+    in_table = {other["run_index"] for other in same[-MAX_TABLE_RUNS:]}
+    stated += reason_lines({run: why for run, why in reasons.items() if run not in in_table})
+    return saved_document(idea["name"], row, same, remarks, stated, reasons)
 
 
-def _write(idea: Mapping, blocks: list[dict], api: TerminalApi | None) -> str:
-    """Write the page; the sentence that says where it is, or why it is not there."""
+def _write(
+    idea: Mapping, row: Mapping, rows: Sequence[Mapping], about: list[str], api: TerminalApi | None
+) -> str:
+    """Write the page and say where it is; raises one of `PAGE_ERRORS`."""
+    blocks = _page(idea, row, rows, about)
     client = api or TerminalApi()
     try:
         receipt = write_saved_page(client, idea["id"], idea["name"], blocks)
-    except (ReportError, TerminalApiError, httpx.HTTPError, OSError) as error:
-        return f"The idea is saved, but its Notebook page could not be written: {error}"
     finally:
         if api is None:
             client.close()
     return f"Open Workspace, Notebook, {receipt.name}."
+
+
+def _page_again(idea: Mapping, rows: Sequence[Mapping], api: TerminalApi | None) -> str:
+    row = next((row for row in rows if row["run_index"] == idea["run"]), None)
+    if row is None:
+        return f"The page was not updated. Run {idea['run']} is not in the run ledger."
+    # An idea saved before these sentences were stored: they follow from its code.
+    about = idea["about"] if "about" in idea else _code(row, idea["code"])[1]
+    try:
+        return _write(idea, row, rows, about, api)
+    except PAGE_ERRORS as error:
+        silent = isinstance(error, TerminalApiError) and error.status is None
+        # Its own sentence says to run the command again, and the same card again writes nothing.
+        reason = "ALPHA Terminal does not answer." if silent else str(error)
+        return (
+            f"The page was not updated. {reason} "
+            "The next change of the card, or a new save of the idea, writes it."
+        )
+
+
+def write_page_again(key: str, api: TerminalApi | None = None) -> list[str]:
+    """Write the page of each saved idea whose name has this key; one sentence for each page."""
+    try:
+        ideas = [idea for idea in _load() if key_of(idea["name"]) == key]
+        rows = read_rows() if ideas else []
+        return [_page_again(idea, rows, api) for idea in ideas]
+    except (SavedIdeaError, LedgerError) as error:
+        return [f"The page was not updated. {error}"]
 
 
 def _save(name: str, run: int, why: str, sent: str | None, api: TerminalApi | None) -> str:
@@ -185,9 +224,14 @@ def _save(name: str, run: int, why: str, sent: str | None, api: TerminalApi | No
             "symbol": symbol,
             "timeframe": frame,
             "code": code,
+            "about": about,
             "saved_at": datetime.now(UTC).isoformat(),
         }
     )
+    try:
+        page = _write(idea, row, rows, about, api)
+    except PAGE_ERRORS as error:
+        page = f"The idea is saved, but its Notebook page could not be written: {error}"
     failure = error_line(row)
     said = [
         f'"{name}" was saved before; it now holds run {run}.'
@@ -195,7 +239,7 @@ def _save(name: str, run: int, why: str, sent: str | None, api: TerminalApi | No
         else f'Saved "{name}" from run {run}.',
         *([failure] if failure else []),
         *about,
-        _write(idea, _page(idea, row, rows, about), api),
+        page,
     ]
     return " ".join(said)
 
