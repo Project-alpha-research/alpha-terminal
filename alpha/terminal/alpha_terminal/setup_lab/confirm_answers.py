@@ -20,8 +20,8 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from alpha_terminal.files import locked, write_whole
 from alpha_terminal.paths import state_dir
+from alpha_terminal.reports.svg import one_line
 from alpha_terminal.setup_lab.load import SetupLabError
-from alpha_terminal.setup_lab.pictures import one_line
 from alpha_terminal.text import cut, day
 
 PAGES_FILE = "setup-pages.json"

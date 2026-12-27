@@ -29,7 +29,7 @@ from alpha_terminal.reports.ideas import KINDS, idea_of
 from alpha_terminal.reports.page import MAX_TABLE_RUNS, saved_document
 from alpha_terminal.reports.setup_page import setup_document
 from alpha_terminal.reports.words import KIND_WORDS, error_line, market_parts
-from alpha_terminal.reports.write import ReportError, write_saved_page
+from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import fit, table
 
@@ -167,12 +167,8 @@ def _write(
 ) -> str:
     """Write the page and say where it is; raises one of `PAGE_ERRORS`."""
     blocks = _page(idea, row, rows, about)
-    client = api or TerminalApi()
-    try:
-        receipt = write_saved_page(client, idea["id"], idea["name"], blocks)
-    finally:
-        if api is None:
-            client.close()
+    # The key is the idea's own id, so no two saved ideas share a page.
+    receipt = write_named_page(idea["id"], idea["name"], blocks, api)
     return f"Open Workspace, Notebook, {receipt.name}."
 
 
