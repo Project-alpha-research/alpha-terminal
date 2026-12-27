@@ -162,7 +162,7 @@ def _shuffled(df: pd.DataFrame, rule: Rule, read: OneHorizon, seconds: float) ->
             continue
         matches = separate_matches([int(p) for p in np.flatnonzero(mask) if p >= warmup])
         usable = forward_returns(copy, warmup, horizon, pct)
-        own = complete_returns(matches, usable, len(copy), horizon)[1]
+        own = complete_returns(matches, usable)[1]
         if len(own):
             found["means"].append(float(own.mean()))
         else:

@@ -300,6 +300,14 @@ prompt = "Does this setup work on other markets too: three down days in a row? U
 call = "alpha_terminal.setup_lab:setup_many"
 
 [[tool]]
+id = "setup-coins"
+group = "Test it"
+name = "Setup on all coins"
+what = "Shows what happened after a setup on all coins, also those that left Binance, beside the coins that still trade and beside a total loss."
+prompt = "Does this setup still work on coins when the dead ones count: three down days in a row? Use setup_many from alpha_terminal.setup_lab, group crypto-wide, with a run_python timeout of 600."
+call = "alpha_terminal.setup_lab:setup_many"
+
+[[tool]]
 id = "setup-compare"
 group = "Test it"
 name = "Setup beside comparisons"

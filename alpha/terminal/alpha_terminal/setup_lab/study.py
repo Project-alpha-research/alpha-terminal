@@ -48,9 +48,20 @@ def answers(df: pd.DataFrame, rule: Rule) -> np.ndarray:
     return mask.astype(bool)
 
 
-def forward_returns(df: pd.DataFrame, warmup: int, horizon: int, pct: float) -> tuple[Any, Any]:
+def forward_returns(
+    df: pd.DataFrame, warmup: int, horizon: int, pct: float, *, ended: bool = False
+) -> tuple[Any, Any]:
+    """The positions and returns of every usable bar.
+
+    `ended` is for a market that trades no more: a horizon that passes its last bar exits at its
+    last close, so each bar with a next open is usable. The last bar is repeated for that, because
+    the carried function then does the same sum on every bar.
+    """
     try:
-        return eligible_returns(df["open"], df["close"], warmup, horizon, 2 * pct / 100)
+        opened, closed = (df[name].to_numpy(dtype=float) for name in ("open", "close"))
+        if ended:
+            opened, closed = (np.pad(p, (0, horizon - 1), "edge") for p in (opened, closed))
+        return eligible_returns(opened, closed, warmup, horizon, 2 * pct / 100)
     except ValueError:
         raise SetupLabError(
             "The bars hold a missing or zero open price, so returns cannot be worked out."
@@ -78,11 +89,11 @@ def part(returns: np.ndarray) -> dict:
 
 
 def complete_returns(
-    matches: list[int], eligible: tuple[Any, Any], bar_count: int, horizon: int
+    matches: list[int], eligible: tuple[Any, Any]
 ) -> tuple[np.ndarray, np.ndarray]:
-    """The matches with all bars of the horizon after them, and what each returned."""
+    """The matches that are usable bars, and what each returned."""
     positions, returns = eligible
-    complete = np.array([p for p in matches if p < bar_count - horizon], dtype=np.int64)
+    complete = np.array([p for p in matches if p in positions], dtype=np.int64)
     return complete, returns[complete - positions[0]] if len(complete) else np.array([])
 
 
@@ -102,7 +113,7 @@ def horizon_figures(
 ) -> dict:
     """One horizon's figures. `eligible` is the positions and returns of every usable bar."""
     positions, returns = eligible
-    complete, own = complete_returns(matches, eligible, len(ts), horizon)
+    complete, own = complete_returns(matches, eligible)
     n = len(complete)
     row = {
         "n": n,
@@ -318,7 +329,7 @@ def read_one_horizon(
     usable = forward_returns(df, warmup, horizon, facts["commission_pct"])
     if not facts["match_bars"]:
         return f"The rule matched no bar of {symbol}, so there is nothing to {purpose}."
-    complete, own = complete_returns(facts["match_bars"], usable, len(df), horizon)
+    complete, own = complete_returns(facts["match_bars"], usable)
     if not len(complete):
         return f"No match of {symbol} has {horizon} bars after it yet."
     return OneHorizon(usable, complete, own, facts | {"horizon": horizon})
