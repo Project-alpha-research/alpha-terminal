@@ -41,7 +41,7 @@ const library = await alphaTable(lse, "alpha_bars_library");
 const held = library && library.rows.at(-1);
 if (held) {
   const count = alphaNum(held.markets, "count");
-  ui.text("Bars library: " + count + " markets, to " + alphaDay(held.time), { dim: true, small: true });
+  ui.text("Bars library: " + count + " markets read each day, to " + alphaDay(held.time), { dim: true, small: true });
 }
 // The scan repeats one recorded test a night (home/repeat.py); its `figure` code is a place in this list.
 const FIGURES = ["Sharpe", "net profit", "trades", "largest drawdown %", "profit factor"];

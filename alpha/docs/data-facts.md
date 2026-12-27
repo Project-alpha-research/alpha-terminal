@@ -44,9 +44,9 @@ of the catalogue on 2026-12-27:
 - The groups after the stocks cost about 165 calls a day.
 - A small stock is read on one day of the week, about 143 a day: near 6 minutes at 25 calls a
   minute. The first full week fills the group, and the scan says how many are held.
-- Its bars can be a week old. So `index()`, `listed()`, a setup scan and `load_panel("stock")` leave
-  the group out; `index(group="small")` and `load_panel("small")` give it. That panel ends on the
-  newest day that at least 90% of its markets still trading have.
+- Its bars can be a week old. So `index()`, `listed()`, a setup scan, `setup_many` and
+  `load_panel("stock")` leave the group out; `index(group="small")` and `load_panel("small")` give
+  it. That panel ends on the newest day that at least 90% of its markets still trading have.
 - The small list is today's list. Stocks that failed before the first day it was kept are missing,
   and that flatters small stocks most. Their gap between buyer and seller is wider, so a ranking
   gives its figures after costs at 0.10% and at 0.50% a side. The 0.50% is a choice, not a measured

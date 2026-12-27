@@ -1,13 +1,14 @@
 """Setup Lab: what happened after a setup on one market, beside random dates on the same market.
 
 `scan_setup` asks the bars library which markets show the setup now, and `setup_many` pools what
-happened after it on all of them, each class of market apart. `trade_setup` trades the setup with a
-stop, a target and a time limit. `when_it_works` reads the matches of one market over fixed slices,
-each beside ordinary dates of the same slice, and `compare_setup` puts five fair comparisons beside
-one setup. `event_days` reads what the market did around scheduled releases such as Fed days, and
-`show_setup` draws the matches as small charts on a Notebook page. `when_trades` asks of a recorded
-run what was different at entry when its trades won or lost. `confirm_setup` comes before all of
-them: it shows what a rule of named conditions marks and just misses, with the outcome hidden.
+happened after it on all of them, each class of market apart; both leave out the small stocks, which
+are read once a week. `trade_setup` trades the setup with a stop, a target and a time limit.
+`when_it_works` reads the matches of one market over fixed slices, each beside ordinary dates of the
+same slice, and `compare_setup` puts five fair comparisons beside one setup. `event_days` reads what
+the market did around scheduled releases such as Fed days, and `show_setup` draws the matches as
+small charts on a Notebook page. `when_trades` asks of a recorded run what was different at entry
+when its trades won or lost. `confirm_setup` comes before all of them: it shows what a rule of named
+conditions marks and just misses, with the outcome hidden.
 """
 
 from __future__ import annotations

@@ -1,5 +1,6 @@
-"""One answer to "does this setup work on other markets too?", from the whole bars library.
+"""One answer to "does this setup work on other markets too?", from the bars library.
 
+It reads every market but the small stocks: they are read once a week, so their bars can be old.
 Every match is set beside random dates of its own market, so a market that only drifted up adds
 nothing. The matches are then pooled by class, never over all classes: stocks, ETFs and coins move
 for different reasons, and 300 stocks would hide 6 coins. Many markets match on the same days, so
@@ -16,6 +17,7 @@ import pandas as pd
 
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.state import call
+from alpha_terminal.home.universe import SMALL
 from alpha_terminal.research.bars_store import index
 from alpha_terminal.setup_lab.blocks import DAY_SECONDS, block_days, mean_range
 from alpha_terminal.setup_lab.controls import sample_dates
@@ -53,6 +55,11 @@ def _held(group: str) -> tuple[str, list[dict]]:
     asked = str(group).strip().lower()
     classes = {words.lower(): name for name, words in GROUP_WORDS.items()} | {"coin": "crypto"}
     asked = classes.get(asked, asked)
+    if asked == SMALL:
+        raise SetupLabError(
+            "setup_many does not read the small stocks, because their bars can be a week old. "
+            f'To rank them, use panel_test with asset_class="{SMALL}".'
+        )
     if asked == "all" or not held:
         return asked, held
     chosen = [row for row in held if row.get("asset_class") == asked]
@@ -159,6 +166,7 @@ def setup_many(
 ) -> SetupLabResult:
     """What happened after `rule` on every market of the bars library, each class apart.
 
+    The small stocks are left out: they are read once a week, and `panel_test` ranks them.
     For the question "Does this setup work on other markets too?". `rule(df)` and `warmup` are
     those of `setup_lab`; `group` is "all", "stocks", "ETFs", "coins" or another class the library
     holds. Give `run_python` a timeout of 600: the reading stops by itself after `seconds`, and the

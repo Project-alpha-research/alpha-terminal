@@ -24,7 +24,7 @@ from alpha_terminal.research import panel_stats
 from alpha_terminal.research.bars_store import index, list_on, listed, load_panel, refresh
 from alpha_terminal.research.panel_test import panel_test
 from alpha_terminal.research.universe import research_markets
-from alpha_terminal.setup_lab import scan_setup
+from alpha_terminal.setup_lab import SetupLabError, scan_setup, setup_many
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 FRIDAY, TUESDAY = date(2026, 12, 11), date(2026, 12, 8)
@@ -210,6 +210,18 @@ def test_the_other_calls_do_not_see_a_small_stock(terminal: Recorder) -> None:
     terminal.candles = refused
     assert last_bar("BIG", "stock", terminal) == "2026-12-11"
     assert last_bar("TINY", "stock", terminal) == ""
+
+
+def test_a_setup_on_many_markets_sends_the_small_group_to_the_panel_test(
+    terminal: Recorder,
+) -> None:
+    said = r'does not read the small stocks.*panel_test with asset_class="small"'
+    terminal.week([small("TINY")])
+    with pytest.raises(SetupLabError, match=said):
+        setup_many(always, group="small")
+    terminal.week([BIG, small("TINY")])
+    with pytest.raises(SetupLabError, match=said):
+        setup_many(always, group="Small")
 
 
 def always(df: pd.DataFrame) -> pd.Series:
