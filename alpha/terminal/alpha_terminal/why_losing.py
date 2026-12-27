@@ -1,9 +1,10 @@
 """Why did a recorded run lose in one stretch of days: what each of six causes can account for.
 
-Example prompt: "Why did it lose in spring 2022?"
+Example prompts: "Why did it lose in spring 2022?" and "Why is the idea I follow losing?"
 
     from alpha_terminal.why_losing import why_losing
     print(why_losing(12, "2022-03-01", "2022-05-31"))
+    print(why_losing("Turn of the month on SPY"))  # an idea followed on paper
 
 Why it is built this way: a story about a loss is cheap, so each cause gets a figure on one scale
 (`engine/loss_parts.py`), and the first line names a cause only when one stands out. This module
@@ -13,27 +14,29 @@ The shares of the data, the releases and the costs use the stretch alone. Those 
 trades and the volatility compare it with the whole run (its average position, its usual losing
 trade, its usual daily move), so bars after the stretch can move them. That is no look-ahead in a
 test: the call explains a finished run, and nothing it finds goes back into one. It chooses
-nothing, so it writes one ledger row that adds no try.
+nothing, so it writes one ledger row that adds no try. For a followed idea it writes no row: the
+idea was chosen before these days came, and its journal is the record (`follow/losing.py`).
 """
 
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from hashlib import sha256
 
 import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.loss_parts import (
+    DAY,
     HALF,
     WORST_TRADES,
     Part,
     Stretch,
-    deepest_fall,
     first_cause,
     how_common,
+    pick_stretch,
     shares,
     trades_inside,
 )
@@ -45,12 +48,12 @@ from alpha_terminal.engine.recorded import (
     record_look,
 )
 from alpha_terminal.engine.run_series import equity_by_bar, exposure_by_bar, returns_by_bar
+from alpha_terminal.follow.losing import OnPaper, on_paper
 from alpha_terminal.home.bars import JUMP_WORDS, gaps_and_jumps
 from alpha_terminal.setup_lab.events import TITLES, release_days
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import Reading, cut, day, table
 
-DAY = 86400
 LITTLE = 0.05  # a smaller share is only named
 UNUSUAL = 5  # of 100 redrawn histories
 NOT_DAILY = "the bars of this run are not daily"
@@ -58,6 +61,7 @@ CHOSEN = "This stretch was chosen because the run lost in it, so it always shows
 OVERLAP = "The causes overlap, so the shares do not add up to 100%."
 OVER_ALL = "A share over 100% means that something else in the run made up for a part of it."
 NO_INCOME = "Dividends and interest are not part of any trade here."
+PAPER_ONLY = "Paper only. No order was sent."
 LOOKS_BACK = "This looks back on days that are known now. It explains and does not predict."
 # The name of a cause on the line of those that account for little or nothing.
 SHORT_NAMES = {
@@ -85,16 +89,17 @@ class _Days:
     left_out: Mapping[str, str] = field(default_factory=dict)
 
 
-def _unreadable(rec: Recorded, equity: pd.Series) -> str:
-    """Why the parts of this run's loss cannot be worked out; empty when they can."""
+def _unreadable(rec: Recorded, who: str) -> str:
+    """Why the parts of this loss cannot be worked out; empty when they can."""
+    equity = equity_by_bar(rec)
     trades = rec.result["trades"]
     if not trades:
-        return f"Run {rec.run} made no trades, so it has no loss to explain."
+        return f"{who} made no trades, so it has no loss to explain."
     if any(t.get(k) is None for t in trades for k in ("entry_price", "exit_price", "qty")):
         return f"Run {rec.run} was recorded before trade prices were kept. Run the test again."
     if equity.iloc[-1] <= 0:
         return (
-            f"Run {rec.run} lost the whole account by {day(equity.index[-1])}, so there is no "
+            f"{who} lost the whole account by {day(equity.index[-1])}, so there is no "
             "account left to measure the causes against. Test it with a smaller position."
         )
     times = {t[k] for t in trades for k in ("entry_ts", "exit_ts")}
@@ -104,47 +109,6 @@ def _unreadable(rec: Recorded, equity: pd.Series) -> str:
             "laid on the market's bars."
         )
     return ""
-
-
-def _midnight(given: object) -> int:
-    try:
-        found = date.fromisoformat(str(given))
-    except ValueError:
-        raise RecordedError(f"Write each day as YYYY-MM-DD, not {cut(given, 40)}.") from None
-    return int(datetime(found.year, found.month, found.day, tzinfo=UTC).timestamp())
-
-
-def _stretch(run: int, equity: pd.Series, start: object, end: object) -> Stretch:
-    """The bars asked for, or the deepest fall; RecordedError when the run did not lose there."""
-    fall = deepest_fall(equity)
-    if start is None and end is None:
-        if fall is None:
-            raise RecordedError(
-                f"Run {run} never closed below an earlier high: no loss to explain."
-            )
-        return fall
-    ts = equity.index.to_numpy()
-    first = int(ts[0]) if start is None else _midnight(start)
-    last = int(ts[-1]) if end is None else _midnight(end)
-    if None not in (start, end) and last < first:
-        raise RecordedError(f"The end {day(last)} is before the start {day(first)}. Swap them.")
-    before = max(int(np.searchsorted(ts, first)) - 1, 0)
-    until = int(np.searchsorted(ts, last + DAY)) - 1
-    if until <= before:
-        raise RecordedError(
-            f"Run {run} has no return from {day(first)} to {day(last)}. "
-            f"Its bars go from {day(ts[0])} to {day(ts[-1])}."
-        )
-    made = equity.iloc[until] / equity.iloc[before] - 1
-    if made > -1e-12:
-        said = f"gained {made:.1%}" if made > 1e-12 else "neither gained nor lost"
-        deepest = (
-            f"Its deepest fall was from {day(fall.start)} to {day(fall.end)}."
-            if fall
-            else "It never closed below an earlier high."
-        )
-        raise RecordedError(f"Run {run} {said} in these days. {deepest}")
-    return Stretch(int(ts[before]), int(ts[until]))
 
 
 def _days(rec: Recorded, stretch: Stretch, api: TerminalApi) -> _Days:
@@ -255,13 +219,18 @@ def _causes(
     return lines
 
 
-def _worst(rec: Recorded, stretch: Stretch) -> tuple[list[str], list[dict]]:
-    """The trades that lost most inside the stretch, jump days included."""
+def _worst(
+    rec: Recorded, stretch: Stretch, last_real: float = float("inf")
+) -> tuple[list[str], list[dict]]:
+    """The trades that lost most inside the stretch, jump days included.
+
+    A trade that leaves after `last_real`, the last real bar of a followed idea, is still open.
+    """
     worst = sorted(trades_inside(rec, stretch), key=lambda p: p.moved)[:WORST_TRADES]
     rows = [
         {
             "entry": day(p.trade["entry_ts"]),
-            "exit": day(p.trade["exit_ts"]),
+            "exit": day(p.trade["exit_ts"]) if p.trade["exit_ts"] <= last_real else "still open",
             "side": p.trade["direction"],
             "result": p.moved,
         }
@@ -280,21 +249,30 @@ def _worst(rec: Recorded, stretch: Stretch) -> tuple[list[str], list[dict]]:
     return [head, table([["entry", "exit", "side", "result"], *cells])], rows
 
 
-def _common(rec: Recorded, stretch: Stretch, depth: float) -> tuple[list[str], float | None]:
-    returns = returns_by_bar(rec).to_numpy()
+def _common(
+    rec: Recorded, stretch: Stretch, depth: float, paper: OnPaper | None
+) -> tuple[list[str], float | None]:
+    returns = returns_by_bar(rec)
+    if paper:  # the backtest alone: the followed days are not in the pool
+        returns = returns[returns.index <= paper.start_ts]
     if len(returns) < 2:
         return ["The run has too few bars to redraw its history."], None
     named = f"why-losing:{rec.run}:{day(stretch.start)}:{day(stretch.end)}"
     seed = int.from_bytes(sha256(named.encode()).digest()[:8])
-    share = how_common(returns, depth, seed)
+    share = how_common(returns.to_numpy(), depth, seed, length=paper.days if paper else None)
     count = round(share * 100)
     line = (
-        f"In {count} of 100 redrawn histories as long as this run, there was a fall at least this "
-        "deep."
+        f"In {count} of 100 redrawn stretches of {paper.days_words} the backtest fell at least "
+        "this deep."
+        if paper
+        else f"In {count} of 100 redrawn histories as long as this run, there was a fall at least "
+        "this deep."
     )
     if count <= UNUSUAL:
         line += " So this fall was unusual for this rule."
-    return [f"{line} The redrawn histories use all days of the run, these too."], share
+    if not paper:
+        line += " The redrawn histories use all days of the run, these too."
+    return [line], share
 
 
 def _next(cause: str, run: int) -> list[str]:
@@ -305,7 +283,7 @@ def _next(cause: str, run: int) -> list[str]:
 
 
 def why_losing(
-    run: int,
+    run: int | str,
     start: str | None = None,
     end: str | None = None,
     *,
@@ -313,53 +291,76 @@ def why_losing(
 ) -> Reading:
     """What each of six causes can account for in the loss of run `run` from `start` to `end`.
 
-    Without dates it reads the run's deepest fall. `api` is for tests.
+    Text in place of a run number is the name of an idea followed on paper; only its days since the
+    follow began are read. Without dates it reads the deepest fall. `api` is for tests.
     """
+    client = api or TerminalApi()
+    paper = None
     try:
-        rec = load_run(run)
-        equity = equity_by_bar(rec)
-        if problem := _unreadable(rec, equity):
+        if isinstance(run, str):
+            paper = on_paper(run, start, end, client)
+            rec, equity, who = paper.rec, paper.equity, paper.who
+        else:
+            rec = load_run(run)
+            equity, who = equity_by_bar(rec), f"Run {run}"
+        if problem := _unreadable(rec, who):
             raise RecordedError(problem)
-        stretch = _stretch(run, equity, start, end)
+        stretch = pick_stretch(who, equity, start, end)
     except RecordedError as error:
         return Reading(str(error), {})
-    own = returns_by_bar(rec)
-    inside = own[stretch.holds(own.index.to_numpy())]
     lost = 1 - float(equity[stretch.end] / equity[stretch.start])
-    if not inside.sum() < 0:
+    own = returns_by_bar(rec)
+    if not own[stretch.holds(own.index.to_numpy())].sum() < 0:
         # Up 50% and down 40% loses a tenth, yet the two add up to a gain: no share of it exists.
         return Reading(
-            f"Run {run} lost {lost:.1%} from {day(stretch.start)} to {day(stretch.end)}, but its "
+            f"{who} lost {lost:.1%} from {day(stretch.start)} to {day(stretch.end)}, but its "
             "returns there add up to a gain: large moves up and down cost it the difference, so "
             "the loss cannot be split over causes.",
             {},
         )
-    days = _days(rec, stretch, api or TerminalApi())
+    return _explained(rec, stretch, lost, paper, client, chosen=start is None and end is None)
+
+
+def _explained(
+    rec: Recorded,
+    stretch: Stretch,
+    lost: float,
+    paper: OnPaper | None,
+    api: TerminalApi,
+    *,
+    chosen: bool,
+) -> Reading:
+    """The causes of the loss in words and figures; `paper` is set for a followed idea."""
+    days = _days(rec, stretch, api)
     found = shares(rec, stretch, fault_days=days.jumps, release_days=days.releases)
     found = {name: share for name, share in found.items() if name not in days.left_out}
     held, parts = float(exposure_by_bar(rec).mean()), trades_inside(rec, stretch)
     names = _names(held, parts)
     close = rec.bars.set_index("ts")["close"]
     market = float(close[stretch.end] / close[stretch.start] - 1)
-    worst_lines, worst = _worst(rec, stretch)
-    common_lines, common = _common(rec, stretch, lost)
+    count = int(stretch.holds(returns_by_bar(rec).index.to_numpy()).sum())
+    worst_lines, worst = _worst(rec, stretch, *([paper.last_real] if paper else []))
+    common_lines, common = _common(rec, stretch, lost, paper)
+    said, beside = paper.beside_journal(stretch) if paper else ([], {})
     readings = rec.row.get("readings") or {}
     asked = {"from": day(stretch.start), "to": day(stretch.end)}
     lines = [
         answer(found, names),
-        rec.headline(),
-        f"From the close of {asked['from']} to the close of {asked['to']} ({len(inside)} bars) "
-        f"the run lost {lost:.1%} and the market moved {market:+.1%}.",
-        *([CHOSEN] if start is None and end is None else []),
+        paper.headline() if paper else rec.headline(),
+        f"From the close of {asked['from']} to the close of {asked['to']} ({count} bars) "
+        f"the {'rerun' if paper else 'run'} lost {lost:.1%} and the market moved {market:+.1%}.",
+        *said,
+        *([CHOSEN] if chosen else []),
         "How much of the loss would be gone without each cause:",
         *_causes(found, held, parts, stretch, days, names),
         *([NO_INCOME] if {"alphaDividends", "alphaCashInterest"} & set(readings) else []),
         *worst_lines,
         *common_lines,
-        *_next(_ranked(found)[0], run),
+        # These calls read a recorded run, so they would not show the followed days.
+        *([] if paper else _next(_ranked(found)[0], rec.run)),
         LOOKS_BACK,
         SURVIVORS,
-        record_look(rec.row, "why_losing", asked),
+        PAPER_ONLY if paper else record_look(rec.row, "why_losing", asked),
     ]
     figures = {
         **asked,
@@ -369,5 +370,6 @@ def why_losing(
         "first_cause": first_cause(found),
         "worst_trades": worst,
         "how_common": common,
+        **beside,
     }
     return Reading("\n".join(lines), figures)
