@@ -319,6 +319,12 @@ def test_an_impossible_question_is_named(options: dict) -> None:
         run(**options)
 
 
+def test_a_group_it_cannot_read_is_not_offered() -> None:
+    fill(library())
+    with pytest.raises(SetupLabError, match=r"Ask for one of: all, stocks\.$"):
+        run(group="crypto-wide")
+
+
 def test_the_first_answer_stays_and_the_page_goes_on_where_he_stopped(state: Path, client) -> None:
     fill(library())
     test_id = run().data["id"]
