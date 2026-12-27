@@ -167,6 +167,35 @@ def test_a_run_that_earns_after_a_low_vix_and_loses_after_a_high_one(folder: Pat
     assert sum(group["recent_bars"] for group in groups.values()) == 400 - 266
 
 
+def test_the_run_and_the_market_are_two_figures(folder: Path) -> None:
+    fred(folder, "VIXCLS", "2020-01-01", np.r_[np.full(20, 14.0), np.full(21, 35.0)])
+    # The market makes 1% into each of the bars 1 to 20 and loses 1% into each of 21 to 40.
+    close = 100 * np.cumprod(np.r_[1.0, np.full(20, 1.01), np.full(20, 0.99)])
+    # The run is in the market only from the close of bar 10 to the close of bar 25.
+    part = """trades = [{"entry_i": 10, "exit_i": 25,
+          "entry": df.close.iloc[10], "exit": df.close.iloc[25]}]"""
+    reading = split_by(backtest(bars(close), part), "VIXCLS")
+    groups = shown(reading)
+    per_year = read_rows()[0]["bars_per_year"]
+    calm, wild = groups["under 15"], groups["over 30"]
+    assert (calm["bars"], wild["bars"]) == (20, 20)
+    # It holds 10 of the 20 calm bars and 5 of the 20 wild ones; the others give it nothing.
+    assert calm["run"] == pytest.approx(0.5 * per_year)
+    assert calm["market"] == pytest.approx(1.0 * per_year)
+    assert wild["run"] == pytest.approx(-0.25 * per_year)
+    assert wild["market"] == pytest.approx(-1.0 * per_year)
+    # The two parts are the run's too: bars 21 to 26 hold its 5 losses, bars 27 to 40 nothing.
+    assert (wild["earlier_bars"], wild["recent_bars"]) == (6, 14)
+    assert wild["earlier"] == pytest.approx(-5 / 6 * per_year)
+    assert wild["recent"] == pytest.approx(0)
+    # The table prints each figure under its own heading.
+    lines = str(reading).splitlines()
+    heading = next(line for line in lines if "Run a year" in line)
+    row = next(line for line in lines if line.startswith("over 30") and "few bars" in line)
+    assert heading.index("Run a year") < heading.index("Market a year")
+    assert row.index(f" {int(-0.25 * per_year)}.") < row.index(f" {int(-per_year)}.")
+
+
 def test_a_trade_belongs_to_the_state_before_its_entry(folder: Path) -> None:
     close = np.r_[np.linspace(100, 110, 30), np.linspace(110, 90, 30)]
     fred(folder, "VIXCLS", "2020-01-01", np.r_[np.full(30, 14.0), np.full(31, 35.0)])
