@@ -815,7 +815,7 @@ call = "alpha_terminal.kept:kept_posts"
 id = "tomorrow"
 group = "Follow it"
 name = "Tomorrow"
-what = "Names your saved setups that match now, the next key US releases, what came of the last ones, your calls that end soon, and the news you noted with what the price did since."
+what = "Names your saved setups that match now, key US releases next and just past, calls that end soon, and the news you noted with the price since."
 prompt = "What should I watch tomorrow, and what became of the news I noted? Print tomorrow() from alpha_terminal.home.tomorrow."
 call = "alpha_terminal.home.tomorrow:tomorrow"
 
