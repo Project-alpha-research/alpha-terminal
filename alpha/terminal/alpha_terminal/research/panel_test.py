@@ -74,8 +74,9 @@ def panel_test(
     notes = notes_of(call, whole, skipped, looked, look_note)
     readings = readings_of(call, whole, parts, per_year, skipped, split, looked)
     readings["alphaPanelSeconds"] = round(time.monotonic() - started, 1)
-    own = [] if whole["period_sharpe"] is None else [whole["period_sharpe"]]
-    found, trial_notes = _trials(net["top_net"].to_numpy(), own, call)
+    # Less all markets: the rise of every market is in the top third's own return, and is no skill.
+    own = [] if whole["spread_sharpe"] is None else [whole["spread_sharpe"]]
+    found, trial_notes = _trials(net["spread_net"].to_numpy(), own, call)
     readings.update(found)
     notes += trial_notes
     readings["alphaNotes"] = "; ".join(notes)  # the row keeps the sentences too
@@ -280,6 +281,8 @@ def _trials(returns: np.ndarray, own: list[float], call: dict) -> tuple[dict, li
         return found, made.notes
     earlier = trials.earlier_looks(rows, market, key)[0]
     found = {
+        "alphaOwnTrialCount": 1 + trials.earlier_looks(trials.own_rows(rows), market, key)[0],
+        "alphaOwnDeflatedSharpe": None,
         "alphaTrialCount": 1 + earlier,
         "alphaTrialCountNote": trials.TRIAL_NOTE,
         "alphaEarlierLooks": earlier,

@@ -89,13 +89,18 @@ def _year(returns: pd.Series, per_year: float) -> float | None:
     return found if math.isfinite(found) else None
 
 
+def _sharpe(values: pd.Series) -> float | None:
+    """The Sharpe of one period, or `None` when the returns do not vary."""
+    spread = _std(values)
+    # Equal returns leave rounding dust, not a spread: a Sharpe on it would be nonsense.
+    return _mean(values) / spread if spread > 1e-12 else None
+
+
 def summarise(table: pd.DataFrame, per_year: float) -> dict:
     """The figures of a table from `with_costs`: returns in percent, never NaN."""
     ic = table["ic"].dropna()
     net = table["top_net"]
-    spread = _std(net)
-    # Equal returns leave rounding dust, not a spread: a Sharpe on it would be nonsense.
-    sharpe = _mean(net) / spread if spread > 1e-12 else None
+    sharpe, spread_sharpe = _sharpe(net), _sharpe(table["spread_net"])
     top_year, all_year = _year(net, per_year), _year(table["all"], per_year)
     return {
         "periods": len(table),
@@ -110,6 +115,8 @@ def summarise(table: pd.DataFrame, per_year: float) -> dict:
         "spread_year": None if top_year is None or all_year is None else top_year - all_year,
         "sharpe": 0.0 if sharpe is None else sharpe * math.sqrt(per_year),
         "period_sharpe": sharpe,
+        "spread_sharpe_year": (spread_sharpe or 0.0) * math.sqrt(per_year),
+        "spread_sharpe": spread_sharpe,
     }
 
 

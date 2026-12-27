@@ -13,6 +13,11 @@ there are, and the number of tries is the number shown.
 A look the engine labelled look-ahead suspected still counts as a try, but its Sharpe does not
 set the spread of tries: a Sharpe that reads future bars is not a no-skill try.
 
+The edge hunt writes rows of the kind `hunt`: many machine-made ideas on a group of markets in one
+row. They are tries at each daily market the hunt read, so the count and the deflated Sharpe hold
+them. The owner's own count and number stand beside those, because a machine's hundreds of ideas
+would otherwise hide what the owner's few tries say.
+
 These are readings. Nothing here refuses or withholds a result, and the carried code's yes-or-no
 field is never read: only the three numbers are.
 """
@@ -32,6 +37,7 @@ from alpha_terminal.engine.state import note
 from alpha_validation.dsr import expected_max_sharpe, probabilistic_sharpe_ratio
 
 SUSPECT = "lookahead-suspected"
+HUNT = "hunt"
 TRIAL_NOTE = "lower bound: earlier ALPHA tests are not counted yet"
 # The options that change the strategy's returns. Monte Carlo draws, folds and the like do not.
 LOOK_OPTIONS = ("from", "to", "params", "commission_pct", "capital")
@@ -80,6 +86,20 @@ def _compared_market(market: str | None) -> str:
     return market_key(symbol, timeframe)
 
 
+def own_rows(rows: list[dict]) -> list[dict]:
+    """The rows of the owner's own tests, without those of the edge hunt."""
+    return [row for row in rows if row.get("kind") != HUNT]
+
+
+def _holds(row: dict, market: str) -> bool:
+    """Whether the row is a look at this market; the hunt reads daily bars of all its `symbols`."""
+    if _compared_market(row.get("market")) == market:
+        return True
+    if row.get("kind") != HUNT:
+        return False
+    return any(market_key(symbol, "1d") == market for symbol in row.get("symbols") or [])
+
+
 def earlier_looks(rows: list[dict], market: str, own_key: str) -> tuple[int, list[float], int]:
     """The earlier looks at this market: all their tries, the Sharpes of the clean ones, and the
     tries of the looks labelled look-ahead suspected (counted in the first, left out of the second).
@@ -89,7 +109,7 @@ def earlier_looks(rows: list[dict], market: str, own_key: str) -> tuple[int, lis
     sharpes: list[float] = []
     market, own_key = _compared_market(market), _compared(own_key)
     for row in rows:
-        if _compared_market(row.get("market")) != market or "error" in row.get("labels", []):
+        if not _holds(row, market) or "error" in row.get("labels", []):
             continue
         key = _compared(row.get("look_key"))
         if key == own_key or key in seen:
@@ -115,20 +135,45 @@ def _suspect_note(n: int) -> str:
     )
 
 
-def _read_against_tries(returns: np.ndarray, clean: list[float], tries: int) -> tuple:
-    """The readings against the best of all `tries`, whose spread is that of the clean Sharpes."""
+def _hunt_note(market: str, own: tuple[int, float | None], every: tuple[int, float | None]) -> str:
+    symbol = _compared_market(market).partition("|")[0]
+    group = "this group" if symbol.startswith("PANEL:") else f"a group that holds {symbol}"
+    ideas = every[0] - own[0]
+    own_luck, luck = ("not defined" if n is None else f"{n:.2f}" for _, n in (own, every))
+    return (
+        f"Against your own {own[0]} {'try' if own[0] == 1 else 'tries'} the luck number is "
+        f"{own_luck}. The edge hunt also tried {ideas} {'idea' if ideas == 1 else 'ideas'} on "
+        f"{group}; against all {every[0]} it is {luck}."
+    )
+
+
+def _read_against_tries(
+    returns: np.ndarray, clean: list[float], tries: int, whose: str
+) -> tuple[float, float, float] | tuple[None, None, None]:
+    """The readings against the best of all `tries`, whose spread is that of the clean Sharpes.
+
+    All three are None, with a note, when the returns have no Sharpe to read.
+    """
     sharpes = np.asarray(clean, dtype=float)
     # Equal Sharpes are found by their range: rounding of the mean can leave their variance above 0.
     spread_known = len(sharpes) >= 2 and np.ptp(sharpes) > 0
     variance = float(np.var(sharpes, ddof=1)) if spread_known else 0.0
     if tries > 1 and not spread_known:
         note(
-            f"The {tries} tries at this market could not be used in the deflated Sharpe, "
+            f"{whose} {tries} tries at this market could not be used in the deflated Sharpe, "
             "because their spread is not known."
         )
-    expected_max = expected_max_sharpe(variance, tries)
-    deflated = probabilistic_sharpe_ratio(returns, benchmark_sr=expected_max)
-    return deflated, probabilistic_sharpe_ratio(returns), expected_max
+    try:
+        expected_max = expected_max_sharpe(variance, tries)
+        deflated = probabilistic_sharpe_ratio(returns, benchmark_sr=expected_max)
+        found = deflated, probabilistic_sharpe_ratio(returns), expected_max
+        if not all(math.isfinite(v) for v in found):
+            # Returns equal but for rounding make the carried moments nan without raising.
+            raise DataError("the returns are too nearly equal to measure their shape")
+    except DataError as error:
+        note(f"Deflated Sharpe is not defined for this run ({error}); it is shown as not defined.")
+        return None, None, None
+    return found
 
 
 def trial_readings(
@@ -142,18 +187,19 @@ def trial_readings(
     earlier, sharpes, suspect = earlier_looks(rows, market, own_key)
     if suspect:
         note(_suspect_note(suspect))
-    try:
-        deflated, probable, expected_max = _read_against_tries(
-            returns, sharpes + own_sharpes, variants + earlier
-        )
-        if not all(math.isfinite(v) for v in (deflated, probable, expected_max)):
-            # Returns equal but for rounding make the carried moments nan without raising.
-            raise DataError("the returns are too nearly equal to measure their shape")
-    except DataError as error:
-        note(f"Deflated Sharpe is not defined for this run ({error}); it is shown as not defined.")
-        deflated = probable = expected_max = None
+    tries = variants + earlier
+    deflated, probable, expected_max = _read_against_tries(
+        returns, sharpes + own_sharpes, tries, "The"
+    )
+    own_earlier, sharpes, _ = earlier_looks(own_rows(rows), market, own_key)
+    own_tries, own_deflated = variants + own_earlier, deflated
+    if own_tries != tries:
+        own_deflated = _read_against_tries(returns, sharpes + own_sharpes, own_tries, "Your own")[0]
+        note(_hunt_note(market, (own_tries, own_deflated), (tries, deflated)))
     return {
-        "alphaTrialCount": variants + earlier,
+        "alphaOwnTrialCount": own_tries,
+        "alphaOwnDeflatedSharpe": own_deflated,
+        "alphaTrialCount": tries,
         "alphaTrialCountNote": TRIAL_NOTE,
         "alphaEarlierLooks": earlier,
         "alphaDeflatedSharpe": deflated,

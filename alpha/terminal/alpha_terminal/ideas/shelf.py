@@ -22,6 +22,7 @@ from pydantic import StringConstraints, ValidationError
 from alpha_terminal.ideas.library import Frozen, PageId, Record, library_ids
 from alpha_terminal.ideas.tried import IdeaNotesError, last_try, read_tried
 from alpha_terminal.paths import state_dir
+from alpha_terminal.text import fit
 
 EMPTY = "The shelf is empty. Run alpha-terminal add-shelf <folder>."
 MAX_CHARS = 2900
@@ -266,13 +267,13 @@ def _from_teacher(pages: Shelf, creator: Creator) -> tuple[list[Section], list[s
 def _list(pages: Sequence[Page], room: int) -> str:
     kinds = {Creator: "teacher", Study: "study", Record: "idea"}
     lines = [f"{kinds[type(page)]} | {page.id} | {crop(_title(page), 150)}" for page in pages]
-    shown = len(lines)
-    while True:
-        cut = len(lines) - shown
-        text = "\n".join([*lines[:shown], *([f"{cut} more pages are not shown."] if cut else [])])
-        if len(text) <= room or not shown:
-            return text
-        shown -= 1
+    return fit(
+        [],
+        lines,
+        [],
+        left_out=lambda count: f"{count} more pages are not shown." if count else "",
+        limit=room + 1,
+    )
 
 
 def shelf(name: str = "") -> str:

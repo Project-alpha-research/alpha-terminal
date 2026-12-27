@@ -38,7 +38,12 @@ FIXED_NOTES = [
     DAY_DEFINITION,
     "A panel reading: no order fills were simulated.",
 ]
-DEFLATED = ("alphaDeflatedSharpe", "alphaProbSharpePositive", "alphaExpectedMaxSharpe")
+DEFLATED = (
+    "alphaDeflatedSharpe",
+    "alphaProbSharpePositive",
+    "alphaExpectedMaxSharpe",
+    "alphaOwnDeflatedSharpe",
+)
 VERDICTS = ("passed", "failed", "supported", "rejected", "significant", "proven", "validated")
 
 
@@ -364,9 +369,9 @@ def test_23_no_day_with_enough_markets() -> None:
     assert (r["alphaPanelPeriods"], r["alphaPanelIcMean"], r["alphaPanelSharpe"]) == (0, 0, 0)
     assert r["alphaPanelSplitDate"] == ""
     assert "No day had enough markets, so no reading was made." in r["alphaNotes"]
-    assert [r[key] for key in DEFLATED] == [None, None, None]
+    assert [r[key] for key in DEFLATED] == [None] * 4
     (row,) = read_rows()
-    assert [row["readings"][key] for key in DEFLATED] == [None, None, None]
+    assert [row["readings"][key] for key in DEFLATED] == [None] * 4
     assert (row["variants"], row["variant_sharpes"]) == (1, [])
 
 

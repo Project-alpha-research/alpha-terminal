@@ -40,6 +40,8 @@ _FIXED_NOTES = (
     "the difference of two such figures.",
     DAY_DEFINITION,
     _NO_FILLS,
+    "The luck number reads the top third after costs less all markets, not the top third's own "
+    "return: a rising market is no skill.",
 )
 
 
@@ -113,6 +115,7 @@ def readings_of(
         "TopMinusAllPerYearPct": whole["spread_year"],
         "AllPerYearPct": whole["all_year"],
         "Sharpe": whole["sharpe"],
+        "SpreadSharpe": whole["spread_sharpe_year"],
         "SplitDate": "" if split is None else f"{split:%Y-%m-%d}",
         "LookaheadChecked": looked["checked"],
         "LookaheadFlags": looked["flags"],
