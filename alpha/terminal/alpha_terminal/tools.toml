@@ -356,6 +356,14 @@ prompt = "Run my last backtest again. What is its Sharpe range, and does the ran
 call = "alpha_terminal.engine.checks:sharpe_kit"
 
 [[tool]]
+id = "can-it-see"
+group = "Can I trust it?"
+name = "Long enough to see an edge"
+what = "Says how likely it is that a test was too short to notice a small edge."
+prompt = "Would I have noticed a small edge in my newest backtest? Print can_it_see(run) from alpha_terminal.can_it_see with its run number, and explain it in plain words."
+call = "alpha_terminal.can_it_see:can_it_see"
+
+[[tool]]
 id = "position-size"
 group = "Trade plan"
 name = "Position size"
