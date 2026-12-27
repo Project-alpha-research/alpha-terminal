@@ -14,6 +14,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+# Names in the RD-Agent gateway that stand beside the word "key" and are no key. Each is a whole
+# value, letter for letter: a looser shape, such as "words with _" or "after ==", could hide a key.
+PLAIN_NAMES = ("report_embedding_stats", "reasoning_effort", "ALPHA_GATEWAY_API_BASE")
 KINDS = {
     "a home folder": r"(?<![\w.-])/(?:Users|home)/[A-Za-z0-9_][\w.-]*",
     # The look-behind keeps words such as "risk-" out.
@@ -25,7 +28,7 @@ KINDS = {
     # A value with *, <, > or a brace is a marker or a template and not a key.
     "a value given to a key name": (
         r"(?i:KEY|TOKEN|SECRET|PASSWORD)[\"']?\]?\s*(?::[^=\"']{1,30})?[:=,]{1,2}\s*"
-        r"[\"'][^\s\"'*<>{}]{16,}[\"']"
+        rf"[\"'](?!(?:{'|'.join(PLAIN_NAMES)})[\"'])[^\s\"'*<>{{}}]{{16,}}[\"']"
         # Without quotes, as in an .env file: capital names only, and no call. In code, a small
         # name is given other names all the time.
         r"|(?:KEY|TOKEN|SECRET|PASSWORD)\s*[:=]\s*[\w+/.=-]{16,}+(?![(\[])"
@@ -65,6 +68,17 @@ VALUE = "a1B2" * 5
         (f'"api_key": "{VALUE}"', "a value given to a key name"),
         (f'API_KEY: str = "{VALUE}"', "a value given to a key name"),
         (f'monkeypatch.setenv("API_KEY", "{VALUE}")', "a value given to a key name"),
+        (f'if key == "{VALUE}":', "a value given to a key name"),
+        # A plain name hides only itself: not a longer value, and not a key on the same line.
+        *(
+            (line, "a value given to a key name")
+            for name in PLAIN_NAMES
+            for line in (
+                f'KEY = "{name}{VALUE}"',
+                f'KEY = "{VALUE}{name}"',
+                f'if key == "{name}": key = "{VALUE}"',
+            )
+        ),
     ],
 )
 def test_each_shape_is_found_on_its_line(line: str, kind: str) -> None:
@@ -80,6 +94,9 @@ def test_each_shape_is_found_on_its_line(line: str, kind: str) -> None:
         'KEY = "short"',
         "a risk-adjusted-return-of-the-year",
         "API_KEY = read_the_key_of_the_owner()",
+        'if key == "report_embedding_stats" and type(value) is not bool:',
+        'elif key == "reasoning_effort":',
+        'NAMES = ("ALPHA_GATEWAY_API_KEY", "ALPHA_GATEWAY_API_BASE")',
     ],
 )
 def test_ordinary_lines_are_no_hit(line: str) -> None:

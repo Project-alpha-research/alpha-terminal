@@ -140,7 +140,7 @@ def finished_calls() -> set[tuple[str, str]]:
     """The module and the name of each finished call; classes are left out."""
     calls = {
         (package.__name__, name)
-        for package in (setup_lab, context, kept, sizing, follow, notes)
+        for package in (setup_lab, context, kept, sizing, follow, notes, find)
         for name in package.__all__
         if not inspect.isclass(getattr(package, name))
     }
