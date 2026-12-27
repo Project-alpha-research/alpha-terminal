@@ -236,6 +236,33 @@ test('an old status, a failed job, a missing job and a full disk are marked', as
   assert.deepEqual(marked(edge), []);
 });
 
+test('each started job has one line, and only one that did not finish is marked', async () => {
+  const lines = async (started) => {
+    const it = await opened({ status: { ...STATUS, started } });
+    return [it.find('alpha-system').textContent, marked(it)];
+  };
+  const [bad, badMarks] = await lines({ scan: 'failed', backup: 'running' });
+  assert.deepEqual(badMarks, ['⚠ The scan you started did not finish. The reason is in scan.log.']);
+  assert.ok(bad.includes('The backup you started is running.'));
+  const [good, goodMarks] = await lines({ scan: 'done', backup: 'failed' });
+  assert.deepEqual(goodMarks, ['⚠ The backup you started did not finish. The reason is in backup.log.']);
+  assert.ok(good.includes('The scan you started is done.'));
+  assert.ok(!(await lines(undefined))[0].includes('you started'));
+});
+
+test('a scan or a backup older than 2 days, or not known, is marked', async () => {
+  const marks = async (more) => marked(await opened({ status: { ...STATUS, ...more } }));
+  // NOW is 2026-12-27 01:05 UTC.
+  assert.deepEqual(await marks({ last_backup: '2026-12-24T01:05:00Z' }), ['⚠ Last backup: 2026-12-24 01:05 UTC']);
+  assert.deepEqual(await marks({ last_backup: '2026-12-26T01:05:00Z' }), []);
+  assert.deepEqual(await marks({ last_backup: '2026-12-25T01:05:00Z' }), []);
+  // A day is as old as its end: the 25th is not yet 2 days old on the 27th, the 24th is.
+  assert.deepEqual(await marks({ last_scan_day: '2026-12-25' }), []);
+  assert.deepEqual(await marks({ last_scan_day: '2026-12-24' }), ['⚠ Last day scanned: 2026-12-24']);
+  assert.deepEqual(await marks({ last_scan_day: null, last_backup: undefined }),
+    ['⚠ Last day scanned: not known', '⚠ Last backup: not known']);
+});
+
 test('an empty status does not break the panel, and no status says so', async () => {
   const empty = await opened({ status: {} });
   assert.ok(marked(empty).join('\n').includes('does not say when it was written'));
