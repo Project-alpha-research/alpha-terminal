@@ -81,8 +81,8 @@ def _day(value: object) -> str:
 
 def _unknown(symbol: str) -> str:
     return (
-        f" The kind of market of {symbol} is not known, so it is counted as one that rests at "
-        "weekends, with 5 bars a week and 21 a month. Check the symbol."
+        f" The kind of market of {symbol} is not known, so a week is counted as 5 bars and a "
+        "month as 21. Check the symbol."
     )
 
 
@@ -229,7 +229,7 @@ def what_happened(n: int, text: str) -> str:
         note = next((row for row in journal().read()[0] if row["n"] == n), None)
         if note is None:
             raise _NoteError(f"there is no note {str(n)[:20]} that can be used; see notes().")
-        if note["type"] == "outcome":
+        if note["type"] in ("outcome", "score"):
             raise _NoteError(f"note {n} says what happened to note {note['note']}; name that one.")
         row = _store({"type": "outcome", "note": note["n"], "symbol": note["symbol"], "text": said})
         return f"Note {row['n']} is stored: what happened to note {n}, which stays as it was."

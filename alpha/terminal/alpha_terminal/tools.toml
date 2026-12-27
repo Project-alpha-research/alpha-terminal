@@ -663,9 +663,17 @@ call = "alpha_terminal.notes:catalyst"
 id = "my-notes"
 group = "Follow it"
 name = "My dated notes"
-what = "Lists your newest notes, each open, ended or answered, and says whether a line was changed or is missing."
+what = "Lists your newest notes, each open, ended, answered or scored, and says whether a line was changed or is missing."
 prompt = "Show my dated notes: print notes() from alpha_terminal.notes."
 call = "alpha_terminal.notes:notes"
+
+[[tool]]
+id = "my-score"
+group = "Follow it"
+name = "How good my calls were"
+what = "Shows how often your calls came true beside the chance you said and the market's usual chance, and what you took beside what you skipped."
+prompt = "How good are my calls? Print my_score() from alpha_terminal.notes."
+call = "alpha_terminal.notes:my_score"
 
 [[tool]]
 id = "what-happened"
