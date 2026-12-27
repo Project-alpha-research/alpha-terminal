@@ -3,8 +3,8 @@
 This is the one honest confirmation of an idea, so what was seen on a day is written down once, in
 an append-only journal (`alpha_terminal/journal.py`), and never corrected in place. It is paper
 only: no order is sent, and nothing here imports code that could send one. `replay.py` reruns a
-stored script, `book.py` starts, updates and ends a follow, `show.py` prints them, and `table.py`
-puts them on Home.
+stored script, `book.py` starts, updates and ends a follow, `show.py` prints them, `table.py`
+puts them on Home, and `losing.py` lays one out for the question why it loses.
 """
 
 from __future__ import annotations
