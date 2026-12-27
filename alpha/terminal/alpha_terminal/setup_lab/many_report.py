@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date
 from itertools import chain, zip_longest
 
+from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.report import (
     costs_line,
     day_text,
@@ -18,7 +19,6 @@ from alpha_terminal.setup_lab.report import (
     percent,
     skipped_text,
 )
-from alpha_terminal.setup_lab.study import lookahead_facts
 from alpha_terminal.text import MAX_TEXT, fit
 
 WIDE = "crypto-wide"  # the group that also holds the coins that left

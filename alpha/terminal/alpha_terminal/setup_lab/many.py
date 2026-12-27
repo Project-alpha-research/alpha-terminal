@@ -27,6 +27,7 @@ from alpha_terminal.research.coins import load_coin
 from alpha_terminal.research.crypto_wide import LEFT, MERGED_WORD, TRADING, WidePanel, wide_panel
 from alpha_terminal.setup_lab.blocks import DAY_SECONDS, block_days, mean_range
 from alpha_terminal.setup_lab.controls import sample_dates
+from alpha_terminal.setup_lab.facts import plain_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.many_report import GROUP_WORDS, WIDE, render_many
 from alpha_terminal.setup_lab.scan import (
@@ -44,7 +45,6 @@ from alpha_terminal.setup_lab.study import (
     forward_returns,
     generator,
     part,
-    plain_facts,
     record,
 )
 

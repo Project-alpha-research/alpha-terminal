@@ -30,6 +30,7 @@ from alpha_terminal.setup_lab.controls import (
     sample_dates,
     separate_matches,
 )
+from alpha_terminal.setup_lab.facts import horizon_facts, lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import render
 from alpha_terminal.text import Reading as SetupLabResult
@@ -182,8 +183,8 @@ def record(
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
-    markets, a setup trade, `when_it_works`, `compare_setup` and `event_days` send no `readings`:
-    they cannot be saved as an idea, so no page is drawn from them.
+    markets, a setup trade, `when_it_works`, `compare_setup`, `event_days` and `take_apart` send no
+    `readings`: they cannot be saved as an idea, so no page is drawn from them.
     """
     pct = data["commission_pct"]
     row = {
@@ -223,44 +224,24 @@ def record(
         )
 
 
-def plain_facts(row: dict, commission_pct: float) -> list[str]:
-    """The two plain facts about the figures of one horizon, where they hold."""
-    facts = []
-    if row["mean"] is not None and row["mean"] < 0:
-        facts.append(
-            "lost money, not after costs" if commission_pct == 0 else "lost money after costs"
-        )
-    if row["range"] is not None and row["range"][0] <= 0 <= row["range"][1]:
-        facts.append("cannot be told apart from random dates")
-    return facts
-
-
-def lookahead_facts(check: dict) -> list[str]:
-    """What `check_lookahead` saw, in sentences; none when it saw nothing."""
-    facts = [
-        f"Look-ahead suspected at bar {t}: the rule gave a different answer when later bars "
-        "were removed (a rule that reads the clock or random numbers does this too)."
-        for t in check["flags"]
-    ]
-    if check["errors"]:
-        facts.append(
-            f"Look-ahead check: the rule raised an error on {check['errors']} of "
-            f"{check['checked']} cut copies of the bars, so it was not checked there."
-        )
-    return facts
-
-
-def horizon_facts(data: dict) -> list[str]:
-    """The plain facts of each horizon."""
-    facts = []
-    for h, row in data["horizons"].items():
-        facts += [f"h={h}: {fact}" for fact in plain_facts(row, data["commission_pct"])]
-        if row["too_recent"]:
-            word = "match" if row["too_recent"] == 1 else "matches"
-            facts.append(f"{row['too_recent']} {word} too recent for h={h}")
-        if row["overlap"]:
-            facts.append(f"h={h}: matches overlap, so they are not independent")
-    return facts
+def read_market(
+    df: pd.DataFrame, symbol: str, warmup: int, commission_pct: float | None, seed: int
+) -> dict:
+    """What a result says of its bars and its cost, before any rule is read."""
+    with call("setup_lab") as state:
+        pct, source = cost_pct({"commission_pct": commission_pct})
+    return {
+        "symbol": symbol,
+        "bars_from": int(df["ts"].iloc[0]),
+        "bars_to": int(df["ts"].iloc[-1]),
+        "bar_count": len(df),
+        "bars_note": df.attrs.get("note", ""),
+        "commission_pct": pct,
+        "commission_from": source,
+        "warmup": warmup,
+        "seed": seed,
+        "notes": list(state.notes),
+    }
 
 
 def read_matches(
@@ -274,25 +255,13 @@ def read_matches(
 ) -> dict:
     """The separate matches from bar `first` on, the cost, and what the look-ahead check saw."""
     mask = answers(df, rule)
-    with call("setup_lab") as state:
-        pct, source = cost_pct({"commission_pct": commission_pct})
     true_bars = [int(p) for p in np.flatnonzero(mask) if p >= first]
     matches = separate_matches(true_bars)
-    ts = df["ts"].to_numpy(dtype=np.int64)
     return {
-        "symbol": symbol,
-        "bars_from": int(ts[0]),
-        "bars_to": int(ts[-1]),
-        "bar_count": len(df),
-        "bars_note": df.attrs.get("note", ""),
-        "commission_pct": pct,
-        "commission_from": source,
-        "warmup": warmup,
-        "seed": seed,
+        **read_market(df, symbol, warmup, commission_pct, seed),
         "match_days": len(true_bars),
         "match_bars": matches,
         "lookahead": check_lookahead(df, rule, mask, matches),
-        "notes": list(state.notes),
     }
 
 
