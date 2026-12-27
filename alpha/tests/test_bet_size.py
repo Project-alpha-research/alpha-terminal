@@ -12,11 +12,11 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import ledger_path, read_rows
-from alpha_terminal.engine.recorded import SURVIVORS, record_look
+from alpha_terminal.engine.recorded import SURVIVORS, load_run, record_look
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.sizing import bet_size
-from alpha_terminal.sizing.kelly import _during, growth_optimal, outcome
+from alpha_terminal.sizing.kelly import _during, _held, growth_optimal, outcome
 
 IN_TURN = [0.2, -0.1] * 10
 
@@ -288,3 +288,16 @@ def test_what_rounding_leaves_does_not_set_the_size_used() -> None:
     reading = bet_size(backtest(wide(60), script))
     assert (reading.data["trades"], reading.data["empty"]) == (3, 13)
     assert reading.data["rows"][0]["size"] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize("pct", [0.0, 0.1])
+def test_an_older_result_without_sizes_counts_the_same_trades(pct: float) -> None:
+    first = {"entry_i": 2, "exit_i": 20, "exit": 110.0, "qty": 400}
+    rest = [(4, 20, 95.0), (6, 8, 103.0), (22, 24, 102.0), (26, 28, 100.0)]
+    trades = [first, *({"entry_i": i, "exit_i": j, "exit": price} for i, j, price in rest)]
+    backtest(wide(30), trades, pct)
+    result = load_run(1).result
+    bare = [{k: v for k, v in t.items() if k != "qty"} for t in result["trades"]]
+    held, empty = _held({**result, "trades": bare}, pct / 100)
+    assert (len(held), empty) == (4, 1)
+    assert [t["entry_ts"] for t in held] == [t["entry_ts"] for t in _held(result, pct / 100)[0]]

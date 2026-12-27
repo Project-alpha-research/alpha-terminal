@@ -31,6 +31,7 @@ from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import curve_figures
 from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_history import load_long
+from alpha_terminal.reports.labels import READING_LABELS
 from alpha_terminal.reports.words import NOT_DEFINED, split_table
 from alpha_terminal.text import Reading, cut, day, table
 
@@ -187,11 +188,8 @@ def _doubts(window: pd.DataFrame, stats: Mapping) -> list[str]:
 
 
 def _income_lines(stats: Mapping) -> list[str]:
-    words = {
-        "alphaDividends": "Dividends received less paid",
-        "alphaCashInterest": "Interest on idle cash",
-    }
-    return [f"{said}: {stats[key]:,.2f} dollars." for key, said in words.items() if key in stats]
+    keys = ("alphaDividends", "alphaCashInterest")
+    return [f"{READING_LABELS[key]}: {stats[key]:,.2f} dollars." for key in keys if key in stats]
 
 
 def _record_words(stats: Mapping) -> str:

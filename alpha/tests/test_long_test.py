@@ -17,10 +17,12 @@ import pytest
 from alpha_terminal.engine import benchmarks
 from alpha_terminal.engine.accounting import account
 from alpha_terminal.engine.ledger import ledger_path, read_rows
+from alpha_terminal.engine.recorded import load_run, sizes_used
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.state import call
 from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_test import long_test
+from alpha_terminal.sizing import bet_size
 
 DAYS = pd.bdate_range("2020-01-01", periods=120)
 HOLD_ON = 'trades = [{"entry_i": 5, "exit_i": 110}]'
@@ -243,3 +245,44 @@ def test_random_dates_are_the_same_with_and_without_the_income(walk400: pd.DataF
     assert income["alphaHoldReturnPerYearPct"] > plain["alphaHoldReturnPerYearPct"]
     assert PRICES_SHARED not in " ".join(said)
     assert PRICES_SHARED in " ".join(also)
+
+
+def moving() -> np.ndarray:
+    return 100 * np.exp(np.cumsum(np.random.default_rng(3).normal(0, 0.02, len(DAYS))))
+
+
+@pytest.mark.parametrize(
+    "warm_up", ["", 'df["a"] = df["close"].rolling(20).mean()\ndf.dropna(inplace=True)\n']
+)
+def test_the_whole_account_is_a_size_of_one_with_interest(store, warm_up: str) -> None:
+    store(rate=50.0, prices=moving())
+    script = warm_up + 'trades = [{"entry_i": i, "exit_i": i + 4} for i in range(9, 90, 9)]'
+    found = long_test(script, "AAA", commission_pct=0.1)
+    assert found.data["interest"] > 5_000
+    assert sizes_used(load_run(1).result) == pytest.approx(np.ones(9), rel=1e-9)
+    used = bet_size(1).data["rows"][0]
+    assert (used["name"], used["size"]) == ("used", pytest.approx(1.0, rel=1e-9))
+
+
+def test_the_size_counts_interest_earned_beside_open_trades(store) -> None:
+    store(rate=36.0)  # 0.1% a day on the idle half
+    script = (
+        'trades = [{"entry_i": 0, "exit_i": 100, "exit": 101.0, "qty": 500}, '
+        '{"entry_i": 1, "exit_i": 101, "exit": 99.0, "qty": 100}]\n'
+        'df["high"], df["low"] = 102.0, 98.0'
+    )
+    long_test(script, "AAA", dividends=False, commission_pct=0)
+    # One night at 0.1% on the idle 50,000 stands beside the first trade when the second starts.
+    wanted = [0.5, 10_000 / 100_050]
+    assert sizes_used(load_run(1).result) == pytest.approx(wanted, rel=1e-9)
+
+
+def test_a_trade_that_held_nothing_is_not_counted_with_interest(store) -> None:
+    store(rate=50.0, prices=moving())
+    alone = 'trades = [{"entry_i": i, "exit_i": i + 6} for i in range(9, 90, 9)]'
+    beside = alone + '\ntrades += [{"entry_i": i + 2, "exit_i": i + 4} for i in range(9, 90, 9)]'
+    for script in (alone, beside):
+        long_test(script, "AAA", dividends=False, commission_pct=0)
+    first, second = bet_size(1), bet_size(2)
+    assert (second.data["trades"], second.data["empty"]) == (9, 9)
+    assert second.data["rows"] == first.data["rows"]

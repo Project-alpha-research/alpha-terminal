@@ -24,6 +24,7 @@ from lse_terminal.backtest.contract import Trade
 from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
+from alpha_terminal.engine.accounting import account
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.run_store import (
     RunStoreError,
@@ -145,9 +146,10 @@ def _why_not(row: Mapping) -> str:
 def sizes_used(result: Mapping) -> np.ndarray:
     """For each stored trade, the value of its position over the closed equity just before it.
 
-    1.0 is the whole account. The closed equity is the capital plus the profit of every trade that
-    had left by then, in the engine's order on one bar. The value comes from the profit in money
-    and in percent, so it is nan for a trade of exactly zero profit.
+    1.0 is the whole account. The closed equity is the capital, plus the profit of every trade that
+    had left by then, in the engine's order on one bar, plus the interest on idle cash earned by
+    then, which `with_interest` puts on each trade. The value comes from the profit in money and in
+    percent, so it is nan for a trade of exactly zero profit.
     """
     trades = result["trades"]
     entered = np.array([t["entry_ts"] for t in trades])
@@ -157,7 +159,7 @@ def sizes_used(result: Mapping) -> np.ndarray:
     for k, trade in enumerate(trades):
         opened = entered[k]
         gone = (left < opened) | ((left == opened) & (entered < opened))
-        closed = float(result["capital"]) + float(gains[gone].sum())
+        closed = float(result["capital"]) + float(gains[gone].sum()) + trade.get("interest", 0.0)
         if trade["pnl"] and trade["pnl_pct"] and closed > 0:
             sizes[k] = trade["pnl"] * 100.0 / trade["pnl_pct"] / closed
     return sizes
@@ -178,6 +180,47 @@ def _bars(row: Mapping) -> pd.DataFrame:
     return pd.read_csv(BytesIO(raw), float_precision="round_trip")
 
 
+def _stored_trade(trade: Mapping, ts: np.ndarray) -> Trade:
+    """A stored trade as the accounting takes it, on the bars with these times."""
+    fields = ("entry_ts", "exit_ts", "direction", "entry_price", "exit_price", "bars_held")
+    made = Trade(**{k: trade[k] for k in fields}, qty=trade["qty"] or 0.0, pnl=0.0, pnl_pct=0.0)
+    entry_i, exit_i = np.searchsorted(ts, [trade["entry_ts"], trade["exit_ts"]])
+    made._entry_i, made._exit_i = int(entry_i), int(exit_i)  # type: ignore[attr-defined]
+    return made
+
+
+def with_interest(row: Mapping, result: dict) -> dict:
+    """The stored result, with the interest on idle cash earned by each entry on its trade.
+
+    Interest belongs to no trade, and the result does not hold it by day. So the stored trades are
+    booked twice at their stored sizes, with the rate and without it: the two equity lines differ
+    by the interest alone. A run without such interest comes back as it is.
+    """
+    if not (row.get("readings") or {}).get("alphaCashInterest") or not result["ts"]:
+        return result
+    bars = _bars(row)
+    # A script may drop bars. The result names the bars it kept, all but the first of them, and
+    # none after the account was gone.
+    ts, known = bars["ts"], result["ts"]
+    first = ts[ts < known[0]].max()
+    bars = bars[ts.isin(known) | (ts == first) | (ts > known[-1])].reset_index(drop=True)
+    times = bars["ts"].to_numpy(dtype="int64")
+    side_rate = float((row.get("costs") or {}).get("pct") or 0.0) / 100
+
+    def line(frame: pd.DataFrame) -> np.ndarray:
+        trades = [_stored_trade(trade, times) for trade in result["trades"]]
+        booked = account(trades, frame, float(result["capital"]), side_rate)
+        return np.array([equity for _, equity in booked.equity_curve])
+
+    earned = line(bars) - line(bars.drop(columns="cash_rate"))
+    at = np.searchsorted(times, [trade["entry_ts"] for trade in result["trades"]])
+    trades = [
+        {**trade, "interest": float(earned[k])}
+        for trade, k in zip(result["trades"], at, strict=True)
+    ]
+    return {**result, "trades": trades}
+
+
 def load_run(run: int) -> Recorded:
     """The recorded backtest `run` (or a Monte Carlo's base run) with everything it used."""
     row = find_row(run)
@@ -185,7 +228,7 @@ def load_run(run: int) -> Recorded:
         raise RecordedError(reason)
     try:
         script = load_script(row["script_sha256"])
-        result = load_result(row["result_sha256"] or "")
+        result = with_interest(row, load_result(row["result_sha256"] or ""))
         side = {d["name"]: d["sha256"] for d in row["data"] if d["name"] != "candles"}
         for sha in side.values():
             load_data(sha)
