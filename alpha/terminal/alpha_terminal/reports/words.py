@@ -68,6 +68,8 @@ READING_LABELS: dict[str, str] = {
     "alphaTrialCountNote": "What the count of tests leaves out",
     "alphaEarlierLooks": "Earlier tests counted on this market",
     "alphaDeflatedSharpe": "Chance the Sharpe beats the best no-skill try",
+    "alphaOwnTrialCount": "Your own tests in that count, without the edge hunt",
+    "alphaOwnDeflatedSharpe": "Chance the Sharpe beats the best of your own no-skill tries",
     "alphaProbSharpePositive": "Chance the true Sharpe is above zero",
     "alphaExpectedMaxSharpe": "Best Sharpe expected from no-skill tries, per bar",
     "alphaSharpeLow": "Sharpe range, low end (95% block-bootstrap interval, a year)",
@@ -136,7 +138,12 @@ READING_LABELS: dict[str, str] = {
     "alphaDetail": "Details of the run",
     "alphaNotes": "Notes",
 }
-_PERCENT_OF_ONE = ("alphaDeflatedSharpe", "alphaProbSharpePositive", "alphaProbOverfit")
+_PERCENT_OF_ONE = (
+    "alphaDeflatedSharpe",
+    "alphaOwnDeflatedSharpe",
+    "alphaProbSharpePositive",
+    "alphaProbOverfit",
+)
 
 
 def format_value(key: str, value: object) -> str:

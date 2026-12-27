@@ -385,6 +385,8 @@ LABELLED = [
     "alphaMeanBlock",
     "alphaOosBars",
     "alphaOosSharpe",
+    "alphaOwnDeflatedSharpe",
+    "alphaOwnTrialCount",
     "alphaPboSplits",
     "alphaPermutationErrors",
     "alphaPermutationP",
