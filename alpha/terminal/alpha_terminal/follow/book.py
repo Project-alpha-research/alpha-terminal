@@ -54,7 +54,7 @@ def cost_words(pct: float) -> str:
     return f"commission {pct:.2f}% a side" if pct > 0 else "commission 0, not after costs"
 
 
-def _said(error: BaseException) -> str:
+def error_words(error: BaseException) -> str:
     plain = isinstance(error, RuntimeError | BacktestError)
     return str(error) if plain else f"{type(error).__name__}: {error}"
 
@@ -226,7 +226,7 @@ def follow(name: str, hold: int = 5, *, api: TerminalApi | None = None) -> str:
     try:
         return _start(name, hold, client)
     except PROBLEMS as error:
-        return f"Nothing is followed. {_said(error)}"
+        return f"Nothing is followed. {error_words(error)}"
     finally:
         if api is None:
             client.close()
@@ -302,7 +302,7 @@ def _update(api: TerminalApi, pacer: Pacer, plan: Mapping, written: Mapping[str,
             if day not in written
         }
     except PROBLEMS as error:
-        text = _said(error)
+        text = error_words(error)
         journal().add(lambda rows: _error_line(rows, follow_id, text))
         return [f'Follow of "{name}": no day was added. {text}']
     lines = journal().add(lambda rows: _new_lines(rows, follow_id, fresh, latest))

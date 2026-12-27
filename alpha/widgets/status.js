@@ -15,10 +15,12 @@ try {
 }
 // Home tables: our tables (alpha_*) and the last UTC day each one holds.
 // alpha_runs is left out: its rows are keyed by run number written as a day in 2000, so its
-// "Last UTC day" would be a date in 2000. alpha_bars_library is left out: it has its own line below.
+// "Last UTC day" would be a date in 2000. alpha_follows is left out for the same reason.
+// alpha_bars_library and alpha_repeat are left out: each has its own line below.
+const NOT_LISTED = ["alpha_runs", "alpha_follows", "alpha_bars_library", "alpha_repeat"];
 const tables = (await lse.mydata.list())
   .filter((d) => String(d.name).startsWith("alpha_"))
-  .filter((d) => d.name !== "alpha_runs" && d.name !== "alpha_bars_library")
+  .filter((d) => !NOT_LISTED.includes(d.name))
   .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 if (!tables.length) {
   ui.text("No Home tables yet. Run: alpha-terminal scan", { dim: true });
@@ -40,6 +42,27 @@ const held = library && library.rows.at(-1);
 if (held) {
   const count = alphaNum(held.markets, "count");
   ui.text("Bars library: " + count + " markets, to " + alphaDay(held.time), { dim: true, small: true });
+}
+// The scan repeats one recorded test a night (home/repeat.py); its `figure` code is a place in this list.
+const FIGURES = ["Sharpe", "net profit", "trades", "largest drawdown %", "profit factor"];
+const repeated = await alphaTable(lse, "alpha_repeat");
+const check = repeated && repeated.rows.at(-1);
+if (check) {
+  const said = "Repeat check: run " + check.run;
+  if (check.same === 1) {
+    ui.text(said + " gave the same figures", { dim: true, small: true });
+  } else if (check.same === 0) {
+    const shown = (v) => (v == null ? "not defined" : v.toFixed(check.digits));
+    const reason = check.version === check.stored_version
+      ? "The data or the engine changed."
+      : "The engine changed from version " + check.stored_version + " to " + check.version + ".";
+    const line = ui.text(said + " gave other figures (" + FIGURES[check.figure - 1] + " " + shown(check.now) +
+      ", stored " + shown(check.stored) + "). " + reason, { small: true });
+    // Their text takes no colour, so it is set on the element; "down" is their one warning colour.
+    line.style.color = ui.theme.down;
+  } else {
+    ui.text(said + " could not be repeated. The scan prints the reason.", { small: true });
+  }
 }
 ui.text(ALPHA_NO_EDGE, { small: true });
 ui.text(alphaFooter(universe ? alphaDay(universe.last) : ""), { dim: true, small: true });

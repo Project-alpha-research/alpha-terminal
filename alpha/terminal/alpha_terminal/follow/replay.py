@@ -34,6 +34,7 @@ from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import day as day_of
 
 PRICES = ["open", "high", "low", "close"]
+FOLLOW_AGAIN = "Unfollow the idea, then follow it again."
 # Put after the owner's rule text, so that the line numbers of an error are those of the rule. The
 # imports are there because a rule from the idea library uses `np` and `pd` without its own.
 SETUP_SCRIPT = """{rule}
@@ -114,17 +115,24 @@ def cleaned(plan: Mapping, raw: pd.DataFrame) -> pd.DataFrame:
     return bars.reset_index(drop=True)
 
 
-def _with_kept(bars: pd.DataFrame, sha: str) -> pd.DataFrame:
-    kept = pd.read_csv(BytesIO(load_data(sha)), float_precision="round_trip")
+def kept_bars(sha: str) -> pd.DataFrame:
+    """The bars a run or a follow stored, with every digit they had."""
+    return pd.read_csv(BytesIO(load_data(sha)), float_precision="round_trip")
+
+
+def with_kept(bars: pd.DataFrame, kept: pd.DataFrame, advice: str) -> pd.DataFrame:
+    """The bars with the kept days before their first one, brought to the scale of the bars.
+
+    `advice` ends the sentence of the error: what helps is not the same for a follow and a run.
+    """
     older = kept[kept["ts"] < bars["ts"].iloc[0]].copy()
     if older.empty:
         return bars
     shared = kept[kept["ts"].isin(bars["ts"])]
     if shared.empty:
         raise FollowError(
-            "The bars kept when the follow began and LSE's bars of today share no day, so the "
-            "older prices cannot be brought to today's scale. Unfollow the idea, then follow it "
-            "again."
+            "The stored bars and LSE's bars of today share no day, so the older prices cannot be "
+            f"brought to today's scale. {advice}"
         )
     now = bars.loc[bars["ts"] == shared["ts"].iloc[0], "close"].iloc[0]
     older[PRICES] *= now / shared["close"].iloc[0]
@@ -156,7 +164,7 @@ def replay(
     with call("follow") as state:
         bars = cleaned(plan, raw)
         if plan["bars_sha256"]:
-            bars = _with_kept(bars, plan["bars_sha256"])
+            bars = with_kept(bars, kept_bars(plan["bars_sha256"]), FOLLOW_AGAIN)
         if upto is not None:
             bars = bars[bars["ts"] <= pd.Timestamp(upto).timestamp()]
         frame = _with_flat_bar(bars, plan["asset_class"])
