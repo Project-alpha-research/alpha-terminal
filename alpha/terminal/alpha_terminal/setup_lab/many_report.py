@@ -17,8 +17,8 @@ from alpha_terminal.setup_lab.report import (
     skipped_text,
 )
 from alpha_terminal.setup_lab.study import lookahead_facts
+from alpha_terminal.text import MAX_TEXT, fit
 
-MANY_CHARS = 3000
 GROUP_WORDS = {"stock": "stocks", "etf": "ETFs", "crypto": "coins"}
 BLOCKS_NOTE = (
     "Rows on the same days are one event, so whole blocks of days are drawn again. "
@@ -85,14 +85,12 @@ def _lookahead_lines(checks: dict) -> list[tuple[str, str]]:
     return [line for line in chain(*zip_longest(*by_market)) if line]
 
 
-def _shown_lookahead(lines: list[tuple[str, str]], shown: int) -> list[str]:
-    said = [f"{symbol}: {fact}" for symbol, fact in lines[:shown]]
-    left = lines[shown:]
-    if left:
-        names = ", ".join(dict.fromkeys(symbol for symbol, _ in left))
-        words = "sentence is" if len(left) == 1 else "sentences are"
-        said.append(f"{len(left)} more look-ahead {words} left out, on: {names}.")
-    return said
+def _lookahead_left_out(left: list[tuple[str, str]]) -> str:
+    if not left:
+        return ""
+    names = ", ".join(dict.fromkeys(symbol for symbol, _ in left))
+    words = "sentence is" if len(left) == 1 else "sentences are"
+    return f"{len(left)} more look-ahead {words} left out, on: {names}."
 
 
 def _reading_lines(data: dict) -> list[str]:
@@ -150,25 +148,20 @@ def render_many(data: dict) -> str:
     if not data["markets"]:
         return _nothing_read(data)
     checks = _lookahead_lines(data["lookahead"])
+    said = [f"{symbol}: {fact}" for symbol, fact in checks]
 
-    def text(with_years: bool, shown: int) -> str:
+    def head(with_years: bool) -> list[str]:
         rows = [_group_lines(g, found, with_years) for g, found in data["groups"].items()]
-        return "\n".join(
-            [
-                *_head(data),
-                *chain(*rows),
-                *([] if with_years else [NO_YEARS]),
-                *_fact_lines(data["groups"]),
-                *_shown_lookahead(checks, shown),
-                *_tail(data),
-            ]
-        )
+        years = [] if with_years else [NO_YEARS]
+        return [*_head(data), *chain(*rows), *years, *_fact_lines(data["groups"])]
 
-    full = text(True, len(checks))
-    shown = len(checks)
-    while len(full) >= MANY_CHARS:
-        full = text(False, shown)
-        if shown <= 1:
-            break
-        shown -= 1
-    return full
+    full = "\n".join([*head(True), *said, *_tail(data)])
+    if len(full) < MAX_TEXT:
+        return full
+    # The first look-ahead sentence always stays, so it goes with the head.
+    return fit(
+        [*head(False), *said[:1]],
+        said[1:],
+        _tail(data),
+        left_out=lambda count: _lookahead_left_out(checks[len(checks) - count :]),
+    )

@@ -10,12 +10,12 @@ uses the same sentences (`alpha_terminal.reports.setup_page`).
 from __future__ import annotations
 
 from collections.abc import Mapping
-from datetime import UTC, datetime
 
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, RANDOM_DRAWS
+from alpha_terminal.text import MAX_TEXT, fit
+from alpha_terminal.text import day as day_text
 
 MAX_MARKETS = 25
-SCAN_CHARS = 3000
 RECORD_LINE_CHARS = 100  # room for the ledger line that `when_trades` adds
 DAYS_AND_SURVIVORS = "UTC days with extended hours; survivors only."
 # The questions of a slice in as few letters as keep it clear: 27 lines must fit in one answer.
@@ -25,10 +25,6 @@ SHORT_NAMES = {
     "gap at the open": "gap ",
     "bars since the last match": "last match ",
 }
-
-
-def day_text(ts: int) -> str:
-    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
 
 
 def percent(value: float | None) -> str:
@@ -212,14 +208,13 @@ def render_scan(data: dict) -> str:
     if data["run_id"]:
         tail.append(f"Recorded as run {data['run_id']}, a look at {read} markets.")
     shown = [_match_lines(match) for match in matches[:MAX_MARKETS]]
-    while True:
-        left = len(matches) - len(shown)
+
+    def left_out(count: int) -> str:
+        left = count + len(matches) - len(shown)
         words = "market matches and is" if left == 1 else "markets match and are"
-        more = [f"{left} more {words} not shown."] if left else []
-        text = "\n".join([*head, *shown, *more, *tail])
-        if len(text) < SCAN_CHARS or not shown:
-            return text
-        shown.pop()
+        return f"{left} more {words} not shown." if left else ""
+
+    return fit(head, shown, tail, left_out=left_out)
 
 
 def _slice_name(question: str, label: str) -> str:
@@ -348,4 +343,4 @@ def render_when_trades(data: dict) -> str:
     ]
     text = "\n".join(lines)
     # Thousands of trades make every cell wider. The space goes then, never a figure or a slice.
-    return text if len(text) < SCAN_CHARS - RECORD_LINE_CHARS else text.replace(" | ", "|")
+    return text if len(text) < MAX_TEXT - RECORD_LINE_CHARS else text.replace(" | ", "|")

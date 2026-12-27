@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from hashlib import sha256
 from io import BytesIO
 
@@ -37,6 +36,8 @@ from alpha_terminal.engine.runs_table import refresh_in_background
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.walkforward import returns_of, sharpe
+from alpha_terminal.text import Reading as Reading  # the calls that look at a run import it here
+from alpha_terminal.text import day
 
 RERUN_KINDS = ("run", "montecarlo")
 SURVIVORS = "Bars are UTC days; stock lists hold survivors only."
@@ -48,17 +49,6 @@ _DOUBTS = {
 
 class RecordedError(ValueError):
     """The run cannot be looked at; the message is a plain sentence that says what to do."""
-
-
-@dataclass(frozen=True)
-class Reading:
-    """What a call returns: `print` shows the text, `data` holds the figures behind it."""
-
-    text: str
-    data: dict
-
-    def __str__(self) -> str:
-        return self.text
 
 
 @dataclass(frozen=True)
@@ -108,7 +98,7 @@ class Recorded:
         ts = self.bars["ts"]
         cost = f"commission {self.cost_pct:.2f}% a side"
         line = (
-            f"Run {self.run}: {symbol} {frame}, {_day(ts.iloc[0])} to {_day(ts.iloc[-1])} "
+            f"Run {self.run}: {symbol} {frame}, {day(ts.iloc[0])} to {day(ts.iloc[-1])} "
             f"({len(ts):,} bars), {cost if self.cost_pct > 0 else 'not after costs'}."
         )
         return " ".join([line, *warnings_of(self.row)])
@@ -118,10 +108,6 @@ def warnings_of(row: Mapping) -> list[str]:
     """What a look must repeat: a doubt about the run is a doubt about everything read from it."""
     labels = row.get("labels") or []
     return [sentence for label, sentence in _DOUBTS.items() if label in labels]
-
-
-def _day(ts: float) -> str:
-    return datetime.fromtimestamp(int(ts), UTC).strftime("%Y-%m-%d")
 
 
 def find_row(run: int) -> dict:

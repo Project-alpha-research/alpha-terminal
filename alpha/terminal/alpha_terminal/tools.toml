@@ -492,6 +492,14 @@ prompt = "Would I have noticed a small edge in my newest backtest? Print can_it_
 call = "alpha_terminal.can_it_see:can_it_see"
 
 [[tool]]
+id = "real-costs"
+group = "Can I trust it?"
+name = "Real costs and late fills"
+what = "Books the trades of a run again at five cost rates, filled later, and with stop orders filled after a price gap."
+prompt = "What is left of my newest backtest if I act a day late and pay more? Print real_costs(run) from alpha_terminal.real_costs with its run number, and explain it in plain words."
+call = "alpha_terminal.real_costs:real_costs"
+
+[[tool]]
 id = "position-size"
 group = "Trade plan"
 name = "Position size"
@@ -562,6 +570,54 @@ name = "Reason for a run"
 what = "Writes down why you made a test, on the card of its idea."
 prompt = "Add my newest test to the card of its idea with the reason for it: use add_run from alpha_terminal.ideas.card. Ask me for the name and the reason."
 call = "alpha_terminal.ideas.card:add_run"
+
+[[tool]]
+id = "log-call"
+group = "Follow it"
+name = "Log a call"
+what = "Writes down a call on a market with a chance in percent, dated and never edited; it counts from the next daily bar."
+prompt = "Log my call: gold up in a month, 65%. Use my_call from alpha_terminal.notes, and say which market you chose."
+call = "alpha_terminal.notes:my_call"
+
+[[tool]]
+id = "skipped-signal"
+group = "Follow it"
+name = "Note a skipped signal"
+what = "Writes down a signal you saw and did not take, with your reason."
+prompt = "Note a signal I skipped: print the answer of skip from alpha_terminal.notes. Ask me for the symbol, the direction and the reason."
+call = "alpha_terminal.notes:skip"
+
+[[tool]]
+id = "taken-signal"
+group = "Follow it"
+name = "Note a taken signal"
+what = "Writes down a signal you took, with your reason; it is a note, and no order is sent."
+prompt = "Note a signal I took: print the answer of took from alpha_terminal.notes. Ask me for the symbol, the direction and the reason."
+call = "alpha_terminal.notes:took"
+
+[[tool]]
+id = "expected-event"
+group = "Follow it"
+name = "Note an expected event"
+what = "Writes down an event you expect as a rumour, a fact or a view, until when, and what would show it wrong."
+prompt = "Note an event I expect: print the answer of catalyst from alpha_terminal.notes. Ask me for the symbol, the event, its kind, the last day and what would show it wrong."
+call = "alpha_terminal.notes:catalyst"
+
+[[tool]]
+id = "my-notes"
+group = "Follow it"
+name = "My dated notes"
+what = "Lists your newest notes, each open, ended or answered, and says whether a line was changed or is missing."
+prompt = "Show my dated notes: print notes() from alpha_terminal.notes."
+call = "alpha_terminal.notes:notes"
+
+[[tool]]
+id = "what-happened"
+group = "Follow it"
+name = "What happened to a note"
+what = "Adds what happened to one of your notes as a new line; the note itself stays as it was."
+prompt = "Write down what happened to one of my notes: print the answer of what_happened from alpha_terminal.notes. Ask me for the number of the note and what happened."
+call = "alpha_terminal.notes:what_happened"
 
 [[tool]]
 id = "kept-values"
