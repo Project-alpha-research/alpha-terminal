@@ -252,6 +252,14 @@ prompt = "Write a card for this idea, then test it: use idea_card from alpha_ter
 call = "alpha_terminal.ideas.card:idea_card"
 
 [[tool]]
+id = "idea-source"
+group = "Test it"
+name = "Paper beside your version"
+what = "Puts a paper or a post beside your own version of the idea and names each difference."
+prompt = "Turn this paper into a test for my markets: use idea_source from alpha_terminal.ideas.origin."
+call = "alpha_terminal.ideas.origin:idea_source"
+
+[[tool]]
 id = "run-idea"
 group = "Test it"
 name = "Run a published idea"
@@ -586,6 +594,22 @@ name = "My idea cards"
 what = "Lists your idea cards: the name, the claim, the number of runs and the day of the last change of each."
 prompt = "List my idea cards: use cards from alpha_terminal.ideas.card."
 call = "alpha_terminal.ideas.card:cards"
+
+[[tool]]
+id = "idea-origins"
+group = "Follow it"
+name = "Where my ideas came from"
+what = "Lists each paper or post once, with the idea cards that rest on it and what became of its result."
+prompt = "Which of my ideas rest on the same paper? Use sources from alpha_terminal.ideas.origin."
+call = "alpha_terminal.ideas.origin:sources"
+
+[[tool]]
+id = "withdraw-source"
+group = "Follow it"
+name = "Withdraw a source"
+what = "Marks a paper or a post as retracted, deleted or corrected on every idea card that rests on it."
+prompt = "A paper behind my ideas was retracted: use withdraw_source from alpha_terminal.ideas.origin. Ask me which one and why."
+call = "alpha_terminal.ideas.origin:withdraw_source"
 
 [[tool]]
 id = "add-run"
