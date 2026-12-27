@@ -468,6 +468,14 @@ prompt = "Look harder at my last recorded plain backtest: print stress(run) from
 call = "alpha_terminal.stress:stress"
 
 [[tool]]
+id = "all-versions"
+group = "Can I trust it?"
+name = "All versions of a rule"
+what = "Shows every setting of a rule on one page, with the middle one and the equal average beside the best."
+prompt = "How much does my newest backtest depend on its settings? Print all_versions(run, grid) from alpha_terminal.versions with values around each setting, and explain it in plain words."
+call = "alpha_terminal.versions:all_versions"
+
+[[tool]]
 id = "ml-leaks"
 group = "Can I trust it?"
 name = "Leak check of the Machine Learning scripts"
@@ -530,6 +538,14 @@ name = "How much was the start day"
 what = "Starts a test on other days and cuts it into periods of 1, 3 and 5 years, to show how much the result depends on when it began."
 prompt = "How much of my newest backtest depends on when I started? Print luck_check(run) from alpha_terminal.luck with its run number, and explain it in plain words."
 call = "alpha_terminal.luck:luck_check"
+
+[[tool]]
+id = "trade-anatomy"
+group = "Can I trust it?"
+name = "How far each trade fell and rose"
+what = "Shows how far each trade of a test went against you and for you before it ended, and its result in R when the script gave a stop."
+prompt = "How far did the trades of my newest backtest go against me before they worked? Print trade_anatomy(run) from alpha_terminal.anatomy with its run number."
+call = "alpha_terminal.anatomy:trade_anatomy"
 
 [[tool]]
 id = "position-size"
@@ -743,7 +759,7 @@ call = "page:guide"
 id = "scan"
 group = "System"
 name = "Daily scan"
-what = "Reads the markets and writes the Home tables, the day's page and the report pages, and adds the new days of the ideas you follow; the Scan now button starts it."
+what = "Reads the markets and writes the Home tables, the day's page and the report pages, and adds the new days of the ideas you follow and repeats one recorded backtest to compare its figures; the Scan now button starts it."
 prompt = "When did the last scan write my Home tables, and which markets did it read? Read my tables alpha_universe and alpha_data_check."
 call = "alpha_terminal.home.scan:scan"
 

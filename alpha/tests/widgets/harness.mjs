@@ -71,8 +71,15 @@ const METHODS = ['candles', 'prices', 'instruments', 'chart', 'options.underlyin
   'macro.catalog', 'macro.series', 'calendar', 'screener', 'news', 'mydata.list', 'mydata.rows'];
 
 function makeUi(draws) {
-  const ui = { theme: {}, compact: (v) => String(v) };
-  for (const kind of DRAWS) ui[kind] = (...args) => { draws.push({ kind, args }); };
+  const ui = { theme: { up: 'the up colour', down: 'the down colour' }, compact: (v) => String(v) };
+  // Each helper returns its element, as theirs do; a test reads the style a widget sets on it.
+  for (const kind of DRAWS) {
+    ui[kind] = (...args) => {
+      const el = { style: {} };
+      draws.push({ kind, args, el });
+      return el;
+    };
+  }
   ui.row = (fn) => { draws.push({ kind: 'row', args: [] }); return fn(); };
   return ui;
 }
