@@ -30,6 +30,7 @@ from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.datastore import store_frame
 from alpha_terminal.engine.ledger import LedgerError, append_row, market_key, read_rows
+from alpha_terminal.engine.looks import not_recorded
 from alpha_terminal.engine.state import CallState, note
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.tested_runs import record_tested_run
@@ -307,11 +308,7 @@ def record(
             problem = failure
     if problem is not None:
         if answer is not None:
-            state.notes.insert(
-                0,
-                f"Not recorded; not in the try count. "
-                f"The run ledger could not be written: {problem}",
-            )
+            state.notes.insert(0, not_recorded(problem))
             shown = flat(answer)
             shown["alphaNotes"] = "; ".join(state.notes)
             shown["alphaRunId"] = 0
