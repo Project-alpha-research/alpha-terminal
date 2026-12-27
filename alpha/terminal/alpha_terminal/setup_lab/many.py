@@ -5,22 +5,31 @@ nothing. The matches are then pooled by class, never over all classes: stocks, E
 for different reasons, and 300 stocks would hide 6 coins. Many markets match on the same days, so
 the range comes from `blocks.py`, which draws days again and not rows. A market that cannot be used
 is counted and never stops the others. The whole call is one ledger row.
+
+The group "crypto-wide" reads coins from the owner's files, also those that left, because a setup on
+coins that still trade looks better than it was. Two extra readings stand beside it: the coins that
+still trade alone, and all coins with a total loss where a coin left before the horizon ended.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import partial
+from typing import Any
 
 import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.state import call
-from alpha_terminal.research.bars_store import index
+from alpha_terminal.research.bars_store import index, stored_bars
+from alpha_terminal.research.coins import load_coin
+from alpha_terminal.research.crypto_wide import LEFT, MERGED_WORD, TRADING, WidePanel, wide_panel
 from alpha_terminal.setup_lab.blocks import DAY_SECONDS, block_days, mean_range
 from alpha_terminal.setup_lab.controls import sample_dates
+from alpha_terminal.setup_lab.facts import plain_facts
 from alpha_terminal.setup_lab.load import SetupLabError
-from alpha_terminal.setup_lab.many_report import GROUP_WORDS, render_many
+from alpha_terminal.setup_lab.many_report import GROUP_WORDS, WIDE, render_many
 from alpha_terminal.setup_lab.scan import (
     EMPTY,
     SEED,
@@ -36,7 +45,6 @@ from alpha_terminal.setup_lab.study import (
     forward_returns,
     generator,
     part,
-    plain_facts,
     record,
 )
 
@@ -47,8 +55,11 @@ ROUNDING = 1e-12
 MONDAY = 3  # 1970-01-01 was a Thursday; so many days later, day 0 of a week is a Monday
 
 
-def markets_of(group: str) -> tuple[str, list[dict]]:
-    """The class the caller means, and the library's markets of it."""
+def markets_of(group: str, *also: str) -> tuple[str, list[dict]]:
+    """The class the caller means, and the library's markets of it.
+
+    `also` names the groups the caller reads from elsewhere, for the sentence of the error.
+    """
     held = index()
     asked = str(group).strip().lower()
     classes = {words.lower(): name for name, words in GROUP_WORDS.items()} | {"coin": "crypto"}
@@ -57,9 +68,10 @@ def markets_of(group: str) -> tuple[str, list[dict]]:
         return asked, held
     chosen = [row for row in held if row.get("asset_class") == asked]
     if not chosen:
+        known = ["all", *(GROUP_WORDS.get(c, c) for c in _classes(held)), *also]
         raise SetupLabError(
             f"The bars library holds no markets of the group {group!r}. "
-            f"Ask for one of: all, {', '.join(GROUP_WORDS.get(c, c) for c in _classes(held))}."
+            f"Ask for one of: {', '.join(known)}."
         )
     return asked, chosen
 
@@ -71,25 +83,50 @@ def _classes(rows: list[dict]) -> list[str]:
     return sorted(found, key=lambda c: (order.index(c) if c in order else len(order), c))
 
 
-def _market(read: MarketRead, warmup: int, horizons: Sequence[int], pct: float) -> dict:
-    """One market: what each complete match returned, and the mean of its own random dates."""
+def _figures(read: MarketRead, eligible: tuple[Any, Any], horizon: int) -> dict:
+    """What each complete match returned, and the mean of the market's own random dates."""
     ts = read.df["ts"].to_numpy(dtype=np.int64)
-    figures = {}
+    complete, own = complete_returns(read.matches, eligible)
+    random_mean = None
+    if len(complete):
+        positions, returns = eligible
+        rng = generator(f"{read.symbol}|{horizon}|{SEED}")
+        picked = sample_dates(positions, len(complete), rng, MARKET_DRAWS)
+        random_mean = float(returns[picked - positions[0]].mean())
+    return {
+        "match_ts": ts[complete].tolist(),
+        "entry_ts": ts[complete + 1].tolist(),
+        "returns": own.tolist(),
+        "random_mean": random_mean,
+    }
+
+
+def _total_loss(
+    read: MarketRead, eligible: tuple[Any, Any], horizon: int, pct: float
+) -> tuple[dict, int]:
+    """The same figures when a horizon that passes the last bar loses all; how many matches do.
+
+    The random dates lose all in the same way, or the difference would compare two exits.
+    """
+    positions, returns = eligible
+    past_end = positions + horizon >= len(read.df)
+    worst = np.where(past_end, -1 - 2 * pct / 100, returns)
+    hit = int(np.isin(read.matches, positions[past_end]).sum())
+    return _figures(read, (positions, worst), horizon), hit
+
+
+def _market(
+    read: MarketRead, warmup: int, horizons: Sequence[int], pct: float, state: str = ""
+) -> dict:
+    """One market at each horizon. `state` is that of a coin in the wide group."""
+    ts = read.df["ts"].to_numpy(dtype=np.int64)
+    figures, harsh, past_end = {}, {}, {}
     for h in horizons:
-        eligible = forward_returns(read.df, warmup, h, pct)
-        complete, own = complete_returns(read.matches, eligible, len(ts), h)
-        random_mean = None
-        if len(complete):
-            positions, returns = eligible
-            rng = generator(f"{read.symbol}|{h}|{SEED}")
-            picked = sample_dates(positions, len(complete), rng, MARKET_DRAWS)
-            random_mean = float(returns[picked - positions[0]].mean())
-        figures[h] = {
-            "match_ts": ts[complete].tolist(),
-            "entry_ts": ts[complete + 1].tolist(),
-            "returns": own.tolist(),
-            "random_mean": random_mean,
-        }
+        eligible = forward_returns(read.df, warmup, h, pct, ended=state in (LEFT, MERGED_WORD))
+        figures[h] = harsh[h] = _figures(read, eligible, h)
+        past_end[h] = 0
+        if state == LEFT:
+            harsh[h], past_end[h] = _total_loss(read, eligible, h, pct)
     return {
         "symbol": read.symbol,
         "asset_class": read.asset_class,
@@ -97,6 +134,7 @@ def _market(read: MarketRead, warmup: int, horizons: Sequence[int], pct: float) 
         "bars_to": int(ts[-1]),
         "match_bars": read.matches,
         "horizons": figures,
+        **({"state": state, "total_loss": harsh, "past_end": past_end} if state else {}),
     }
 
 
@@ -147,6 +185,28 @@ def _group(markets: list[dict], group: str, horizons: Sequence[int], pct: float)
     }
 
 
+def _sides(markets: list[dict], group: str, horizons: Sequence[int]) -> dict:
+    """The two readings beside all coins: those that still trade, and all with a total loss."""
+    trading = [m for m in markets if m["state"] == TRADING]
+    harsh = [m | {"horizons": m["total_loss"]} for m in markets]
+    return {
+        h: {
+            "trading": _pooled(trading, h, group)[0],
+            "total_loss": _pooled(harsh, h, group)[0],
+            "past_end": sum(m["past_end"][h] for m in markets),
+        }
+        for h in horizons
+    }
+
+
+def _coin_rows(panel: WidePanel) -> list[dict]:
+    """The coins of the files in the shape of the library's own rows."""
+    return [
+        {"symbol": name, "asset_class": "crypto", "last": f"{coin.last:%Y-%m-%d}"}
+        for name, coin in panel.coins.items()
+    ]
+
+
 def setup_many(
     rule: Rule,
     group: str = "all",
@@ -161,15 +221,18 @@ def setup_many(
 
     For the question "Does this setup work on other markets too?". `rule(df)` and `warmup` are
     those of `setup_lab`; `group` is "all", "stocks", "ETFs", "coins" or another class the library
-    holds. Give `run_python` a timeout of 600: the reading stops by itself after `seconds`, and the
-    answer then says how many markets are left.
+    holds. "crypto-wide" reads coins from files on this computer, also those that left Binance.
+    Give `run_python` a timeout of 600: the reading stops by itself after `seconds`, and the answer
+    then says how many markets are left.
     """
     horizons = tuple(dict.fromkeys(horizons))
     if warmup < 0 or not horizons or any(h < 1 for h in horizons):
         raise SetupLabError(
             "warmup must be 0 or more, and horizons one or more numbers of 1 or more."
         )
-    group, held = markets_of(group)
+    panel = wide_panel() if str(group).strip().lower() == WIDE else None
+    group, held = (WIDE, _coin_rows(panel)) if panel else markets_of(group, WIDE)
+    load = partial(load_coin, panel=panel) if panel else stored_bars
     if not held:
         return SetupLabResult(text=EMPTY, data={"markets": 0, "groups": {}})
     with call("setup_many") as state:
@@ -178,12 +241,13 @@ def setup_many(
     most: dict[str, list[MarketRead]] = {}
 
     def use(read: MarketRead) -> None:
-        markets.append(_market(read, warmup, horizons, pct))
+        state = panel.coins[read.symbol].state if panel else ""
+        markets.append(_market(read, warmup, horizons, pct, state))
         ranked = [*most.get(read.asset_class, []), read]
         ranked.sort(key=lambda r: -len(r.matches))
         most[read.asset_class] = ranked[:CHECKED_MARKETS]
 
-    data = read_library(held, rule, warmup, use, seconds)
+    data = read_library(held, rule, warmup, use, seconds, load)
     settings = [group, list(horizons), warmup, pct]
     key = library_look_key("setup_many", settings, data.pop("looks"))
     groups = _classes(markets)
@@ -196,7 +260,7 @@ def setup_many(
         "seed": SEED,
         "commission_pct": pct,
         "commission_from": source,
-        "last_day": max(row["last"] for row in index()),
+        "last_day": max(row["last"] for row in (held if panel else index())),
         "notes": list(state.notes),
         "groups": {
             g: _group([m for m in markets if m["asset_class"] == g], g, horizons, pct)
@@ -210,6 +274,8 @@ def setup_many(
         },
         "per_market": markets,
     }
+    if panel and markets:
+        data["groups"]["crypto"]["sides"] = _sides(markets, "crypto", horizons)
     if markets:  # with no market read nothing was tried
         options = {"group": group, "name": name, "horizons": list(horizons)}
         data["tries"] = len(markets) * len(horizons)
