@@ -214,6 +214,50 @@ def test_a_market_that_left_the_list_is_read_once_in_seven_days(terminal: Record
     assert [row["symbol"] for row in listed()] == ["STAY"]
 
 
+def test_a_damaged_index_loses_no_market_that_left_the_list(
+    terminal: Recorder, state: Path
+) -> None:
+    terminal.candles = lambda _symbol: daily(DAY_1)
+    terminal.refresh([STAY, GONE], DAY_1)
+    today = due_day("GONE", DAY_1, 7) + timedelta(days=1)  # not the day on which GONE is asked
+    terminal.refresh([STAY], today - timedelta(days=1))
+    before = row_of("GONE")
+    (state / "bars" / "index.json").write_text("{")
+    terminal.read()
+
+    summary = terminal.refresh([STAY], today)
+
+    assert summary.index_damaged
+    assert terminal.read() == ["STAY"]
+    assert row_of("GONE") == before | {"refreshed_at": ""}
+    assert [row["symbol"] for row in listed()] == ["STAY"]
+    assert {market.symbol for market in load_panel(min_days=1).markets} == {"STAY", "GONE"}
+
+
+def test_a_damaged_index_and_copy_do_not_stop_the_refresh(terminal: Recorder, state: Path) -> None:
+    terminal.candles = lambda _symbol: daily(DAY_1)
+    terminal.refresh([STAY], DAY_1)
+    for name in ("index.json", "index-copy.json"):
+        (state / "bars" / name).write_text("{")
+
+    assert terminal.refresh([STAY], DAY_1).written == ("STAY",)
+    assert [row["symbol"] for row in index()] == ["STAY"]
+
+
+def test_a_failed_screener_with_a_damaged_index_keeps_the_newest_list(
+    terminal: Recorder, state: Path
+) -> None:
+    terminal.candles = lambda _symbol: daily(DAY_1)
+    terminal.refresh([STAY, GONE], DAY_1)
+    terminal.refresh([STAY], DAY_1 + timedelta(days=1))
+    (state / "bars" / "index.json").write_text("{")
+    terminal.screener = 502
+
+    markets, _ = research_markets(terminal.api, [])
+
+    assert [m for m in markets if m.asset_class == "stock"] == [STAY]
+
+
 @pytest.mark.parametrize(("age", "ended"), [(9, False), (10, False), (11, True)])
 def test_a_newest_bar_more_than_ten_days_old_ends_a_market(
     terminal: Recorder, state: Path, age: int, ended: bool

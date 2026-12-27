@@ -18,8 +18,7 @@ import filelock
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal import paths
-from alpha_terminal.engine import ledger
+from alpha_terminal import files, paths
 from alpha_terminal.engine.ledger import LedgerError, append_row, ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from fastapi.testclient import TestClient
@@ -408,8 +407,8 @@ def test_each_kind_of_damage_names_its_line(text: str, reason: str, state: Path)
 
 
 def test_a_lock_that_stays_held_is_reported(monkeypatch: pytest.MonkeyPatch, state: Path) -> None:
-    monkeypatch.setattr(ledger, "LOCK_TIMEOUT", 0.2)
+    monkeypatch.setattr(files, "LOCK_TIMEOUT", 0.2)
     ledger_path().parent.mkdir(parents=True)
-    held = "held by another program for more than 30 seconds"
+    held = "held by another program for more than 0.2 seconds"
     with filelock.FileLock(str(ledger_path()) + ".lock"), pytest.raises(LedgerError, match=held):
         append_row({})

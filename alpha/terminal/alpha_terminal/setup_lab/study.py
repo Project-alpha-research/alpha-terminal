@@ -16,7 +16,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from pandas.errors import DataError, IndexingError, InvalidIndexError, SpecificationError
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 from alpha_terminal.engine.clean import dividend_note
@@ -24,6 +23,7 @@ from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.ledger import LedgerError, append_row, market_key
 from alpha_terminal.engine.state import call
+from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.setup_lab.controls import (
     RANDOM_DRAWS,
     eligible_returns,
@@ -34,23 +34,6 @@ from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import render
 
 CUTS = 8
-# What a rule written by hand can raise. An interrupt or an exit is not in it and stops the scan.
-# The last four are pandas' own: they derive from Exception alone, so no built-in kind covers them.
-RULE_ERRORS = (
-    ArithmeticError,
-    AssertionError,
-    AttributeError,
-    ImportError,
-    LookupError,
-    NameError,
-    RuntimeError,
-    TypeError,
-    ValueError,
-    DataError,
-    IndexingError,
-    InvalidIndexError,
-    SpecificationError,
-)
 Rule = Callable[[pd.DataFrame], Any]
 
 
@@ -147,7 +130,8 @@ def horizon_figures(
     picked = sample_dates(positions, n, rng, RANDOM_DRAWS)
     random_means = returns[picked - positions[0]].mean(axis=1)
     event_means = own[rng.integers(0, n, (RANDOM_DRAWS, n))].mean(axis=1)
-    low, high = np.percentile(event_means - random_means, [2.5, 97.5])
+    # Less the average of all draws, as `diff` is: one draw's own noise would widen the range.
+    low, high = np.percentile(event_means - random_means.mean(), [2.5, 97.5])
     row.update(
         mean=float(own.mean()),
         median=float(np.median(own)),
@@ -195,8 +179,8 @@ def record(
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
-    markets, a setup trade and `when_it_works` send no `readings`: they cannot be saved as an idea,
-    so no page is drawn from them.
+    markets, a setup trade, `when_it_works` and `compare_setup` send no `readings`: they cannot be
+    saved as an idea, so no page is drawn from them.
     """
     pct = data["commission_pct"]
     row = {
@@ -263,7 +247,7 @@ def lookahead_facts(check: dict) -> list[str]:
     return facts
 
 
-def _horizon_facts(data: dict) -> list[str]:
+def horizon_facts(data: dict) -> list[str]:
     """The plain facts of each horizon."""
     facts = []
     for h, row in data["horizons"].items():
@@ -309,6 +293,45 @@ def read_matches(
     }
 
 
+@dataclass(frozen=True)
+class OneHorizon:
+    """One rule read at one horizon: what `when_it_works` and `compare_setup` both start from."""
+
+    usable: tuple[Any, Any]  # the positions and returns of every bar with a complete horizon
+    complete: np.ndarray  # the matches with a complete horizon
+    own: np.ndarray  # what each of them returned
+    facts: dict  # the part of the result's data that both share
+
+
+def read_one_horizon(
+    df: pd.DataFrame,
+    rule: Rule,
+    *,
+    symbol: str,
+    warmup: int,
+    horizon: int,
+    commission_pct: float | None,
+    seed: int,
+    purpose: str,
+) -> OneHorizon | str:
+    """Read the setup, or say in one sentence why there is nothing to `purpose`."""
+    if warmup < 0 or horizon < 1:
+        raise SetupLabError("warmup must be 0 or more and horizon 1 or more.")
+    if len(df) <= warmup + horizon:
+        return (
+            f"{symbol} has {len(df)} bars, too few for a warmup of {warmup} "
+            f"and {horizon} bars after a match."
+        )
+    facts = read_matches(df, rule, symbol, warmup, warmup, commission_pct, seed)
+    usable = forward_returns(df, warmup, horizon, facts["commission_pct"])
+    if not facts["match_bars"]:
+        return f"The rule matched no bar of {symbol}, so there is nothing to {purpose}."
+    complete, own = complete_returns(facts["match_bars"], usable, len(df), horizon)
+    if not len(complete):
+        return f"No match of {symbol} has {horizon} bars after it yet."
+    return OneHorizon(usable, complete, own, facts | {"horizon": horizon})
+
+
 def setup_lab(
     df: pd.DataFrame,
     rule: Rule,
@@ -334,7 +357,7 @@ def setup_lab(
         h: horizon_figures(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}") for h in horizons
     }
     _, flagged = data_flags(df, _spans(ts, matches, horizons))
-    data["notes"] += [*flagged, *_horizon_facts(data), *lookahead_facts(data["lookahead"])]
+    data["notes"] += [*flagged, *horizon_facts(data), *lookahead_facts(data["lookahead"])]
     if sentence := dividend_note(symbol, df):
         data["notes"].append(sentence)
     key = look_key(df, [symbol, matches, list(horizons), data["commission_pct"], warmup, seed])

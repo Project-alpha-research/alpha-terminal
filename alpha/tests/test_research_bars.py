@@ -217,7 +217,7 @@ def test_a_write_that_fails_leaves_the_old_files(state: Path, monkeypatch) -> No
         fill(today=NEXT_DAY)
 
     assert {name: (folder / name).read_bytes() for name in before} == before
-    assert not list(folder.glob(".copy-*"))
+    assert not list(folder.glob("*.tmp"))
 
 
 def test_a_market_refreshed_today_is_not_fetched_again(state: Path) -> None:
@@ -377,6 +377,7 @@ def test_a_scan_fills_the_library_and_leaves_home_as_it_was(http: TestClient, st
 def in_process(http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     api, _ = terminal(Everything(), real=http)
     monkeypatch.setattr(cli, "TerminalApi", lambda *a, **k: api)
+    monkeypatch.setattr(api, "close", lambda: None)  # one test runs the command twice
 
     class Frozen(datetime):
         @classmethod
@@ -395,12 +396,34 @@ def test_the_command_says_what_the_library_holds(in_process: None, capsys) -> No
     assert "The screener gave no list (" in out
 
 
-def test_the_command_says_plainly_when_the_index_is_damaged(
+def test_the_command_writes_a_damaged_index_again_and_says_so(
     in_process: None, state: Path, capsys
 ) -> None:
-    (state / "bars").mkdir(parents=True)
-    (state / "bars" / "index.json").write_text("not json")
+    note = "The bars index was damaged and was written again."
+    assert main(["scan"]) == 0
+    assert note not in capsys.readouterr().out
+    whole = (state / "bars" / "index.json").read_bytes()
+    (state / "bars" / "index.json").write_bytes(whole[: len(whole) // 2])
+    with pytest.raises(BarsStoreError, match="The bars library index cannot be read"):
+        load_panel()
 
-    assert main(["scan"]) == 1
+    assert main(["scan"]) == 0
 
-    assert "The bars library index cannot be read" in capsys.readouterr().err
+    assert capsys.readouterr().out.count(note) == 1
+    assert (state / "bars" / "index.json").read_bytes() == whole
+
+
+def test_the_command_says_one_sentence_when_the_state_folder_cannot_be_written(
+    in_process: None, state: Path, capsys
+) -> None:
+    state.mkdir()
+    state.chmod(0o500)
+    try:
+        assert main(["scan"]) == 1
+    finally:
+        state.chmod(0o700)
+
+    err = capsys.readouterr().err
+    assert err.startswith("ALPHA could not read or write a file: [Errno 13] Permission denied")
+    assert err.endswith("Check the free disk space, then run the command again.\n")
+    assert err.count("\n") == 1

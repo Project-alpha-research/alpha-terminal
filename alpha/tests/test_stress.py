@@ -16,7 +16,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.engine import ledger, run_store
+from alpha_terminal import files
+from alpha_terminal.engine import run_store
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
@@ -361,7 +362,7 @@ def test_the_text_is_short_and_grades_nothing(
     bars = run_store.load_data(read_rows()[0]["data"][0]["sha256"]).decode().split("\n")
     cells = [float(cell) for cell in bars[1].split(",")]
     number = run(script.replace("{ratio!r}", repr(cells[1] / cells[4])), **FREE)
-    monkeypatch.setattr(ledger, "LOCK_TIMEOUT", 0)
+    monkeypatch.setattr(files, "LOCK_TIMEOUT", 0)
     ledger_path().chmod(0o444)
     capsys.readouterr()  # what the script printed in the run itself
     text = stress(number)

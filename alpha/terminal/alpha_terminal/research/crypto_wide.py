@@ -18,11 +18,10 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
-from io import BytesIO
 
 import pandas as pd
 
-from alpha_terminal.engine.datastore import _write_atomically
+from alpha_terminal.files import write_whole
 from alpha_terminal.home.universe import Market
 from alpha_terminal.local_data import LocalDataError, data_dir
 from alpha_terminal.paths import state_dir
@@ -137,9 +136,7 @@ def join_names(bars: pd.DataFrame, links: Mapping[str, str]) -> pd.DataFrame:
 def _joined() -> pd.DataFrame:
     path = state_dir() / "bars" / JOINED
     if not path.exists():
-        made = BytesIO()
-        join_names(_monthly_files(), _links()).to_parquet(made, index=False)
-        _write_atomically(path.parent, path, made.getvalue())
+        write_whole(path, join_names(_monthly_files(), _links()).to_parquet(index=False))
     try:
         return pd.read_parquet(path)
     except (OSError, ValueError):

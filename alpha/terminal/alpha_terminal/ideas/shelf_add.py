@@ -14,7 +14,7 @@ import subprocess
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
-from alpha_terminal.engine.datastore import _write_atomically
+from alpha_terminal.files import write_whole
 from alpha_terminal.ideas.library import Record, library_page
 from alpha_terminal.ideas.shelf import (
     EMPTY,
@@ -117,8 +117,7 @@ def add_shelf(api: TerminalApi, source: Path, *, refresh: bool = False) -> str:
         for kind, group in pages.by_kind().items():
             for page in group:
                 name = f"{page.id}.toml"
-                folder = shelf_dir() / kind
-                _write_atomically(folder, folder / name, (source / kind / name).read_bytes())
+                write_whole(shelf_dir() / kind / name, (source / kind / name).read_bytes())
     except OSError as error:
         raise ShelfError(f"The pages could not be copied to {shelf_dir()}: {error}.") from None
     for kind, group in pages.by_kind().items():

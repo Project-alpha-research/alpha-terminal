@@ -12,12 +12,11 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
-import os
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from alpha_terminal.files import write_whole
 from alpha_terminal.home.board import HOME_BOARD_ID, board_hash, build_board
 from alpha_terminal.paths import state_dir
 from alpha_terminal.terminal_api import TerminalApi
@@ -60,16 +59,8 @@ def _recorded_hash(state: Path) -> str | None:
 
 
 def _write_record(state: Path, new_hash: str) -> None:
-    state.mkdir(parents=True, exist_ok=True)
     record = {"board_hash": new_hash, "seeded_at": dt.datetime.now(dt.UTC).isoformat()}
-    fd, tmp = tempfile.mkstemp(dir=state, prefix=".home-seed-", suffix=".json")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(record, fh, indent=2)
-        os.replace(tmp, state / RECORD_FILE)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    write_whole(state / RECORD_FILE, json.dumps(record, indent=2).encode())
 
 
 def _place(doc: object, board: dict, forced: bool, recorded: str | None) -> tuple[Action, object]:

@@ -18,10 +18,11 @@ import alpha_terminal
 import lse_terminal
 import pytest
 from alpha_terminal import context, kept, setup_lab, sizing
-from alpha_terminal.alpha_panel import ToolsError, load_tools, tool_lines
+from alpha_terminal.alpha_panel import ToolsError, load_tools, tool_lines, write_guards
 from alpha_terminal.cli import main
 from alpha_terminal.ideas import card, find, saved
 from alpha_terminal.launcher import build_app
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 STATIC = Path(lse_terminal.__file__).parent / "ui" / "static"
@@ -308,6 +309,39 @@ def test_scan_and_backup_each_start_once(client: TestClient, ops, tmp_path: Path
     wait_for(lambda: len(ops()) == 3)
 
 
+def test_the_status_says_how_a_started_job_ended(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, program = tmp_path / "status.json", tmp_path / "ops"
+    path.write_text('{"version": "a"}')
+    monkeypatch.setenv("ALPHA_SYSTEM_STATUS", str(path))
+    # The scan ends when `go` exists, with the exit code in it; the backup ends at once.
+    program.write_text(
+        f'#!/bin/sh\n[ "$1" = backup ] && exit 0\nn=0\n'
+        f'while [ ! -s "{tmp_path}/go" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done\n'
+        f'exit "$(cat "{tmp_path}/go")"\n'
+    )
+    program.chmod(0o755)
+    monkeypatch.setenv("ALPHA_OPS", str(program))
+
+    def answer() -> dict:
+        return client.get("/api/alpha/system").json()
+
+    assert answer() == {"version": "a"}
+    for action in ("scan", "backup"):
+        assert client.post(RUN, json={"action": action}, headers=OWN_PAGE).status_code == 200
+    wait_for(lambda: answer()["started"]["backup"] != "running")
+    assert answer() == {"version": "a", "started": {"scan": "running", "backup": "done"}}
+    (tmp_path / "go").write_text("1")
+    wait_for(lambda: answer()["started"]["scan"] != "running")
+    assert answer()["started"] == {"scan": "failed", "backup": "done"}
+
+    # Without a status file the answer is the one sentence, whatever was started.
+    path.unlink()
+    res = client.get("/api/alpha/system")
+    assert (res.status_code, res.json()) == (404, {"detail": NOT_SET_UP})
+
+
 @pytest.mark.parametrize(
     "body",
     ['{"action": "scan; rm"}', '{"action": "stop"}', '{"action": ["scan"]}', "{}", "[]", "scan"],
@@ -339,8 +373,42 @@ def test_another_page_starts_nothing(client: TestClient, ops, headers: dict) -> 
 def test_the_hosted_page_starts_nothing(ops, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LSE_TERMINAL_HOSTED", "1")
     hosted = TestClient(build_app(), base_url="http://127.0.0.1")
-    assert hosted.post(RUN, json={"action": "scan"}, headers=OWN_PAGE).status_code == 403
+    res = hosted.post(RUN, json={"action": "scan"}, headers=OWN_PAGE)
+    assert res.status_code == 403
+    assert res.json() == {"detail": "This is not available in the hosted terminal."}
     assert ops() == []
+
+
+def check_every_write_is_guarded(app: FastAPI) -> None:
+    wanted = {guard.dependency for guard in write_guards(app)}
+    assert len(wanted) == 2
+    seen = 0
+    for route in app.routes:
+        path = getattr(route, "path", "")
+        methods = getattr(route, "methods", None)
+        # A mount or a socket names no methods, so it may write too.
+        if not path.startswith("/api/alpha/") or (methods and methods <= {"GET", "HEAD"}):
+            continue
+        seen += 1
+        found = {needed.dependency for needed in getattr(route, "dependencies", [])}
+        assert wanted <= found, (
+            f"{path} can write and is not guarded: give the route "
+            "dependencies=write_guards(app) from alpha_terminal.alpha_panel."
+        )
+    assert seen, "no route of ours that writes was found"
+
+
+def test_every_route_of_ours_that_writes_has_both_guards() -> None:
+    check_every_write_is_guarded(build_app())
+
+
+@pytest.mark.parametrize("kept", [slice(0, 0), slice(0, 1), slice(1, 2)], ids=["none", "1", "2"])
+def test_a_write_route_that_misses_a_guard_is_found(kept: slice) -> None:
+    app = build_app()
+    guards = write_guards(app)[kept]
+    app.add_api_route("/api/alpha/made-up", lambda: {}, methods=["POST"], dependencies=guards)
+    with pytest.raises(AssertionError, match=r"/api/alpha/made-up .*write_guards"):
+        check_every_write_is_guarded(app)
 
 
 def test_without_the_program_the_buttons_say_so(
