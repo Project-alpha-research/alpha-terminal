@@ -117,6 +117,8 @@ def _scan(args: argparse.Namespace) -> int:
     api = TerminalApi(args.url)
     try:
         report = scan(api, brief=not args.no_brief, library=True)
+        # Read back, because the brief has a second page when the owner wrote on the first.
+        page = api.get(f"/api/notebooks/{report.brief_id}") if report.brief_id else None
     except (TerminalApiError, TableError, SeedError, BoardError, ScanError, BarsStoreError) as err:
         print(err, file=sys.stderr)
         return 1
@@ -135,8 +137,8 @@ def _scan(args: argparse.Namespace) -> int:
         print(UNIVERSE_NOTE)
     for sentence in [*report.skipped, *report.unwritten]:
         print(sentence)
-    if report.brief_id:
-        print(f"Wrote the daily brief: Home brief {report.tables['alpha_universe'].last}.")
+    if page is not None:
+        print(f"Wrote the daily brief: {page['name']}.")
     return 0
 
 
