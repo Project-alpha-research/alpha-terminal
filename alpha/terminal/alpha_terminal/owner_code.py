@@ -1,7 +1,9 @@
 """What code written by hand, a rule or a factor, can raise when it is run on the bars.
 
-One list for every place that runs such code, so that an error is a plain sentence everywhere. It
-imports nothing of this package, so any module can use it without an import circle.
+One list for the places that catch such an error: the look-ahead reruns, the library scan and
+`panel_test`. The first, full run of a rule on one market in `setup_lab` does not catch it: that
+error is the owner's to see. This module imports nothing of this package, so any module can use it
+without an import circle.
 """
 
 from __future__ import annotations
