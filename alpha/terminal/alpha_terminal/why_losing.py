@@ -26,6 +26,7 @@ from hashlib import sha256
 import numpy as np
 import pandas as pd
 
+from alpha_terminal import checks
 from alpha_terminal.engine.loss_parts import (
     HALF,
     WORST_TRADES,
@@ -68,12 +69,8 @@ SHORT_NAMES = {
     "data": "data jumps",
     "volatility": "larger moves",
 }
-# The call that looks closer at a cause.
-NEXT = {
-    "costs": ("real_costs", "alpha_terminal.real_costs", "what other costs would leave"),
-    "market": ("when_trades", "alpha_terminal.setup_lab", "in which markets its trades lose"),
-    "trades": ("luck_check", "alpha_terminal.luck", "how much hangs on a single trade"),
-}
+# The entry in the table of checks (`checks.toml`) that looks closer at a cause.
+NEXT = {"costs": "cost-fragile", "market": "bull-or-bear", "trades": "lucky-trades"}
 
 
 @dataclass(frozen=True)
@@ -298,10 +295,8 @@ def _common(rec: Recorded, stretch: Stretch, depth: float) -> tuple[list[str], f
 
 
 def _next(cause: str, run: int) -> list[str]:
-    if cause not in NEXT:
-        return []
-    call, module, shows = NEXT[cause]
-    return [f"To look at next: {call}({run}) from {module} shows {shows}."]
+    found = checks.shown([check for check in checks.table() if check.id == NEXT.get(cause)])
+    return [f"To look at next: {check.code(run)} tells {check.reason}." for check in found]
 
 
 def why_losing(
