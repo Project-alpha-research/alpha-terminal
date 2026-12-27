@@ -95,3 +95,24 @@ def test_the_measured_figure_and_its_basis_are_read_on_the_result() -> None:
     result = run('trades = [{"entry_i": 0, "exit_i": 9}]')
     assert result.stats["alphaBarsPerYear"] == pytest.approx(365.25, rel=1e-12)
     assert result.stats["alphaSharpeBasis"] == "measured: 9 bar steps over 9.0 days"
+
+
+def test_the_worst_fall_counts_the_first_bar_from_the_starting_money() -> None:
+    close = np.r_[60.0, 60.0 + 5.0 * np.arange(1, 12)]  # it opens at 100, closes at 60, then rises
+    open_ = np.r_[100.0, close[:-1]]
+    candles = f10(12).assign(
+        open=open_, high=np.maximum(open_, close), low=np.minimum(open_, close), close=close
+    )
+    result = run('trades = [{"entry_i": 0, "exit_i": 11}]', candles)
+    stats = result.stats
+    assert stats["maxDrawdown"] == pytest.approx(40000.0)
+    assert stats["maxDrawdownPct"] == pytest.approx(40.0)
+    assert stats["alphaHoldMaxDrawdownPct"] == pytest.approx(40.0)
+    assert stats["alphaEarlierMaxDrawdownPct"] == pytest.approx(40.0)
+    assert stats["alphaRecentMaxDrawdownPct"] == 0.0
+    # The first bar's own return stays out of the Sharpe.
+    equity = np.array([e for _, e in result.equity_curve])
+    rets = np.diff(equity) / equity[:-1]
+    assert stats["sharpeRatio"] == pytest.approx(
+        rets.mean() / rets.std(ddof=1) * math.sqrt(365.25), rel=1e-12
+    )

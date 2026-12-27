@@ -27,7 +27,8 @@ class CallState:
     bars_to: int | None = None
     bar_count: int = 0
     split: dict = field(default_factory=dict)  # the split readings of the call's base run
-    cost: dict = field(default_factory=dict)  # the cost readings of the call's first run
+    # The cost readings of the call's first run; a walk-forward's total is its best variant's.
+    cost: dict = field(default_factory=dict)
     fills_outside: int = 0  # fills outside their bar, counted by the latest `_normalize`
     fills_flagged: bool = False  # any run of the call had a fill outside its bar
     lookahead_flagged: bool = False  # the call's look-ahead check found a change
@@ -42,6 +43,8 @@ class CallState:
     per_bar_sharpe: float | None = None  # of the latest run's per-bar returns, not annualised
     # per-bar, of the latest run; a walk-forward sets the best variant's
     returns: np.ndarray = field(default_factory=lambda: np.array([]))
+    # A walk-forward's joined test returns, the series of its out-of-sample Sharpe; None otherwise.
+    oos_returns: np.ndarray | None = None
     # The result file's content for the row (see `run_store`): a run sets it from its own result,
     # a walk-forward from its best variant.
     stored_result: dict | None = None

@@ -7,10 +7,11 @@ on data with no gaps it equals theirs exactly, and with weekends, holidays or se
 
 The keys and their order are theirs (`PythonRunner._stats`), because the page reads them. The
 differences are the bars per year, the readings that stop at the first bar with equity at or below
-zero, a trade of exactly zero profit (flat: neither a win nor a loss), a profit factor of 999 where
-theirs is an infinity marker that breaks the page, and a plain note instead of a silent 0, an
-exception or a non-finite value. A note is a flag on the result; nothing here refuses or withholds
-a number.
+zero, a worst fall that counts from the starting money (theirs starts at the first bar's closing
+equity, so it leaves out a loss on that bar), a trade of exactly zero profit (flat: neither a win
+nor a loss), a profit factor of 999 where theirs is an infinity marker that breaks the page, and a
+plain note instead of a silent 0, an exception or a non-finite value. A note is a flag on the
+result; nothing here refuses or withholds a number.
 """
 
 from __future__ import annotations
@@ -72,9 +73,9 @@ def _returns(eq: np.ndarray, ts: np.ndarray) -> np.ndarray:
     return rets[np.isfinite(rets)]
 
 
-def _drawdown(eq: np.ndarray) -> tuple[float, float]:
-    if not len(eq):
-        return 0.0, 0.0
+def _drawdown(capital: float, eq: np.ndarray) -> tuple[float, float]:
+    """The worst fall in money and in percent; the starting money is the first peak."""
+    eq = np.r_[capital, eq]
     peak = np.maximum.accumulate(eq)
     with np.errstate(divide="ignore", invalid="ignore"):
         pct = np.where(peak > 0, (peak - eq) / peak, 0.0)
@@ -218,7 +219,7 @@ def honest_stats(
     if per_year is None:
         note(NEEDS_TWO_BARS)
     rets = _returns(eq, _times(equity_curve))
-    dd_abs, dd_pct = _drawdown(eq)
+    dd_abs, dd_pct = _drawdown(capital, eq)
     # The ledger records this per-bar figure for the trial count, so it is kept beside the Sharpe.
     per_bar = _per_bar_sharpe(rets)
     current().per_bar_sharpe = per_bar
@@ -244,7 +245,11 @@ def curve_figures(
     rets = _returns(eq, ts)
     per_bar = _per_bar_sharpe(rets)
     sharpe = 0.0 if per_bar is None or per_year is None else per_bar * math.sqrt(per_year)
-    return annual_return(capital, final_equity, len(eq), per_year), sharpe, _drawdown(eq)[1]
+    return (
+        annual_return(capital, final_equity, len(eq), per_year),
+        sharpe,
+        _drawdown(capital, eq)[1],
+    )
 
 
 def annual_return(capital: float, final_equity: float, n: int, per_year: float | None) -> float:
