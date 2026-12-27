@@ -212,9 +212,14 @@ def find_record(record_id: str) -> Record:
     )
 
 
-_LSE_LINE = (
+DATA_NOTE = "ALPHA's note on data (old pipeline, before LSE):"
+# The words before 2026-12-27. Pages in the owner's workspace still hold them (`earlier_pages`).
+_OLD_LSE_LINE = (
     "With LSE data: about 10 years of bars, today's names only (survivors only), "
     "split-adjusted; no split or dividend tables."
+)
+_LSE_LINE = (
+    f"{_OLD_LSE_LINE} For 29 US names `import_long` has longer files, with splits and dividends."
 )
 _START = (
     "## Start a test from it\n\n"
@@ -223,7 +228,7 @@ _START = (
 )
 
 
-def library_page(record: Record) -> str:
+def library_page(record: Record, *, lse_line: str = _LSE_LINE) -> str:
     """The Markdown page for one record: its fields in plain words, then how to start a test."""
     source = record.source
     year = source.year if source.year is not None else "year not stated"
@@ -235,7 +240,7 @@ def library_page(record: Record) -> str:
         f"Direction: {record.direction}",
         f"Holding: {record.holding_clock}",
         f"What later work found: {record.decay_evidence}",
-        f"ALPHA's note on data (old pipeline, before LSE): {record.can_test_today}",
+        f"{DATA_NOTE} {record.can_test_today}",
     ]
     if record.notes:
         parts.append(f"Notes: {record.notes}")
@@ -250,11 +255,21 @@ def library_page(record: Record) -> str:
         parts.append("Tier: hand-checked.")
     else:
         parts += ["Tier: imported, not hand-checked.", _attribution(record.imported)]
-    parts.append(_LSE_LINE)
+    parts.append(lse_line)
     if record.run is not None:
         parts += _run_lines(record.id, record.run)
     parts.append(_START)
     return "\n\n".join(parts) + "\n"
+
+
+def earlier_pages(record: Record) -> tuple[str, ...]:
+    """The texts a page of this record can hold from before the command kept hashes."""
+    without_code = record.model_copy(update={"run": None})
+    return tuple(
+        library_page(r, lse_line=line)
+        for r in (without_code, record)
+        for line in (_OLD_LSE_LINE, _LSE_LINE)
+    )
 
 
 def _run_lines(record_id: str, run: Run) -> list[str]:

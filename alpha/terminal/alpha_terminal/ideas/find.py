@@ -19,7 +19,14 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.ideas.library import LibraryError, Record, Run, find_record, load_records
+from alpha_terminal.ideas.library import (
+    DATA_NOTE,
+    LibraryError,
+    Record,
+    Run,
+    find_record,
+    load_records,
+)
 from alpha_terminal.ideas.shelf import (
     EMPTY,
     Shelf,
@@ -129,7 +136,10 @@ def run_idea(id: str, *, symbol: str | None = None, seconds: float = 540) -> str
 def _run_record(record: Record, symbol: str | None, seconds: float) -> str:
     run = record.run
     if run is None:
-        return "This idea has no code yet. Its page says what to build. " + record.can_test_today
+        return (
+            "This idea has no code yet. Its page says what to build. "
+            f"{DATA_NOTE} {record.can_test_today}"
+        )
     symbol = symbol or None
     try:
         if run.run_with == "sweep":

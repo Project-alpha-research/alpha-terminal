@@ -12,6 +12,7 @@ from collections.abc import Sequence
 
 import pandas as pd
 
+from alpha_terminal.bar_ends import bar_ends
 from alpha_terminal.context import sources
 
 DAY_SECONDS = 86_400
@@ -19,13 +20,6 @@ DAY_SECONDS = 86_400
 
 def known_names() -> list[str]:
     return sources.names()
-
-
-def _bar_ends(df: pd.DataFrame) -> pd.Series:
-    """The moment each bar closes, from its start and the usual distance between bars."""
-    step = df["ts"].diff().median()
-    seconds = DAY_SECONDS if pd.isna(step) else int(step)
-    return pd.to_datetime(df["ts"] + seconds, unit="s").dt.as_unit("us")
 
 
 def known_on(df: pd.DataFrame, names: Sequence[str], symbol: str | None = None) -> pd.DataFrame:
@@ -36,7 +30,8 @@ def known_on(df: pd.DataFrame, names: Sequence[str], symbol: str | None = None) 
     `attrs["known"]` holds one sentence for each name.
     """
     out = df.copy()
-    ends = _bar_ends(df)
+    # One bar alone is read as a day.
+    ends = pd.to_datetime(bar_ends(df["ts"], lone=DAY_SECONDS), unit="s").dt.as_unit("us")
     told = []
     for name in dict.fromkeys(names):
         series = sources.read_series(name, symbol)
