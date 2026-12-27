@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.run_store import store_result
-from alpha_terminal.follow import journal
+from alpha_terminal.follow.book import journal
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.ideas.together import ideas_together
 from alpha_terminal.launcher import build_app
@@ -225,7 +225,7 @@ def paper(name: str, returns: Sequence[float], number: int, kind: str = "run") -
         {"type": "day", "follow": name, "day": on(k), "position": "long", "return": value}
         for k, value in enumerate(returns)
     ]
-    journal.add(lambda _rows: [start, *days])
+    journal().add(lambda _rows: [start, *days])
     return name
 
 
@@ -236,7 +236,7 @@ def on(k: int) -> str:
 def changed(name: str, k: int, position: str, value: float) -> None:
     now = {"position": position, "return": value}
     line = {"type": "changed", "follow": name, "day": on(k), "was": {}, "now": now}
-    journal.add(lambda _rows: [line])
+    journal().add(lambda _rows: [line])
 
 
 def test_paper_uses_the_days_of_the_followed_ideas() -> None:
@@ -244,7 +244,7 @@ def test_paper_uses_the_days_of_the_followed_ideas() -> None:
     paper("Three down", [0.1, -0.1, 0.2], 2, kind="setup_lab")
     paper("New", [], 3)
     paper("Ended", [0.1, 0.1, 0.1], 4)
-    journal.add(lambda _rows: [{"type": "end", "follow": "Ended"}])
+    journal().add(lambda _rows: [{"type": "end", "follow": "Ended"}])
     found = ideas_together(paper=True)
     assert [idea["name"] for idea in found.data["ideas"]] == ["A", "Three down"]
     assert found.data["bets"] == pytest.approx(1.0)

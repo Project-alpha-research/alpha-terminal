@@ -22,23 +22,17 @@ from itertools import combinations
 
 import numpy as np
 
-from alpha_terminal.engine.recorded import (
-    SURVIVORS,
-    Reading,
-    RecordedError,
-    find_row,
-    warnings_of,
-)
+from alpha_terminal.engine.recorded import SURVIVORS, RecordedError, find_row, warnings_of
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year
 from alpha_terminal.engine.walkforward import sharpe
-from alpha_terminal.follow import journal
-from alpha_terminal.follow.book import GONE, active, cost_words, newest_seen
-from alpha_terminal.follow.journal import JournalError
+from alpha_terminal.follow.book import GONE, active, cost_words, journal, newest_seen
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
+from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.ideas import KINDS
-from alpha_terminal.reports.words import KIND_WORDS, NOT_DEFINED, day, market_parts, text_table
+from alpha_terminal.reports.words import KIND_WORDS, NOT_DEFINED, market_parts
+from alpha_terminal.text import Reading, day, table
 
 DAY = 86400
 FEW_DAYS = 60
@@ -129,7 +123,7 @@ def _recorded_ideas(runs: Sequence[int] | None) -> tuple[list[_Idea], list[str]]
 
 def _paper_ideas(runs: Sequence[int] | None) -> tuple[list[_Idea], list[str]]:
     """The same for the followed ideas; what is wrong with the journal is said with them."""
-    rows, said = journal.read()
+    rows, said = journal().read()
     plans = active(rows)
     if runs is not None:
         followed = {plan["run"] for plan in plans}
@@ -210,7 +204,7 @@ def _shown(value: float | None, unit: str = "") -> str:
 def _correlation_table(data: Mapping) -> str:
     rows = data["correlations"]
     numbers = [str(k) for k in range(1, len(rows) + 1)]
-    return text_table(
+    return table(
         [["", *numbers]]
         + [
             [f"{number} {idea['name']}", *map(_shown, row)]
@@ -220,9 +214,9 @@ def _correlation_table(data: Mapping) -> str:
 
 
 def _figure_table(data: Mapping) -> str:
-    table = [["", "a year", "volatility", "Sharpe", "deepest fall"]]
+    rows = [["", "a year", "volatility", "Sharpe", "deepest fall"]]
     for row in [*data["ideas"], {"name": "Equal-weight mix", **data["mix"]}]:
-        table.append(
+        rows.append(
             [
                 row["name"],
                 _shown(row["year_pct"], "%"),
@@ -231,7 +225,7 @@ def _figure_table(data: Mapping) -> str:
                 _shown(row["worst_fall_pct"], "%"),
             ]
         )
-    return text_table(table)
+    return table(rows)
 
 
 def _bets_lines(data: Mapping) -> list[str]:
