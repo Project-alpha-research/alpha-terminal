@@ -30,7 +30,8 @@ from lse_terminal.backtest.contract import BacktestError, Trade
 
 from alpha_terminal.engine import ENGINE_VERSION
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
-from alpha_terminal.engine.run_store import RunStoreError, data_path, load_data, load_script
+from alpha_terminal.engine.recorded import Recorded, RecordedError, load_run
+from alpha_terminal.engine.run_store import RunStoreError, load_data
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.state import call, current
 from alpha_terminal.engine.trials import look_key
@@ -104,14 +105,11 @@ class _Move:
 class _Reruns:
     """The stored run, ready to be run again until the time is used up."""
 
-    def __init__(self, row: Mapping, deadline: float, clock: Callable[[], float]) -> None:
-        self.script = load_script(row.get("script_sha256") or "")
-        candles, *sides = row["data"]  # the engine stores the bars first, then the side datasets
-        bars = pd.read_csv(io.BytesIO(load_data(candles["sha256"])))
-        self.bars = bars.astype({name: "float64" for name in _PRICES})
-        for entry in sides:
-            load_data(entry["sha256"])
-        self.files = {entry["name"]: str(data_path(entry["sha256"])) for entry in sides}
+    def __init__(self, rec: Recorded, deadline: float, clock: Callable[[], float]) -> None:
+        row, self.script, self.files = rec.row, rec.script, rec.files
+        self.bars = rec.bars.astype({name: "float64" for name in _PRICES})
+        for side in row["data"][1:]:  # the bars come first; `load_run` checks only them
+            load_data(side["sha256"])
         # The stored bars are already cut to the run's dates.
         kept = {k: v for k, v in row["options"].items() if k not in ("from", "to")}
         # The rate the run paid, not the option it sent: the default may have changed since.
@@ -368,10 +366,12 @@ def stress(
         row = _plain_run(run)
         if isinstance(row, str):
             return row
-        reruns = _Reruns(row, deadline, clock)
+        reruns = _Reruns(load_run(run := row["run_index"]), deadline, clock)  # `run` may be 1.0
     except LedgerError as error:
         return str(error)
-    except RunStoreError:
+    except (RecordedError, RunStoreError, KeyError) as error:  # KeyError: an old row, no hashes
+        if "stored result" in str(error):
+            return str(error)  # `load_run` opens the result too; the bars are not to blame for it
         return f"The stored script or bars of run {run} are missing or damaged: run the test again."
     with call("stress") as state:
         base = reruns.once()
