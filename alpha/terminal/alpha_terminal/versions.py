@@ -41,7 +41,8 @@ from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import curve_figures
 from alpha_terminal.engine.walkforward import on_bars
 from alpha_terminal.reports.words import NOT_DEFINED, text_table
-from alpha_terminal.stress import _SEEN, _cut, _recording
+from alpha_terminal.stress import _SEEN, _recording
+from alpha_terminal.text import cut
 from alpha_validation.dsr import expected_max_sharpe
 
 MAX_VERSIONS = 200
@@ -113,11 +114,11 @@ class _Grid:
 
 
 def _name(settings: Mapping[str, float], size: int = 60) -> str:
-    return _cut(", ".join(f"{_cut(k, 20)} {v:.6g}" for k, v in settings.items()), size)
+    return cut(", ".join(f"{cut(k, 20)} {v:.6g}" for k, v in settings.items()), size)
 
 
 def _names(items: Sequence[str]) -> str:
-    return ", ".join(_cut(item, 24) for item in items)
+    return ", ".join(cut(item, 24) for item in items)
 
 
 def _settings_read(rec: Recorded, params: Mapping) -> tuple[dict, str]:
@@ -228,7 +229,7 @@ def _map(grid: _Grid, versions: Sequence[_Version]) -> list[str]:
             f"{v.settings[name]:.6g}{'*' if v.settings == grid.own else ''} {v.cell()}"
             for v in versions
         )
-        return [f"Sharpe a year for each {_cut(name, 24)} ({marks}): {listed}"]
+        return [f"Sharpe a year for each {cut(name, 24)} ({marks}): {listed}"]
     if len(moving) not in (1, 2):
         return []
     down, across = (grid.values[name] for name in moving) if len(moving) == 2 else (cells, [])
@@ -236,7 +237,7 @@ def _map(grid: _Grid, versions: Sequence[_Version]) -> list[str]:
         return [_WIDE]
     rows = [["", *(f"{x:.6g}" for x in across)]]
     rows += [[f"{y:.6g}", *(cells.get((y, x), "-") for x in across)] for y in down]
-    title = f"Sharpe a year: {_cut(moving[0], 24)} down, {_cut(moving[1], 24)} across ({marks}):"
+    title = f"Sharpe a year: {cut(moving[0], 24)} down, {cut(moving[1], 24)} across ({marks}):"
     return [title, text_table(rows)]
 
 
@@ -295,7 +296,7 @@ def _count_lines(grid: _Grid, versions: Sequence[_Version], seconds: float) -> l
     if late := sum(v.problem == _LATE for v in versions):
         lines.append(f"{late} did not run: the time of {seconds:g} seconds was used up.")
     if broken := [v for v in versions if v.problem not in ("", _LATE)]:
-        first = _cut(broken[0].problem, 160).rstrip(".")
+        first = cut(broken[0].problem, 160).rstrip(".")
         lines.append(f"Ended with an error: {_listed(broken)}. The first: {first}.")
     if flat := [v for v in ran if v.sharpe is None]:
         lines.append(f"No defined Sharpe: {_listed(flat)}.")
