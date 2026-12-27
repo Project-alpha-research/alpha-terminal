@@ -133,6 +133,18 @@ export const answers = {
       dsr: null, trials: null, costs_on: 0, cost_pct: null, lookahead: 2, earlier_sharpe: null,
       recent_sharpe: null, m_aapl: null, m_btc_usd: 1 },
   ]),
+  // The followed ideas (the follows widget): the time is a key, the name is the `n_` column and the
+  // market the `m_` column that holds 1.
+  '/api/data/alpha_follows/rows': tableOf([
+    { time: '2000-01-02', following: 1, days: 23, costs_on: 1, position: 1, paper_pct: 2.857,
+      low_pct: -1.2, high_pct: 3.404, last: 20261207, m_btc_usd: 1, n_1_turn_of_the_month: 1,
+      m_aapl: null, n_2_gap_fade: null },
+    { time: '2000-01-03', following: 1, days: 4, costs_on: 1, position: 0, paper_pct: -0.5,
+      low_pct: -2, high_pct: 2, last: 20261204, m_btc_usd: null, n_1_turn_of_the_month: null,
+      m_aapl: 1, n_2_gap_fade: 1 },
+  ]),
+  // The repeat check line (the status widget). Not there until a scan repeats a run.
+  '/api/data/alpha_repeat/rows': { __error: 'no dataset named alpha_repeat' },
   // The bars library line (the status widget). Not there until a scan writes it.
   '/api/data/alpha_bars_library/rows': { __error: 'no dataset named alpha_bars_library' },
   '/api/screener': screenerAnswer(rows),

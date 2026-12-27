@@ -17,9 +17,10 @@ import pandas as pd
 import pytest
 from alpha_terminal import cli
 from alpha_terminal.cli import main
+from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.follow import follow, followed
+from alpha_terminal.follow import follow, followed, unfollow
 from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home import universe as universe_module
 from alpha_terminal.home.bars import Pacer
@@ -27,6 +28,7 @@ from alpha_terminal.home.scan import ScanError, last_completed_day, scan
 from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
+from alpha_terminal.notes import my_call, my_score, write
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 
@@ -193,6 +195,53 @@ def test_a_scan_adds_the_new_day_of_a_followed_idea_and_goes_on_when_another_bre
     assert "AssertionError" in broken
     assert report.brief_id  # the scan went on to its last step
     assert "1 day followed" in followed()
+
+
+def test_a_scan_scores_the_open_calls_from_the_library_it_has_just_filled(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    rows = [*weekday_rows()[:-1], [MON, 10.0, 11.0, 9.0, 11.0, 1.0]]
+    api, asked = terminal(http, lambda s: 502 if s == "GONE" else rows)
+    monkeypatch.setattr(write, "TerminalApi", lambda **_options: api)
+    monkeypatch.setattr(api, "close", lambda: None)
+    monkeypatch.setattr(clean, "clock", lambda: datetime(2026, 12, 4, 21, tzinfo=UTC))
+    for symbol in ("AAA", "GONE"):
+        my_call(f"{symbol} higher in 1 day", chance=60)
+    asked.clear()
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer(), library=True)
+    assert asked.count("AAA") == 1  # the score reads the library, not the terminal again
+    assert "1 call scored, 1 open; 1 of 1 were right" in str(my_score())
+    (sentence,) = [text for text in report.unwritten if "Notes on GONE" in text]
+    assert "stay open" in sentence
+    assert report.brief_id  # the scan went on to its last step
+
+
+def test_a_scan_writes_the_followed_ideas_and_repeats_one_run_without_a_ledger_row(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    rows = weekday_rows()
+    names = ["ts", "open", "high", "low", "close", "volume"]
+    frame = pd.DataFrame(rows[:-1], columns=names).astype({"ts": "int64"})
+    before, _ = terminal(http, lambda _s: rows[:-1])
+    made = AlphaEngine().run("trades = []", frame, "AAA", "1d")
+    save_idea("Gap fade", run=made.stats["alphaRunId"], api=before)
+    follow("Gap fade", api=before)
+    ledger = ledger_path().read_bytes()
+    api, _ = terminal(http, lambda _s: rows)
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    (row,) = api.get("/api/data/alpha_follows/rows")["rows"]
+    assert (row["following"], row["n_1_gap_fade"], row["last"]) == (1, 1, 20261207)
+    assert "Repeat check: run 1 gave the same figures" in report.unwritten
+    assert api.get("/api/data/alpha_repeat/rows")["rows"][0]["same"] == 1
+    assert not {"alpha_follows", "alpha_repeat"} & set(report.tables)
+    assert ledger_path().read_bytes() == ledger
+    unfollow("Gap fade")
+    scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    (row,) = api.get("/api/data/alpha_follows/rows")["rows"]
+    assert row["following"] == 0
+    assert "n_1_gap_fade" not in row
 
 
 @pytest.fixture()

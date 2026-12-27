@@ -25,7 +25,7 @@ from alpha_terminal.files import locked, write_whole
 from alpha_terminal.paths import state_dir
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.many import markets_of
-from alpha_terminal.setup_lab.pictures import chart
+from alpha_terminal.setup_lab.pictures import chart_svg
 from alpha_terminal.setup_lab.report import skipped_text
 from alpha_terminal.setup_lab.scan import EMPTY, MarketRead, read_library
 from alpha_terminal.setup_lab.study import Rule, complete_returns, forward_returns, generator
@@ -103,7 +103,7 @@ def _pairs(matches: list[Match], count: int, name: str, seed: int) -> list[Pair]
 def _picture(match: Match) -> str:
     prices = match.bars.iloc[1:][["open", "high", "low", "close"]]
     same_scale = prices / prices["close"].iloc[-1] * 100
-    return chart(same_scale, BARS - 1, [], before=BARS - 1, after=0)
+    return chart_svg(same_scale, BARS - 1, "", [], before=BARS - 1, after=0)
 
 
 def _pick(rule: Callable[[pd.DataFrame], float], pair: Pair) -> str:

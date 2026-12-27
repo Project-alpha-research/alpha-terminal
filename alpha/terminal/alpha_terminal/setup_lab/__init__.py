@@ -6,13 +6,16 @@ stop, a target and a time limit. `when_it_works` reads the matches of one market
 each beside ordinary dates of the same slice, and `compare_setup` puts five fair comparisons beside
 one setup. `event_days` reads what the market did around scheduled releases such as Fed days, and
 `show_setup` draws the matches as small charts on a Notebook page. `when_trades` asks of a recorded
-run what was different at entry when its trades won or lost. `eye_test` shows pairs of charts of a
-setup without name or date, and the owner picks the better one.
+run what was different at entry when its trades won or lost. `confirm_setup` comes before all of
+them: it shows what a rule of named conditions marks and just misses, with the outcome hidden.
+`eye_test` shows pairs of charts of a setup without name or date, and the owner picks the better
+one.
 """
 
 from __future__ import annotations
 
 from alpha_terminal.setup_lab.compare import compare_setup
+from alpha_terminal.setup_lab.confirm import confirm_setup
 from alpha_terminal.setup_lab.events import event_days
 from alpha_terminal.setup_lab.eye import eye_test
 from alpha_terminal.setup_lab.load import SetupLabError, load_bars
@@ -28,6 +31,7 @@ __all__ = [
     "SetupLabError",
     "SetupLabResult",
     "compare_setup",
+    "confirm_setup",
     "event_days",
     "eye_test",
     "load_bars",
