@@ -1,0 +1,281 @@
+"""One strategy on the long daily history, with dividends and interest on idle cash.
+
+A prompt that leads here: "Test this on SPY since 1993, with dividends."
+
+    from alpha_terminal.long_test import long_test
+    print(long_test(SCRIPT, "SPY"))
+
+Why it is built this way: prices alone leave out a large part of a result over 30 years, for the
+strategy and for holding. So the bars carry the dividends and the rate, the accounting books both,
+and the same strategy stands beside itself on prices alone and beside holding with the same income.
+The run with the income is the one ledger row and the one try. The run on prices alone is inner
+work: it is the same trades booked again, which chooses nothing. When its trades differ, the script
+read the new columns, and the text says so instead of showing two different strategies side by side.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+import pandas as pd
+from lse_terminal.backtest.contract import BacktestError, Trade, parse_run_pin
+
+from alpha_terminal.context import known_on
+from alpha_terminal.engine.benchmarks import hold
+from alpha_terminal.engine.clean import prepare
+from alpha_terminal.engine.recorded import load_run, warnings_of
+from alpha_terminal.engine.runner import AlphaEngine, AlphaResult
+from alpha_terminal.engine.state import call
+from alpha_terminal.engine.stats import curve_figures
+from alpha_terminal.local_data import LocalDataError
+from alpha_terminal.long_history import load_long
+from alpha_terminal.reports.words import NOT_DEFINED, split_table
+from alpha_terminal.text import Reading, cut, day, table
+
+# The column of the bars that carries each income, and its words.
+INCOME = {"dividend": "dividends", "cash_rate": "interest"}
+READS_THEM = (
+    "The script reads the dividends or the rate: without them its trades differ or it stops, so "
+    "there are no rows on prices alone."
+)
+SURVIVOR = "This name exists today; names that failed are not in these files."
+
+
+@dataclass(frozen=True)
+class _Test:
+    """What is run, the same for the run with the income and the one on prices alone."""
+
+    script: str
+    symbol: str
+    bars: pd.DataFrame
+    options: dict
+    files: dict[str, str] = field(default_factory=dict)  # side datasets of a recorded run
+
+    @property
+    def income(self) -> list[str]:
+        return [column for column in INCOME if column in self.bars]
+
+
+def _script_of(script: str | int) -> tuple[str, dict, dict[str, str]]:
+    """The script, its params and its side files; a run number brings all three."""
+    if isinstance(script, str):
+        return script, {}, {}
+    run = load_run(script)
+    return run.script, run.params, run.files
+
+
+def _pinned_to(symbol: str, script: str) -> str:
+    """The script with its pin, when it has one, on the tested name: the ledger reads it there."""
+    if parse_run_pin(script) is None:
+        return script
+    lines = script.splitlines(keepends=True)
+    at = next(i for i, line in enumerate(lines) if parse_run_pin(line))
+    lines[at] = f"# run: {symbol} 1d\n"
+    return "".join(lines)
+
+
+def _bars(symbol: str, dividends: bool, cash: bool) -> pd.DataFrame:
+    bars = load_long(symbol)
+    if cash:
+        try:
+            bars = known_on(bars, ["DFF"]).rename(columns={"DFF": "cash_rate"})
+        except LocalDataError as error:
+            raise LocalDataError(
+                f"{error} Send cash=False to test without interest on cash."
+            ) from None
+    return bars if dividends else bars.drop(columns="dividend")
+
+
+def _income_words(income: list[str]) -> str:
+    if not income:
+        return "without dividends or interest"
+    return "with " + " and ".join(INCOME[column] for column in income)
+
+
+def _figures(growth: float | None, sharpe: float | None, fall: float | None, final: float) -> dict:
+    return {
+        "return_per_year_pct": growth,
+        "sharpe": sharpe,
+        "worst_fall_pct": fall,
+        "final_equity": final,
+    }
+
+
+def _shape(trades: list[Trade]) -> list[tuple]:
+    return [(t.entry_ts, t.exit_ts, t.entry_price, t.exit_price, t.direction) for t in trades]
+
+
+def _with_rows(window: pd.DataFrame, result: AlphaResult) -> dict[str, dict]:
+    """The strategy and holding as the outside run booked them."""
+    stats, capital = result.stats, result.initial_capital
+    final = hold(window, capital, stats["alphaCostPct"] / 100).final_equity
+    own = (stats.get("alphaReturnPerYearPct"), stats["sharpeRatio"], stats["maxDrawdownPct"])
+    held = ("alphaHoldReturnPerYearPct", "alphaHoldSharpe", "alphaHoldMaxDrawdownPct")
+    return {
+        "strategy": _figures(*own, result.final_equity),
+        "holding": _figures(*map(stats.get, held), final),
+    }
+
+
+def _window(test: _Test) -> pd.DataFrame:
+    """The bars as an outside run cleans and cuts them; an inner run cleans nothing itself."""
+    with call("run"):
+        cleaned = prepare(test.bars, test.symbol, test.script)
+        return AlphaEngine()._window(cleaned, test.options)
+
+
+def _on_prices(test: _Test, window: pd.DataFrame, first: AlphaResult) -> dict[str, dict] | None:
+    """Both rows without the income; None when the script read the columns that carry it."""
+    capital, rate = first.initial_capital, first.stats["alphaCostPct"] / 100
+    window = window.drop(columns=test.income)
+    # The window is cut already.
+    options = {k: v for k, v in test.options.items() if k not in ("from", "to")}
+    with call("run"):
+        try:
+            again = AlphaEngine().run(test.script, window, test.symbol, "1d", options, test.files)
+        except BacktestError:
+            return None
+        if _shape(again.trades) != _shape(first.trades):
+            return None
+        rows = {}
+        curves = (again, hold(window, capital, rate))
+        for name, booked in zip(("strategy", "holding"), curves, strict=True):
+            found = curve_figures(booked.equity_curve, capital, booked.final_equity)
+            rows[name] = _figures(*found, booked.final_equity)
+    return rows
+
+
+def _table(rows: Mapping[str, dict], words: str) -> str:
+    said = {"with": words, "without": "on prices alone"}
+    lines = [["", "Return a year", "Sharpe", "Worst fall"]]
+    for name, row in rows.items():
+        who, _, income = name.partition(" ")
+        cells = [
+            NOT_DEFINED if row[key] is None else f"{row[key]:{form}}{unit}"
+            for key, form, unit in (
+                ("return_per_year_pct", ".1f", "%"),
+                ("sharpe", ".2f", ""),
+                ("worst_fall_pct", ".1f", "%"),
+            )
+        ]
+        lines.append([f"{who.capitalize()}, {said[income]}", *cells])
+    return table(lines)
+
+
+def _doubts(window: pd.DataFrame, stats: Mapping) -> list[str]:
+    """What the owner must know about the run before its figures are read."""
+    flagged = {
+        "lookahead-suspected": stats.get("alphaLookaheadFlags"),
+        "fills-outside-bar": stats.get("alphaFillsOutsideBar"),
+    }
+    lines = warnings_of({"labels": [label for label, count in flagged.items() if count]})
+    if "cash_rate" in window and (missing := int(window["cash_rate"].isna().sum())):
+        lines.append(
+            f"No Fed funds rate is known on {missing} of the {len(window)} bars; idle cash "
+            "earns nothing there."
+        )
+    return lines
+
+
+def _income_lines(stats: Mapping) -> list[str]:
+    words = {
+        "alphaDividends": "Dividends received less paid",
+        "alphaCashInterest": "Interest on idle cash",
+    }
+    return [f"{said}: {stats[key]:,.2f} dollars." for key, said in words.items() if key in stats]
+
+
+def _record_words(stats: Mapping) -> str:
+    tries = stats["alphaTrialCount"]
+    return f"Run {stats['alphaRunId']}; {tries} {'try' if tries == 1 else 'tries'} on this market."
+
+
+def _text(
+    test: _Test, window: pd.DataFrame, result: AlphaResult, rows: dict[str, dict], read_them: bool
+) -> str:
+    stats, curve, income = result.stats, result.equity_curve, test.income
+    lead = [READS_THEM] if read_them else []
+    if not stats["alphaRunId"]:
+        # The engine puts the reason first in its notes.
+        lead.append(cut(stats["alphaNotes"], 400))
+    first, last = curve[0][0], curve[-1][0]
+    split = split_table({"readings": stats, "bars_from": first, "bars_to": last})
+    pct = stats["alphaCostPct"]
+    limits = [
+        "Dividends are paid on the ex-date here; in life they come some weeks later."
+        if "dividend" in income
+        else "",
+        "Taxes are left out.",
+        "Idle cash earns the Fed funds rate, which a broker may not pay in full. "
+        "Holding earns none, because all its money is invested."
+        if "cash_rate" in income
+        else "",
+    ]
+    return "\n".join(
+        [
+            *lead,
+            f"{test.symbol}, {len(curve):,} daily bars from {day(first)} to {day(last)}, from "
+            "files on this computer (Yahoo Finance, regular trading hours).",
+            *_doubts(window, stats),
+            "",
+            _table(rows, _income_words(income)),
+            "",
+            f"The strategy {_income_words(income)}, its earlier part beside its recent part:",
+            split or "",
+            "",
+            *_income_lines(stats),
+            f"Trades: {stats['totalTrades']}.",
+            f"Commission: {pct:g}% a side." if pct > 0 else "Commission: 0, so not after costs.",
+            *([_record_words(stats)] if stats["alphaRunId"] else []),
+            " ".join(sentence for sentence in limits if sentence),
+            SURVIVOR,
+        ]
+    )
+
+
+def long_test(
+    script: str | int,
+    symbol: str,
+    *,
+    params: Mapping | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    dividends: bool = True,
+    cash: bool = True,
+    commission_pct: float | None = None,
+) -> Reading:
+    """Test a strategy script, or the script of a run by its number, on all of a long history.
+
+    `dividends` and `cash` switch the two incomes. `start` and `end` are days such as "2005-01-01".
+    `data["rows"]` holds the figures of the table, `data["stats"]` all readings of the run.
+    """
+    symbol = symbol.strip().upper().removesuffix("_LONG")
+    code, own_params, files = _script_of(script)
+    bars = _bars(symbol, dividends, cash)
+    income = [column for column in INCOME if column in bars]
+    options = {
+        "from": start,
+        "to": end,
+        "params": dict(own_params if params is None else params),
+        "commission_pct": commission_pct,
+        "alpha_data_source": (
+            f"{symbol}, {day(bars['ts'].iloc[0])} to {day(bars['ts'].iloc[-1])}, "
+            f"files on this computer, Yahoo Finance, {_income_words(income)}"
+        ),
+    }
+    test = _Test(_pinned_to(symbol, code), symbol, bars, options, files)
+    result = AlphaEngine().run(test.script, bars, symbol, "1d", options, files)
+    window = _window(test)
+    kind = "with" if income else "without"
+    rows = {f"{who} {kind}": row for who, row in _with_rows(window, result).items()}
+    plain = _on_prices(test, window, result) if income else {}
+    rows |= {f"{who} without": row for who, row in (plain or {}).items()}
+    data = {
+        "rows": rows,
+        "run": result.stats["alphaRunId"],
+        "dividends": result.stats.get("alphaDividends"),
+        "interest": result.stats.get("alphaCashInterest"),
+        "stats": result.stats,
+    }
+    return Reading(_text(test, window, result, rows, plain is None), data)

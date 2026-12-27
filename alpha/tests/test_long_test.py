@@ -1,0 +1,214 @@
+"""`long_test`: one strategy with dividends and interest on cash, beside holding with the same.
+
+Seams: `long_test` on a made-up store of flat prices, where every figure is worked out by hand, and
+`benchmarks.compare`. The accounting itself has its own tests in `test_engine_income.py`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+from alpha_terminal.engine import benchmarks
+from alpha_terminal.engine.accounting import account
+from alpha_terminal.engine.ledger import ledger_path, read_rows
+from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.engine.state import call
+from alpha_terminal.local_data import LocalDataError
+from alpha_terminal.long_test import long_test
+
+DAYS = pd.bdate_range("2020-01-01", periods=120)
+HOLD_ON = 'trades = [{"entry_i": 5, "exit_i": 110}]'
+READS = 'paid = df["dividend"]\n' + HOLD_ON
+PRICES_SHARED = "Both sides of this comparison leave dividends and interest out."
+RANDOM = ("ReturnPerYearPct", "LowPct", "HighPct", "BeatPct")
+
+
+@pytest.fixture
+def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: Path) -> Callable[..., None]:
+    """AAA at 100 a day with one dividend of 1.00 on bar 50, and a Fed funds rate for every day."""
+    monkeypatch.setenv("ALPHA_DATA_DIR", str(tmp_path / "data"))
+    root = tmp_path / "data" / "main"
+    for folder in ("store/bars", "store/actions", "context/fred"):
+        (root / folder).mkdir(parents=True)
+
+    def write(rate: float = 0.0, prices: np.ndarray | float = 100.0) -> None:
+        bars = {"ts": DAYS.tz_localize("UTC"), "volume": 1.0}
+        bars |= dict.fromkeys(("open", "high", "low", "close"), prices)
+        pd.DataFrame(bars).to_parquet(root / "store/bars/AAA.parquet", index=False)
+        paid = {"action_type": "dividend", "ex_date": f"{DAYS[50]:%Y-%m-%d}", "amount": 1.0}
+        (root / "store/actions/AAA.json").write_text(json.dumps([paid]))
+        days = pd.date_range("2019-12-01", DAYS[-1]).date
+        rates = {"series_id": "DFF", "obs_date": days, "value": rate, "known_from": days}
+        path = root / "context/fred/DFF.parquet"
+        pd.DataFrame(rates).to_parquet(path, index=False)
+        told = {"sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        path.with_suffix(".json").write_text(json.dumps(told))
+
+    write()
+    return write
+
+
+def finals(data: dict) -> dict[str, float]:
+    return {name: row["final_equity"] for name, row in data["rows"].items()}
+
+
+def test_a_dividend_is_in_both_rows_with_it_and_in_no_row_without(store) -> None:
+    found = long_test(HOLD_ON, "AAA", commission_pct=0)
+    assert finals(found.data) == {
+        "strategy with": 101_000.0,
+        "holding with": 101_000.0,
+        "strategy without": 100_000.0,
+        "holding without": 100_000.0,
+    }
+    [row] = read_rows()
+    assert (row["variants"], row["market"], row["kind"]) == (1, "AAA|1d", "run")
+    source = row["readings"]["alphaDataSource"]
+    assert source == (
+        "AAA, 2020-01-01 to 2020-06-16, files on this computer, Yahoo Finance, "
+        "with dividends and interest"
+    )
+    assert row["readings"]["alphaDividends"] == 1000.0
+
+
+def test_the_text_holds_what_the_owner_needs(store) -> None:
+    text = str(long_test(HOLD_ON, "AAA", commission_pct=0))
+    assert len(text) < 3000
+    for said in (
+        "Strategy, with dividends and interest",
+        "Holding, on prices alone",
+        "Earlier part",
+        "2020-01-01 to ",
+        " to 2020-06-16",
+        "Dividends received less paid: 1,000.00 dollars.",
+        "Interest on idle cash: 0.00 dollars.",
+        "Trades: 1.",
+        "not after costs",
+        "Run 1; 1 try on this market.",
+        "Dividends are paid on the ex-date here; in life they come some weeks later. Taxes are "
+        "left out. Idle cash earns the Fed funds rate, which a broker may not pay in full.",
+        "This name exists today; names that failed are not in these files.",
+    ):
+        assert said in text
+
+
+def test_idle_cash_earns_the_rate_and_holding_earns_none(store) -> None:
+    store(rate=3.6)  # 3.6% over 360 days is 1 dollar a day on 10,000
+    found = long_test("trades = []", "AAA", dividends=False, commission_pct=0)
+    # 167 calendar days between the first and the last bar, compounded over 119 steps.
+    assert found.data["interest"] == pytest.approx(1684, abs=3)
+    ends = finals(found.data)
+    assert ends["strategy with"] == pytest.approx(100_000 + found.data["interest"])
+    assert ends["strategy without"] == ends["holding with"] == ends["holding without"] == 100_000
+    [row] = read_rows()
+    assert row["readings"]["alphaDataSource"].endswith("Yahoo Finance, with interest")
+    assert "alphaDividends" not in row["readings"]
+
+
+def test_both_switches_off_is_one_run_on_prices(store) -> None:
+    found = long_test(HOLD_ON, "AAA", dividends=False, cash=False)
+    assert set(found.data["rows"]) == {"strategy without", "holding without"}
+    [row] = read_rows()
+    assert not {"alphaDividends", "alphaCashInterest"} & set(row["readings"])
+    assert "ex-date" not in found.text
+    assert "Fed funds" not in found.text
+
+
+def test_the_switch_changes_no_trade_and_a_window_holds_for_both(store) -> None:
+    rng = np.random.default_rng(3)
+    store(rate=5.0, prices=100 * np.exp(np.cumsum(rng.normal(0, 0.01, len(DAYS)))))
+    window = {"start": "2020-02-03", "end": "2020-05-29"}
+    script = 'trades = [{"entry_i": i, "exit_i": i + 4} for i in range(1, 60, 9)]'
+    found = long_test(script, "AAA", **window)
+    assert found.text.startswith("AAA")
+    ends = finals(found.data)
+    assert len(ends) == 4
+    # The same window on prices alone, as a run of its own, gives the rows without the income.
+    alone = long_test(script, "AAA", dividends=False, cash=False, **window)
+    assert finals(alone.data) == {k: v for k, v in ends.items() if k.endswith("without")}
+    for name, row in alone.data["rows"].items():
+        assert row == pytest.approx(found.data["rows"][name])
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        READS,
+        'last = 110 if "dividend" in df else 90\ntrades = [{"entry_i": 5, "exit_i": last}]',
+    ],
+    ids=["stops-without-it", "trades-differ"],
+)
+def test_a_script_that_reads_the_new_columns_is_named_first(store, script: str) -> None:
+    found = long_test(script, "AAA")
+    assert "The script reads the dividends or the rate" in found.text.splitlines()[0]
+    assert set(found.data["rows"]) == {"strategy with", "holding with"}
+    assert "Strategy, on prices alone" not in found.text
+    assert len(read_rows()) == 1
+
+
+def test_a_pin_to_another_market_is_changed_to_the_tested_name(store) -> None:
+    long_test("# my rule\n# run: BBB 4h\n" + HOLD_ON, "aaa_long")
+    [row] = read_rows()
+    assert row["market"] == "AAA|1d"
+    assert row["pin"] == {"symbol": "AAA", "timeframe": "1d"}
+
+
+def test_the_number_of_a_run_brings_its_script_and_params(store) -> None:
+    script = 'trades = [{"entry_i": 5, "exit_i": int(params["k"])}]'
+    long_test(script, "AAA", params={"k": 60})
+    again = long_test(1, "AAA")
+    other = long_test(1, "AAA", params={"k": 40})
+    assert [again.data["dividends"], other.data["dividends"]] == pytest.approx([999, 0], abs=1)
+    first, second, third = read_rows()
+    assert first["script_sha256"] == second["script_sha256"] == third["script_sha256"]
+    assert [row["options"]["params"]["k"] for row in read_rows()] == [60, 60, 40]
+
+
+def test_a_ledger_that_cannot_be_written_is_said_loudly(store) -> None:
+    ledger_path().parent.mkdir(parents=True)
+    ledger_path().write_text("damaged\n")
+    text = long_test(HOLD_ON, "AAA").text
+    assert text.startswith("Not recorded; not in the try count.")
+    assert len(text) < 3000
+
+
+def test_bars_without_a_known_rate_are_named(store, tmp_path: Path) -> None:
+    path = tmp_path / "data/main/context/fred/DFF.parquet"
+    table = pd.read_parquet(path)
+    late = table["obs_date"] >= DAYS[10].date()
+    table[late].to_parquet(path, index=False)
+    path.with_suffix(".json").write_text(
+        json.dumps({"sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+    )
+    text = long_test(HOLD_ON, "AAA").text
+    assert (
+        "No Fed funds rate is known on 11 of the 120 bars; idle cash earns nothing there." in text
+    )
+    path.unlink()
+    with pytest.raises(LocalDataError, match="cash=False"):
+        long_test(HOLD_ON, "AAA")
+
+
+def test_random_dates_are_the_same_with_and_without_the_income(walk400: pd.DataFrame) -> None:
+    raw = [{"entry_i": i, "exit_i": i + 5} for i in range(10, 390, 20)]
+    raw[3]["qty"] = 40.0
+    found = []
+    paying = walk400.assign(dividend=np.where(np.arange(400) % 20 == 12, 2.0, 0.0), cash_rate=5.0)
+    for bars in (walk400, paying):
+        with call("run"):
+            trades = AlphaEngine()._normalize(raw, bars)
+            booked = account(trades, bars, 100_000.0, 0.001)
+            sizes = [t.qty for t in trades]
+            found.append(benchmarks.compare(trades, bars, booked, 100_000.0, 0.001, "seed"))
+            assert [t.qty for t in trades] == sizes  # the strategy's own trades stay as booked
+    (plain, said), (income, also) = found
+    for key in RANDOM:
+        assert income[f"alphaRandom{key}"] == plain[f"alphaRandom{key}"]
+    assert income["alphaHoldReturnPerYearPct"] > plain["alphaHoldReturnPerYearPct"]
+    assert PRICES_SHARED not in " ".join(said)
+    assert PRICES_SHARED in " ".join(also)

@@ -348,6 +348,14 @@ prompt = "Test this on SPY since 1993: buy when the close is above its 200-day a
 call = "alpha_terminal.long_import:import_long"
 
 [[tool]]
+id = "long-test"
+group = "Test it"
+name = "Long test with dividends"
+what = "Tests a strategy on a long history with dividends and interest on idle cash, beside holding and beside prices alone; the names are survivors only."
+prompt = "Test this on SPY since 1993, with dividends: hold it while the close is above its 200-day average. Use long_test from alpha_terminal.long_test."
+call = "alpha_terminal.long_test:long_test"
+
+[[tool]]
 id = "outside-data"
 group = "Test it"
 name = "Outside data"
