@@ -56,7 +56,7 @@ def _unusable(error: object) -> SavedIdeaError:
 
 
 def load_ideas() -> list[dict]:
-    """Every saved idea, the oldest name first; raises `SavedIdeaError` for a damaged file."""
+    """Every saved idea, oldest first; raises `SavedIdeaError` when the file cannot be used."""
     try:
         ideas = json.loads(_path().read_text(encoding="utf-8"))
     except FileNotFoundError:

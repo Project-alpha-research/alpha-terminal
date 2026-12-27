@@ -14,10 +14,12 @@ import pandas as pd
 import pytest
 from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import ledger_path
+from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.brief import brief_lines
 from alpha_terminal.home.tomorrow import tomorrow, tomorrow_lines
 from alpha_terminal.ideas.saved import save_idea
-from alpha_terminal.notes import my_call, notes, what_happened
+from alpha_terminal.notes import my_call, my_score, notes, what_happened
+from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
@@ -355,6 +357,23 @@ def test_notes_leave_the_releases_out_and_a_release_takes_no_outcome(
     assert said.startswith("The chain is whole: 1 note and 1 release.\n2 | ")
     assert "CPI" not in said
     assert "Nothing is stored: note 1 is a release" in what_happened(1, "it rose")
+
+
+def test_a_chain_with_a_score_and_a_release_counts_each_kind(
+    api: Terminal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    api.calendar = [row(1, "CPI YoY", "2026-12-28T13:30:00Z", "3.1%")]
+    scan_lines(api, monkeypatch, SATURDAY)
+    monkeypatch.setattr("alpha_terminal.notes.write.TerminalApi", lambda **_options: api)
+    my_call("SPY higher in 1 day", chance=60)
+    api.last = "2026-12-28"
+    assert score_notes(api, Pacer(), TUESDAY) == []
+    assert "1 call scored, 0 open" in str(my_score())
+    said = notes()
+    assert said.startswith("The chain is whole: 1 note, 1 score and 1 release.\n2 | ")
+    assert "scored: moved" in said
+    assert "Nothing is stored: note 1 is a release" in what_happened(1, "it rose")
+    assert "Nothing is stored: note 3 says what happened to note 2" in what_happened(3, "it rose")
 
 
 def test_the_call_prints_the_same_part_and_stores_nothing(

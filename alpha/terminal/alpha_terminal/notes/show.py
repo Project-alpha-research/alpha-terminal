@@ -15,6 +15,7 @@ NAMED = 20  # damaged notes that are named by number
 # These two keep the printed text below 3,000 characters; a few notes are shown at more length.
 LIST_CHARS = 2800  # the first line and the notes
 ROW_CHARS = 35  # what a note's line holds beside its text
+STATE_CHARS = 8  # the state inside those; a longer one takes its room from the text
 HOLIDAYS = "The end of a call or a signal is counted without holidays; each one moves it a day on."
 
 
@@ -41,10 +42,17 @@ def _words(row: Mapping) -> str:
     return f"{said}: {row['why']}" if row["why"] else said
 
 
-def _state(row: Mapping, answered: set[int], today: str) -> str:
-    """Open, ended or answered; empty for a line that is itself an answer."""
+def _result(score: Mapping) -> str:
+    right = {None: "", True: ", right", False: ", not right"}[score.get("right")]
+    return f"scored: moved {score['move']:+.2f}%{right}"
+
+
+def _state(row: Mapping, answered: set[int], scores: Mapping[int, Mapping], today: str) -> str:
+    """Open, ended, answered or scored; empty for a line that is itself an answer."""
     if row["type"] == "outcome":
         return ""
+    if row["n"] in scores:
+        return _result(scores[row["n"]])
     if row["n"] in answered:
         return "answered"
     if row["type"] == "catalyst":
@@ -67,11 +75,15 @@ def _named(numbers: Sequence[int], one: str, many: str) -> list[str]:
 def _chain(lines: Sequence[Line]) -> str:
     """Whether the chain is whole, or the number of each line that is changed or missing."""
     kinds = [line.row["type"] for line in lines if line.row is not None]
-    releases = kinds.count(RELEASE)
-    good = len(kinds) - releases
-    count = f"{good} {'note' if good == 1 else 'notes'}"
+    scored, releases = kinds.count("score"), kinds.count(RELEASE)
+    written = len(kinds) - scored - releases
+    counts = [f"{written} {'note' if written == 1 else 'notes'}"]
+    if scored:
+        counts.append(f"{scored} {'score' if scored == 1 else 'scores'}")
     if releases:
-        count += f" and {releases} {'release' if releases == 1 else 'releases'}"
+        counts.append(f"{releases} {'release' if releases == 1 else 'releases'}")
+    *most, last = counts
+    count = f"{', '.join(most)} and {last}" if most else last
     changed = [line.number for line in lines if line.row is None]
     missing: list[int] = []
     moved: list[int] = []
@@ -109,13 +121,15 @@ def notes(symbol: str = "", open_only: bool = False) -> str:
         return "There are no notes yet."
     rows = [r for line in lines if (r := line.row) is not None and r["type"] != RELEASE]
     answered = {row["note"] for row in rows if row["type"] == "outcome"}
+    scores = {row["note"]: row for row in rows if row["type"] == "score"}
     today = clean.clock().astimezone(UTC).date().isoformat()
     wanted = one_line(symbol).upper()
     found = [
         (row, state)
         for row in reversed(rows)
-        if wanted in ("", row["symbol"])
-        and ((state := _state(row, answered, today)) == "open" or not open_only)
+        if row["type"] != "score"  # it stands behind its note, as the state
+        and wanted in ("", row["symbol"])
+        and ((state := _state(row, answered, scores, today)) == "open" or not open_only)
     ]
     if not found:
         return f"{_chain(lines)}\nNo note fits what you asked for."
@@ -123,10 +137,12 @@ def notes(symbol: str = "", open_only: bool = False) -> str:
     said = [_chain(lines)]
     width = (LIST_CHARS - len(said[0])) // len(shown) - ROW_CHARS
     for row, state in shown:
-        parts = [str(row["n"]), row["at"][:10], _cut(one_line(_words(row)), width), state]
+        room = width - max(0, len(state) - STATE_CHARS)
+        parts = [str(row["n"]), row["at"][:10], _cut(one_line(_words(row)), room), state]
         said.append(" | ".join(filter(None, parts)))
     if len(found) > SHOWN:
         said.append(f"{len(found) - SHOWN} more notes are not shown.")
-    if any(row["type"] in ("call", "skip", "took") for row, _ in shown):
+    counted = {row["n"] for row, _ in shown if row["type"] in ("call", "skip", "took")}
+    if counted - scores.keys():
         said.append(HOLIDAYS)
     return "\n".join(said)
