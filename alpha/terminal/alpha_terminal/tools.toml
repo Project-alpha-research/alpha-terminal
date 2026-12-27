@@ -244,6 +244,14 @@ prompt = "What happened in SPY after three down days in a row? Use the Setup Lab
 call = "alpha_terminal.setup_lab:setup_lab"
 
 [[tool]]
+id = "setup-pictures"
+group = "Test it"
+name = "Setup pictures"
+what = "Draws the matches of a setup as small charts on a Notebook page: the newest 12, the 3 best and the 3 worst."
+prompt = "Show me the charts of this setup: SPY after three down days in a row. Use show_setup from alpha_terminal.setup_lab and give the setup a name."
+call = "alpha_terminal.setup_lab:show_setup"
+
+[[tool]]
 id = "setup-trade"
 group = "Test it"
 name = "Setup trade"
