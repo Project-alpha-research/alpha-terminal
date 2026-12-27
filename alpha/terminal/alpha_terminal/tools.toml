@@ -476,6 +476,14 @@ prompt = "Run my last backtest again and show its earlier years beside its recen
 call = "alpha_terminal.engine.split:split_reading"
 
 [[tool]]
+id = "split-by"
+group = "Can I trust it?"
+name = "Split by an outside series"
+what = "Splits a test by the VIX, funding, crowded positions or another outside series, as it was known the bar before, and reads that series as a warning of a fall."
+prompt = "Does my newest backtest only work when the VIX is low? Print split_by(run, series) from alpha_terminal.split_by with its run number and the series VIXCLS, and explain it in plain words."
+call = "alpha_terminal.split_by:split_by"
+
+[[tool]]
 id = "look-ahead"
 group = "Can I trust it?"
 name = "Look-ahead check"
