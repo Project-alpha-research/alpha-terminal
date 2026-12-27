@@ -29,6 +29,7 @@ from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
 from alpha_terminal.notes import my_call, my_score, notes, write
+from alpha_terminal.shapes import unusual
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 
@@ -375,9 +376,14 @@ def moving_rows(drift: float, count: int = 640) -> Rows:
     ]
 
 
+def made_up_lab(_program: str, payload: dict, _timeout: float) -> dict:
+    return {s: {"percentile": 70.0, "likeness": 0.9, "score": 1.0} for s in payload["markets"]}
+
+
 def test_a_scan_writes_the_momentum_tables_after_the_trend_tables(
     http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(unusual, "run_lab", made_up_lab)
     drifts = {"S0": 0.0005, "S1": 0.001, "S2": 0.0015, "S3": 0.002}
     monkeypatch.setattr(
         universe_module, "default_markets", lambda: [Market(s, "stock") for s in drifts]
@@ -406,6 +412,7 @@ def test_a_scan_with_too_little_history_says_which_readings_it_did_not_write(
         "alpha_mom_rank",
         "alpha_rev_rank",
         "alpha_crash",
+        "Unusual shapes",
     ]
     assert "not written" in report.unwritten[0]
 
@@ -426,6 +433,33 @@ def test_a_scan_writes_the_volatility_tables_after_the_momentum_tables(
     assert report.tables["alpha_vol_pct"].columns == ("s0", "s1", "s2", "s3")
     last = api.get("/api/data/alpha_vol_state/rows")["rows"][-1]
     assert all(last[c] in (1, 2, 3, 4) for c in ("s0", "s1", "s2", "s3"))
+
+
+def test_a_scan_writes_the_unusual_tables_from_the_answer_of_the_lab(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    monkeypatch.setattr(unusual, "run_lab", made_up_lab)
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert not [note for note in report.unwritten if note.startswith("Unusual shapes")]
+    for name, value in (("alpha_unusual_pct", 70.0), ("alpha_unusual_like", 0.9)):
+        (row,) = api.get(f"/api/data/{name}/rows")["rows"]
+        assert row["time"].startswith("2026-12-07")
+        assert [row[c] for c in ("aaa", "bbb", "ccc")] == [value] * 3
+
+
+def test_a_scan_without_the_lab_says_so_once_and_writes_the_other_tables(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert {"alpha_trend", "alpha_things"} <= set(report.tables)
+    assert not {"alpha_unusual_pct", "alpha_unusual_like"} & set(report.tables)
+    assert [note for note in report.unwritten if note.startswith("Unusual shapes")] == [
+        "Unusual shapes: tables not written. The lab is not used in this test."
+    ]
 
 
 def test_a_scan_writes_the_things_table_last(
