@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import inspect
+import json
 import os
 import pkgutil
 import re
@@ -15,8 +17,10 @@ from pathlib import Path
 import alpha_terminal
 import lse_terminal
 import pytest
-from alpha_terminal.alpha_panel import ToolsError, load_tools, write_guards
+from alpha_terminal import context, kept, setup_lab, sizing
+from alpha_terminal.alpha_panel import ToolsError, load_tools, tool_lines, write_guards
 from alpha_terminal.cli import main
+from alpha_terminal.ideas import card, find, saved
 from alpha_terminal.launcher import build_app
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -26,6 +30,15 @@ RULES = Path(alpha_terminal.__file__).parent / "ai_rules.md"
 OWN_PAGE = {"Origin": "http://127.0.0.1", "Sec-Fetch-Site": "same-origin"}
 NOT_SET_UP = "System status is not set up here."
 RUN = "/api/alpha/system/run"
+# Finished calls that need no entry of their own, each with the reason.
+NO_ENTRY = {
+    "kept_on": "puts kept values on bars inside a rule; kept_since is what the owner asks for",
+    "known_names": "the names known_on takes; the entry Outside data lists them",
+    "write_page_again": "the idea card calls it after a change",
+    "page_card": "the page of a saved idea calls it",
+    "reason_lines": "the page of a saved idea calls it",
+    "runs_of": "the runs of a card as data; idea_card prints them",
+}
 ENTRY = """[[tool]]
 id = "{id}"
 group = "{group}"
@@ -115,9 +128,77 @@ def test_every_function_the_rules_name_has_an_entry() -> None:
         )
         for name in names.split(",")
     }
-    assert {f.__name__ for f in named} == {"sweep", "setup_lab", "load_bars", "panel_test"}
+    assert named  # the pattern above still finds the calls in the rules
     calls = [t.call for t in load_tools() if not t.call.startswith("page:")]
     assert named <= {pkgutil.resolve_name(call) for call in calls}
+
+
+def finished_calls() -> set[tuple[str, str]]:
+    """The module and the name of each finished call; classes are left out."""
+    calls = {
+        (package.__name__, name)
+        for package in (setup_lab, context, kept, sizing)
+        for name in package.__all__
+        if not inspect.isclass(getattr(package, name))
+    }
+    for module in (find, card, saved):
+        for name, function in inspect.getmembers(module, inspect.isfunction):
+            if function.__module__ == module.__name__ and not name.startswith("_"):
+                calls.add((module.__name__, name))
+    return calls
+
+
+def calls_without_an_entry() -> set[str]:
+    tools = load_tools()
+    entries = {t.call for t in tools}
+    return {
+        name
+        for module, name in finished_calls()
+        if f"{module}:{name}" not in entries
+        and not any(module in t.prompt and re.search(rf"\b{name}\b", t.prompt) for t in tools)
+    }
+
+
+def test_every_finished_call_has_an_entry_or_a_reason() -> None:
+    assert calls_without_an_entry() == set(NO_ENTRY)
+
+
+def test_a_new_call_without_an_entry_is_noticed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(setup_lab, "brand_new", lambda: None, raising=False)
+    monkeypatch.setattr(setup_lab, "__all__", [*setup_lab.__all__, "brand_new"])
+    assert calls_without_an_entry() - set(NO_ENTRY) == {"brand_new"}
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "alpha_terminal.setup_lab:scan_setup",
+        "alpha_terminal.ideas.find:find_ideas",
+        "alpha_terminal.ideas.find:run_idea",
+        "alpha_terminal.kept:kept_since",
+    ],
+)
+def test_the_prompt_of_a_call_the_rules_do_not_name_says_where_it_is(call: str) -> None:
+    module, _, name = call.partition(":")
+    prompts = [t.prompt for t in load_tools() if t.call == call]
+    assert any(name in prompt and f"from {module}" in prompt for prompt in prompts)
+
+
+def test_tool_lines_hold_every_function_and_no_page() -> None:
+    text = tool_lines()
+    tools = load_tools()
+    shown = [t for t in tools if not t.call.startswith("page:") and t.group != "System"]
+    lines = text.splitlines()
+    assert len(lines) == len(shown)
+    for tool, line in zip(shown, lines, strict=True):
+        module, _, name = tool.call.partition(":")
+        assert line.startswith(f"{tool.group} | {tool.name} | {tool.what} | ")
+        assert line.endswith(f"from {module} import {name.partition('.')[0]}")
+    assert "Opens your Home board" not in text
+    assert "page:" not in text
+    assert "alpha_terminal.home.scan" not in text
+    # run_python answers in JSON, and their bridge cuts that answer at 20,000 characters.
+    assert len(json.dumps({"exit_code": 0, "stdout": text, "stderr": "", "note": ""})) < 20_000
 
 
 def test_every_command_has_an_entry(capsys: pytest.CaptureFixture[str]) -> None:

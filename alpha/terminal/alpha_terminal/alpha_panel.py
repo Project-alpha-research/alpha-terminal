@@ -2,7 +2,8 @@
 
 Why it is built this way: the terminal is the owner's only interface, so the list of what ALPHA can
 do is a data file that each new feature adds to, and a test proves that every entry leads to real
-code. The jobs themselves belong to the program named by `ALPHA_OPS`, outside this repository: we
+code. The assistant reads the same list (`tool_lines`), so it knows what the panel knows. The jobs
+themselves belong to the program named by `ALPHA_OPS`, outside this repository: we
 only start it with one of two fixed words, never through a shell, and we read the status file it
 keeps. How a job ended is known only for one started here, and only until the terminal restarts.
 Who may use a route of ours that writes is decided in one place, `write_guards`, with their own rule
@@ -82,6 +83,22 @@ def load_tools(path: Path = TOOLS_FILE) -> list[Tool]:
     if twice:
         raise ToolsError(f"The list of tools {path} names these ids twice: {', '.join(twice)}.")
     return tools
+
+
+def assistant_tools() -> list[Tool]:
+    """The entries the assistant can call by itself: a page and the group System are the owner's."""
+    return [t for t in load_tools() if not t.call.startswith(_PAGE) and t.group != "System"]
+
+
+def tool_lines() -> str:
+    """What the assistant can call, one line each: group, name, what it does, and the import."""
+    lines = []
+    for tool in assistant_tools():
+        module, _, name = tool.call.partition(":")
+        # A method is reached through its class.
+        way = f"from {module} import {name.partition('.')[0]}"
+        lines.append(f"{tool.group} | {tool.name} | {tool.what} | {way}")
+    return "\n".join(lines)
 
 
 def _tools() -> list[dict]:
