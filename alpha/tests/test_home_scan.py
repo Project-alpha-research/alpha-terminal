@@ -95,6 +95,12 @@ class Quiet:
         return Pacer(clock=lambda: 0.0, sleep=lambda _s: None)
 
 
+@pytest.fixture(autouse=True)
+def no_real_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The command makes its own pacer, and the library's 200 markets would wait for minutes."""
+    monkeypatch.setattr(scan_module, "Pacer", Quiet().pacer)
+
+
 def three_markets(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         universe_module,

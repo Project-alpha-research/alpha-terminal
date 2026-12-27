@@ -26,7 +26,9 @@ entry = importlib.import_module("alpha_terminal.research.panel_test")
 FRAMES = ("open", "high", "low", "close", "volume")
 FIXED_NOTES = [
     "Stock lists hold survivors only: delisted names are absent.",
-    "The markets are today's list, not the list that existed on each past day.",
+    "Prices leave dividends out.",
+    "The markets are those on ALPHA's lists, chosen with hindsight, not the list that existed on "
+    "each past day.",
     "The history is the plan's 120-month window.",
     "Rank correlation and the three thirds are before costs. The two figures a year are after a "
     "commission of 0.10% a side on each name replaced; top third minus all markets leaves the "

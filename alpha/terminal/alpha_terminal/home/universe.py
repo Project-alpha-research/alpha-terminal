@@ -70,10 +70,14 @@ class Universe:
     skipped: tuple[str, ...]
 
 
-def default_markets() -> list[Market]:
-    path = Path(__file__).with_name("default_universe.csv")
+def shipped_markets(path: Path) -> list[Market]:
+    """The markets of a list file we ship (columns `symbol,asset_class`)."""
     with path.open(encoding="utf-8", newline="") as fh:
         return [Market(row["symbol"], row["asset_class"]) for row in csv.DictReader(fh)]
+
+
+def default_markets() -> list[Market]:
+    return shipped_markets(Path(__file__).with_name("default_universe.csv"))
 
 
 def watchlist_symbols(api: TerminalApi) -> list[str]:
