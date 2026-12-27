@@ -145,8 +145,12 @@ def test_permutations_zero_runs_the_script_once_and_calls_no_permutation(
 
     monkeypatch.setattr(AlphaEngine, "_execute", counting)
     got = AlphaEngine().montecarlo(S, f10(), runs=20, seed=1, options={"permutations": 0})
-    assert (got["alphaPermutations"], got["alphaPermutationP"]) == (0, 1.0)
+    assert (got["alphaPermutations"], got["alphaPermutationP"]) == (0, None)
+    assert read_rows()[0]["readings"]["alphaPermutationP"] is None
     assert len(ran) == 1
+    json.dumps(got, allow_nan=False)
+    for key in PAGE_KEYS:
+        assert got[key] is not None, key
 
 
 @pytest.mark.parametrize(("asked", "used"), [(1001, 1000), ("many", 100), (-5, 0), (2.5, 100)])
@@ -202,10 +206,10 @@ def test_a_rerun_that_fails_scores_zero_and_is_counted(f10) -> None:
     assert got["alphaPermutations"] == 10
 
 
-def test_data_the_permutation_refuses_gives_p_one_and_a_note(f10) -> None:
+def test_data_the_permutation_refuses_gives_no_p_and_a_note(f10) -> None:
     bad = f10(bar3={"high": 50.0})
     got = AlphaEngine().montecarlo(S, bad, runs=20, seed=1, options={"permutations": 10})
-    assert (got["alphaPermutations"], got["alphaPermutationP"]) == (0, 1.0)
+    assert (got["alphaPermutations"], got["alphaPermutationP"]) == (0, None)
     assert "The permutation test was skipped:" in got["alphaNotes"]
 
 

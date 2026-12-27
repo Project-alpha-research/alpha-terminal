@@ -508,6 +508,14 @@ prompt = "Would I have noticed a small edge in my newest backtest? Print can_it_
 call = "alpha_terminal.can_it_see:can_it_see"
 
 [[tool]]
+id = "how-bad"
+group = "Can I trust it?"
+name = "How bad a fall could get"
+what = "Shows how deep and how long a fall of a test could get, in three families of made-up paths, and how many of them reach a fall you name."
+prompt = "Could I sit through my newest backtest? How likely is a fall of 30%? Print how_bad(run, fall_pct=30) from alpha_terminal.how_bad with its run number, and explain it."
+call = "alpha_terminal.how_bad:how_bad"
+
+[[tool]]
 id = "real-costs"
 group = "Can I trust it?"
 name = "Real costs and late fills"

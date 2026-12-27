@@ -397,7 +397,7 @@ def test_the_drop_counts_are_plain_ints_in_valid_json(lookup_gives) -> None:
 def test_the_engine_version_moved_up_one() -> None:
     from alpha_terminal.engine import ENGINE_VERSION
 
-    assert ENGINE_VERSION == 20  # 19 before hunt-luck-number
+    assert ENGINE_VERSION == 21  # 20 before clean-undefined-numbers
 
 
 def test_a_sweep_with_no_pin_cleans_by_the_carried_symbol(lookup_gives) -> None:  # 21
