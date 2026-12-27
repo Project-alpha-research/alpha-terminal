@@ -22,13 +22,13 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
 import numpy as np
 import pandas as pd
 from lse_terminal.backtest.contract import Trade
 
 from alpha_terminal.engine.state import note
+from alpha_terminal.text import day, minute
 
 # A whole-account position sits just above 1 times equity once it has paid its entry cost; that is
 # not borrowing, so the flag waits for 2 percent above equity. The maximum is still reported as
@@ -191,10 +191,6 @@ def account(trades: list[Trade], df: pd.DataFrame, capital: float, side_rate: fl
     return Account(curve, final, in_market, same_bar, lev_max, lev_bar, float(cost_total), *income)
 
 
-def _minute(ts: float) -> str:
-    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d %H:%M")
-
-
 def check_fills(trades: list[Trade], df: pd.DataFrame) -> int:
     """Count the entry and exit fills outside their bar's low to high, and say so once.
 
@@ -218,7 +214,7 @@ def check_fills(trades: list[Trade], df: pd.DataFrame) -> int:
         bar, price = first
         sentence = (
             f"{count} fill(s) lie outside their bar's low to high, the first at {price!r} "
-            f"on bar {bar} ({_minute(ts[bar])} UTC), outside {float(low[bar])!r} to "
+            f"on bar {bar} ({minute(ts[bar])} UTC), outside {float(low[bar])!r} to "
             f"{float(high[bar])!r}. Such fills could not have happened, so this run's "
             "numbers are not reliable."
         )
@@ -232,10 +228,10 @@ def account_readings(acct: Account, fills_outside: int) -> dict:
     """The flat readings of one run's accounting; the leverage note is added here."""
     flagged = acct.gross_leverage_max > 1 + LEVERAGE_TOLERANCE
     if flagged and acct.gross_leverage_bar is not None:
-        day = datetime.fromtimestamp(acct.equity_curve[acct.gross_leverage_bar][0], UTC)
+        when = day(acct.equity_curve[acct.gross_leverage_bar][0])
         note(
             f"Gross exposure reached {acct.gross_leverage_max:.2f} times equity on "
-            f"{day:%Y-%m-%d}: the account held positions above its equity."
+            f"{when}: the account held positions above its equity."
         )
     income = {"alphaDividends": acct.dividends, "alphaCashInterest": acct.interest}
     return {
