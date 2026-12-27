@@ -316,6 +316,14 @@ prompt = "When does this setup work, and when not: SPY after three down days in 
 call = "alpha_terminal.setup_lab:when_it_works"
 
 [[tool]]
+id = "when-trades"
+group = "Test it"
+name = "When trades win"
+what = "Shows what was different on the bar before entry when the trades of a recorded backtest won or lost, with each slice counted as a try."
+prompt = "Why do some trades of run 12 win and others lose? Print when_trades(12) from alpha_terminal.setup_lab, and explain it in plain words."
+call = "alpha_terminal.setup_lab:when_trades"
+
+[[tool]]
 id = "event-days"
 group = "Test it"
 name = "Event days"
@@ -500,12 +508,28 @@ prompt = "Would I have noticed a small edge in my newest backtest? Print can_it_
 call = "alpha_terminal.can_it_see:can_it_see"
 
 [[tool]]
+id = "how-bad"
+group = "Can I trust it?"
+name = "How bad a fall could get"
+what = "Shows how deep and how long a fall of a test could get, in three families of made-up paths, and how many of them reach a fall you name."
+prompt = "Could I sit through my newest backtest? How likely is a fall of 30%? Print how_bad(run, fall_pct=30) from alpha_terminal.how_bad with its run number, and explain it."
+call = "alpha_terminal.how_bad:how_bad"
+
+[[tool]]
 id = "real-costs"
 group = "Can I trust it?"
 name = "Real costs and late fills"
 what = "Books the trades of a run again at five cost rates, filled later, and with stop orders filled after a price gap."
 prompt = "What is left of my newest backtest if I act a day late and pay more? Print real_costs(run) from alpha_terminal.real_costs with its run number, and explain it in plain words."
 call = "alpha_terminal.real_costs:real_costs"
+
+[[tool]]
+id = "luck-check"
+group = "Can I trust it?"
+name = "How much was the start day"
+what = "Starts a test on other days and cuts it into periods of 1, 3 and 5 years, to show how much the result depends on when it began."
+prompt = "How much of my newest backtest depends on when I started? Print luck_check(run) from alpha_terminal.luck with its run number, and explain it in plain words."
+call = "alpha_terminal.luck:luck_check"
 
 [[tool]]
 id = "position-size"

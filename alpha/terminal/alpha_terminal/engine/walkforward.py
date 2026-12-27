@@ -299,8 +299,8 @@ def _best(variants: list[Variant]) -> Variant:
     return best
 
 
-def _overfit(variants: list[Variant]) -> tuple[float, int]:
-    """The probability of backtest overfitting and its splits; 0 and 0 when it cannot be read."""
+def _overfit(variants: list[Variant]) -> tuple[float | None, int]:
+    """The probability of backtest overfitting and its splits; None and 0 when it cannot be read."""
     ran = [v for v in variants if not v.error]
     reason = ""
     if len(variants) > PBO_MAX_VARIANTS:
@@ -317,8 +317,8 @@ def _overfit(variants: list[Variant]) -> tuple[float, int]:
             return found.pbo, found.n_splits
         except DataError as error:
             reason = str(error)
-    note(f"Overfitting probability not computed: {reason}; it is shown as 0.")
-    return 0.0, 0
+    note(f"Overfitting probability not computed: {reason}; it is shown as not defined.")
+    return None, 0
 
 
 def _name(params: dict[str, float]) -> str:

@@ -233,14 +233,19 @@ def rerun(
     params: Mapping | None = None,
     bars: pd.DataFrame | None = None,
     cost_pct: float | None = None,
+    seconds: float | None = None,
 ) -> Rerun:
-    """The same script once more through our engine, as inner work: no ledger row, no new try."""
+    """The same script once more through our engine, as inner work: no ledger row, no new try.
+
+    `seconds` stops a script that runs longer; without it the engine's own limit holds.
+    """
     from alpha_terminal.engine.runner import AlphaEngine
 
     options = {
         "params": dict(rec.params if params is None else params),
         "commission_pct": rec.cost_pct if cost_pct is None else cost_pct,
         "capital": rec.capital,
+        "timeout": seconds,
     }
     frame = (rec.bars if bars is None else bars).copy()
 

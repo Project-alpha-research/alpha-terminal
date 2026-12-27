@@ -121,13 +121,15 @@ def test_a_run_whose_returns_do_not_vary_says_the_deflation_is_not_defined(
     f10, state: Path
 ) -> None:
     stats = AlphaEngine().run(PIN + "trades = []", f10(), "T", "1d").stats
-    assert stats["alphaDeflatedSharpe"] == 0.0
-    assert stats["alphaProbSharpePositive"] == 0.0
-    assert stats["alphaExpectedMaxSharpe"] == 0.0
+    for key in ("alphaDeflatedSharpe", "alphaProbSharpePositive", "alphaExpectedMaxSharpe"):
+        assert stats[key] is None, key
+        assert read_rows()[0]["readings"][key] is None, key
+    json.dumps(stats, allow_nan=False)
+    assert stats["sharpeRatio"] == 0.0  # their page formats this one
     assert stats["alphaTrialCount"] == 1
     assert "Deflated Sharpe is not defined for this run (" in stats["alphaNotes"]
     assert stats["alphaNotes"].count("Deflated Sharpe is not defined") == 1
-    assert "it is shown as 0." in stats["alphaNotes"]
+    assert "); it is shown as not defined." in stats["alphaNotes"]
 
 
 def test_a_montecarlo_reports_the_readings_of_its_base_run(f10, state: Path) -> None:
@@ -294,14 +296,14 @@ def test_the_engine_never_asks_for_a_verdict() -> None:
         assert ".passed" not in text, path.name
 
 
-def test_returns_equal_but_for_rounding_are_shown_as_zero_with_a_note(state: Path) -> None:
+def test_returns_equal_but_for_rounding_are_not_defined_with_a_note(state: Path) -> None:
     # The carried code gives nan, without raising, for returns that differ only in the last digit.
     nearly_equal = np.array([-0.09999999999999999, -0.1, -0.1])
     with call("run") as shown:
         found = trial_readings(nearly_equal, [], 1, [], "AAPL|1d", "key")
         notes = shown.notes
     for key in ("alphaDeflatedSharpe", "alphaProbSharpePositive", "alphaExpectedMaxSharpe"):
-        assert found[key] == 0.0, key
+        assert found[key] is None, key
     assert any("Deflated Sharpe is not defined" in sentence for sentence in notes)
 
 

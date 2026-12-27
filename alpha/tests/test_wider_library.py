@@ -7,6 +7,7 @@ network or the real home folder.
 from __future__ import annotations
 
 import json
+import math
 import zlib
 from collections import Counter
 from collections.abc import Callable
@@ -457,7 +458,8 @@ def test_the_same_markets_held_equally_are_one_more_figure(terminal: Recorder) -
     # Worked out from the stored opens alone: rank days from the first with a factor, 5 days apart.
     opens = load_panel("crypto").open.to_numpy()
     periods = [(opens[t + 6] / opens[t + 1] - 1).mean() for t in range(20, len(opens) - 1 - 5, 5)]
-    expected = sum(periods) / len(periods) * 100 * 365.25 / 5
+    growth = math.prod(1 + period for period in periods)
+    expected = (growth ** (365.25 / 5 / len(periods)) - 1) * 100
     found = result["readings"]["alphaPanelAllPerYearPct"]
     assert found == pytest.approx(expected, rel=1e-9)
     assert f"the same markets held equally {expected:+.1f}% a year, without costs" in result["text"]

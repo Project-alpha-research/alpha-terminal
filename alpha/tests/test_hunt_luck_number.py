@@ -223,4 +223,14 @@ def test_a_ranking_without_a_reading_still_counts_both_ways() -> None:
     nothing = ranking(np.full((30, 25), np.nan), panel)
     readings = entry.panel_test(nothing, name="empty", panel=panel)["readings"]
     assert (readings["alphaOwnTrialCount"], readings["alphaTrialCount"]) == (1, 301)
-    assert readings["alphaOwnDeflatedSharpe"] == readings["alphaDeflatedSharpe"] == 0.0
+    assert readings["alphaOwnDeflatedSharpe"] is None and readings["alphaDeflatedSharpe"] is None
+
+
+def test_a_run_without_a_luck_number_says_so_beside_the_hunt() -> None:
+    hunt_row(ideas())
+    stats = AlphaEngine().run("trades = []", bars(), "SPY", "1d").stats
+    assert stats["alphaOwnDeflatedSharpe"] is None and stats["alphaDeflatedSharpe"] is None
+    assert (
+        "Against your own 1 try the luck number is not defined. The edge hunt also tried 300 ideas "
+        "on a group that holds SPY; against all 301 it is not defined." in stats["alphaNotes"]
+    )

@@ -135,23 +135,24 @@ def _suspect_note(n: int) -> str:
     )
 
 
-def _hunt_note(market: str, own: tuple[int, float], every: tuple[int, float]) -> str:
+def _hunt_note(market: str, own: tuple[int, float | None], every: tuple[int, float | None]) -> str:
     symbol = _compared_market(market).partition("|")[0]
     group = "this group" if symbol.startswith("PANEL:") else f"a group that holds {symbol}"
     ideas = every[0] - own[0]
+    own_luck, luck = ("not defined" if n is None else f"{n:.2f}" for _, n in (own, every))
     return (
         f"Against your own {own[0]} {'try' if own[0] == 1 else 'tries'} the luck number is "
-        f"{own[1]:.2f}. The edge hunt also tried {ideas} {'idea' if ideas == 1 else 'ideas'} on "
-        f"{group}; against all {every[0]} it is {every[1]:.2f}."
+        f"{own_luck}. The edge hunt also tried {ideas} {'idea' if ideas == 1 else 'ideas'} on "
+        f"{group}; against all {every[0]} it is {luck}."
     )
 
 
 def _read_against_tries(
     returns: np.ndarray, clean: list[float], tries: int, whose: str
-) -> tuple[float, float, float]:
+) -> tuple[float, float, float] | tuple[None, None, None]:
     """The readings against the best of all `tries`, whose spread is that of the clean Sharpes.
 
-    All three are 0, with a note, when the returns have no Sharpe to read.
+    All three are None, with a note, when the returns have no Sharpe to read.
     """
     sharpes = np.asarray(clean, dtype=float)
     # Equal Sharpes are found by their range: rounding of the mean can leave their variance above 0.
@@ -170,8 +171,8 @@ def _read_against_tries(
             # Returns equal but for rounding make the carried moments nan without raising.
             raise DataError("the returns are too nearly equal to measure their shape")
     except DataError as error:
-        note(f"Deflated Sharpe is not defined for this run ({error}); it is shown as 0.")
-        return 0.0, 0.0, 0.0
+        note(f"Deflated Sharpe is not defined for this run ({error}); it is shown as not defined.")
+        return None, None, None
     return found
 
 
