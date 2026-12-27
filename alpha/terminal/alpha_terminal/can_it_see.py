@@ -49,7 +49,7 @@ _LINE = NormalDist().inv_cdf(0.975)  # a two-sided 5% test
 _MOST = _LINE + NormalDist().inv_cdf(0.8)
 _USAGE = (
     "Use a run number, can_it_see(12), or years without a run, can_it_see(years=10, trades=40); "
-    "each number, and edge= too, must be above 0."
+    "each number, and edge= too, must be above 0, and a run number is whole."
 )
 _UNREADABLE = ("lookahead-suspected", "fills-outside-bar")
 
@@ -159,11 +159,13 @@ def _luck(row: Mapping, years: float) -> tuple[int, float] | None:
     return (tries, expected_max_sharpe(1 / years, tries)) if tries >= 2 else None
 
 
-def _head(row: Mapping, count: int, years: float) -> list[str]:
+def _head(row: Mapping, held: str, years: float) -> list[str]:
     symbol, frame = market_parts(row)
     pct = (row.get("costs") or {}).get("pct")
     cost = f"commission {pct:.2f}% a side" if pct else "not after costs"
-    line = f"Run {row['run_index']}: {symbol} {frame}, {years:.1f} years ({count:,} returns), "
+    if pct is None:  # a run that ended with an error stores no rate, which is not a rate of 0
+        cost = "its commission was not recorded"
+    line = f"Run {row['run_index']}: {symbol} {frame}, {years:.1f} years ({held}), "
     lines = [f"{line}{cost}.", *warnings_of(row)]
     if row["kind"] == "walkforward":
         lines.append("These are the returns of its best settings, chosen on the same bars.")
@@ -212,12 +214,14 @@ def _reading_lines(row: Mapping, sharpe: float, sight: _Sight) -> list[str]:
 def _look(row: Mapping, edge: float) -> tuple[list[str], dict]:
     """The lines about a run that has a result, or that ended before it had one."""
     if "error" in (row.get("labels") or []):
-        return [*_head(row, 0, 0.0), "Not tested: this run ended with an error."], {}
+        count, per_year = row.get("bar_count") or 0, row.get("bars_per_year")
+        head = _head(row, f"{count:,} bars", count / per_year if per_year else 0.0)
+        return [*head, "Not tested: this run ended with an error."], {}
     result = load_result(row.get("result_sha256") or "")
     returns = np.array(result["returns"], dtype="float64")
     per_year = float(result.get("bars_per_year") or 0.0)
     years = len(returns) / per_year if per_year else 0.0
-    head = _head(row, len(returns), years)
+    head = _head(row, f"{len(returns):,} returns", years)
     if not result["trades"]:
         return [*head, "Not tested: this run made no trades."], {"years": years}
     if not per_year or len(returns) < 3 or not np.ptp(returns) > 0:
@@ -286,5 +290,6 @@ def can_it_see(
     if not all(map(_above_zero, given)) or not (alone or (run is None and years is not None)):
         return Reading(_USAGE, {})
     if run is not None:
-        return _of_run(run, float(edge))
+        # The runs table holds a run number as 12.0, and numpy has integers of its own.
+        return _of_run(int(run), float(edge)) if run == int(run) else Reading(_USAGE, {})
     return _of_years(float(years), trades, float(edge))

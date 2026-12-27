@@ -196,6 +196,14 @@ prompt = "What happened in SPY after three down days in a row? Use the Setup Lab
 call = "alpha_terminal.setup_lab:setup_lab"
 
 [[tool]]
+id = "setup-many"
+group = "Test it"
+name = "Setup on many markets"
+what = "Shows what happened after a setup on every market of the bars library, with stocks, ETFs and coins apart; the stock list holds survivors only."
+prompt = "Does this setup work on other markets too: three down days in a row? Use setup_many from alpha_terminal.setup_lab, with a run_python timeout of 600."
+call = "alpha_terminal.setup_lab:setup_many"
+
+[[tool]]
 id = "when-it-works"
 group = "Test it"
 name = "When it works"

@@ -25,7 +25,7 @@ SHORT_NAMES = {
 }
 
 
-def _day(ts: int) -> str:
+def day_text(ts: int) -> str:
     return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
 
 
@@ -50,8 +50,8 @@ def _row_lines(horizon: int, row: dict) -> list[str]:
 def market_line(facts: Mapping) -> str:
     """`facts` is a result's data or its ledger row: both name the market and the bars alike."""
     return (
-        f"Setup Lab: {facts['symbol']} daily bars {_day(facts['bars_from'])} to "
-        f"{_day(facts['bars_to'])} ({facts['bar_count']} bars). "
+        f"Setup Lab: {facts['symbol']} daily bars {day_text(facts['bars_from'])} to "
+        f"{day_text(facts['bars_to'])} ({facts['bar_count']} bars). "
         "UTC days; stock lists hold survivors only."
     )
 
@@ -99,26 +99,27 @@ def render(data: dict) -> str:
     return "\n".join(lines)
 
 
-def _part(part: dict) -> str:
+def part_text(part: dict) -> str:
     return f"{percent(part['mean'])} n={part['n']}"
 
 
 def _match_lines(match: dict) -> str:
     since, past = match["bars_since"], match["past"]
     ago = "1 bar ago" if since == 1 else f"{since} bars ago"
-    line = f"{match['symbol']} {_day(match['ts'])} close {match['close']:.7g}, {ago}\n  "
+    line = f"{match['symbol']} {day_text(match['ts'])} close {match['close']:.7g}, {ago}\n  "
     if isinstance(past, str):
         return line + past
     return line + (
         f"n={past['n']} mean {percent(past['mean'])} random {percent(past['random_mean'])} "
-        f"({_part(past['earlier'])} | {_part(past['recent'])})"
+        f"({part_text(past['earlier'])} | {part_text(past['recent'])})"
     )
 
 
-def _skipped(data: dict) -> str:
+def skipped_text(data: dict) -> str:
     reasons = [
         (data["short"], "with too few bars"),
         (data["rule_errors"], "where the rule raised an error"),
+        (data["bad_prices"], "with a missing or zero open price"),
         (
             data["unreadable"],
             "with a bars file that cannot be read (run alpha-terminal scan to write it)",
@@ -142,7 +143,7 @@ def render_scan(data: dict) -> str:
             f"{data['commission_pct']:.2f}% a side ({data['commission_from']}), mean of random "
             "dates (earlier years | recent years)."
         )
-    tail = [f"Markets read: {read}. Skipped: {_skipped(data)}."]
+    tail = [f"Markets read: {read}. Skipped: {skipped_text(data)}."]
     if data["first_error"]:
         tail.append(f"First error, on {data['first_error']}")
     tail += [
@@ -205,7 +206,7 @@ def render_when(data: dict) -> str:
     later = "1 bar later" if horizon == 1 else f"{horizon} bars later"
     count = len(data["matches"])
     lines = [
-        f"{data['symbol']} daily {_day(data['bars_from'])} to {_day(data['bars_to'])}: "
+        f"{data['symbol']} daily {day_text(data['bars_from'])} to {day_text(data['bars_to'])}: "
         f"{count} match{'' if count == 1 else 'es'}, mean {percent(data['mean'])} {later}; "
         f"all {data['usable']} usable bars {percent(data['usable_mean'])}."
         + (

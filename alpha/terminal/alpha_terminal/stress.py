@@ -366,7 +366,7 @@ def stress(
         row = _plain_run(run)
         if isinstance(row, str):
             return row
-        reruns = _Reruns(load_run(run), deadline, clock)
+        reruns = _Reruns(load_run(run := row["run_index"]), deadline, clock)  # `run` may be 1.0
     except LedgerError as error:
         return str(error)
     except (RecordedError, RunStoreError, KeyError) as error:  # KeyError: an old row, no hashes

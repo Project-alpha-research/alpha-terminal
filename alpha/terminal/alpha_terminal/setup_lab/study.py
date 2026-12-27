@@ -16,6 +16,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from pandas.errors import DataError, IndexingError, InvalidIndexError, SpecificationError
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 from alpha_terminal.engine.clean import dividend_note
@@ -33,6 +34,23 @@ from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import render
 
 CUTS = 8
+# What a rule written by hand can raise. An interrupt or an exit is not in it and stops the scan.
+# The last four are pandas' own: they derive from Exception alone, so no built-in kind covers them.
+RULE_ERRORS = (
+    ArithmeticError,
+    AssertionError,
+    AttributeError,
+    ImportError,
+    LookupError,
+    NameError,
+    RuntimeError,
+    TypeError,
+    ValueError,
+    DataError,
+    IndexingError,
+    InvalidIndexError,
+    SpecificationError,
+)
 Rule = Callable[[pd.DataFrame], Any]
 
 
@@ -72,7 +90,7 @@ def check_lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, matches: lis
         found["checked"] += 1
         try:
             again = np.asarray(rule(df.iloc[: t + 1].reset_index(drop=True)))
-        except (ValueError, IndexError, KeyError):
+        except RULE_ERRORS:
             found["errors"] += 1
             continue
         if not np.array_equal(again, mask[: t + 1]):
@@ -80,14 +98,28 @@ def check_lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, matches: lis
     return found
 
 
-def _part(returns: np.ndarray) -> dict:
+def part(returns: np.ndarray) -> dict:
     return {"n": len(returns), "mean": float(returns.mean()) if len(returns) else None}
+
+
+def complete_returns(
+    matches: list[int], eligible: tuple[Any, Any], bar_count: int, horizon: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """The matches with all bars of the horizon after them, and what each returned."""
+    positions, returns = eligible
+    complete = np.array([p for p in matches if p < bar_count - horizon], dtype=np.int64)
+    return complete, returns[complete - positions[0]] if len(complete) else np.array([])
+
+
+def generator(seed_text: str) -> np.random.Generator:
+    """Random numbers fixed by a text, so the same question always gets the same random dates."""
+    return np.random.default_rng(int.from_bytes(hashlib.sha256(seed_text.encode()).digest()[:8]))
 
 
 def split_parts(ts: np.ndarray, matches: np.ndarray, own: np.ndarray) -> dict:
     """The split reading: the last third of the bars' own time, by the entry bar."""
     earlier = ts[matches + 1] < ts[0] + (ts[-1] - ts[0]) * 2 / 3
-    return {"earlier": _part(own[earlier]), "recent": _part(own[~earlier])}
+    return {"earlier": part(own[earlier]), "recent": part(own[~earlier])}
 
 
 def horizon_figures(
@@ -95,9 +127,8 @@ def horizon_figures(
 ) -> dict:
     """One horizon's figures. `eligible` is the positions and returns of every usable bar."""
     positions, returns = eligible
-    complete = np.array([p for p in matches if p < len(ts) - horizon], dtype=np.int64)
+    complete, own = complete_returns(matches, eligible, len(ts), horizon)
     n = len(complete)
-    own = returns[complete - positions[0]] if n else np.array([])
     row = {
         "n": n,
         "too_recent": len(matches) - n,
@@ -112,7 +143,7 @@ def horizon_figures(
     }
     if not n:
         return row
-    rng = np.random.default_rng(int.from_bytes(hashlib.sha256(seed_text.encode()).digest()[:8]))
+    rng = generator(seed_text)
     picked = sample_dates(positions, n, rng, RANDOM_DRAWS)
     random_means = returns[picked - positions[0]].mean(axis=1)
     event_means = own[rng.integers(0, n, (RANDOM_DRAWS, n))].mean(axis=1)
@@ -162,8 +193,8 @@ def record(
 ) -> None:
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
-    A setup scan and `when_it_works` send no `readings`: they cannot be saved as an idea, so no page
-    is drawn from them.
+    A setup scan, a setup on many markets and `when_it_works` send no `readings`: they cannot be
+    saved as an idea, so no page is drawn from them.
     """
     pct = data["commission_pct"]
     row = {
@@ -203,6 +234,18 @@ def record(
         )
 
 
+def plain_facts(row: dict, commission_pct: float) -> list[str]:
+    """The two plain facts about the figures of one horizon, where they hold."""
+    facts = []
+    if row["mean"] is not None and row["mean"] < 0:
+        facts.append(
+            "lost money, not after costs" if commission_pct == 0 else "lost money after costs"
+        )
+    if row["range"] is not None and row["range"][0] <= 0 <= row["range"][1]:
+        facts.append("cannot be told apart from random dates")
+    return facts
+
+
 def lookahead_facts(check: dict) -> list[str]:
     """What `check_lookahead` saw, in sentences; none when it saw nothing."""
     facts = [
@@ -221,14 +264,8 @@ def lookahead_facts(check: dict) -> list[str]:
 def _horizon_facts(data: dict) -> list[str]:
     """The plain facts of each horizon."""
     facts = []
-    lost = "lost money after costs"
-    if data["commission_pct"] == 0:
-        lost = "lost money, not after costs"
     for h, row in data["horizons"].items():
-        if row["mean"] is not None and row["mean"] < 0:
-            facts.append(f"h={h}: {lost}")
-        if row["range"] is not None and row["range"][0] <= 0 <= row["range"][1]:
-            facts.append(f"h={h}: cannot be told apart from random dates")
+        facts += [f"h={h}: {fact}" for fact in plain_facts(row, data["commission_pct"])]
         if row["too_recent"]:
             word = "match" if row["too_recent"] == 1 else "matches"
             facts.append(f"{row['too_recent']} {word} too recent for h={h}")

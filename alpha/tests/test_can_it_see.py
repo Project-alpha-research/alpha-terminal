@@ -86,7 +86,7 @@ def test_the_chance_the_years_needed_and_the_trades_by_formula() -> None:
 @pytest.mark.parametrize(
     "asked",
     [{}, {"years": 0}, {"years": -1}, {"trades": 40}, {"years": 10, "trades": 0}, {"run": 0}]
-    + [{"years": 10, "edge": 0}, {"run": 1, "years": 10}, {"years": float("nan")}],
+    + [{"years": 10, "edge": 0}, {"run": 1, "years": 10}, {"years": float("nan")}, {"run": 1.5}],
 )
 def test_a_call_that_cannot_be_read_shows_both_ways(asked: dict) -> None:
     text = str(can_it_see(**asked))
@@ -147,6 +147,8 @@ def test_not_tested_and_not_readable(walk400: pd.DataFrame, lookahead_scripts: d
     broken = str(can_it_see(len(read_rows())))
     assert "Not tested: this run ended with an error." in broken
     assert SURVIVORS in broken
+    assert "1.1 years (400 bars), its commission was not recorded." in broken
+    assert "not after costs" not in broken
     suspect = str(can_it_see(backtest(walk400, lookahead_scripts["SHIFT"])))
     assert (
         "Not readable: this run may use prices nobody could trade, so its Sharpe says nothing "
@@ -218,6 +220,16 @@ def test_the_same_run_gives_the_same_text_and_one_row_each_time(walk400: pd.Data
     assert rows[1]["options"] == {"run": 1, "edge": 0.5}
 
 
+@pytest.mark.parametrize("kind", [float, np.int64, np.float64])
+def test_a_run_number_from_a_table_is_the_same_run(walk400: pd.DataFrame, kind: type) -> None:
+    run = backtest(walk400)
+    plain, found = can_it_see(run), can_it_see(kind(run))
+    assert found.data == plain.data and found.data
+    assert flat(found) == flat(plain)
+    assert read_rows()[-1]["options"] == {"run": 1, "edge": 0.5}
+    assert str(can_it_see(kind(9))) == "There is no run 9. The newest run is 3."
+
+
 def test_what_cannot_be_read_is_one_sentence(walk400: pd.DataFrame, state: Path) -> None:
     assert "No run is recorded yet" in str(can_it_see(1))
     backtest(walk400)
@@ -239,4 +251,4 @@ def test_the_kind_look_has_a_code_and_words() -> None:
     assert list(KIND_CODES.values()).count(KIND_CODES["look"]) == 1
     assert KIND_WORDS["look"] == "Closer look"
     row = {"run_index": 1, "kind": "look", "market": "SPY|1d", "labels": []}
-    assert list(runs_frame([row])["kind"]) == [9]
+    assert list(runs_frame([row])["kind"]) == [10]
