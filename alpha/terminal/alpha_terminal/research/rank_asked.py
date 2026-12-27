@@ -1,0 +1,157 @@
+"""What the caller of `rank_account` asked for: the settings and the markets, checked.
+
+Why it is built this way: a wrong setting or a list that is too short must be one sentence before
+the factor runs or a row is written, so all of it is looked at here and the booking can trust what
+it gets. A size is a number of names or a part of the names ranked on the day, because "the
+top 10%" is another number of seats on each day.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import re
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from numbers import Integral, Real
+
+from alpha_terminal.home.universe import WEEKEND_DROPPED
+from alpha_terminal.research import bars_store, panel_stats
+from alpha_terminal.research.panel_report import WIDE
+from alpha_terminal.research.panel_test import PanelTestError, part_of
+
+LONG_LIST = 12  # a longer list of markets is named by its hash
+
+
+@dataclass(frozen=True)
+class _Size:
+    """A number of names, or a part of the names ranked on the day."""
+
+    amount: float
+    percent: bool
+
+    def of(self, ranked: int) -> int:
+        if not self.percent:
+            return int(self.amount)
+        return max(1, math.floor(ranked * self.amount / 100 + 0.5))
+
+    def __str__(self) -> str:
+        return f"{self.amount:g}%" if self.percent else str(int(self.amount))
+
+
+@dataclass(frozen=True)
+class Settings:
+    buy: _Size
+    hold: _Size
+    every: int
+    sleeves: int
+    no_trade: float  # percent of a seat
+
+    def seats(self, ranked: int) -> int:
+        return self.buy.of(ranked)
+
+    def band(self, ranked: int) -> int:
+        return max(self.hold.of(ranked), self.seats(ranked))
+
+    def narrow(self, ranked: int) -> bool:
+        return self.hold.of(ranked) < self.seats(ranked)
+
+    def shown(self) -> dict:
+        return {**asdict(self), "buy": str(self.buy), "hold": str(self.hold)}
+
+
+def _whole(value: object) -> bool:
+    return isinstance(value, Integral) and not isinstance(value, bool) and value >= 1
+
+
+def _size(value: object, name: str) -> _Size:
+    if _whole(value):
+        return _Size(int(value), False)
+    found = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*%\s*", value) if isinstance(value, str) else None
+    if found and 0 < float(found[1]) <= 100:
+        return _Size(float(found[1]), True)
+    raise PanelTestError(
+        f'Give {name} as a whole number of names, such as 20, or as a part of them, such as "10%".'
+    )
+
+
+def settings_of(
+    buy: object, hold: object, every: object, sleeves: object, no_trade: object
+) -> tuple[Settings, list[str]]:
+    """The settings as they are used, and the sentence about a band that was too narrow."""
+    first, band = _size(buy, "buy"), _size(hold, "hold")
+    if not _whole(every):
+        raise PanelTestError("Give every as a whole number of bars, 1 or more.")
+    if not _whole(sleeves) or sleeves > every:
+        raise PanelTestError(f"Give sleeves as a whole number from 1 to every ({every}).")
+    if not isinstance(no_trade, Real) or not (math.isfinite(no_trade) and no_trade >= 0):
+        raise PanelTestError("Give no_trade as a percentage of a seat, 0 or more.")
+    notes = []
+    if first.percent == band.percent and band.amount < first.amount:
+        notes = [f"hold ({band}) is below buy ({first}), so it is read as {first}."]
+        band = first
+    return Settings(first, band, int(every), int(sleeves), float(no_trade)), notes
+
+
+@dataclass(frozen=True)
+class Markets:
+    panel: object
+    market: str  # the ledger's market
+    classes: tuple[str, ...]
+    own: list[str] | None  # the list the caller chose
+    missing: list[str]
+
+
+def _group(asset_class: str, panel: object) -> Markets:
+    if asset_class == WIDE:
+        raise PanelTestError(f'rank_account does not hold "{WIDE}"; use asset_class="crypto".')
+    if panel is None:
+        panel = bars_store.load_panel(asset_class=asset_class)
+    count = len(panel.close.columns)
+    if count < panel_stats.MIN_MARKETS:
+        raise PanelTestError(
+            f"The panel holds {count} markets; a rank needs at least {panel_stats.MIN_MARKETS}."
+        )
+    missing = list(getattr(panel, "missing", ()))
+    return Markets(panel, f"PANEL:{asset_class}|1d", (asset_class,), None, missing)
+
+
+def _own_list(symbols: Sequence[str], asset_class: str, panel: object) -> Markets:
+    if isinstance(symbols, str):
+        raise PanelTestError('Give symbols as a list, such as ["XLK", "XLE", "XLF"].')
+    asked = list(dict.fromkeys(symbols))
+    if panel is None:
+        panel = bars_store.load_panel(symbols=asked, min_days=2)
+    # Sorted: the same list in another order is the same look, and the data hash follows the order.
+    held = sorted(symbol for symbol in asked if symbol in panel.close.columns)
+    missing = [symbol for symbol in asked if symbol not in held]
+    kinds = {m.symbol: m.asset_class for m in getattr(panel, "markets", ())}
+    classes = {symbol: kinds.get(symbol, asset_class) for symbol in held}
+    listed = [symbol for symbol in held if classes[symbol] in WEEKEND_DROPPED]
+    days: object = slice(None)
+    if listed and "crypto" in classes.values():
+        # An order of a Friday would find no stock price on Saturday.
+        days = panel.close[listed].notna().any(axis=1)
+    text = "+".join(held)
+    if len(held) > LONG_LIST:
+        text = f"list-{hashlib.sha256(text.encode()).hexdigest()[:8]}"
+    names = tuple(sorted(set(classes.values())))
+    return Markets(part_of(panel, days, held), f"PANEL:{text}|1d", names, held, missing)
+
+
+def markets_of(
+    asset_class: str, symbols: Sequence[str] | None, panel: object, settings: Settings
+) -> Markets:
+    """The markets to rank: one group of the library, or the caller's own list."""
+    if symbols is None:
+        markets = _group(asset_class, panel)
+    else:
+        markets = _own_list(symbols, asset_class, panel)
+    count = len(markets.panel.close.columns)
+    if count <= settings.seats(count):
+        lost = f" Not in the bars library: {', '.join(markets.missing)}." if markets.missing else ""
+        raise PanelTestError(
+            f"There are {count} markets for {settings.seats(count)} seats; "
+            f"give more markets than seats, or a smaller buy.{lost}"
+        )
+    return markets

@@ -43,6 +43,7 @@ KIND_WORDS = {
     "event_days": "Event days",
     "take_apart": "Rule taken apart",
     "eye_test": "Eye test",
+    "rank_account": "Rank account",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"
