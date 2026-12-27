@@ -492,6 +492,14 @@ prompt = "What is left of my newest backtest if I act a day late and pay more? P
 call = "alpha_terminal.real_costs:real_costs"
 
 [[tool]]
+id = "luck-check"
+group = "Can I trust it?"
+name = "How much was the start day"
+what = "Starts a test on other days and cuts it into periods of 1, 3 and 5 years, to show how much the result depends on when it began."
+prompt = "How much of my newest backtest depends on when I started? Print luck_check(run) from alpha_terminal.luck with its run number, and explain it in plain words."
+call = "alpha_terminal.luck:luck_check"
+
+[[tool]]
 id = "position-size"
 group = "Trade plan"
 name = "Position size"
