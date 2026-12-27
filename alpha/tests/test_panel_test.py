@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
 from alpha_terminal.home.bars import DAY_DEFINITION
 from alpha_terminal.research import panel_stats
@@ -228,6 +228,28 @@ def test_12_the_same_look_is_one_try() -> None:
     assert len(json.loads(keys[0])["data"][0]) == 64
     assert [r["readings"]["alphaTrialCount"] for r in results] == [1, 1, 2]
     assert results[2]["readings"]["alphaEarlierLooks"] == 1
+
+
+def test_the_sharpes_of_other_horizons_are_brought_to_the_same_length() -> None:
+    def daily() -> dict:
+        return entry.panel_test(momentum, name="m", horizon=1, panel=rw(60, 600, 2))["readings"]
+
+    daily()
+    (own,) = read_rows()[0]["variant_sharpes"]
+    for days in (10, 20, 40, 60):  # the same Sharpe a year, read once in `days` days
+        append_row(
+            {
+                "market": "PANEL:stock|1d",
+                "labels": [],
+                "options": {"horizon": days},
+                "variants": 1,
+                "variant_sharpes": [own * math.sqrt(days)],
+                "look_key": f"a look at {days} days",
+            }
+        )
+    readings = daily()
+    assert readings["alphaTrialCount"] == 5
+    assert readings["alphaExpectedMaxSharpe"] == pytest.approx(0.0, abs=1e-9)
 
 
 def _raise(error: Exception):
