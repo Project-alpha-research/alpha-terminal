@@ -415,3 +415,37 @@ def test_the_command_says_which_brief_it_wrote(
 ) -> None:
     assert main(["scan"]) == 0
     assert "Wrote the daily brief: Home brief 2026-12-07." in capsys.readouterr().out
+
+
+def test_a_damaged_report_index_leaves_the_brief_out_with_one_note(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    (state / "reports").mkdir(parents=True)
+    (state / "reports" / "index.json").write_text("{not json")
+    api, _ = terminal(http, lambda _s: weekday_rows(320))
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert "alpha_trend" in report.tables
+    assert report.brief_id is None
+    assert api.get("/api/notebooks") == []
+    said = [note for note in report.unwritten if note.startswith("Daily brief: not written. ")]
+    assert len(said) == 1
+    assert "index.json cannot be used" in said[0]
+
+
+def test_the_command_names_the_second_page_when_the_owner_wrote_on_the_first(
+    in_process: None,
+    http: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # The command closes its client, so each run gets its own to the same terminal.
+    rows = weekday_rows()
+    monkeypatch.setattr(cli, "TerminalApi", lambda *a, **k: terminal(http, lambda _s: rows)[0])
+    assert main(["scan"]) == 0
+    api = TerminalApi(client=http)
+    (page,) = api.get("/api/notebooks")
+    api.put(f"/api/notebooks/{page['id']}", {"name": page["name"], "blocks": []})
+    capsys.readouterr()
+    assert main(["scan"]) == 0
+    assert "Wrote the daily brief: Home brief 2026-12-07 (page 2)." in capsys.readouterr().out

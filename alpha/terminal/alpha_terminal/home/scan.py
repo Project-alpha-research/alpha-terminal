@@ -190,7 +190,12 @@ def scan(
         notes += more
     # Written last: the page is a record of the tables above, so it never holds a half-made scan.
     findings = {m.symbol: c.findings for m, c in cleaned.items() if c.findings}
-    brief_id = write_daily_brief(api, done, findings, day) if brief and done else None
+    brief_id = None
+    if brief and done:
+        try:
+            brief_id = write_daily_brief(api, done, findings, day)
+        except ReportError as error:
+            notes.append(f"Daily brief: not written. {error}")
     return ScanReport(
         seed=seed,
         markets=len(universe.markets),
