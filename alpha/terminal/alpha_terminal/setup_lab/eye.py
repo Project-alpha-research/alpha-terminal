@@ -75,7 +75,7 @@ Pair = tuple[Match, Match]  # the left chart and the right one
 def _matches(read: MarketRead, warmup: int, horizon: int) -> list[Match]:
     """The usable matches of one market, so far apart that no chart shows another one's outcome."""
     usable = forward_returns(read.df, warmup, horizon, DEFAULT_COMMISSION_PCT)
-    complete, own = complete_returns(read.matches, usable, len(read.df), horizon)
+    complete, own = complete_returns(read.matches, usable)
     found: list[Match] = []
     free_from = BARS
     for bar, gain in zip(complete.tolist(), own.tolist(), strict=True):
@@ -238,9 +238,9 @@ def eye_test(
     """Pairs of charts of one setup without name, date or later bars; the owner picks the better.
 
     For the request "Test my eye on this setup, without names or dates." `rule(df)` and `warmup`
-    are those of `setup_lab`, and `group` is that of `setup_many`. The answer holds the address of
-    the page. The same name, group, horizon and seed give the same test back, with its answers;
-    `new=True` makes another one with the next free seed.
+    are those of `setup_lab`, and `group` is a class of the bars library, as in `setup_many`. The
+    answer holds the address of the page. The same name, group, horizon and seed give the same test
+    back, with its answers; `new=True` makes another one with the next free seed.
     """
     name = " ".join(name.split())
     if not name:

@@ -19,6 +19,7 @@ from alpha_patterns.series import atr
 from alpha_terminal.chart_bars import ohlcv
 from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.engine.data_flags import data_flags
+from alpha_terminal.setup_lab.facts import lookahead_facts, plain_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import render_trade
 from alpha_terminal.setup_lab.study import (
@@ -27,8 +28,6 @@ from alpha_terminal.setup_lab.study import (
     forward_returns,
     horizon_figures,
     look_key,
-    lookahead_facts,
-    plain_facts,
     read_matches,
     record,
 )
