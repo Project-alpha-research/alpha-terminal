@@ -16,9 +16,8 @@ from alpha_terminal.engine.montecarlo import mean_block
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.walkforward import sharpe
-from alpha_terminal.follow import journal
-from alpha_terminal.follow.book import active, cost_words, newest_seen, paper_returns
-from alpha_terminal.follow.journal import JournalError
+from alpha_terminal.follow.book import active, cost_words, journal, newest_seen, paper_returns
+from alpha_terminal.journal import JournalError
 from alpha_validation.bootstrap import stationary_bootstrap_indices
 
 FEW_DAYS = 20
@@ -112,7 +111,7 @@ def _block(rows: Sequence[Mapping], plan: Mapping) -> str:
 def followed() -> str:
     """Each followed idea with its days on paper, and what is wrong with the journal, to print."""
     try:
-        rows, problems = journal.read()
+        rows, problems = journal().read()
     except JournalError as error:
         return str(error)
     starts = {row["follow"]: row for row in rows if row["type"] == "start"}

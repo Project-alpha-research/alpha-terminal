@@ -1,0 +1,29 @@
+"""Dated notes that cannot be edited: calls, signals taken or skipped, and expected events.
+
+A view that is written down after the fact is worth nothing, so each note is one line of an
+append-only journal (`alpha_terminal/journal.py`) in `notes/journal.jsonl`, with the time taken from
+the clock. No function edits or deletes a line: a second note on the same thing is a new line, and
+what happened later is a line of its own.
+
+A call counts from the open of the first daily bar whose UTC day begins after the note, because the
+owner has already seen the last price. It ends at the close of its last bar, the first one included,
+as Setup Lab counts its horizons. The days are read off a calendar of weekdays; the bars settle a
+holiday later.
+
+A note is a note: nothing is tested, so no ledger row is written, and nothing here imports code
+that could send an order. The notes are private and stay in the state folder.
+
+`market.py` knows a market's class and its days, `write.py` adds a line, and `show.py` prints them.
+
+Example prompt: "Log my call: gold up in a month, 65%."
+
+    from alpha_terminal.notes import my_call
+    print(my_call("GLD higher in a month", chance=65))
+"""
+
+from __future__ import annotations
+
+from alpha_terminal.notes.show import notes
+from alpha_terminal.notes.write import catalyst, my_call, skip, took, what_happened
+
+__all__ = ["catalyst", "my_call", "notes", "skip", "took", "what_happened"]

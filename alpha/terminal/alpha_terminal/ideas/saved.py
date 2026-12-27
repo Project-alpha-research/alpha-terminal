@@ -28,9 +28,10 @@ from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.ideas import KINDS, idea_of
 from alpha_terminal.reports.page import MAX_TABLE_RUNS, saved_document
 from alpha_terminal.reports.setup_page import setup_document
-from alpha_terminal.reports.words import KIND_WORDS, error_line, market_parts, text_table
+from alpha_terminal.reports.words import KIND_WORDS, error_line, market_parts
 from alpha_terminal.reports.write import ReportError, write_saved_page
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
+from alpha_terminal.text import fit, table
 
 SETUP_LAB = "setup_lab"
 # What a reader of the file may count on; a file without them is damaged.
@@ -258,7 +259,7 @@ def save_idea(
 
 
 def saved_ideas() -> str:
-    """The saved ideas as a table to print."""
+    """The saved ideas as a table to print; the newest stay when not all of them fit."""
     try:
         ideas = load_ideas()
     except SavedIdeaError as error:
@@ -275,4 +276,16 @@ def saved_ideas() -> str:
         ]
         for idea in ideas
     ]
-    return text_table([["Name", "Market", "Kind", "Run", "Saved"], *rows])
+    newest_first = sorted(
+        range(len(ideas)), key=lambda place: (ideas[place]["saved_at"], place), reverse=True
+    )
+
+    def left_out(older: int) -> str:
+        words = "idea is" if older == 1 else "ideas are"
+        return f"{older} older saved {words} not shown." if older else ""
+
+    def draw(places: Sequence[int]) -> list[str]:
+        shown = [rows[place] for place in sorted(places)]
+        return [table([["Name", "Market", "Kind", "Run", "Saved"], *shown])]
+
+    return fit([], newest_first, [], left_out=left_out, draw=draw)
