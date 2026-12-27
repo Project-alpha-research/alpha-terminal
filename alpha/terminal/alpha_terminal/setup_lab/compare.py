@@ -20,6 +20,7 @@ import pandas as pd
 from alpha_core import DataError
 from alpha_terminal.setup_lab.compare_report import NAMES, render_compare
 from alpha_terminal.setup_lab.controls import RANDOM_DRAWS, separate_matches
+from alpha_terminal.setup_lab.facts import horizon_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.many import ROUNDING
 from alpha_terminal.setup_lab.states import states
@@ -32,7 +33,6 @@ from alpha_terminal.setup_lab.study import (
     complete_returns,
     forward_returns,
     generator,
-    horizon_facts,
     horizon_figures,
     look_key,
     read_one_horizon,
@@ -162,7 +162,7 @@ def _shuffled(df: pd.DataFrame, rule: Rule, read: OneHorizon, seconds: float) ->
             continue
         matches = separate_matches([int(p) for p in np.flatnonzero(mask) if p >= warmup])
         usable = forward_returns(copy, warmup, horizon, pct)
-        own = complete_returns(matches, usable, len(copy), horizon)[1]
+        own = complete_returns(matches, usable)[1]
         if len(own):
             found["means"].append(float(own.mean()))
         else:
