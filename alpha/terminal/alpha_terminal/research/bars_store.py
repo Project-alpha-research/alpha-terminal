@@ -9,7 +9,8 @@ slow part, so it is made once a day and the answer is kept. Three rules hold:
 
 The refresh is light, because the owner's pages and the demo account use the same terminal while it
 runs. A market already held is asked for its newest bars only. When they agree with the file, the
-file is extended; when they do not (a split moved the old levels), the whole history is read again.
+file is extended; when they do not (a split moved the old levels, or the file lacks a day inside its
+span), the whole history is read again.
 Once in 30 days each market is read whole anyway, to find an old correction by the vendor. The
 vendor's history window rolls, so the file keeps the bars that have left it.
 """
@@ -215,6 +216,11 @@ def _extended(
     newest = clean_daily_bars(raw, market.asset_class, now)
     shared = held.index.intersection(newest.frame.index)
     if shared.empty or not _same(held.loc[shared], newest.frame.loc[shared]):
+        return None
+    # A file cleaned with an older rule lacks days all through it, not only among the newest bars.
+    days = newest.frame.index
+    inside = days[(days >= held.index[0]) & (days <= held.index[-1])]
+    if len(inside) > len(shared):
         return None
     joined = _joined(held, newest, market, now)
     return replace(joined, findings=joined.findings | faults & _REMOVED_FAULTS)

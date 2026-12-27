@@ -47,6 +47,8 @@ Counts of instruments per asset class:
 - A daily bar is one UTC calendar day. It includes extended hours. Its timestamp is the bar open
   (00:00 UTC).
 - Stocks have weekend stub bars (some Saturdays carry a bar).
+- A Sunday bar of a currency, a future or a commodity is real trading: 10 Sunday bars in the newest
+  60 daily bars of each. An index and a volatility index have none.
 - The newest bar is still forming: its day has not ended.
 
 ## Long history on the owner's Mac
@@ -137,7 +139,7 @@ The data hash of a ledger row covers the bars only. The notes of the test name t
 ## Rules that follow
 
 - Drop the newest bar: it is still forming.
-- Drop weekend stub bars for stocks.
+- Drop weekend stub bars for stocks and ETFs only. Every other class keeps its weekend bars.
 - State the UTC-day definition beside any daily reading.
 - Label every stock universe "survivors only".
 - Never use current-only screener fields in a test.

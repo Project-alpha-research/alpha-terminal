@@ -11,8 +11,9 @@ The steps, in order, and why:
 2. Keep the last row of a repeated day (`DUPLICATE`). The later row is the provider's correction.
 3. Sort ascending. Every later step, and every reading, assumes time runs forward.
 4. Drop the forming bar. Its close is not final, and reading it would use a value not yet known.
-5. Drop Saturday and Sunday bars for classes that do not trade at the weekend. They are stub
-   bars with no real trading; they are counted, not a finding.
+5. Drop Saturday and Sunday bars of stocks and ETFs only (`WEEKEND_DROPPED`). Theirs are stub
+   bars with no real trading; they are counted, not a finding. A Sunday bar of a currency, a
+   future or a commodity is real trading and stays.
 6. Drop a missing or non-positive close (`BAD_CLOSE`). Returns and logs cannot use it.
 7. Flag a hole longer than `GAP_DAYS` days (`GAP`). A reading across a hole is not a daily one.
 8. Flag a one-day move above `JUMP` for stocks and ETFs (`JUMP_FOUND`). Prices are split-adjusted
@@ -33,7 +34,7 @@ from datetime import UTC, datetime
 
 import pandas as pd
 
-from alpha_terminal.home.universe import WEEKDAY_CLASSES, Market
+from alpha_terminal.home.universe import WEEKEND_DROPPED, Market
 from alpha_terminal.terminal_api import TerminalApi
 
 # The plan allows 60 calls a minute for the owner's key, and the terminal itself (the chart, the
@@ -41,8 +42,8 @@ from alpha_terminal.terminal_api import TerminalApi
 CALLS_PER_MINUTE = 40
 # The most rows one request gives; the plan's 120 months of daily bars are fewer.
 ALL_BARS = 5000
-# Shorter than this, no reading is made. The crash flag needs more (504 bars, 730 for crypto) and
-# stays empty until it has them.
+# Shorter than this, no reading is made. The crash flag needs two years of bars
+# (`bars_per_year`) and stays empty until it has them.
 MIN_BARS = 300
 GAP_DAYS = 7
 JUMP = 0.5
@@ -72,6 +73,9 @@ FINDING_SENTENCES: dict[int, str] = {
 _FIELDS = ("open", "high", "low", "close")
 _COLUMNS = ["open", "high", "low", "close", "volume"]
 _WINDOW_SECONDS = 60.0
+# A market with a Sunday bar has six bars a week. A class not named here has five: 252 and 21.
+_BARS_PER_YEAR = {"crypto": 365, "forex": 313, "futures": 313, "commodity": 313}
+_BARS_PER_MONTH = {"crypto": 30, "forex": 26, "futures": 26, "commodity": 26}
 
 
 def footer_line(day: pd.Timestamp) -> str:
@@ -79,11 +83,11 @@ def footer_line(day: pd.Timestamp) -> str:
 
 
 def bars_per_year(asset_class: str) -> int:
-    return 365 if asset_class == "crypto" else 252
+    return _BARS_PER_YEAR.get(asset_class, 252)
 
 
 def bars_per_month(asset_class: str) -> int:
-    return 30 if asset_class == "crypto" else 21
+    return _BARS_PER_MONTH.get(asset_class, 21)
 
 
 class Pacer:
@@ -187,7 +191,7 @@ def clean_daily_bars(raw: pd.DataFrame, asset_class: str, now: datetime) -> Clea
     forming = frame.index + pd.Timedelta(days=1) > now_utc
     frame = frame[~forming]
     weekend = 0
-    if asset_class in WEEKDAY_CLASSES:
+    if asset_class in WEEKEND_DROPPED:
         stub = frame.index.day_of_week >= 5
         weekend = int(stub.sum())
         frame = frame[~stub]
