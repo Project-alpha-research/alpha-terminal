@@ -17,7 +17,7 @@ from pathlib import Path
 import alpha_terminal
 import lse_terminal
 import pytest
-from alpha_terminal import context, follow, kept, setup_lab, sizing
+from alpha_terminal import context, follow, kept, notes, setup_lab, sizing
 from alpha_terminal.alpha_panel import ToolsError, load_tools, tool_lines, write_guards
 from alpha_terminal.cli import main
 from alpha_terminal.ideas import card, find, saved
@@ -139,7 +139,7 @@ def finished_calls() -> set[tuple[str, str]]:
     """The module and the name of each finished call; classes are left out."""
     calls = {
         (package.__name__, name)
-        for package in (setup_lab, context, kept, sizing, follow)
+        for package in (setup_lab, context, kept, sizing, follow, notes)
         for name in package.__all__
         if not inspect.isclass(getattr(package, name))
     }

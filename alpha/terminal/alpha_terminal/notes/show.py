@@ -1,0 +1,128 @@
+"""What `notes()` prints: whether the chain is whole, then the newest notes with their state."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from datetime import UTC
+
+from alpha_terminal.engine import clean
+from alpha_terminal.journal import JournalError, Line
+from alpha_terminal.notes.market import first_and_last
+from alpha_terminal.notes.write import journal, one_line
+
+SHOWN = 25
+NAMED = 20  # damaged notes that are named by number
+# These two keep the printed text below 3,000 characters; a few notes are shown at more length.
+LIST_CHARS = 2800  # the first line and the notes
+ROW_CHARS = 35  # what a note's line holds beside its text
+HOLIDAYS = "The end of a call or a signal is counted without holidays; each one moves it a day on."
+
+
+def _cut(text: str, size: int) -> str:
+    return text if len(text) <= size else text[: size - 3] + "..."
+
+
+def _words(row: Mapping) -> str:
+    kind = row["type"]
+    if kind == "outcome":
+        return f"{row['symbol']}, what happened to note {row['note']}: {row['text']}"
+    if kind == "catalyst":
+        more = [
+            f"expected {row['expected']}" if row["expected"] else "",
+            f"until {row['until']}" if row["until"] else "",
+            f"wrong if {row['wrong_if']}" if row["wrong_if"] else "",
+        ]
+        return ", ".join([f"{row['symbol']} {row['kind']}: {row['text']}", *filter(None, more)])
+    if kind == "call":
+        said = f"{row['text']}, {row['chance']:g}%"
+    else:
+        word = "skipped" if kind == "skip" else "taken"
+        said = f"{row['symbol']} {row['direction']} {word}, {row['hold']} bars"
+    return f"{said}: {row['why']}" if row["why"] else said
+
+
+def _state(row: Mapping, answered: set[int], today: str) -> str:
+    """Open, ended or answered; empty for a line that is itself an answer."""
+    if row["type"] == "outcome":
+        return ""
+    if row["n"] in answered:
+        return "answered"
+    if row["type"] == "catalyst":
+        last = row["until"]
+    else:
+        bars = row["bars"] if row["type"] == "call" else row["hold"]
+        _, last = first_and_last(row["at"], row["asset_class"], bars)
+    return "ended" if last and today > last else "open"
+
+
+def _named(numbers: Sequence[int], one: str, many: str) -> list[str]:
+    if not numbers:
+        return []
+    if len(numbers) == 1:
+        return [f"Note {numbers[0]} {one}"]
+    more = f" and {len(numbers) - NAMED} more" if len(numbers) > NAMED else ""
+    return [f"Notes {', '.join(map(str, numbers[:NAMED]))}{more} {many}"]
+
+
+def _chain(lines: Sequence[Line]) -> str:
+    """Whether the chain is whole, or the number of each line that is changed or missing."""
+    good = sum(line.row is not None for line in lines)
+    count = f"{good} {'note' if good == 1 else 'notes'}"
+    changed = [line.number for line in lines if line.row is None]
+    missing: list[int] = []
+    moved: list[int] = []
+    before = 0
+    for line in lines:
+        gap = range(before + 1, line.number)
+        missing += gap
+        if not line.follows and not gap:
+            moved.append(line.number)
+        before = line.number
+    problems = [
+        *_named(
+            changed, "was changed after it was written.", "were changed after they were written."
+        ),
+        *_named(missing, "is missing.", "are missing."),
+        *_named(
+            moved,
+            f"does not follow note {moved[0] - 1 if moved else 0}: one of the two was written "
+            "again or moved.",
+            "do not follow the note before them: notes were written again or moved.",
+        ),
+    ]
+    if not problems:
+        return f"The chain is whole: {count}."
+    return " ".join([*problems, f"{count} can be used."])
+
+
+def notes(symbol: str = "", open_only: bool = False) -> str:
+    """The newest notes with their state, after a line that says whether the chain is whole."""
+    try:
+        lines = journal().lines()
+    except JournalError as error:
+        return str(error)
+    if not lines:
+        return "There are no notes yet."
+    rows = [line.row for line in lines if line.row is not None]
+    answered = {row["note"] for row in rows if row["type"] == "outcome"}
+    today = clean.clock().astimezone(UTC).date().isoformat()
+    wanted = one_line(symbol).upper()
+    found = [
+        (row, state)
+        for row in reversed(rows)
+        if wanted in ("", row["symbol"])
+        and ((state := _state(row, answered, today)) == "open" or not open_only)
+    ]
+    if not found:
+        return f"{_chain(lines)}\nNo note fits what you asked for."
+    shown = found[:SHOWN]
+    said = [_chain(lines)]
+    width = (LIST_CHARS - len(said[0])) // len(shown) - ROW_CHARS
+    for row, state in shown:
+        parts = [str(row["n"]), row["at"][:10], _cut(one_line(_words(row)), width), state]
+        said.append(" | ".join(filter(None, parts)))
+    if len(found) > SHOWN:
+        said.append(f"{len(found) - SHOWN} more notes are not shown.")
+    if any(row["type"] in ("call", "skip", "took") for row, _ in shown):
+        said.append(HOLIDAYS)
+    return "\n".join(said)
