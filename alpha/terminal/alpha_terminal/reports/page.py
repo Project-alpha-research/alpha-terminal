@@ -56,6 +56,8 @@ NO_EQUITY_LINE = (
     "No equity line: this run was recorded before results were stored, or its stored result is "
     "damaged."
 )
+# A walk-forward's stored result is one variant's, not its out-of-sample series.
+HINDSIGHT = " (best variant over all bars, chosen with hindsight)"
 LINE_HEIGHT = 120
 WRAP = 90  # characters; the height of a block follows its line breaks
 RUN_HEADER = [
@@ -111,6 +113,11 @@ def _notes(readings: Mapping) -> str:
     return "; ".join(str(n) for n in notes) if isinstance(notes, list) else str(notes or "")
 
 
+def _whose(row: Mapping) -> str:
+    """Which series the stored result of a row holds, when it is not the row's own Sharpe's."""
+    return HINDSIGHT if row.get("kind") == "walkforward" else ""
+
+
 def _measured(row: Mapping, lead: str = "Last run") -> list[Line]:
     """The sentences and the small tables of the one run the page is about."""
     lines = [Line(text) for text in headline_lines(row, lead)]
@@ -142,7 +149,9 @@ def _equity(newest: Mapping, first_id: int, y: int) -> tuple[list[dict], int, in
     costs = (newest.get("costs") or {}).get("on")
     after = "Equity line after costs" if costs is not False else "Equity line, not after costs"
     blocks, y = layout(
-        [Line(f"{after}, from {drawn[0]:,.0f} at the start:")], y=y, first_id=first_id
+        [Line(f"{after}{_whose(newest)}, from {drawn[0]:,.0f} at the start:")],
+        y=y,
+        first_id=first_id,
     )
     line["y"] = y
     return [*blocks, line], y + LINE_HEIGHT + 16, first_id + 1
@@ -160,7 +169,7 @@ def _break_even(newest: Mapping) -> float | None:
 
 def _checks(newest: Mapping) -> list[Line]:
     """The deep view's checks, computed from the stored result of the shown run."""
-    lines = [Line("Checks", 18, bold=True)]
+    lines = [Line(f"Checks{_whose(newest)}", 18, bold=True)]
     try:
         result = load_result(newest.get("result_sha256") or "")
     except RunStoreError:

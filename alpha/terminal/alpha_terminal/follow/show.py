@@ -1,0 +1,130 @@
+"""What `followed()` prints: each idea's days on paper beside what its own backtest did.
+
+A few new days say little, so the backtest's own range for a period of the same length stands beside
+the paper return: blocks of its per-bar returns drawn again, as the Monte Carlo does. It is a
+reading: the return may lie inside or outside the range, and no word here says what that means.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+
+import numpy as np
+
+from alpha_terminal.engine.montecarlo import mean_block
+from alpha_terminal.engine.recorded import SURVIVORS
+from alpha_terminal.engine.run_store import RunStoreError, load_result
+from alpha_terminal.engine.walkforward import sharpe
+from alpha_terminal.follow import journal
+from alpha_terminal.follow.book import active, cost_words, newest_seen, paper_returns
+from alpha_terminal.follow.journal import JournalError
+from alpha_validation.bootstrap import stationary_bootstrap_indices
+
+FEW_DAYS = 20
+PATHS = 2000
+SEED = 42
+LAST_LINE = f"Paper only: no order is sent. {SURVIVORS}"
+
+
+def usual_range(returns: Sequence[float], days: int) -> tuple[float, float] | None:
+    """The 5th and 95th percentile of the return over `days` bars; None for too short a history."""
+    history = np.asarray(returns, dtype="float64")
+    if len(history) < 2:
+        return None
+    rows = stationary_bootstrap_indices(
+        len(history),
+        mean_block=mean_block(len(history)),
+        n_resamples=PATHS,
+        rng=np.random.default_rng(SEED),
+        length=days,
+    )
+    low, high = np.percentile(np.prod(1 + history[rows], axis=1) - 1, [5, 95])
+    return float(low), float(high)
+
+
+def _pct(value: float) -> str:
+    return f"{value * 100:+.2f}%"
+
+
+def _days(count: int) -> str:
+    return f"{count} day{'' if count == 1 else 's'}"
+
+
+def _beside(plan: Mapping, returns: list[float]) -> list[str]:
+    """The Sharpe so far and the backtest's own range; both need the stored result."""
+    try:
+        result = load_result(plan["result_sha256"] or "")
+    except RunStoreError as error:
+        return [f"Sharpe and the backtest's own range: not computed. {error}"]
+    varies = len(returns) > 1 and float(np.std(returns, ddof=1)) > 0
+    yearly = sharpe(np.array(returns)) * math.sqrt(result.get("bars_per_year") or 0)
+    lines = [f"Sharpe so far {f'{yearly:.2f} a year' if varies and yearly else 'not defined'}."]
+    found = usual_range(result["returns"], len(returns))
+    if found is None:
+        return [*lines, "Backtest's own range: not computed; it has fewer than two returns."]
+    low, high = found
+    return [
+        *lines,
+        f"Backtest's own range for {_days(len(returns))}: {_pct(low)} to {_pct(high)} "
+        "(5th to 95th percentile).",
+    ]
+
+
+def _figures(rows: Sequence[Mapping], plan: Mapping) -> list[str]:
+    returns = paper_returns(rows, plan["follow"])
+    if not returns:
+        return ["No completed day yet since the start."]
+    paid = plan["options"]["commission_pct"] > 0
+    few = ": too few days to tell" if len(returns) < FEW_DAYS else ""
+    made = math.prod(1 + ret for ret in returns) - 1
+    lines = [
+        f"{_days(len(returns))} followed{few}.",
+        f"Paper return {_pct(made)} {'after costs' if paid else '(not after costs)'}.",
+        *_beside(plan, returns),
+    ]
+    day, seen = list(newest_seen(rows, plan["follow"]).items())[-1]
+    lines.append(f"Position now: {seen.position} (after the close of {day}).")
+    return lines
+
+
+def _block(rows: Sequence[Mapping], plan: Mapping) -> str:
+    mine = [row for row in rows if row["follow"] == plan["follow"]]
+    hold = f", each match held for {plan['hold']} bars" if plan["hold"] else ""
+    lines = [
+        f"{plan['name']}: {plan['symbol']} daily bars, run {plan['run']}, "
+        f"{cost_words(plan['options']['commission_pct'])}{hold}. Followed since {plan['start']}.",
+        *_figures(rows, plan),
+    ]
+    if changed := sorted({row["day"] for row in mine if row["type"] == "changed"}):
+        lines.append(
+            f"{_days(len(changed))} read differently later, the newest {changed[-1]}: LSE changed "
+            "its history, or the script reads later bars. The figures use what was written first."
+        )
+    last = mine[-1]
+    if last["type"] == "error":
+        lines.append(f"Last error, on {last['at'][:10]}: {last['error']}")
+    if last["type"] == "end":
+        lines.append(f"Ended on {last['at'][:10]}.")
+    return "\n".join(lines)
+
+
+def followed() -> str:
+    """Each followed idea with its days on paper, and what is wrong with the journal, to print."""
+    try:
+        rows, problems = journal.read()
+    except JournalError as error:
+        return str(error)
+    starts = {row["follow"]: row for row in rows if row["type"] == "start"}
+    if any(row["follow"] not in starts for row in rows):
+        problems.append(
+            "The line that starts a follow is not usable, so that idea gets no new days. "
+            "Follow it again to start a new one."
+        )
+    if not starts:
+        return "\n".join([*problems, "No idea is followed yet."])
+    now = {row["follow"] for row in active(rows)}
+    order = sorted(starts.values(), key=lambda plan: plan["follow"] not in now)
+    return "\n\n".join(
+        [*(["\n".join(problems)] if problems else []), *(_block(rows, p) for p in order), LAST_LINE]
+    )

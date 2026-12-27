@@ -6,6 +6,7 @@ test. The command cases run over HTTP against the real terminal in process.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import alpha_terminal.ideas.library as library
@@ -20,9 +21,11 @@ from alpha_terminal.ideas.library import (
     load_records,
 )
 from alpha_terminal.launcher import build_app
-from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.paths import state_dir
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 
+ALL_NEW = "Library pages: 28 written, 0 updated, 0 kept, 0 of them changed by you."
 GOOD = """id = "my-idea"
 name = "My idea"
 year_published = 2001
@@ -93,6 +96,7 @@ def test_4_a_checked_page_holds_its_fields_and_the_lse_line() -> None:
         "Tier: hand-checked.",
         "Brock, Lakonishok and LeBaron (1992),",
         "With LSE data: about 10 years of bars, today's names only (survivors only)",
+        "For 29 US names `import_long` has longer files, with splits and dividends.",
         "## Start a test from it",
         "# run: SYMBOL 1d",
         "starting map, not evidence",
@@ -162,11 +166,11 @@ def test_9_the_command_writes_28_then_212_more(
     api: TerminalApi, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert main(["seed-library"]) == 0
-    assert capsys.readouterr().out.startswith("Library pages: 28 written, 0 kept.")
+    assert capsys.readouterr().out.startswith(ALL_NEW)
     assert main(["seed-library", "--tier", "all"]) == 0
     out = capsys.readouterr().out
     assert out == (
-        "Library pages: 212 written, 28 kept. "
+        "Library pages: 212 written, 0 updated, 28 kept, 0 of them changed by you. "
         "They are in the strategy workspace, folder alpha-library.\n"
     )
     paths = {f["path"] for f in api.get("/api/ws-files")["files"]}
@@ -178,7 +182,7 @@ def test_10_a_page_is_read_back_as_written(
     api: TerminalApi, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert main(["seed-library"]) == 0
-    assert capsys.readouterr().out.startswith("Library pages: 28 written, 0 kept.")
+    assert capsys.readouterr().out.startswith(ALL_NEW)
     path = "alpha-library/moving-average-trend.md"
     assert path in {f["path"] for f in api.get("/api/ws-files")["files"]}
     got = api.get("/api/ws-files/read", {"path": path})["content"]
@@ -190,14 +194,194 @@ def test_11_a_page_that_exists_is_kept_unless_refreshed(
 ) -> None:
     assert main(["seed-library"]) == 0
     assert main(["seed-library"]) == 0
-    assert "Library pages: 0 written, 28 kept." in capsys.readouterr().out.splitlines()[-1]
+    assert (
+        "Library pages: 0 written, 0 updated, 28 kept, 0 of them changed by you."
+        in capsys.readouterr().out.splitlines()[-1]
+    )
     api.post(
         "/api/ws-files/write", {"path": "alpha-library/moving-average-trend.md", "content": "mine"}
     )
     assert main(["seed-library", "--refresh"]) == 0
-    assert capsys.readouterr().out.startswith("Library pages: 28 written, 0 kept.")
+    assert capsys.readouterr().out.startswith(ALL_NEW)
     path = "alpha-library/moving-average-trend.md"
     assert api.get("/api/ws-files/read", {"path": path})["content"] != "mine"
+
+
+RUN = """
+[run]
+rule = "Buy a higher close."
+differs = "our version"
+run_with = "sweep"
+data_held = "yes"
+data_note = "n"
+code = "trades = []"
+"""
+MINE = "alpha-library/my-idea.md"
+
+
+def read(api: TerminalApi, path: str = MINE) -> str:
+    return api.get("/api/ws-files/read", {"path": path})["content"]
+
+
+def write(api: TerminalApi, text: str, path: str = MINE) -> None:
+    api.post("/api/ws-files/write", {"path": path, "content": text})
+
+
+def test_a_record_that_gains_code_updates_its_page(
+    api: TerminalApi, own_library: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    record = own_library / "my-idea.toml"
+    record.write_text(GOOD, encoding="utf-8")
+    assert main(["seed-library"]) == 0
+    assert "run_idea" not in read(api)
+    record.write_text(GOOD + RUN, encoding="utf-8")
+    capsys.readouterr()
+    assert main(["seed-library"]) == 0
+    assert 'run_idea("my-idea")' in read(api)
+    assert capsys.readouterr().out.startswith(
+        "Library pages: 0 written, 1 updated, 0 kept, 0 of them changed by you."
+    )
+
+
+def counts(capsys: pytest.CaptureFixture[str], *args: str) -> str:
+    """Runs the command and gives its counts, for example "0 written, 1 updated, ..."."""
+    capsys.readouterr()
+    assert main(["seed-library", *args]) == 0
+    return capsys.readouterr().out.removeprefix("Library pages: ").split(" of them")[0]
+
+
+def test_a_page_the_owner_changed_stays_until_refreshed(
+    api: TerminalApi, own_library: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    record = own_library / "my-idea.toml"
+    record.write_text(GOOD, encoding="utf-8")
+    assert counts(capsys) == "1 written, 0 updated, 0 kept, 0"
+    write(api, read(api) + "My own line.\n")
+    record.write_text(GOOD + RUN, encoding="utf-8")
+    assert counts(capsys) == "0 written, 0 updated, 1 kept, 1"
+    assert read(api).endswith("My own line.\n")
+    assert counts(capsys, "--refresh") == "1 written, 0 updated, 0 kept, 0"
+    assert "My own line." not in read(api)
+    record.write_text(GOOD, encoding="utf-8")
+    assert counts(capsys) == "0 written, 1 updated, 0 kept, 0"
+
+
+# The page of GOOD as the command wrote it before it kept hashes, word for word.
+OLD_PAGE = """# My idea
+
+Idea: i
+
+Why it is said to work: m
+
+Data needed: daily prices
+
+Direction: long
+
+Holding: weeks
+
+What later work found: none
+
+ALPHA's note on data (old pipeline, before LSE): yes - daily bars.
+
+Source: A (2001), T, V, https://example.org
+
+Tier: hand-checked.
+
+With LSE data: about 10 years of bars, today's names only (survivors only), \
+split-adjusted; no split or dividend tables.
+
+## Start a test from it
+
+Write a script whose first line is `# run: SYMBOL 1d` and test the idea above. \
+This page is a starting map, not evidence.
+"""
+OLD_RUN = """## Run it
+
+Rule: Buy a higher close.
+
+What differs from the source: our version
+
+Data held: yes. n
+
+In run_python: `from alpha_terminal.ideas.find import run_idea`, then `print(run_idea("my-idea"))`
+
+## Start"""
+
+
+@pytest.mark.parametrize("old", [OLD_PAGE, OLD_PAGE.replace("## Start", OLD_RUN)])
+def test_a_page_without_a_hash_is_ours_only_word_for_word(
+    api: TerminalApi, own_library: Path, capsys: pytest.CaptureFixture[str], old: str
+) -> None:
+    (own_library / "my-idea.toml").write_text(GOOD + RUN, encoding="utf-8")
+    changed = old.replace("Direction: long", "Direction: short")
+    write(api, changed)
+    assert counts(capsys) == "0 written, 0 updated, 1 kept, 1"
+    assert read(api) == changed
+    write(api, old)
+    assert counts(capsys) == "0 written, 1 updated, 0 kept, 0"
+    assert "run_idea" in read(api)
+    assert "import_long" in read(api)
+    assert counts(capsys) == "0 written, 0 updated, 1 kept, 0"
+
+
+@pytest.mark.parametrize("damage", ["{", "[]", '{"alpha-library/my-idea.md": 1}'])
+def test_a_damaged_hash_file_takes_only_todays_pages_as_ours(
+    api: TerminalApi, own_library: Path, capsys: pytest.CaptureFixture[str], damage: str
+) -> None:
+    record, other = own_library / "my-idea.toml", own_library / "other.toml"
+    record.write_text(GOOD, encoding="utf-8")
+    other.write_text(GOOD.replace("my-idea", "other"), encoding="utf-8")
+    assert main(["seed-library"]) == 0
+    hashes = state_dir() / "workspace-pages.json"
+    assert set(json.loads(hashes.read_text())) == {MINE, "alpha-library/other.md"}
+    hashes.write_text(damage, encoding="utf-8")
+    write(api, OLD_PAGE)
+    capsys.readouterr()
+    assert main(["seed-library"]) == 0
+    out = capsys.readouterr().out
+    assert "0 written, 0 updated, 2 kept, 1 of them changed by you." in out
+    assert out.count("was damaged") == 1
+    assert read(api) == OLD_PAGE
+    # The page that equalled today's text has its hash again, so it follows its record.
+    other.write_text(GOOD.replace("my-idea", "other") + RUN, encoding="utf-8")
+    assert main(["seed-library"]) == 0
+    assert "damaged" not in capsys.readouterr().out
+    assert "run_idea" in read(api, "alpha-library/other.md")
+
+
+def test_the_pages_stay_written_when_their_hashes_cannot_be_saved(
+    api: TerminalApi, own_library: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (own_library / "my-idea.toml").write_text(GOOD, encoding="utf-8")
+    state_dir().parent.mkdir(parents=True, exist_ok=True)
+    state_dir().write_text("a file where the folder should be", encoding="utf-8")
+    assert main(["seed-library"]) == 0
+    assert "could not be saved" in capsys.readouterr().out
+    assert read(api).startswith("# My idea")
+
+
+def test_pages_written_before_the_terminal_stopped_are_still_ours(
+    api: TerminalApi,
+    own_library: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in ("my-idea", "other"):
+        text = GOOD.replace("my-idea", name)
+        (own_library / f"{name}.toml").write_text(text, encoding="utf-8")
+    post = api.post
+
+    def stops(path: str, body: dict) -> object:
+        if "other" in body["path"]:
+            raise TerminalApiError("The terminal does not answer.")
+        return post(path, body)
+
+    monkeypatch.setattr(api, "post", stops)
+    assert main(["seed-library"]) == 1
+    monkeypatch.setattr(api, "post", post)
+    newer = GOOD.replace('idea = "i"', 'idea = "newer"')
+    (own_library / "my-idea.toml").write_text(newer, encoding="utf-8")
+    assert counts(capsys) == "1 written, 1 updated, 0 kept, 0"
 
 
 def test_the_command_says_when_the_terminal_does_not_answer(

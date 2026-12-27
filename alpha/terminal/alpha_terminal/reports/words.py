@@ -38,10 +38,14 @@ KIND_WORDS = {
     "when_it_works": "When it works",
     "look": "Closer look",
     "setup_trade": "Setup trade",
+    "event_days": "Event days",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"
-CONFIRMATION_LINE = "Confirmation: the forward test on new data. Not started."
+CONFIRMATION_LINE = (
+    "Confirmation: the forward test on new data. followed() from alpha_terminal.follow shows it "
+    "for the ideas you follow."
+)
 NOT_DEFINED = "not defined"
 SPLIT_NOT_COMPUTED = (
     "Split reading: not computed (it needs at least 2 bars with time between them)."
@@ -125,7 +129,7 @@ READING_LABELS: dict[str, str] = {
     "alphaBarsDroppedMisplaced": "Bars dropped for not being stamped at 00:00 UTC",
     "alphaBarsDroppedDuplicate": "Repeated days dropped",
     "alphaBarsDroppedBadClose": "Bars dropped for a missing or zero close",
-    "alphaDataJumps": "One-day moves over 50% in the bars",
+    "alphaDataJumps": "One-day moves over 50% up or 30% down in the bars",
     "alphaDataGaps": "Holes over 7 days in the bars",
     "alphaDataSource": "Where the bars came from",
     "alphaDataHash": "Fingerprint of the bars",
@@ -212,13 +216,16 @@ def _range_sentence(readings: Mapping) -> str | None:
     return f"Sharpe range (95% block-bootstrap interval): {low:.2f} to {high:.2f} a year."
 
 
-def _deflated_sentence(readings: Mapping) -> str | None:
+def _deflated_sentence(row: Mapping) -> str | None:
+    readings = _readings(row)
     deflated, tries = readings.get("alphaDeflatedSharpe"), readings.get("alphaTrialCount")
     if deflated is None or tries is None:
         return None
+    walk = row.get("kind") == "walkforward"
+    judged = "the best variant's Sharpe over all bars" if walk else "this Sharpe"
     sentence = (
         f"Deflated Sharpe {format_value('alphaDeflatedSharpe', deflated)}: "
-        f"the chance this Sharpe beats the best of {tries} no-skill tries."
+        f"the chance {judged} beats the best of {tries} no-skill tries."
     )
     note = str(readings.get("alphaTrialCountNote") or "").rstrip(".")
     return f"{sentence} {note[:1].upper() + note[1:]}." if note else sentence
@@ -269,7 +276,7 @@ def headline_lines(row: Mapping, lead: str = "Last run") -> list[str]:
         f"Details: {detail}." if detail else None,
         _sharpe_sentence(row),
         _range_sentence(readings),
-        _deflated_sentence(readings),
+        _deflated_sentence(row),
         None if trades is None else f"Trades: {format_value('totalTrades', trades)}.",
         _lookahead_sentence(readings),
         _fills_sentence(readings),

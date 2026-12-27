@@ -7,6 +7,7 @@ for a damaged file, because only the store knows what its reader can do about it
 
 from __future__ import annotations
 
+import contextlib
 import gzip
 import os
 import zlib
@@ -50,6 +51,21 @@ def locked(
         ) from None
     with held:
         yield
+
+
+def append_whole(path: Path, line: bytes) -> None:
+    """Add the bytes whole or not at all: a part of a line would spoil every later record."""
+    size = path.stat().st_size if path.exists() else 0
+    try:
+        with path.open("ab") as fh:
+            fh.write(line)
+            fh.flush()
+            os.fsync(fh.fileno())
+    except OSError:
+        # After the close, because the close tries once more to write the rest of the line.
+        with contextlib.suppress(OSError):  # the first error is the one to tell
+            os.truncate(path, size)
+        raise
 
 
 def put_by_hash(path: Path, raw: bytes, payload: bytes) -> None:

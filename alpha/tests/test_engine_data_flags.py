@@ -6,6 +6,7 @@ Seams: `home.bars.gaps_and_jumps` with hand-made bars, the built app's backtest 
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import read_rows
@@ -15,7 +16,10 @@ from alpha_terminal.launcher import build_app
 from alpha_terminal.setup_lab import setup_lab
 from fastapi.testclient import TestClient
 
-JUMP_NOTE = "1 one-day move over 50% (largest +62% on 2021-03-04): check that it is a real price."
+JUMP_NOTE = (
+    "1 one-day move over 50% up or 30% down (largest +62% on 2021-03-04): "
+    "check that it is a real price."
+)
 GAP_NOTE = "1 gap over 7 days (longest 12 days, from 2020-01-03)."
 OPEN_THEN = " A trade was open on that day."
 KEYS = {"alphaDataJumps", "alphaDataGaps"}
@@ -57,6 +61,17 @@ def test_clean_bars_give_no_gap_and_no_jump() -> None:
     week = planted().iloc[[0, 7]]
     assert gaps_and_jumps(week) == ([], [])
     assert gaps_and_jumps(planted({"2021-03-04": 1.5})) == ([], [])
+    for before in (100.0, 130.0, 17.3, 0.9):  # 70 / 100 - 1 is a hair below -0.3 in floats
+        for factor in (1.5, 0.7):
+            two = pd.DataFrame({"close": [before, before * factor]}, index=week.index)
+            assert gaps_and_jumps(two) == ([], [])
+
+
+def test_a_missed_two_for_one_split_is_found_whatever_the_market_did_that_day() -> None:
+    days = np.random.default_rng(5).normal(0, 0.015, 1000)
+    for change in days:
+        jumps = gaps_and_jumps(planted({"2021-03-04": 0.5 * (1 + change)}))[1]
+        assert [jump.day for jump in jumps] == [day("2021-03-04")]
 
 
 def test_later_bars_do_not_move_what_was_found_earlier() -> None:
@@ -153,7 +168,10 @@ def test_many_faults_are_counted_and_the_largest_is_named() -> None:
     stats = ran(frame, ELSEWHERE)
     assert (stats["alphaDataJumps"], stats["alphaDataGaps"]) == (3, 2)
     notes = stats["alphaNotes"].split("; ")
-    many = "3 one-day moves over 50% (largest -70% on 2020-05-02): check that they are real prices."
+    many = (
+        "3 one-day moves over 50% up or 30% down (largest -70% on 2020-05-02): "
+        "check that they are real prices."
+    )
     assert many in notes
     assert "2 gaps over 7 days (longest 12 days, from 2020-01-03)." in notes
     # Only smaller jumps were crossed: the largest of those is named by its day.
@@ -204,7 +222,7 @@ def test_a_walk_forward_reads_the_best_variants_trades(
     got = AlphaEngine().walkforward(pick, frame, {"k": order}, folds=2, train=0.6)
     assert got["alphaBestParams"] == ("k=1" if is_open else "k=0")
     assert (got["alphaDataJumps"], got["alphaDataGaps"]) == (1, 0)
-    assert got["alphaNotes"].count("one-day move over 50%") == 1
+    assert got["alphaNotes"].count("one-day move over 50% up or 30% down") == 1
     assert (OPEN_THEN in got["alphaNotes"]) is is_open
 
 

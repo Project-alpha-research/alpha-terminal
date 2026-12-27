@@ -54,7 +54,10 @@ def test_a_trend_change_says_which_way() -> None:
 
 def test_a_data_finding_is_a_sentence() -> None:
     lines = brief_lines(tables(), {"NVDA": 32}, DAY)
-    assert "NVDA: a one-day move above 50 percent. Check for a split that is not adjusted." in lines
+    assert (
+        "NVDA: a one-day move over 50% up or 30% down. Check for a split that is not adjusted."
+        in lines
+    )
 
 
 def test_a_missing_table_drops_its_line() -> None:
@@ -102,7 +105,7 @@ def test_a_market_is_named_by_its_stored_column_name() -> None:
     assert "Strongest trend: BTC_USD (4.3), BRK_B (1.0)." in lines
     assert "Volatility high or extreme: BTC_USD." in lines
     assert "Crash flag on: BTC_USD." in lines
-    assert "BRK_B: a one-day move above 50 percent." in " ".join(lines)
+    assert "BRK_B: a one-day move over 50% up or 30% down." in " ".join(lines)
     assert not [line for line in lines if "/" in line.split(":")[0]]
 
 
