@@ -343,7 +343,7 @@ def test_add_shelf_copies_the_pages_and_keeps_what_exists(
     source = put(tmp_path / "mine", pages())
     assert main(["add-shelf", str(source)]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert "7 written, 0 kept" in out[0]
+    assert "7 written, 0 updated, 0 kept" in out[0]
     assert out[-2:] == [CLEAN, ENDING]
     for name, text in pages().items():
         assert (state / "shelf" / f"{name}.toml").read_text(encoding="utf-8") == text
@@ -363,11 +363,18 @@ def test_add_shelf_copies_the_pages_and_keeps_what_exists(
 
     api.post("/api/ws-files/write", {"path": "alpha-shelf/studies/gaps.md", "content": "mine"})
     assert main(["add-shelf", str(source)]) == 0
-    assert "0 written, 7 kept" in capsys.readouterr().out
+    assert "0 written, 0 updated, 7 kept, 1 of them changed by you" in capsys.readouterr().out
     assert read("studies/gaps") == "mine"
     assert main(["add-shelf", str(source), "--refresh"]) == 0
-    assert "7 written, 0 kept" in capsys.readouterr().out
+    assert "7 written, 0 updated, 0 kept" in capsys.readouterr().out
     assert "Do gaps close?" in read("studies/gaps")
+
+    api.post("/api/ws-files/write", {"path": "alpha-shelf/ideas/pole.md", "content": "mine"})
+    newer = {n: pages()[n].replace("Made-up idea.", "Newer idea.") for n in pages()}
+    assert main(["add-shelf", str(put(source, newer))]) == 0
+    assert "0 written, 2 updated, 5 kept, 1 of them" in capsys.readouterr().out
+    assert "Newer idea." in read("ideas/up-day")
+    assert read("ideas/pole") == "mine"
 
 
 @pytest.mark.parametrize(

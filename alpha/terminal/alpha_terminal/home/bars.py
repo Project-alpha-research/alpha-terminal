@@ -16,8 +16,10 @@ The steps, in order, and why:
    future or a commodity is real trading and stays.
 6. Drop a missing or non-positive close (`BAD_CLOSE`). Returns and logs cannot use it.
 7. Flag a hole longer than `GAP_DAYS` days (`GAP`). A reading across a hole is not a daily one.
-8. Flag a one-day move above `JUMP` for stocks and ETFs (`JUMP_FOUND`). Prices are split-adjusted
-   backward, so a jump that large is most likely a split the provider did not adjust.
+8. Flag a one-day move over 50% up or 30% down for stocks and ETFs (`JUMP_FOUND`). Prices are
+   split-adjusted backward, so a jump that large is most likely a split the provider did not adjust.
+   The fall has the lower limit: a 2-for-1 split is -50% plus the market's move of that day, so a
+   limit of 50% misses it on each rising day. 30% also finds most 3-for-2 splits.
 9. Flag fewer than `MIN_BARS` bars (`SHORT`). The market gets no readings.
 
 The panel keeps each market's own bars. Where a market has no bar on a union day the cell is NaN,
@@ -46,7 +48,9 @@ ALL_BARS = 5000
 # (`bars_per_year`) and stays empty until it has them.
 MIN_BARS = 300
 GAP_DAYS = 7
-JUMP = 0.5
+JUMP_UP = 0.5
+JUMP_DOWN = 0.3
+JUMP_WORDS = f"over {JUMP_UP:.0%} up or {JUMP_DOWN:.0%} down"
 DAY_DEFINITION = (
     "Bars are UTC days. "
     "A stock's close is its last trade before 00:00 UTC, extended hours included."
@@ -67,7 +71,7 @@ FINDING_SENTENCES: dict[int, str] = {
     GAP: "{symbol}: its bars have a hole longer than 7 days.",
     SHORT: "{symbol}: fewer than 300 completed bars, so it has no readings.",
     JUMP_FOUND: (
-        "{symbol}: a one-day move above 50 percent. Check for a split that is not adjusted."
+        f"{{symbol}}: a one-day move {JUMP_WORDS}. Check for a split that is not adjusted."
     ),
 }
 _FIELDS = ("open", "high", "low", "close")
@@ -231,7 +235,10 @@ def gaps_and_jumps(frame: pd.DataFrame) -> tuple[list[Fault], list[Fault]]:
     wide = steps > pd.Timedelta(days=GAP_DAYS)
     moves = frame["close"].pct_change()
     gaps = [Fault(end - step, step.days) for end, step in steps[wide].items()]
-    jumps = [Fault(day, float(move)) for day, move in moves[moves.abs() > JUMP].items()]
+    # Rounded, because 70 / 100 - 1 is a hair below -0.3 and exactly at the limit is not over it.
+    level = moves.round(9)
+    found = moves[(level > JUMP_UP) | (level < -JUMP_DOWN)]
+    jumps = [Fault(day, float(move)) for day, move in found.items()]
     return gaps, jumps
 
 

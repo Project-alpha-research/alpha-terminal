@@ -204,9 +204,9 @@ def _sharpe_range(state: CallState) -> dict:
 
 def _add_data_flags(state: CallState, answer: BacktestResult | dict) -> None:
     """Name the price jumps and the holes of the bars the test used, when they are daily."""
-    # The cleaner fills `dropped` only for daily bars. It judged the whole series, so a from/to
-    # window of a few bars around a weekend still counts as daily.
-    if not state.dropped or state.fed_candles is None:
+    # The cleaner judged the whole series, so a from/to window of a few bars around a weekend still
+    # counts as daily.
+    if not state.daily or state.fed_candles is None:
         return
     trades = (state.stored_result or {}).get("trades", [])
     counts, sentences = data_flags(

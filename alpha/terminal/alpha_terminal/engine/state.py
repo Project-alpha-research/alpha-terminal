@@ -50,8 +50,9 @@ class CallState:
     stored_result: dict | None = None
     variants: int = 0  # parameter combinations tried; 0 until the call has succeeded
     variant_sharpes: list[float] = field(default_factory=list)
-    # The bars the cleaning dropped, by the cleaner's keys; empty when the bars are not daily.
+    # The bars the cleaning dropped, by the cleaner's keys.
     dropped: dict[str, int] = field(default_factory=dict)
+    daily: bool = False  # the cleaning read the whole series as daily bars
     data_source: str = ""  # which data the launcher chose, when it chose; "" otherwise
 
 
