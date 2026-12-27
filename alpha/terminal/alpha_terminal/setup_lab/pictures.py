@@ -27,7 +27,6 @@ BEFORE, AFTER = 40, 20  # bars drawn on each side of the match
 NEWEST, EXTREMES = 12, 3
 WIDTH, HEIGHT = 360, 260  # one chart, in the page's own units
 LEFT, RIGHT, TOP, BOTTOM = 8, 352, 28, 200  # the part of a chart that holds the candles
-SLOT = (RIGHT - LEFT) / (BEFORE + 1 + AFTER)
 COLUMNS, GAP, MARGIN = 3, 16, 40
 PAGE_WIDTH = COLUMNS * (WIDTH + GAP) - GAP
 WRAP = 125  # characters of the table's font that fit in the page's width
@@ -39,7 +38,7 @@ LEGEND = (
 )
 
 
-def _text(x: float, y: float, words: str, look: str = "") -> str:
+def svg_text(x: float, y: float, words: str, look: str = "") -> str:
     return f'<text x="{x}" y="{y}" {look}>{escape(words)}</text>'
 
 
@@ -50,10 +49,11 @@ def _band(kind: str, x: float, width: float, colour: str) -> str:
     )
 
 
-def _plot(df: pd.DataFrame, match: int) -> list[str]:
+def _plot(df: pd.DataFrame, match: int, before: int, after: int) -> list[str]:
     """The candles around the match, which has the same place in each chart, also near an end."""
-    first = max(0, match - BEFORE)
-    bars = df.iloc[first : match + AFTER + 1]
+    first = max(0, match - before)
+    bars = df.iloc[first : match + after + 1]
+    slot = (RIGHT - LEFT) / (before + 1 + after)
     opened, closed = bars["open"].to_numpy(float), bars["close"].to_numpy(float)
     body_low, body_high = np.minimum(opened, closed), np.maximum(opened, closed)
     # A missing high or low leaves the body without a wick, and the other bars keep their scale.
@@ -65,21 +65,23 @@ def _plot(df: pd.DataFrame, match: int) -> list[str]:
         return BOTTOM - (BOTTOM - TOP) * (price - bottom) / span
 
     def left(bar: int) -> float:
-        return LEFT + SLOT * (bar - match + BEFORE)
+        return LEFT + slot * (bar - match + before)
 
-    drawn = [_band("match", left(match), SLOT, "#fdba74")]
-    has_entry = match + 1 < len(df)
+    drawn = [_band("match", left(match), slot, "#fdba74")]
+    has_entry = after > 0 and match + 1 < len(df)
     if has_entry:
         drawn.append(_band("after", left(match + 1), RIGHT - left(match + 1), "#e8f1fd"))
-        drawn.append(_text(RIGHT - 2, TOP - 4, "after the match", 'text-anchor="end" fill="#555"'))
+        drawn.append(
+            svg_text(RIGHT - 2, TOP - 4, "after the match", 'text-anchor="end" fill="#555"')
+        )
     for i in range(len(bars)):
         x, top = left(first + i), height(body_high[i])
         colour = "#15803d" if closed[i] >= opened[i] else "#b91c1c"
-        middle = x + SLOT / 2
+        middle = x + slot / 2
         drawn.append(
             f'<path d="M{middle:.1f} {height(highs[i]):.1f}V{height(lows[i]):.1f}" '
             f'stroke="{colour}"/>'
-            f'<rect class="body" x="{x + 0.8:.1f}" y="{top:.1f}" width="{SLOT - 1.6:.1f}" '
+            f'<rect class="body" x="{x + 0.8:.1f}" y="{top:.1f}" width="{slot - 1.6:.1f}" '
             f'height="{max(height(body_low[i]) - top, 0.8):.1f}" fill="{colour}"/>'
         )
     if has_entry:
@@ -91,10 +93,36 @@ def _plot(df: pd.DataFrame, match: int) -> list[str]:
     return drawn
 
 
-def _chart(
-    df: pd.DataFrame, match: int, title: str, returns: dict[int, dict[int, float]], after: str
+def chart_svg(
+    df: pd.DataFrame,
+    match: int,
+    title: str,
+    under: list[str],
+    *,
+    before: int = BEFORE,
+    after: int = AFTER,
 ) -> str:
-    """One match as a whole SVG text, with its date, its entry and its returns under it."""
+    """One marked bar as a whole SVG text, with `under` (made by `svg_text`) below the candles.
+
+    With `after=0` the picture reads no bar after the marked one.
+    """
+    short = title if len(title) <= TITLE_CHARS else title[: TITLE_CHARS - 1] + "…"
+    body = [
+        svg_text(LEFT, 14, short, 'font-weight="bold"'),
+        *_plot(df, match, before, after),
+        *under,
+    ]
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" '
+        f'viewBox="0 0 {WIDTH} {HEIGHT}" font-family="sans-serif" font-size="11">'
+        f'<rect width="{WIDTH}" height="{HEIGHT}" fill="#fff"/>{"".join(body)}</svg>'
+    )
+
+
+def _under(
+    df: pd.DataFrame, match: int, returns: dict[int, dict[int, float]], costs: str
+) -> list[str]:
+    """The date of a match, its entry and its returns."""
     if match + 1 < len(df):
         entry = f"entry: {df['open'].iloc[match + 1]:.7g}, the next open"
     else:
@@ -103,21 +131,36 @@ def _chart(
         f"{h} bars: {percent(own[match]) if match in own else 'not complete yet'}"
         for h, own in returns.items()
     )
-    short = title if len(title) <= TITLE_CHARS else title[: TITLE_CHARS - 1] + "…"
-    body = [
-        _text(LEFT, 14, short, 'font-weight="bold"'),
-        *_plot(df, match),
-        _text(LEFT, 218, day_text(int(df["ts"].iloc[match])), 'font-weight="bold"'),
-        _text(RIGHT, 218, after, 'text-anchor="end"'),
-        _text(LEFT, 235, entry),
-        _text(LEFT, 252, five),
-        _text(WIDTH / 2, 252, twenty),
+    return [
+        svg_text(LEFT, 218, day_text(int(df["ts"].iloc[match])), 'font-weight="bold"'),
+        svg_text(RIGHT, 218, costs, 'text-anchor="end"'),
+        svg_text(LEFT, 235, entry),
+        svg_text(LEFT, 252, five),
+        svg_text(WIDTH / 2, 252, twenty),
     ]
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" '
-        f'viewBox="0 0 {WIDTH} {HEIGHT}" font-family="sans-serif" font-size="11">'
-        f'<rect width="{WIDTH}" height="{HEIGHT}" fill="#fff"/>{"".join(body)}</svg>'
-    )
+
+
+def place_charts(
+    blocks: list[dict], heading: str, charts: list[tuple[str, str]], y: int
+) -> tuple[list[dict], int]:
+    """The heading and the charts (name, SVG) in rows from `y` on, to add to `blocks`; and the y
+    after them."""
+    placed, y = layout([Line(heading, 18, bold=True)], y=y, w=PAGE_WIDTH, first_id=len(blocks) + 1)
+    for place, (name, svg) in enumerate(charts):
+        row, column = divmod(place, COLUMNS)
+        placed.append(
+            {
+                "id": f"b{len(blocks) + len(placed) + 1}",
+                "type": "image",
+                "x": MARGIN + column * (WIDTH + GAP),
+                "y": y + row * (HEIGHT + GAP),
+                "w": WIDTH,
+                "h": HEIGHT,
+                "name": name,
+                "src": "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode(),
+            }
+        )
+    return placed, y + -(-len(charts) // COLUMNS) * (HEIGHT + GAP)
 
 
 def _rows(matches: list[int], after_twenty: dict[int, float]) -> list[tuple[str, list[int]]]:
@@ -149,37 +192,27 @@ def _document(
     lines = [Line(wrapped, size=14, mono=True), Line(LEGEND)]
     blocks, y = layout(lines, w=PAGE_WIDTH)
     drawn = 0
+    costs = "after costs" if pct > 0 else "not after costs"
     for heading, chosen in _rows(matches, returns[20]):
-        head, y = layout(
-            [Line(heading, 18, bold=True)], y=y, w=PAGE_WIDTH, first_id=len(blocks) + 1
-        )
-        blocks += head
-        for place, match in enumerate(chosen):
-            row, column = divmod(place, COLUMNS)
-            svg = _chart(df, match, title, returns, "after costs" if pct > 0 else "not after costs")
-            blocks.append(
-                {
-                    "id": f"b{len(blocks) + 1}",
-                    "type": "image",
-                    "x": MARGIN + column * (WIDTH + GAP),
-                    "y": y + row * (HEIGHT + GAP),
-                    "w": WIDTH,
-                    "h": HEIGHT,
-                    "name": f"{symbol} {day_text(int(df['ts'].iloc[match]))}",
-                    "src": "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode(),
-                }
+        drawings = [
+            (
+                f"{symbol} {day_text(int(df['ts'].iloc[match]))}",
+                chart_svg(df, match, title, _under(df, match, returns, costs)),
             )
-        y += -(-len(chosen) // COLUMNS) * (HEIGHT + GAP)
+            for match in chosen
+        ]
+        placed, y = place_charts(blocks, heading, drawings, y)
+        blocks += placed
         drawn += len(chosen)
     return blocks, drawn
 
 
-def _one_line(text: str) -> str:
+def one_line(text: str) -> str:
     """A control character would make the SVG unreadable, so it becomes a space."""
     return " ".join("".join(c if c.isprintable() else " " for c in text).split())
 
 
-def _write(name: str, blocks: list[dict], api: TerminalApi | None) -> str:
+def write_charts(name: str, blocks: list[dict], api: TerminalApi | None) -> str:
     """Write the page and return the name it has in the Notebook."""
     client = api or TerminalApi()
     try:
@@ -207,7 +240,7 @@ def show_setup(
     `df`, `rule`, `warmup` and `commission_pct` are those of `setup_lab`, and the answer holds its
     table. The same name on the same market replaces the page, unless the owner changed it.
     """
-    name, shown = _one_line(name), _one_line(symbol)
+    name, shown = one_line(name), one_line(symbol)
     if not name:
         raise SetupLabError("Give the setup a name: its page is found by it.")
     result = setup_lab(df, rule, symbol=symbol, warmup=warmup, commission_pct=commission_pct)
@@ -217,7 +250,7 @@ def show_setup(
         return said if result.data["run_id"] else f"{said} {result.data['notes'][0]}"
     blocks, drawn = _document(df, result.text, f"{shown}: {name}", shown, result.data)
     try:
-        page = _write(f"Setup: {name} on {shown}", blocks, api)
+        page = write_charts(f"Setup: {name} on {shown}", blocks, api)
     except (ReportError, TerminalApiError, httpx.HTTPError, OSError) as error:
         return f"The page was not written. {error}\n{result.text}"
     return (
