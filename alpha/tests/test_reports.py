@@ -28,11 +28,11 @@ from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
 from alpha_terminal.reports.beside import comparison_table, random_line
 from alpha_terminal.reports.ideas import group_ideas, idea_of, page_name
+from alpha_terminal.reports.labels import READING_LABELS
 from alpha_terminal.reports.page import idea_document
 from alpha_terminal.reports.words import (
     CONFIRMATION_LINE,
     FORBIDDEN_WORDS,
-    READING_LABELS,
     SPLIT_NOTE,
     day,
     footer_line,

@@ -1,4 +1,4 @@
-"""The words of a report: labels, sentences and tables, all from one ledger row.
+"""The words of a report: sentences and tables, all from one ledger row.
 
 Why it is built this way: a page is a reading, never a verdict, so every sentence here states a
 measured fact and no sentence grades it. The plain facts about a poor result are exactly two
@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
 from alpha_terminal.home.bars import NO_EDGE_LINE
+from alpha_terminal.reports.labels import PERCENT_OF_ONE, READING_LABELS
 
 # Whole words that grade a result. A test finds none of them in the text our code writes.
 FORBIDDEN_WORDS = (
@@ -53,108 +54,12 @@ SPLIT_NOT_COMPUTED = (
 LOST_MONEY = "Lost money after costs."
 NO_EDGE_FACT = "Cannot be told apart from no edge."
 
-# One plain line per reading the ledger stores, in the order a page shows them.
-READING_LABELS: dict[str, str] = {
-    "netProfit": "Net profit",
-    "sharpeRatio": "Sharpe ratio, a year",
-    "totalTrades": "Number of trades",
-    "maxDrawdownPct": "Worst fall of the equity, percent",
-    "profitFactor": "Profit factor (gross profit divided by gross loss)",
-    "alphaOosSharpe": "Out-of-sample Sharpe, a year",
-    "alphaOosBars": "Bars in the out-of-sample part",
-    "alphaCostsOn": "Costs are on (1 yes, 0 no)",
-    "alphaCostPct": "Cost per side, percent of traded value",
-    "alphaCostFrom": "Where the cost came from",
-    "alphaCostTotal": "Total cost paid",
-    "alphaBarsPerYear": "Bars in a year, as measured",
-    "alphaSharpeBasis": "How the bars in a year were measured",
-    "alphaTrialCount": "Tests counted for the luck adjustment",
-    "alphaTrialCountNote": "What the count of tests leaves out",
-    "alphaEarlierLooks": "Earlier tests counted on this market",
-    "alphaDeflatedSharpe": "Chance the Sharpe beats the best no-skill try",
-    "alphaOwnTrialCount": "Your own tests in that count, without the edge hunt",
-    "alphaOwnDeflatedSharpe": "Chance the Sharpe beats the best of your own no-skill tries",
-    "alphaProbSharpePositive": "Chance the true Sharpe is above zero",
-    "alphaExpectedMaxSharpe": "Best Sharpe expected from no-skill tries, per bar",
-    "alphaSharpeLow": "Sharpe range, low end (95% block-bootstrap interval, a year)",
-    "alphaSharpeHigh": "Sharpe range, high end",
-    "alphaLookaheadChecked": "Cut points checked for reading the future",
-    "alphaLookaheadReruns": "Reruns of the script on cut data",
-    "alphaLookaheadFlags": "Cut points where the script may read the future",
-    "alphaLookaheadFirstBar": "First bar where the script may read the future",
-    "alphaLookaheadErrors": "Reruns that raised an error while checking",
-    "alphaFillsOutsideBar": "Fills outside their bar's low to high",
-    "alphaSameBarTrades": "Trades that entered and left on the same bar",
-    "alphaGrossLeverageMax": "Highest gross leverage reached",
-    "alphaLeverageFlag": "Leverage above the limit (1 yes, 0 no)",
-    "alphaFlatTrades": "Trades with no gain and no loss",
-    "alphaProfitFactorCapped": "Profit factor was capped (1 yes, 0 no)",
-    "alphaResampled": "What the paths resample",
-    "alphaMeanBlock": "Mean block length of the resampled paths, bars",
-    "alphaBarsPerPath": "Bars in each resampled path",
-    "alphaRuinDrawdownPct": "Fall counted as ruin, percent",
-    "alphaPermutations": "Shuffled histories tried",
-    "alphaPermutationP": "Permutation p-value (share of shuffled histories that did as well)",
-    "alphaPermutationSharpe": "Sharpe of the real history in the permutation test",
-    "alphaPermutationErrors": "Reruns that raised an error",
-    "alphaVariants": "Variants tried",
-    "alphaVariantsFailed": "Variants that raised an error",
-    "alphaRankedBy": "Variants ranked by",
-    "alphaBestParams": "Best variant's parameters",
-    "alphaProbOverfit": "Probability that the best variant is overfitted",
-    "alphaPboSplits": "Splits used for that probability",
-    "alphaSplitDate": "First day of the recent part",
-    "alphaEarlierBars": "Bars in the earlier part",
-    "alphaRecentBars": "Bars in the recent part",
-    "alphaEarlierReturnPerYearPct": "Return a year of the earlier part, percent",
-    "alphaRecentReturnPerYearPct": "Return a year of the recent part, percent",
-    "alphaEarlierSharpe": "Sharpe of the earlier part",
-    "alphaRecentSharpe": "Sharpe of the recent part",
-    "alphaEarlierTrades": "Trades in the earlier part",
-    "alphaRecentTrades": "Trades in the recent part",
-    "alphaEarlierMaxDrawdownPct": "Worst fall of the earlier part, percent",
-    "alphaRecentMaxDrawdownPct": "Worst fall of the recent part, percent",
-    "alphaReturnPerYearPct": "Return a year of the strategy, percent",
-    "alphaHoldReturnPerYearPct": "Return a year of holding the market, percent",
-    "alphaHoldSharpe": "Sharpe of holding the market",
-    "alphaHoldMaxDrawdownPct": "Worst fall of holding the market, percent",
-    "alphaRandomDraws": "Draws of the same trades on random dates",
-    "alphaRandomReturnPerYearPct": "Return a year on random dates, middle draw, percent",
-    "alphaRandomLowPct": "Return a year on random dates, 5th percentile",
-    "alphaRandomHighPct": "Return a year on random dates, 95th percentile",
-    "alphaRandomBeatPct": "Random-date draws the strategy beat, percent",
-    "alphaBarsFrom": "First bar tested",
-    "alphaBarsTo": "Last bar tested",
-    "alphaBarCount": "Bars tested",
-    "alphaBarsDroppedWeekend": "Weekend stub bars dropped",
-    "alphaBarsDroppedForming": "Unfinished bars dropped",
-    "alphaBarsDroppedMisplaced": "Bars dropped for not being stamped at 00:00 UTC",
-    "alphaBarsDroppedDuplicate": "Repeated days dropped",
-    "alphaBarsDroppedBadClose": "Bars dropped for a missing or zero close",
-    "alphaDataJumps": "One-day moves over 50% up or 30% down in the bars",
-    "alphaDataGaps": "Holes over 7 days in the bars",
-    "alphaDataSource": "Where the bars came from",
-    "alphaDataHash": "Fingerprint of the bars",
-    "alphaScriptHash": "Fingerprint of the script",
-    "alphaEngine": "Engine",
-    "alphaEngineVersion": "Engine version",
-    "alphaRunId": "Run number in the ledger",
-    "alphaDetail": "Details of the run",
-    "alphaNotes": "Notes",
-}
-_PERCENT_OF_ONE = (
-    "alphaDeflatedSharpe",
-    "alphaOwnDeflatedSharpe",
-    "alphaProbSharpePositive",
-    "alphaProbOverfit",
-)
-
 
 def format_value(key: str, value: object) -> str:
     if isinstance(value, bool):
         return "yes" if value else "no"
     if isinstance(value, int | float):
-        if key in _PERCENT_OF_ONE:
+        if key in PERCENT_OF_ONE:
             return f"{value * 100:.0f}%"
         if key.endswith("Pct"):
             return f"{value:.2f}%"
