@@ -268,6 +268,14 @@ prompt = "Run the high-volume return premium on SPY: print run_idea('high-volume
 call = "alpha_terminal.ideas.find:run_idea"
 
 [[tool]]
+id = "setup-confirm"
+group = "Test it"
+name = "Is this what you meant?"
+what = "Draws what a setup marks, what it just misses and ordinary dates on a Notebook page, with the outcome hidden, before any number."
+prompt = "Show me what you marked before any numbers: SPY after 3 lower closes above its 200-day average. Use confirm_setup from alpha_terminal.setup_lab and give the setup a name."
+call = "alpha_terminal.setup_lab:confirm_setup"
+
+[[tool]]
 id = "setup-lab"
 group = "Test it"
 name = "Setup Lab"
@@ -556,6 +564,14 @@ prompt = "How many shares can I buy with 5,000 dollars, entry 100, stop 96, 1% r
 call = "alpha_terminal.sizing:position_size"
 
 [[tool]]
+id = "bet-size"
+group = "Trade plan"
+name = "Bet size"
+what = "Shows how large a position the trades of a run support, also at the low end of their edge."
+prompt = "How large could I bet with the trades of my newest backtest? Print bet_size(run) from alpha_terminal.sizing with its run number, and explain it in plain words."
+call = "alpha_terminal.sizing:bet_size"
+
+[[tool]]
 id = "my-ideas"
 group = "Follow it"
 name = "My tested ideas"
@@ -578,6 +594,14 @@ name = "My saved ideas"
 what = "Lists the ideas you saved: the name, market, kind, run and day of each."
 prompt = "List the ideas I have saved: use saved_ideas from alpha_terminal.ideas.saved."
 call = "alpha_terminal.ideas.saved:saved_ideas"
+
+[[tool]]
+id = "ideas-together"
+group = "Follow it"
+name = "Do my ideas move together"
+what = "Shows whether your saved ideas win and lose on the same days, how an equal mix of them did, and about how many separate bets they are."
+prompt = "Do my saved ideas move together? Print ideas_together() from alpha_terminal.ideas.together and explain it in plain words."
+call = "alpha_terminal.ideas.together:ideas_together"
 
 [[tool]]
 id = "follow-idea"
@@ -671,9 +695,17 @@ call = "alpha_terminal.notes:catalyst"
 id = "my-notes"
 group = "Follow it"
 name = "My dated notes"
-what = "Lists your newest notes, each open, ended or answered, and says whether a line was changed or is missing."
+what = "Lists your newest notes, each open, ended, answered or scored, and says whether a line was changed or is missing."
 prompt = "Show my dated notes: print notes() from alpha_terminal.notes."
 call = "alpha_terminal.notes:notes"
+
+[[tool]]
+id = "my-score"
+group = "Follow it"
+name = "How good my calls were"
+what = "Shows how often your calls came true beside the chance you said and the market's usual chance, and what you took beside what you skipped."
+prompt = "How good are my calls? Print my_score() from alpha_terminal.notes."
+call = "alpha_terminal.notes:my_score"
 
 [[tool]]
 id = "what-happened"

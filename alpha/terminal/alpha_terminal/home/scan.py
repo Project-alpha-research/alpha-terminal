@@ -41,6 +41,7 @@ from alpha_terminal.home.volatility import volatility_tables
 from alpha_terminal.journal import JournalError
 from alpha_terminal.kept.headlines import keep_headlines
 from alpha_terminal.kept.store import keep_rows, rows_to_keep
+from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.research.bars_store import RefreshSummary, library_frame, refresh
 from alpha_terminal.research.universe import research_markets, screener_answer
@@ -215,6 +216,7 @@ def scan(
     if library:
         summary, more = _fill_library(api, universe.markets, cleaned, now, pacer)
         notes += more
+        notes += score_notes(api, pacer, now)  # it reads the bars that were just stored
     # Written last: the page is a record of the tables above, so it never holds a half-made scan.
     findings = {m.symbol: c.findings for m, c in cleaned.items() if c.findings}
     brief_id = None
