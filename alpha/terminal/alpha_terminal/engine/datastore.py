@@ -9,8 +9,6 @@ and the gzip header has no time, so the same frame gives the same bytes on every
 from __future__ import annotations
 
 import gzip
-import os
-import tempfile
 from collections.abc import Iterator, Mapping
 from hashlib import sha256
 from pathlib import Path
@@ -20,6 +18,7 @@ import pandas as pd
 from lse_terminal.backtest.runner import PythonRunner
 
 from alpha_terminal.engine.state import current
+from alpha_terminal.files import put_by_hash, write_whole
 from alpha_terminal.paths import state_dir
 
 
@@ -30,10 +29,7 @@ def frame_bytes(df: pd.DataFrame) -> bytes:
 def store_frame(name: str, df: pd.DataFrame) -> dict:
     data = frame_bytes(df)
     digest = sha256(data).hexdigest()
-    folder = state_dir() / "data"
-    target = folder / f"{digest}.csv.gz"
-    if not target.exists():
-        _write_atomically(folder, target, gzip.compress(data, mtime=0))
+    put_by_hash(state_dir() / "data" / f"{digest}.csv.gz", data, gzip.compress(data, mtime=0))
     has_ts = len(df) > 0 and "ts" in df.columns
     return {
         "name": name,
@@ -53,16 +49,7 @@ def _whole_number(value: object) -> int | None:
 
 
 def _write_atomically(folder: Path, target: Path, payload: bytes) -> None:
-    # A temporary file in the same folder, then a rename: a reader never sees half a copy.
-    folder.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".copy-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(payload)
-        os.replace(tmp, target)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    write_whole(target, payload)  # the old name, kept because open branches import it
 
 
 class RecordedDatasets(Mapping):

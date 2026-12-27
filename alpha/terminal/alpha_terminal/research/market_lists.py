@@ -3,19 +3,24 @@
 Why it is built this way: a list is chosen with today's volume, so it cannot be made again later.
 The first list of a day is kept and never written over. It lies beside the `bars` folder and not in
 it, because the daily backup leaves the bars out (LSE gives them again) and must take the lists.
+Which held market is read although it is off the list is decided here too.
 """
 
 from __future__ import annotations
 
 import json
+import zlib
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from pathlib import Path
 
-from alpha_terminal.engine.datastore import _write_atomically
+from alpha_terminal.files import write_whole
 from alpha_terminal.home.universe import Market
 from alpha_terminal.paths import state_dir
+
+OFF_LIST_DAYS = 7
+ENDED_ASK_DAYS = 30
 
 
 class MarketListError(RuntimeError):
@@ -37,7 +42,35 @@ def write_list(day: date, markets: Sequence[Market]) -> None:
         return
     rows = [{"symbol": m.symbol, "asset_class": m.asset_class} for m in markets]
     payload = json.dumps({"day": target.stem, "markets": rows}, indent=1).encode()
-    _write_atomically(target.parent, target, payload)
+    write_whole(target, payload)
+
+
+def off_list_due(rows: dict[str, dict], markets: Sequence[Market], today: date) -> list[Market]:
+    """Stamp the rows of today's list with the day; give the other held markets due today."""
+    on_list = {market.symbol for market in markets}
+    due = []
+    for symbol, row in rows.items():
+        if symbol in on_list:
+            row["listed"] = today.isoformat()
+            continue
+        if "listed" not in row:  # written before the field: read on a day means listed on that day
+            refreshed = refreshed_on(row)
+            row["listed"] = refreshed.isoformat() if refreshed else ""
+        every = ENDED_ASK_DAYS if row.get("ended") else OFF_LIST_DAYS
+        turn = today.toordinal() % every == zlib.crc32(symbol.encode()) % every
+        if turn and "asset_class" in row:
+            due.append(Market(symbol, row["asset_class"]))
+    return due
+
+
+def refreshed_on(row: Mapping | None) -> date | None:
+    """The day the index row was written, or None when the row is missing or cannot be used."""
+    if row is None or not isinstance(row.get("findings"), int):
+        return None
+    try:
+        return date.fromisoformat(row.get("refreshed_at"))
+    except (TypeError, ValueError):
+        return None
 
 
 def first_list_day() -> str | None:

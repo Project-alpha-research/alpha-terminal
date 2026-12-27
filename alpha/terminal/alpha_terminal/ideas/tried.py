@@ -11,13 +11,10 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-import filelock
-
-from alpha_terminal.engine.datastore import _write_atomically
+from alpha_terminal.files import locked, write_whole
 from alpha_terminal.paths import state_dir
 
 NOTES_FILE = "idea-runs.json"
-LOCK_TIMEOUT = 30  # seconds
 
 Notes = dict[str, list[dict]]
 
@@ -50,17 +47,10 @@ def note_runs(record_id: str, run_ids: list[int]) -> None:
     path = state_dir() / NOTES_FILE
     day = datetime.now(UTC).strftime("%Y-%m-%d")
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with filelock.FileLock(str(path) + ".lock", timeout=LOCK_TIMEOUT):
+        with locked(path, IdeaNotesError):
             notes = read_tried()
             notes.setdefault(record_id, []).extend({"run": n, "day": day} for n in run_ids)
-            payload = json.dumps(notes, indent=2, sort_keys=True).encode()
-            _write_atomically(path.parent, path, payload)
-    except filelock.Timeout:
-        raise IdeaNotesError(
-            f"The file of tried ideas {path} is held by another program for more than "
-            f"{LOCK_TIMEOUT} seconds. Close it, then run again."
-        ) from None
+            write_whole(path, json.dumps(notes, indent=2, sort_keys=True).encode())
     except OSError as error:
         raise _unusable(path, error) from None
 

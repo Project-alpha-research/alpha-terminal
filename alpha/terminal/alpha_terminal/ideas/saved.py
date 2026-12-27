@@ -17,12 +17,11 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
-import filelock
 import httpx
 
-from alpha_terminal.engine.datastore import _write_atomically
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.run_store import RunStoreError, load_script
+from alpha_terminal.files import locked, write_whole
 from alpha_terminal.ideas.card import page_card, reason_lines
 from alpha_terminal.ideas.records import RecordsError, key_of
 from alpha_terminal.paths import state_dir
@@ -33,7 +32,6 @@ from alpha_terminal.reports.words import KIND_WORDS, error_line, market_parts, t
 from alpha_terminal.reports.write import ReportError, write_saved_page
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
-LOCK_TIMEOUT = 30  # seconds
 SETUP_LAB = "setup_lab"
 # What a reader of the file may count on; a file without them is damaged.
 FIELDS = ("id", "name", "why", "run", "kind", "symbol", "timeframe", "saved_at")
@@ -74,8 +72,7 @@ def _store(facts: Mapping) -> tuple[dict, bool]:
     """Add the idea, or update the one of that name; the stored idea, and whether it was there."""
     path = _path()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with filelock.FileLock(f"{path}.lock", timeout=LOCK_TIMEOUT):
+        with locked(path, lambda held: SavedIdeaError(f"Nothing is saved. {held}")):
             ideas = _load()
             old = next((idea for idea in ideas if idea["name"] == facts["name"]), None)
             idea = {"id": f"saved-{uuid.uuid4().hex[:8]}"} if old is None else old
@@ -83,13 +80,7 @@ def _store(facts: Mapping) -> tuple[dict, bool]:
             idea.update(facts, why=facts["why"] or idea.get("why", ""))
             if old is None:
                 ideas.append(idea)
-            text = json.dumps(ideas, indent=2, ensure_ascii=False)
-            _write_atomically(path.parent, path, text.encode())
-    except filelock.Timeout:
-        raise SavedIdeaError(
-            f"Nothing is saved. The file of saved ideas {path} is held by another "
-            f"program for more than {LOCK_TIMEOUT} seconds. Close it, then save again."
-        ) from None
+            write_whole(path, json.dumps(ideas, indent=2, ensure_ascii=False).encode())
     except OSError as error:
         raise _unusable(error) from None
     return idea, old is not None
