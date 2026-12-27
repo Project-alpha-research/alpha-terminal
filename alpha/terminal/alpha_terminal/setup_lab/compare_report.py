@@ -7,6 +7,7 @@ counted. It only formats: every figure is worked out before it gets here.
 
 from __future__ import annotations
 
+from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.report import (
     costs_line,
     market_line,
@@ -14,7 +15,6 @@ from alpha_terminal.setup_lab.report import (
     random_dates_line,
     row_lines,
 )
-from alpha_terminal.setup_lab.study import lookahead_facts
 from alpha_terminal.text import fit
 
 ERROR_CHARS = 100

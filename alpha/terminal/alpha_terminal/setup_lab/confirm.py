@@ -34,6 +34,7 @@ from alpha_terminal.setup_lab.confirm_answers import (
     agreement,
 )
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, separate_matches
+from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.pictures import (
     LEFT,
@@ -47,7 +48,6 @@ from alpha_terminal.setup_lab.study import (
     Rule,
     check_lookahead,
     generator,
-    lookahead_facts,
 )
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import cut, day, fit
@@ -168,7 +168,7 @@ def _lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, bars: Sequence[in
     return facts
 
 
-def _suspicions(
+def suspicions(
     conditions: Conditions, df: pd.DataFrame, table: pd.DataFrame, warmup: int
 ) -> list[tuple[str | None, str]]:
     """Each look-ahead sentence with its condition, or with None for the whole rule."""
@@ -181,7 +181,7 @@ def _suspicions(
     ]
 
 
-def _suspicion_line(name: str | None, fact: str) -> str:
+def suspicion_line(name: str | None, fact: str) -> str:
     return f"The whole rule: {fact}" if name is None else f'Condition "{name}": {fact}'
 
 
@@ -308,10 +308,10 @@ def confirm_setup(
     agreed = agreement(table, df["ts"], symbol=shown, name=name)
     found = _find(table, warmup)
     marks, skipped = _choose(found, f"confirm|{name}|{shown}")
-    suspicions = _suspicions(conditions, df, table, warmup)
+    suspected = suspicions(conditions, df, table, warmup)
     single = [ONE_CONDITION] if len(conditions) == 1 else []
     groups = [MATCH, NEAR_MISS] if single else [MATCH, NEAR_MISS, ORDINARY_DATE]
-    on_page = [stated, *(_suspicion_line(*each) for each in suspicions), *single]
+    on_page = [stated, *(suspicion_line(*each) for each in suspected), *single]
     blocks = _document(df, marks, on_page, name, shown, groups)
     try:
         title = f"Is this what you meant? {name} on {shown}"
@@ -329,7 +329,7 @@ def confirm_setup(
     return fit(
         [*agreed, *_head(df, shown, stated, found, skipped)],
         [
-            *(_suspicion_line(n and cut(n, NAME_CHARS), fact) for n, fact in suspicions),
+            *(suspicion_line(n and cut(n, NAME_CHARS), fact) for n, fact in suspected),
             "Near misses, more than 10 bars apart and not within 10 bars of a match:",
             *(f"Missed only: {cut(n, NAME_CHARS)}: {len(b)}" for n, b in found.near_misses.items()),
         ],

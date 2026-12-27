@@ -43,6 +43,7 @@ KIND_CODES = {
     "setup_trade": 11,
     "setup_compare": 12,
     "event_days": 13,
+    "take_apart": 14,
 }
 TIMEFRAME_MINUTES = {"1m": 1, "1h": 60, "4h": 240, "1d": 1440, "1w": 10080}
 
