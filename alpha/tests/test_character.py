@@ -155,11 +155,14 @@ def test_the_table_puts_trending_first_and_snapping_last() -> None:
     assert set(shown[10:]) == {f"M{s}" for s in range(10, 20)}
     corrected = {row["symbol"]: row["corrected"] for row in found.data["markets"]}
     assert all(corrected[f"M{s}"] >= 0.05 for s in range(20, 60))
-    under = sum(value < 0.05 for value in corrected.values())
+    # Ten markets share the smallest rare value that 2,000 draws can give, 1 / 2,001. Without the
+    # correction for 60 markets M0 would keep it, and 20 markets would lie under 0.05, not 16.
+    assert corrected["M0"] == pytest.approx(60 / 2001 / 10)
+    assert sum(value < 0.05 for value in corrected.values()) == 16
     assert (
         "60 markets were looked at. About 3 of them would have a rare value of 0.05 or less by "
         "luck alone. The corrected value counts all of them. Values under 0.05 after correction: "
-        f"{under}." in found.text
+        "16." in found.text
     )
     assert "Left out: 1 market with fewer than 251 bars, 1 that did not move." in found.text
     assert len(found.text) < 3000
