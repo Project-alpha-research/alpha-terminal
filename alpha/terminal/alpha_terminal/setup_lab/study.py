@@ -195,18 +195,19 @@ def record(
 ) -> None:
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
+    The bars are daily unless `data` names another `timeframe`.
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
     markets, a setup trade, `when_it_works`, `compare_setup`, `event_days`, `take_apart`,
-    `eye_score`, `candle_table` and `correlations` send no `readings`: they cannot be saved as an
-    idea, so no page is drawn from them.
+    `eye_score`, `candle_table`, `correlations` and `night_day` send no `readings`: they cannot be
+    saved as an idea, so no page is drawn from them.
     """
-    pct = data["commission_pct"]
+    pct, timeframe = data["commission_pct"], data.get("timeframe", "1d")
     row = {
         "source": source or kind,
         "kind": kind,
         "symbol": data["symbol"],
-        "timeframe": "1d",
-        "market": market_key(data["symbol"], "1d"),
+        "timeframe": timeframe,
+        "market": market_key(data["symbol"], timeframe),
         "bars_from": data["bars_from"],
         "bars_to": data["bars_to"],
         "bar_count": data["bar_count"],

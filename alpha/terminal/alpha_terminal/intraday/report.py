@@ -33,7 +33,13 @@ FULL_HOURS = (
 )
 
 
-def _running(now: datetime) -> date | None:
+def hours_lines(symbol: str, timeframe: str) -> list[str]:
+    """What must be said of the hours: for a market with its own hours, and for one-hour bars."""
+    elsewhere = "/" in symbol or symbol.upper().endswith((".F", ".UK"))
+    return [NEW_YORK_HOURS] * elsewhere + [FULL_HOURS] * (timeframe == "1h")
+
+
+def running_session(now: datetime) -> date | None:
     """The New York day whose session is open at `now`."""
     local = pd.Timestamp(now).tz_convert(NEW_YORK)
     day = local.date()
@@ -138,14 +144,10 @@ def day_sessions(
         marked = sessions(bars, timeframe, opening)
     except (IntradayError, TerminalApiError) as error:
         return Reading(str(error), {})
-    running = _running(now)
+    running = running_session(now)
     table = _table(marked[marked["day"] != running], timeframe)
     figures = _figures(table)
-    lines = [f"{symbol}: {bars.attrs['note']}"]
-    if "/" in symbol or symbol.upper().endswith((".F", ".UK")):
-        lines.append(NEW_YORK_HOURS)
-    if timeframe == "1h":
-        lines.append(FULL_HOURS)
+    lines = [f"{symbol}: {bars.attrs['note']}", *hours_lines(symbol, timeframe)]
     counted = f"{figures['sessions']:,} whole sessions, {figures['incomplete']:,} incomplete"
     lines.append(f"{counted} (without their first or last bar, left out).")
     if running:

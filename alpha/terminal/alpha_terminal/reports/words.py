@@ -46,6 +46,7 @@ KIND_WORDS = {
     "eye_test": "Eye test",
     "candle_table": "Candle table",
     "market_study": "Market study",
+    "night_day": "Night and day",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"
