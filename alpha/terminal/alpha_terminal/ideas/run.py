@@ -5,9 +5,9 @@ Why it is built this way: a record with a `[run]` table holds code for a tool th
 writes the ledger row; here we note which run belongs to which idea (`tried.py`), because the ledger
 does not know the library. Several versions or markets of a setup are several calls of the same
 Setup Lab, and one table takes a line from each, so a line can never differ from the full text of
-that run. A past study of the owner on the same topic is said first and refuses nothing. The
-assistant reads up to 3,000 characters of a printed answer, so what a longer one loses is said, and
-a look-ahead sentence or a run number is never lost.
+that run. `since` changes the bars, to the long files of this computer, and `group` the reach, to a
+whole class of the bars library; both go to calls that exist, so the engine and the counting of
+tries stay the same. A past study of the owner on the same topic is said first and refuses nothing.
 """
 
 from __future__ import annotations
@@ -15,44 +15,50 @@ from __future__ import annotations
 import contextlib
 import functools
 import io
-import re
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from time import monotonic
 
 import numpy as np
 import pandas as pd
+from lse_terminal.backtest.contract import BacktestError
 
+from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.ideas.library import DATA_NOTE, LibraryError, Record, Run, find_record
+from alpha_terminal.ideas.run_table import Table, lookahead_lines, names_of, table_text
+from alpha_terminal.ideas.run_text import Answer, whole_text
 from alpha_terminal.ideas.shelf import load_shelf, studied_lines, study_line
 from alpha_terminal.ideas.tried import IdeaNotesError, note_runs
+from alpha_terminal.local_data import LocalDataError
+from alpha_terminal.long_history import load_long
+from alpha_terminal.long_test import long_test
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research.bars_store import BarsStoreError
 from alpha_terminal.research.panel_test import PanelTestError, panel_test
-from alpha_terminal.setup_lab import SetupLabError, load_bars, setup_lab
-from alpha_terminal.setup_lab.report import costs_line, percent
+from alpha_terminal.setup_lab import SetupLabError, load_bars, setup_lab, setup_many
+from alpha_terminal.setup_lab.report import costs_line
 from alpha_terminal.sweep import sweep
 from alpha_terminal.terminal_api import TerminalApiError
-from alpha_terminal.text import MAX_TEXT, cut, fit, table
+from alpha_terminal.text import cut, day
 
 DEFAULT_HORIZON = 5
 TABLE_HORIZONS = (5, 20)
 TABLE_LINES = 12
-NAMED = 20  # runs named in one sentence before the rest is only counted
 REASON = 200  # characters of an error that a rule raised
-TOP_LINE = 300  # characters of a line of the head when nothing else is left to shorten
-PAGE_REST = "The page of this idea holds the rest."
-# A line of a tool's text that is never cut.
-_KEPT = re.compile(r"look-ahead|not recorded|\brun \d", re.IGNORECASE)
-
-
-@dataclass(frozen=True)
-class Answer:
-    """What the tools gave: the text, the runs, and the lines under it that always stay."""
-
-    text: str
-    run_ids: list[int]
-    under: list[str] = field(default_factory=list)
+MANY_SECONDS = 500  # of `setup_many`: it still has to work out its answer after the reading
+LONG_BARS = "Bars: files on this computer (Yahoo Finance, regular trading hours)"
+RANKS_MANY = (
+    "This idea ranks many stocks, and the long files hold only 29 names. "
+    "It ran on the bars library.\n"
+)
+ERRORS = (
+    SetupLabError,
+    PanelTestError,
+    BarsStoreError,
+    TerminalApiError,
+    LocalDataError,
+    BacktestError,
+)
 
 
 @dataclass(frozen=True)
@@ -64,6 +70,8 @@ class Asked:
     version: int | float | str | None
     params: Mapping | None
     seconds: float
+    since: str | None  # a day; the bars then come from the long files
+    group: str | None
 
 
 def _function(run: Run, name: str):
@@ -72,49 +80,55 @@ def _function(run: Run, name: str):
     return space[name]
 
 
-def _setup(run: Run, bars: pd.DataFrame, symbol: str, version, horizons: Sequence[int] | None):
+def _rule(run: Run, version) -> Callable:
     rule = _function(run, "rule")
-    if version is not None:
-        rule = functools.partial(rule, version=version)
+    return rule if version is None else functools.partial(rule, version=version)
+
+
+def _setup(run: Run, bars: pd.DataFrame, symbol: str, version, horizons: Sequence[int] | None):
     more = {} if horizons is None else {"horizons": horizons}
-    return setup_lab(bars, rule, symbol=symbol, warmup=run.warmup, **more)
+    return setup_lab(bars, _rule(run, version), symbol=symbol, warmup=run.warmup, **more)
+
+
+# --- the long files --------------------------------------------------------------------------
+
+
+def _long_names(markets: Sequence[str]) -> list[str]:
+    """The plain names, so that the tries are counted where the long test counts them."""
+    return list(dict.fromkeys(name.upper().removesuffix("_LONG") for name in markets))
+
+
+def _long_bars(symbol: str, since: str) -> pd.DataFrame:
+    """The long file from `since` on, prices alone: Setup Lab books no dividends and says so."""
+    bars = load_long(symbol)
+    kept = bars[bars["ts"] >= pd.Timestamp(since).timestamp()].drop(columns="dividend")
+    if kept.empty:
+        last = day(bars["ts"].iloc[-1])
+        raise LocalDataError(f"There are no bars of {symbol} from {since} on. The last is {last}.")
+    kept = kept.reset_index(drop=True)
+    kept.attrs = {"note": LONG_BARS}  # the file's own note names the days before the cut
+    return kept
 
 
 # --- the short table -------------------------------------------------------------------------
 
 
-@dataclass
-class _Table:
-    """The runs of one table: those made, those that failed and those left out."""
-
-    done: list[tuple[str, object, dict]] = field(default_factory=list)  # market, version, data
-    failed: dict[str, list] = field(default_factory=dict)  # the runs or markets of each reason
-    left: list[str] = field(default_factory=list)
-
-
-def _name(symbol: str, version: object) -> str:
-    return symbol if version is None else f"{symbol} {version}"
-
-
-def _names(runs: Sequence[tuple[str, object]]) -> str:
-    more = f" and {len(runs) - NAMED} more" if len(runs) > NAMED else ""
-    return ", ".join(_name(*run) for run in runs[:NAMED]) + more
-
-
-def _make_runs(run: Run, runs: list[tuple[str, object]], seconds: float) -> _Table:
+def _make_runs(
+    run: Run, runs: list[tuple[str, object]], load: Callable[[str], pd.DataFrame], seconds: float
+) -> Table:
     start = monotonic()
-    made = _Table()
+    made = Table()
     horizons = TABLE_HORIZONS if run.horizon is None else (run.horizon,)
     bars: dict[str, pd.DataFrame | None] = {}
     for place, (symbol, version) in enumerate(runs[:TABLE_LINES]):
         if monotonic() - start >= seconds:
-            left = _names(runs[place:TABLE_LINES])
+            left = names_of(runs[place:TABLE_LINES])
             made.left.append(f"Not run, because the {seconds:g} seconds were used up: {left}.")
             break
         if symbol not in bars:
             try:
-                bars[symbol] = load_bars(symbol)
-            except (SetupLabError, TerminalApiError) as error:
+                bars[symbol] = load(symbol)
+            except (SetupLabError, TerminalApiError, LocalDataError) as error:
                 bars[symbol] = None
                 made.failed.setdefault(str(error), []).append((symbol, None))
         frame = bars[symbol]
@@ -133,83 +147,29 @@ def _make_runs(run: Run, runs: list[tuple[str, object]], seconds: float) -> _Tab
         else:  # too few bars, so the text is the reason
             made.failed.setdefault(result.text, []).append((symbol, version))
     if len(runs) > TABLE_LINES:
-        left = _names(runs[TABLE_LINES:])
+        left = names_of(runs[TABLE_LINES:])
         made.left.append(f"Not run, because one table holds {TABLE_LINES} lines: {left}.")
     return made
 
 
-def _bare(value: float | None) -> str:
-    return percent(value).rstrip("%")
-
-
-def _cells(row: dict) -> list[str]:
-    """The figures of one horizon; the head of the table says that they are percents."""
-    if not row["n"]:
-        return ["no match", "", "", "", ""]
-    low, high = row["range"]
-    return [
-        _bare(row["mean"]),
-        _bare(row["random_mean"]),
-        f"{_bare(row['diff'])} ({_bare(low)} to {_bare(high)})",
-        _bare(row["earlier"]["mean"]),
-        _bare(row["recent"]["mean"]),
-    ]
-
-
-def _table_text(made: _Table) -> str:
-    first = made.done[0][2]
-    head = ["market", "version", "matches"]
-    for horizon in first["horizons"]:
-        head += [f"h={horizon} mean", "random", "difference (95% range)", "earlier", "recent"]
-    rows = [
-        [
-            symbol,
-            "-" if version is None else str(version),
-            str(len(data["match_bars"])),
-            *(cell for row in data["horizons"].values() for cell in _cells(row)),
-        ]
-        for symbol, version, data in made.done
-    ]
-    after = "after costs" if first["commission_pct"] > 0 else "not after costs"
-    title = f"Setup Lab, daily bars. Mean % {after}, h bars after each separate match."
-    return f"{title}\n{table([head, *rows])}"
-
-
-def _lookahead_lines(made: _Table) -> list[str]:
-    """The two sentences of the look-ahead check, each with every run it is true for."""
-    flagged, unchecked = [], []
-    for symbol, version, data in made.done:
-        check = data["lookahead"]
-        for count, runs in ((len(check["flags"]), flagged), (check["errors"], unchecked)):
-            if count:
-                runs.append(f"{_name(symbol, version)} ({count} of {check['checked']})")
-    lines = []
-    if flagged:
-        lines.append(
-            f"Look-ahead suspected in {', '.join(flagged)}: the rule gave a different answer at "
-            "that many of the bars checked when later bars were removed."
-        )
-    if unchecked:
-        lines.append(
-            f"Look-ahead not checked everywhere in {', '.join(unchecked)}: the rule raised an "
-            "error on that many cut copies of the bars."
-        )
-    return lines
-
-
-def _run_table(run: Run, markets: list[str], version: object, seconds: float) -> Answer | str:
-    versions = [version] if version is not None else run.versions or [None]
-    made = _make_runs(run, [(market, v) for market in markets for v in versions], seconds)
-    failed = [f"No result for {_names(runs)}: {reason}" for reason, runs in made.failed.items()]
+def _run_table(
+    run: Run, markets: list[str], load: Callable[[str], pd.DataFrame], asked: Asked
+) -> Answer | str:
+    versions = [asked.version] if asked.version is not None else run.versions or [None]
+    runs = [(market, v) for market in markets for v in versions]
+    made = _make_runs(run, runs, load, asked.seconds)
+    failed = [f"No result for {names_of(runs)}: {reason}" for reason, runs in made.failed.items()]
     trouble = [*failed, *made.left]
     if not made.done:
         return "\n".join(trouble)
     first, count = made.done[0][2], len(made.done)
     unwritten = [(symbol, v) for symbol, v, data in made.done if not data["run_id"]]
+    long_lines = [f"{LONG_BARS}.", dividend_note(first["symbol"], None)] if asked.since else []
     under = [
+        *long_lines,
         costs_line(first["commission_pct"], first["commission_from"]),
-        *_lookahead_lines(made),
-        *([f"Not recorded; not in the try count: {_names(unwritten)}."] if unwritten else []),
+        *lookahead_lines(made),
+        *([f"Not recorded; not in the try count: {names_of(unwritten)}."] if unwritten else []),
         f"{count} runs were made. The best of several is partly luck."
         if count > 1
         else "1 run was made.",
@@ -217,21 +177,45 @@ def _run_table(run: Run, markets: list[str], version: object, seconds: float) ->
         "UTC days; stock lists hold survivors only.",
         *trouble,
     ]
-    return Answer(_table_text(made), [data["run_id"] for *_, data in made.done], under)
+    return Answer(table_text(made), [data["run_id"] for *_, data in made.done], under)
 
 
 # --- one run ---------------------------------------------------------------------------------
 
 
+def _no_market(record: Record) -> str:
+    return f'This idea names no market. Name one: run_idea("{record.id}", symbol="SPY").'
+
+
 def _run_setup(record: Record, run: Run, asked: Asked) -> Answer | str:
     markets = asked.markets or run.markets[:1]
+    load: Callable[[str], pd.DataFrame] = load_bars
+    if asked.since:
+        markets, load = _long_names(markets), functools.partial(_long_bars, since=asked.since)
     if not markets:
-        return f'This idea names no market. Name one: run_idea("{record.id}", symbol="SPY").'
+        return _no_market(record)
     if asked.many or (run.versions and asked.version is None):
-        return _run_table(run, markets, asked.version, asked.seconds)
+        return _run_table(run, markets, load, asked)
     horizons = None if run.horizon is None else [run.horizon]
-    result = _setup(run, load_bars(markets[0]), markets[0], asked.version, horizons)
+    result = _setup(run, load(markets[0]), markets[0], asked.version, horizons)
     return Answer(result.text, [result.data["run_id"]])
+
+
+def _run_group(record: Record, run: Run, asked: Asked) -> Answer | str:
+    """The setup on every market of a class of the bars library: one call and one ledger row."""
+    result = setup_many(
+        _rule(run, asked.version),
+        group=asked.group,
+        warmup=run.warmup,
+        horizons=TABLE_HORIZONS if run.horizon is None else (run.horizon,),
+        name=record.id,
+        seconds=min(asked.seconds, MANY_SECONDS),
+    )
+    if "run_id" not in result.data:  # no market was read, so nothing was tried
+        return result.text
+    names = names_of([(market, None) for market in asked.markets])
+    unused = f"group= reads all its markets, so {names} had no effect.\n" if names else ""
+    return Answer(unused + result.text, [result.data["run_id"]])
 
 
 def _run_panel(record: Record, run: Run, asked: Asked) -> Answer:
@@ -243,9 +227,11 @@ def _run_panel(record: Record, run: Run, asked: Asked) -> Answer:
     )
     unused = ""
     if asked.markets:
-        names = _names([(market, None) for market in asked.markets])
+        names = names_of([(market, None) for market in asked.markets])
         were = "was" if len(asked.markets) == 1 else "were"
         unused = f"This idea ranks many markets, so {names} {were} not used.\n"
+    if asked.since:
+        unused += RANKS_MANY
     return Answer(unused + result["text"], [result["runId"]])
 
 
@@ -257,8 +243,25 @@ def _run_sweep(run: Run, asked: Asked) -> Answer:
     return Answer(result["text"], [row["runId"] for row in result["rows"] if row["ok"]])
 
 
+def _run_long(record: Record, run: Run, asked: Asked, since: str) -> Answer | str:
+    """A script on one long file, with dividends and interest on idle cash."""
+    markets = _long_names(asked.markets or run.markets)
+    if not markets:
+        return _no_market(record)
+    market, *others = markets
+    _long_bars(market, since)  # a day without bars is a sentence, not a recorded run with an error
+    result = long_test(run.code, market, params=asked.params, start=since)
+    left = names_of([(other, None) for other in others])
+    named = f"This ran on {market} alone, not on {left}.\n" if left else ""
+    return Answer(named + result.text, [result.data["run"]])
+
+
 def _not_possible(run: Run, asked: Asked) -> str:
-    """A sentence when the idea has no such version or takes no settings, else nothing."""
+    """A sentence when the idea cannot be run in the way that was asked, else nothing."""
+    if asked.since and asked.group:
+        return "since= reads the long files and group= the bars library. Use one of them."
+    if asked.group and run.run_with != "setup_lab":
+        return "This idea is not a setup, and group= works for setups only."
     if asked.params and run.run_with != "sweep":
         return "This idea takes no settings. Only an idea that sweep runs takes params."
     if asked.version is None or asked.version in run.versions:
@@ -269,53 +272,7 @@ def _not_possible(run: Run, asked: Asked) -> str:
     return f"This idea has no version {asked.version}. Its versions are: {listed}."
 
 
-# --- the text --------------------------------------------------------------------------------
-
-
-def _shortened(top: list[str], answer: Answer) -> str:
-    """The text with whole lines cut from the end of the tool's own text until it fits."""
-    # A line that starts with spaces belongs to the one above it: the earlier and recent means
-    # never go, or stay, without the figures they split.
-    parts = re.split(r"\n(?! )", answer.text)
-    loose = [i for i, part in enumerate(parts) if not _KEPT.search(part)]
-
-    def left_out(count: int) -> str:
-        lines = sum(parts[i].count("\n") + 1 for i in loose[len(loose) - count :])
-        words = "line of the result was" if lines == 1 else "lines of the result were"
-        return f"{lines} {words} cut." if lines else ""
-
-    def draw(shown: Sequence[int]) -> list[str]:
-        gone = set(loose[len(shown) :])
-        return [part for i, part in enumerate(parts) if i not in gone]
-
-    return fit([*top, PAGE_REST, ""], loose, answer.under, left_out=left_out, draw=draw)
-
-
-def _whole_text(record: Record, run: Run, studied: list[str], version, answer: Answer) -> str:
-    source = record.source
-    year = source.year if source.year is not None else "year not stated"
-    top = [
-        *studied,
-        record.name,
-        f"Rule: {run.rule}",
-        *([] if version is None else [f"Version: {version}"]),
-        f"What differs from the source: {run.differs}",
-    ]
-    origin = f"Source: {source.authors} ({year}), {source.title}, {source.venue}, {source.url}"
-    data_note = f"Data held: {run.data_held}. {run.data_note}"
-    later = f"What later work found: {record.decay_evidence}"
-    text = fit(
-        top,
-        [data_note, origin, later],  # the last one goes first
-        ["", answer.text, *answer.under],
-        left_out=lambda count: PAGE_REST if count else "",
-        draw=lambda shown: [line for line in (origin, data_note, later) if line in shown],
-    )
-    if len(text) >= MAX_TEXT:
-        text = _shortened(top, answer)
-    if len(text) >= MAX_TEXT:
-        text = _shortened([cut(line, TOP_LINE) for line in top], answer)
-    return text
+# --- the call --------------------------------------------------------------------------------
 
 
 def _run_record(record: Record, studied: list[str], asked: Asked) -> str:
@@ -329,13 +286,19 @@ def _run_record(record: Record, studied: list[str], asked: Asked) -> str:
     answer: Answer | str = _not_possible(run, asked)
     if not answer:
         try:
-            if run.run_with == "sweep":
+            if asked.group:
+                if asked.version is None and run.versions:
+                    asked = replace(asked, version=run.versions[0])
+                answer = _run_group(record, run, asked)
+            elif run.run_with == "sweep" and asked.since:
+                answer = _run_long(record, run, asked, asked.since)
+            elif run.run_with == "sweep":
                 answer = _run_sweep(run, asked)
             elif run.run_with == "panel_test":
                 answer = _run_panel(record, run, asked)
             else:
                 answer = _run_setup(record, run, asked)
-        except (SetupLabError, PanelTestError, BarsStoreError, TerminalApiError) as error:
+        except ERRORS as error:
             answer = str(error)
     if isinstance(answer, str):
         return "\n".join([*studied, answer])
@@ -345,7 +308,16 @@ def _run_record(record: Record, studied: list[str], asked: Asked) -> str:
             note_runs(record.id, recorded)
         except IdeaNotesError as error:
             answer.under.append(f"This run was not noted as tried. {error}")
-    return _whole_text(record, run, studied, asked.version, answer)
+    return whole_text(record, run, studied, asked.version, answer)
+
+
+def _day(since: object) -> str | None:
+    """The day as text, or None for what is no day."""
+    try:
+        found = pd.Timestamp(str(since))  # as text, or the number 1993 would be a moment in 1970
+    except ValueError:
+        return None
+    return None if pd.isna(found) else f"{found:%Y-%m-%d}"
 
 
 def run_idea(
@@ -354,14 +326,21 @@ def run_idea(
     symbol: str | Sequence[str] | None = None,
     version: int | float | str | None = None,
     params: Mapping | None = None,
+    since: str | None = None,
+    group: str | None = None,
     seconds: float = 540,
 ) -> str:
     """Run one idea by its id and return the tool's own text under the idea's rule and source.
 
     A setup with versions, or on a list of markets, gives one line for each run instead; name one
     `version` and one market for the full text. `params` are the settings of an idea that `sweep`
-    runs. `seconds` limits a sweep and a table, the ways to run that ask for many markets.
+    runs. `since` ("1993-01-01") uses the long files of this computer: a script with dividends and
+    interest on cash, a setup on prices alone. `group` ("stocks", "ETFs", "coins" or "all") asks a
+    setup of every market of that kind. `seconds` limits the ways to run that read many markets.
     """
+    start = None if since is None else _day(since)
+    if since is not None and start is None:
+        return f'since= takes a day such as "1993-01-01", not {since!r}.'
     pages = load_shelf()
     # The shelf first: its ids are never library ids, but one can equal the name of a record.
     record = next((r for r in pages.ideas if r.id == id), None)
@@ -376,6 +355,5 @@ def run_idea(
         studied = studied_lines(pages.studies, record.name, rules)
     many = not isinstance(symbol, str | None)
     markets = list(dict.fromkeys(m for m in (symbol if many else [symbol]) if m))
-    return _run_record(
-        record, studied, Asked(markets, many and bool(markets), version, params, seconds)
-    )
+    asked = Asked(markets, many and bool(markets), version, params, seconds, start, group)
+    return _run_record(record, studied, asked)

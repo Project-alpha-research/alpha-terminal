@@ -35,6 +35,7 @@ uv run --project alpha alpha-terminal check-shelf  # look for sentences of your 
 uv run --project alpha alpha-terminal scan   # read the markets, keep the day's screener values, write the Home tables, the day's Notebook page with the saved setups, releases and noted news to watch next (--no-brief: no day page) and the report pages, add the new days of the ideas you follow on paper, and repeat one recorded backtest to see that it gives the same figures
 uv run --project alpha alpha-terminal runs-table   # write the Research runs table (the run ledger) for Home
 uv run --project alpha alpha-terminal report   # write one Notebook page per tested idea (--idea ID: one only)
+uv run --project alpha alpha-terminal hunt-step   # do one step, up to 10 minutes, of the edge hunt that was started (--all: go on until it has nothing to do)
 uv sync --frozen --project alpha/workers/lab   # make the lab (about 2 GB): unusual markets, forecasts and the other heavy engines
 ```
 

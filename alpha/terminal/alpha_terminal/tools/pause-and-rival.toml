@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "A pause after a fall, and the newer version"
+what = "Shows what a pause after a fall would have done to a followed idea, and sets its newer version beside it."
+prompt = "Would a pause after a 10% fall have helped the idea I follow? Print pause_and_rival from alpha_terminal.follow_rival."
+call = "alpha_terminal.follow_rival:pause_and_rival"
+place = 906

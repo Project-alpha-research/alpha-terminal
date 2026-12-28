@@ -169,6 +169,19 @@ def _report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _hunt_step(args: argparse.Namespace) -> int:
+    from alpha_terminal.hunt.store import StoreError
+    from alpha_terminal.hunt.work import step, steps
+
+    try:
+        for said in steps() if args.all else [step()]:
+            print(said, flush=True)
+    except StoreError as err:
+        print(err, file=sys.stderr)
+        return 1
+    return 0
+
+
 def _say_engine_state(state: EngineState) -> None:
     """Print the engine line, or the warnings, before the server starts."""
     # The message is empty only when all is well, so the two kinds of line never both appear.
@@ -218,6 +231,7 @@ COMMANDS = {
     "scan": _scan,
     "runs-table": _runs_table,
     "report": _report,
+    "hunt-step": _hunt_step,
 }
 
 
@@ -265,6 +279,8 @@ def main(argv: list[str] | None = None) -> int:
     report = commands.add_parser("report", help="write one Notebook page per tested idea")
     report.add_argument("--idea", help="write only this idea, for example script-1a2b3c4d")
     report.add_argument("--url", default=default_url(), help="where the terminal answers")
+    hunt = commands.add_parser("hunt-step", help="do one step of the edge hunt")
+    hunt.add_argument("--all", action="store_true", help="go on until the hunt has nothing to do")
     args = ap.parse_args(argv)
     if args.command:
         try:

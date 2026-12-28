@@ -40,6 +40,7 @@ NO_ENTRY = {
     "saved_idea": "one saved idea as data; follow reads it",
     "update_follows": "the daily scan calls it",
     "write_page_again": "the idea card calls it after a change",
+    "card_names": "the names of the cards as data; idea_story reads them",
     "page_card": "the page of a saved idea calls it",
     "reason_lines": "the page of a saved idea calls it",
     "runs_of": "the runs of a card as data; idea_card prints them",
