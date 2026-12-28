@@ -45,6 +45,8 @@ KIND_WORDS = {
     "take_apart": "Rule taken apart",
     "eye_test": "Eye test",
     "candle_table": "Candle table",
+    "lookalike": "Lookalike",
+    "unusual": "Unusual now",
     "market_study": "Market study",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."

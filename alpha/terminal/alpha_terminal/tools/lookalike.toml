@@ -1,0 +1,5 @@
+group = "Test it"
+name = "Lookalike"
+what = "Finds earlier stretches shaped like a market's last bars, and what followed after costs, beside random stretches."
+prompt = "Has the price of SPY looked like this before? Print lookalike('SPY') from alpha_terminal.shapes."
+call = "alpha_terminal.shapes:lookalike"
