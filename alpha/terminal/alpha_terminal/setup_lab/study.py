@@ -18,11 +18,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.clean import dividend_note
+from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.ledger import market_key
-from alpha_terminal.engine.looks import write_look
+from alpha_terminal.engine.looks import made_before, write_look
 from alpha_terminal.engine.state import call
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.setup_lab.controls import (
@@ -161,9 +161,17 @@ def horizon_figures(
     return row
 
 
-def _spans(ts: np.ndarray, matches: list[int], horizons: Sequence[int]) -> list[tuple[int, int]]:
-    """Each match as a trade: the next bar to the close of the longest horizon it has in full."""
-    longest = {p: max((h for h in horizons if p + h < len(ts)), default=0) for p in matches}
+def match_spans(
+    ts: np.ndarray, matches: list[int], horizons: Sequence[int], *, ended: bool = False
+) -> list[tuple[int, int]]:
+    """Each match as a trade: the next bar to the close of the longest horizon it has in full.
+
+    `ended` is that of `forward_returns`: a horizon that passes the last bar exits there.
+    """
+    if ended:
+        longest = {p: min(max(horizons), len(ts) - 1 - p) for p in matches}
+    else:
+        longest = {p: max((h for h in horizons if p + h < len(ts)), default=0) for p in matches}
     return [(int(ts[p + 1]), int(ts[p + h])) for p, h in longest.items() if h]
 
 
@@ -195,15 +203,17 @@ def record(
     readings: dict | None = None,
     variant_sharpes: Sequence[float] = (),
     result_sha256: str | None = None,
-) -> None:
+) -> bool:
     """Write the ledger row and number the result; a ledger that fails never withholds it.
+
+    The answer is True when the same look was recorded before, so that this one adds no try.
 
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
     markets, a setup trade, `when_it_works`, `compare_setup`, `event_days`, `take_apart`,
-    `eye_score`, `candle_table`, `correlations`, `character`, `character_table` and `two_markets`
-    send no `readings`: they cannot be saved as an idea, so no page is drawn from them.
-    `variant_sharpes` holds the defined Sharpe a bar of each try, and `result_sha256` names the
-    stored result of a call that keeps one.
+    `eye_score`, `candle_table`, `correlations`, `character`, `character_table`, `two_markets` and
+    `volatility_ahead` send no `readings`: they cannot be saved as an idea, so no page is drawn from
+    them. `variant_sharpes` holds the defined Sharpe a bar of each try, and `result_sha256` names
+    the stored result of a call that keeps one.
     """
     pct = data["commission_pct"]
     row = {
@@ -234,9 +244,11 @@ def record(
         row["readings"] = readings
     if result_sha256 is not None:
         row["result_sha256"] = result_sha256
+    again = made_before(row["market"], look_key)
     data["run_id"], problem = write_look(row)
     if problem:
         data["notes"].insert(0, problem)
+    return again
 
 
 def read_market(
@@ -313,6 +325,10 @@ def read_one_horizon(
     complete, own = complete_returns(facts["match_bars"], usable)
     if not len(complete):
         return f"No match of {symbol} has {horizon} bars after it yet."
+    ts = df["ts"].to_numpy(dtype=np.int64)
+    facts["notes"] += data_flags(df, match_spans(ts, facts["match_bars"], [horizon]))[1]
+    if sentence := contract_note(symbol, df):
+        facts["notes"].append(sentence)
     return OneHorizon(usable, complete, own, facts | {"horizon": horizon})
 
 
@@ -333,9 +349,9 @@ def read_horizons(
     data["horizons"] = {
         h: horizon_figures(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}") for h in horizons
     }
-    _, flagged = data_flags(df, _spans(ts, matches, horizons))
+    _, flagged = data_flags(df, match_spans(ts, matches, horizons))
     data["notes"] += [*flagged, *horizon_facts(data), *lookahead_facts(data["lookahead"])]
-    if sentence := dividend_note(symbol, df):
+    if sentence := dividend_note(symbol, df) or contract_note(symbol, df):
         data["notes"].append(sentence)
     return data
 
@@ -377,5 +393,5 @@ def setup_lab(
     matches = data["match_bars"]
     key = look_key(df, [symbol, matches, list(horizons), data["commission_pct"], warmup, seed])
     options = {"horizons": list(horizons)}
-    record("setup_lab", data, len(horizons), options, key, readings=_readings(data))
-    return SetupLabResult(text=render(data), data=data)
+    again = record("setup_lab", data, len(horizons), options, key, readings=_readings(data))
+    return SetupLabResult(text=render(data, again), data=data)

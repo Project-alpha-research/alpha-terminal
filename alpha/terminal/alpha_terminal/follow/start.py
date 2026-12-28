@@ -20,6 +20,7 @@ from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.run_store import load_script, store_result
 from alpha_terminal.engine.state import call
 from alpha_terminal.follow.book import (
+    HUNT,
     PROBLEMS,
     active,
     challenger_of,
@@ -34,6 +35,7 @@ from alpha_terminal.follow.replay import (
     cleaned,
     data_files,
     day_of,
+    hides_open_trades,
     read_bars,
     replay,
 )
@@ -42,6 +44,12 @@ from alpha_terminal.ideas.saved import SETUP_LAB, saved_idea
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.words import market_parts
 from alpha_terminal.terminal_api import TerminalApi
+
+WRITES_LATE = (
+    " This script writes a trade only after it ended, so an open trade is not seen on paper. Add "
+    "at its end: when a trade is still open, close it on the last bar. Test it, save that run and "
+    "follow it."
+)
 
 
 def _same_name(name: str) -> str:
@@ -136,6 +144,18 @@ def _history(plan: Mapping, raw: pd.DataFrame, start_ts: int) -> str:
     )
 
 
+def _finding(plan: Mapping, raw: pd.DataFrame) -> dict:
+    """The field that says whether the script hides an open trade; empty when nothing was checked.
+
+    An error of the script on these bars does not stop the follow: a rerun on few bars may fail
+    where the daily update works, and the update writes down an error of its own."""
+    try:
+        hides = hides_open_trades(plan, raw, data_files())
+    except PROBLEMS:
+        return {}
+    return {} if hides is None else {"hides_open": hides}
+
+
 def _follows_already(rows: Iterable[Mapping], idea: Mapping) -> str:
     old = next((row for row in active(rows) if row["idea"] == idea["id"]), None)
     if old is None:
@@ -170,11 +190,16 @@ def _begin(idea: Mapping, row: Mapping, hold: int, api: TerminalApi) -> dict:
     plan["bars_sha256"] = store_frame("candles", bars)["sha256"]
     if row["kind"] == SETUP_LAB:
         plan["result_sha256"] = _history(plan, raw, last)
-    return plan
+        return plan
+    return plan | _finding(plan, raw)
 
 
 def _held(plan: Mapping) -> str:
     return f" Each match is held for {plan['hold']} bars." if plan["hold"] else ""
+
+
+def _late(plan: Mapping) -> str:
+    return WRITES_LATE if plan.get("hides_open") else ""
 
 
 def _start(name: str, hold: int, api: TerminalApi) -> str:
@@ -192,7 +217,7 @@ def _start(name: str, hold: int, api: TerminalApi) -> str:
     return (
         f'"{plan["name"]}" is followed on paper after {plan["start"]}: {plan["symbol"]} daily '
         f"bars, run {plan['run']}, {cost_words(plan['options']['commission_pct'])}.{_held(plan)} "
-        "Each daily scan adds the new days. No order is sent."
+        f"Each daily scan adds the new days. No order is sent.{_late(plan)}"
     )
 
 
@@ -255,7 +280,7 @@ def _challenge(name: str, challenger: int | str, hold: int, api: TerminalApi) ->
         f"Run {plan['run']} ({plan['symbol']} daily bars, "
         f"{cost_words(plan['options']['commission_pct'])}) is followed beside it after "
         f"{plan['start']}.{_held(plan)}{''.join(ended)} Nothing changes by itself: the followed "
-        "idea stays the followed idea."
+        f"idea stays the followed idea.{_late(plan)}"
     )
 
 
@@ -292,16 +317,23 @@ def follow(
 
 def unfollow(name: str) -> str:
     """End the follow of the saved idea `name` and its challenger; their lines stay."""
-    wanted = _same_name(name)
+    wanted, of_hunt = _same_name(name), False
 
     def end(rows: list[dict]) -> list[dict]:
+        nonlocal of_hunt
         ideas = [plan for plan in active(rows) if plan["name"] == wanted]
+        of_hunt = any(plan.get("kind") == HUNT for plan in ideas)
         beside = [challenger_of(rows, plan) for plan in ideas]
         return [{"type": "end", **own_fields(plan)} for plan in (*beside, *ideas) if plan]
 
     try:
-        if journal().add(end):
-            return f'"{wanted}" is no longer followed. Its lines stay in the journal.'
-        return f'"{wanted}" is not followed.'
+        if not journal().add(end):
+            return f'"{wanted}" is not followed.'
     except JournalError as error:
         return str(error)
+    said = f'"{wanted}" is no longer followed. Its lines stay in the journal.'
+    if of_hunt:
+        from alpha_terminal.hunt.page import refresh_page
+
+        said = f"{said} {refresh_page()}".strip()  # its page counts the followed ideas
+    return said

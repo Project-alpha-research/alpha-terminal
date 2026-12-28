@@ -311,6 +311,18 @@ def test_paper_uses_the_days_of_the_followed_ideas() -> None:
     assert "Left out: New: it has no completed day on paper yet." in str(found)
 
 
+def test_only_paper_days_say_why_their_sharpe_can_differ_from_followed() -> None:
+    paper("A", [0.1, -0.1, 0.2], 1)
+    paper("B", [0.1, 0.3, 0.2], 2)
+    sentence = (
+        "The Sharpe here is scaled by the common days and uses the newest reading of each day, "
+        "so it can differ from the one in followed()."
+    )
+    assert str(ideas_together(paper=True)).count(sentence) == 1
+    runs = [run(noise(1, 80)), run(noise(2, 80))]
+    assert sentence not in str(ideas_together(runs=runs))
+
+
 def test_paper_uses_the_newest_value_of_a_day() -> None:
     paper("A", [0.1, -0.1, 0.2], 1)
     paper("B", [0.1, 0.3, 0.2], 2)

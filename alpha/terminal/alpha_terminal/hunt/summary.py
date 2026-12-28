@@ -8,12 +8,13 @@ it is always on what known effects leave.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
 
 from alpha_terminal.hunt.correct import chance, corrected
+from alpha_terminal.hunt.grounds import GROUNDS
 from alpha_terminal.hunt.makers import TOSS
 from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
 from alpha_terminal.hunt.signals import NONE
@@ -22,12 +23,13 @@ from alpha_terminal.text import fit
 
 SIZES = (0.5, 0.8, 1.2)
 NONE_YET = 'No edge hunt was started yet. Say: "Hunt for edges in stocks."'
-SURVIVORS = (
-    "These are today's markets only. Those that went under are missing (survivors only), so "
-    "results look better than life was."
-)
 KNOWN_YEARS = "These years are known to whoever wrote the rule, so only paper days are clean."
-FOOT = f"{SURVIVORS} {KNOWN_YEARS}"
+
+
+def foot(*grounds: str) -> str:
+    """What every text ends with: what is missing from the grounds it speaks of."""
+    said = dict.fromkeys(GROUNDS[name].about() for name in grounds or ("stocks",))
+    return " ".join([*said, KNOWN_YEARS])
 
 
 def nobody_takes(idea: Mapping) -> str:
@@ -38,6 +40,11 @@ def nobody_takes(idea: Mapping) -> str:
 
 def percent(value: object) -> str:
     return "none" if pd.isna(value) else f"{float(value) * 100:+.1f}%"
+
+
+def own_cost(idea: Mapping, stage: str) -> object:
+    """The sum a year of the search or the look, after the cost of the idea's own ground."""
+    return idea[f"{stage}_{'high' if idea['cost'] == HIGH_COST else 'low'}_cost"]
 
 
 def number(value: float) -> str:
@@ -57,7 +64,8 @@ def ranked(ideas: pd.DataFrame) -> pd.DataFrame:
     """
     found = ideas[ideas["maker"] != TOSS].copy()
     looked = found["look_p"].notna()
-    found["error"] = found["error"].astype(object).where(found["error"].notna(), "")
+    for words in ("error", "flag"):
+        found[words] = found[words].astype(object).where(found[words].notna(), "")
     found["corrected"] = np.nan
     found.loc[looked, "corrected"] = corrected(
         found.loc[looked, "look_p"].astype(float), found.loc[looked, "clean"].astype(bool)
@@ -75,16 +83,24 @@ def ranked(ideas: pd.DataFrame) -> pd.DataFrame:
     return found.assign(place=range(1, len(found) + 1)).reset_index(drop=True)
 
 
-def funnel(ideas: pd.DataFrame, hunts: Sequence[Mapping]) -> dict[str, int]:
-    """The five numbers. The coin tosses are not among them."""
+def funnel(
+    ideas: pd.DataFrame, hunts: Sequence[Mapping], followed: Collection[str] | None
+) -> dict[str, int]:
+    """The five numbers. The coin tosses are not among them.
+
+    `followed` holds the keys of the ideas that are followed now; with None, which says that nobody
+    knows, that number is left out.
+    """
     real = ideas[ideas["maker"] != TOSS]
-    return {
+    numbers = {
         "ideas made": len(real),
         "searched": int((real["state"] != WAITING).sum()),
         "groups of look-alikes": sum(int(hunt["alike"] or 0) for hunt in hunts),
         "second looks": int(real["look_p"].notna().sum()),
-        "followed": int((real["state"] == "followed").sum()),
     }
+    if followed is not None:
+        numbers["followed"] = int(real["key"].isin(list(followed)).sum())
+    return numbers
 
 
 def tosses(ideas: pd.DataFrame) -> str:
@@ -125,8 +141,8 @@ def hunt_line(hunt: dict, ideas: pd.DataFrame) -> str:
     if hunt["note"] and "Not recorded" in hunt["note"] and not note:
         note = f" {hunt['note']}"
     return (
-        f"Hunt {hunt['hunt']} on {hunt['ground']}: {done} of {len(mine)} ideas searched, coin "
-        f"tosses included. {words}{note}"
+        f"Hunt {hunt['hunt']} on {GROUNDS[hunt['ground']].words}: {done} of {len(mine)} ideas "
+        f"searched, coin tosses included. {words}{note}"
     )
 
 
@@ -200,11 +216,17 @@ def next_words(idea: Mapping) -> str:
     return f"Tell me about idea {idea['number']} of the edge hunt."
 
 
-def whole(lines: Sequence[str], items: Sequence[str] = (), *last: str) -> str:
-    """The lines that say something, the items that fit, and the end of every text, then `last`."""
+def whole(
+    lines: Sequence[str], items: Sequence[str] = (), *last: str, grounds: Sequence[str] = ()
+) -> str:
+    """The lines that say something, the items that fit, and the end of every text, then `last`.
+
+    What flatters one of the `grounds` most stands before everything else.
+    """
+    first = [GROUNDS[name].first for name in grounds]
     return fit(
-        [line for line in lines if line],
+        [line for line in (*first, *lines) if line],
         items,
-        [FOOT, *last],
+        [foot(*grounds), *last],
         left_out=lambda count: f"{count} more did not fit in this text." if count else "",
     )

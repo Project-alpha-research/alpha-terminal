@@ -53,8 +53,12 @@ def _values(rows: Sequence[Mapping], plan: Mapping) -> dict[str, float]:
         return values
     day, seen = list(newest_seen(rows, plan["follow"]).items())[-1]
     low, high = _range(plan, len(returns))
+    # No number where `followed()` says "not known"; the widget draws a dash.
+    position = math.nan if plan.get("hides_open") else POSITION_CODES.get(seen.position, math.nan)
+    if seen.names:  # an idea of the edge hunt holds many markets, and it only buys
+        position = 1.0
     return values | {
-        "position": POSITION_CODES.get(seen.position, math.nan),
+        "position": position,
         "paper_pct": (math.prod(1 + ret for ret in returns) - 1) * 100,
         "low_pct": low * 100,
         "high_pct": high * 100,

@@ -396,4 +396,5 @@ def test_one_horizon_may_be_a_plain_number() -> None:
         setup_lab(seeded(300), above_its_mean, symbol="SPY", horizons=h) for h in (5, (5,))
     )
     assert one.data["horizons"] == many.data["horizons"]
-    assert one.text.replace("run 1", "run 2") == many.text
+    again = "The same look was made before, so it adds no try (run 2)."
+    assert one.text.replace("Each horizon counted as one try (run 1).", again) == many.text

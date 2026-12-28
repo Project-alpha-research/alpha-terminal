@@ -39,7 +39,7 @@ from alpha_terminal.reports.words import (
     format_value,
     headline_lines,
     plain_reading,
-    reading_lines,
+    reading_rows,
     split_table,
 )
 from alpha_terminal.reports.write import ReportError, write_reports
@@ -64,7 +64,7 @@ R1 = {
         "totalTrades": 42,
         "alphaDeflatedSharpe": 0.41,
         "alphaTrialCount": 3,
-        "alphaTrialCountNote": "lower bound: earlier ALPHA tests are not counted yet",
+        "alphaTrialCountNote": "lower bound: only the tests recorded in this terminal are counted",
         "alphaLookaheadFlags": 0,
         "alphaLookaheadChecked": 8,
         "alphaLookaheadReruns": 16,
@@ -106,7 +106,7 @@ def test_1_the_headline_is_six_plain_sentences() -> None:
         "commission 0.1% (default).",
         "Sharpe 0.84 a year, after costs of 0.10% a side.",
         "Deflated Sharpe 41%: the chance this Sharpe beats the best of 3 no-skill tries. "
-        "Lower bound: earlier ALPHA tests are not counted yet.",
+        "Lower bound: only the tests recorded in this terminal are counted.",
         "Trades: 42.",
         "Look-ahead: none found in 16 reruns.",
     ]
@@ -312,9 +312,11 @@ def test_an_idea_with_only_error_runs_still_has_a_page() -> None:
     assert CONFIRMATION_LINE in shown
 
 
-def test_notes_as_a_list_are_joined_and_an_empty_note_is_left_out() -> None:
+def test_each_note_has_a_line_and_an_empty_note_is_left_out() -> None:
     listed = texts(idea_document("script-abcdef01", [r1({"alphaNotes": ["a", "b"]})]))
-    assert "Notes: a; b" in listed
+    assert "Notes: a\nb" in listed
+    joined = texts(idea_document("script-abcdef01", [r1({"alphaNotes": "Few; so 0.; Two."})]))
+    assert "Notes: Few; so 0.\nTwo." in joined
     empty = texts(idea_document("script-abcdef01", [r1({"alphaNotes": ""})]))
     assert not [t for t in empty if t.startswith("Notes")]
 
@@ -437,21 +439,21 @@ LABELLED = [
 def test_7_every_stored_reading_has_a_label_and_the_note_is_shown_once() -> None:
     assert [key for key in LABELLED if key not in READING_LABELS] == []
     everything = {key: 1 for key in [*LABELLED, "alphaNotes"]}
-    lines = reading_lines(everything)
-    assert not [line for line in lines if line.startswith("Notes")]
-    assert len(lines) == len(LABELLED)
-    assert "Details of the run: 1" in lines
+    rows = reading_rows(everything)
+    assert not [label for label, _ in rows if label.startswith("Notes")]
+    assert len(rows) == len(LABELLED)
+    assert ["Details of the run", "1"] in rows
 
 
 def test_a_reading_is_a_label_a_value_and_an_unlabelled_one_follows_by_key() -> None:
-    lines = reading_lines(
+    rows = reading_rows(
         {"alphaZed": 1, "alphaProbOverfit": 0.41, "alphaCostPct": 0.1, "alphaEarlierLooks": None}
     )
-    assert lines == [
-        "Cost per side, percent of traded value: 0.10%",
-        "Earlier tests counted on this market: not defined",
-        "Probability that the best variant is overfitted: 41%",
-        "alphaZed: 1",
+    assert rows == [
+        ["Cost per side, percent of traded value", "0.10%"],
+        ["Earlier tests counted on this market", "not defined"],
+        ["Probability that the best variant is overfitted", "41%"],
+        ["alphaZed", "1"],
     ]
 
 
@@ -808,7 +810,8 @@ BREAK_EVEN_OFF = "Break-even cost: not computed (costs off, or no profit before 
 
 
 def drawn_texts(blocks: list[dict]) -> list[str]:
-    return [b.get("text", "") for b in blocks]  # the equity line has no text
+    """Every line of the page; the equity line has no text."""
+    return [line for b in blocks for line in b.get("text", "").split("\n")]
 
 
 def stored_run_rows(f10) -> list[dict]:

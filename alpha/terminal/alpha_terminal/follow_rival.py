@@ -33,11 +33,14 @@ from alpha_terminal.engine.run_series import returns_by_bar, side_by_bar
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.follow.book import (
+    GONE,
+    HUNT,
     active,
     challenger_of,
     cost_words,
     journal,
     newest_seen,
+    tested_as,
 )
 from alpha_terminal.follow.replay import kept_bars
 from alpha_terminal.ideas.saved import SETUP_LAB
@@ -85,7 +88,7 @@ def _paper_returns(rows: Sequence[Mapping], follow_id: str) -> pd.Series:
 def _followed_line(rows: Sequence[Mapping], follow_id: str) -> Line:
     positions = [seen.position for seen in newest_seen(rows, follow_id).values()]
     # The first day is counted as not held: what was carried into it was not a paper position.
-    held = [False, *(position in ("long", "short") for position in positions[:-1])]
+    held = [False, *(position not in ("none", GONE.position) for position in positions[:-1])]
     returns = _paper_returns(rows, follow_id)
     return Line(returns, np.array(held[: len(positions)], dtype=bool))
 
@@ -166,7 +169,9 @@ def _pause_text(rows: Sequence[Mapping], plan: Mapping, fall: float, back: float
     if changed := _changed_words(rows, plan["follow"]):
         said.append(changed)
     tested = _tested_line(plan)
-    if tested is None:
+    if plan.get("kind") == HUNT:
+        said.append("Test before the start: the edge hunt stores no positions, so it has no line.")
+    elif tested is None:
         said.append("Test before the start: its stored days are missing.")
     else:
         shown += _pause_rows("Test", tested, fall, back, rate)[0]
@@ -292,7 +297,7 @@ def pause_and_rival(name: str, *, fall: float = 10, back: float = 5) -> Reading:
     if plan is None:
         return Reading("\n".join([_unknown(name, plans), *problems]), {})
     head = (
-        f"{cut(plan['name'], NAME_CHARS)}: {plan['symbol']} 1d, run {plan['run']}, followed since "
+        f"{cut(plan['name'], NAME_CHARS)}: {plan['symbol']} 1d, {tested_as(plan)}, followed since "
         f"{plan['start']}, {cost_words(plan['options']['commission_pct'])}. "
         "Paper only: no order is sent."
     )

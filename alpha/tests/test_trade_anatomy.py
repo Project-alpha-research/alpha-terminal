@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from alpha_terminal.anatomy import excursions, trade_anatomy, worst_first
+from alpha_terminal.anatomy import excursions, kept_to, trade_anatomy, worst_first
 from alpha_terminal.engine.ledger import append_row, read_rows
 from alpha_terminal.engine.recorded import SURVIVORS, RecordedError, load_run
 from alpha_terminal.engine.run_series import (
@@ -266,3 +266,53 @@ def test_a_damaged_copy_or_a_walk_forward_is_a_sentence_and_no_row(f10, walk400,
     AlphaEngine().walkforward(script, walk400, {"n": "3,5"}, folds=2)
     assert "This run tried many settings" in str(trade_anatomy(2))
     assert len(read_rows()) == 2
+
+
+@pytest.mark.parametrize("share", [0.75, 0.9])
+def test_the_share_inside_a_level_is_never_below_its_name(share: float) -> None:
+    rng = np.random.default_rng(3)
+    for count in range(1, 61):
+        points = rng.normal(size=count)
+        level = kept_to(points, share)
+        assert level in points
+        assert np.mean(points <= level) >= share
+        # It is the nearest such trade: one trade closer in, and too few are inside.
+        assert np.mean(points < level) < share
+
+
+def test_the_table_shows_the_levels_of_real_trades(f10) -> None:
+    lows = {f"bar{i}": {"low": low} for i, low in enumerate((99, 98, 97, 94.2))}
+    prices = {"open": 100.0, "high": 104.0, "close": 100.0}
+    frame = f10(**{bar: {**prices, **low} for bar, low in lows.items()}, bar4={"open": 100.0})
+    script = 'trades = [{"entry_i": i, "exit_i": i + 1, "exit": 101} for i in range(4)]'
+    AlphaEngine().run(script, frame, "T", "1d", {"commission_pct": 0})
+    assert re.search(
+        r"^gained: worst point +4 +-2\.5% +-3\.0% +-5\.8%$", str(trade_anatomy(1)), re.M
+    )
+
+
+def sized(f10, sizes: tuple[int, int], **later: dict) -> str:
+    """Bar i opens at 100 + i: a short from 101 to 103 and one from 105 to 106."""
+    spans = [
+        {"entry_i": i, "exit_i": o, "dir": "short", "qty": qty}
+        for (i, o), qty in zip(((1, 3), (5, 6)), sizes, strict=True)
+    ]
+    options = {"commission_pct": 0, "capital": 10_000}
+    AlphaEngine().run(f"trades = {spans}", f10(**later), "T", "1d", options)
+    return str(trade_anatomy(len(read_rows())))
+
+
+def test_the_trade_that_cost_the_account_most_is_named_when_it_is_another(f10) -> None:
+    # 2 lost on 1 share is -1.98% of the trade; 90 lost of the 9,998 left is 0.90%.
+    text = sized(f10, (1, 90))
+    named = "Cost the account most: -0.9% of the account, 2020-01-06 to 2020-01-07."
+    worst = text.split("Worst results first:\n")[1]
+    assert worst.split("\n")[3] == named
+    # The bars after it change nothing.
+    assert named in sized(f10, (1, 90), bar8={"high": 500.0, "close": 400.0}, bar9={"open": 300.0})
+    assert "the account most" not in sized(f10, (90, 1))
+
+
+def test_a_small_cost_is_not_shown_as_nothing(f10) -> None:
+    # 3 lost of 9,998 is 0.030%.
+    assert "Cost the account most: -0.030% of the account" in sized(f10, (1, 3))

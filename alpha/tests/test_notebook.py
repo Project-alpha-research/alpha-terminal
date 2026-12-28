@@ -43,6 +43,27 @@ def test_layout_stacks_one_block_per_line() -> None:
     assert next_y == 272
 
 
+def test_a_sentence_that_wraps_gets_room_for_all_its_lines() -> None:
+    long, after = layout([Line("word " * 39 + "words"), Line("a")])[0]
+    assert len(long["text"]) == 200
+    assert long["h"] >= 3 * 16 * 1.45
+    assert long["w"] == 720
+    assert after["y"] >= long["y"] + long["h"]
+    # A narrow block and a large title wrap sooner.
+    assert layout([Line("word " * 40)], w=360)[0][0]["h"] >= 5 * 16 * 1.45
+    assert layout([Line("word " * 20, 28)])[0][0]["h"] >= 3 * 28 * 1.45
+
+
+def test_a_table_is_as_wide_as_its_longest_line_and_does_not_wrap() -> None:
+    (table,), _ = layout([Line("x" * 100 + "\nshort", mono=True)])
+    assert 976 <= table["w"] <= 1000
+    assert table["h"] == 62  # two typed lines, as before
+    (small,), _ = layout([Line("short", mono=True)])
+    assert small["w"] == 720
+    (tall,), _ = layout([Line("x\n" * 49 + "x", mono=True)])
+    assert tall["h"] >= 50 * 16 * 1.5
+
+
 def test_layout_counts_ids_from_first_id_and_cleans_text() -> None:
     blocks, _ = layout([Line("costs $1")], first_id=7)
     assert blocks[0]["id"] == "b7"

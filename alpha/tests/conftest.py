@@ -1,7 +1,8 @@
 """Every test gets its own home and config folders, also when one test file runs by hand.
 
 The real LSE Terminal config folder holds the owner's data key, and our state folder holds the run
-ledger. A test must never read or write either.
+ledger. A test must never read or write either, and it reads and writes no terminal but its own: the
+default address is that of the terminal the owner uses.
 The check script already sets temporary folders for a full run; this fixture covers
 `pytest alpha/tests/<file>` run directly.
 """
@@ -78,10 +79,9 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     # the next test. Setting it first makes monkeypatch restore the name to "absent".
     monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", "")
     monkeypatch.delenv("ALPHA_TERMINAL_STATE_DIR")
-    # `main()` sets this name for the whole process; without a restore it would start background
-    # writes of the runs table in every test after it.
-    monkeypatch.setenv("ALPHA_TERMINAL_URL", "")
-    monkeypatch.delenv("ALPHA_TERMINAL_URL")
+    # Nothing answers here. Without the name a call with no stand-in would ask the default address,
+    # and so read bars from the owner's running terminal and use its data allowance.
+    monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
     return home
 
 
@@ -105,6 +105,28 @@ def clean_seams(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(clean, "lookup", lambda symbol: None)
     monkeypatch.setattr(clean, "clock", lambda: datetime(2026, 12, 9, 12, tzinfo=UTC))
     monkeypatch.setattr(unusual, "run_lab", no_lab)
+
+
+@pytest.fixture(autouse=True)
+def no_table_writer(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A recorded run starts no background write of the runs table, although the address is set.
+
+    The writer waits two seconds before it reads the ledger. By then the test is over and its
+    folders are given back, so it would read the ledger in the real home folder.
+    """
+    from alpha_terminal.engine import looks, runner
+
+    for module in (looks, runner):
+        monkeypatch.setattr(module, "refresh_in_background", lambda: None)
+
+
+@pytest.fixture
+def table_writer(no_table_writer: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """For a test of the background write: a recorded run starts it. The test waits for its end."""
+    from alpha_terminal.engine import looks, runner, runs_table
+
+    for module in (looks, runner):
+        monkeypatch.setattr(module, "refresh_in_background", runs_table.refresh_in_background)
 
 
 @pytest.fixture(autouse=True)

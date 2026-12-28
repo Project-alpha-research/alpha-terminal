@@ -1,0 +1,120 @@
+"""The text of a setup scan, and the words it shares with the text on many markets.
+
+A scan is cut by whole markets, never by a poor figure, and says how many it left out. The markets
+with old bars stand under their own head, so none of them reads as a match of today. It only
+formats: every figure is worked out before it gets here.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from alpha_terminal.home.bars import GAP_DAYS
+from alpha_terminal.setup_lab.report import part_text, percent
+from alpha_terminal.text import day as day_text
+from alpha_terminal.text import fit
+
+MAX_MARKETS = 25
+MAX_NAMES = 5  # markets named in one line of a text on many markets
+
+
+def jump_words(jump: Mapping) -> str:
+    """One market's largest jump, as `engine.data_flags.largest_faults` gives it."""
+    said = f"{jump['size']:+.0%} on {jump['day']}"
+    if not jump["open_on"]:
+        return said
+    where = "" if jump["open_on"] == jump["day"] else f" on the jump of {jump['open_on']}"
+    return f"{said}, a match was open{where}"
+
+
+def gap_words(gap: Mapping) -> str:
+    return f"{gap['size']} days, from {gap['day']}"
+
+
+def first_names(names: list[str], between: str = ", ") -> str:
+    """At most `MAX_NAMES` of them, and how many more there are; all of them are in `.data`."""
+    more = len(names) - MAX_NAMES
+    return between.join(names[:MAX_NAMES]) + (f" and {more} more" if more > 0 else "")
+
+
+def _match_lines(match: dict) -> str:
+    since, past = match["bars_since"], match["past"]
+    ago = "1 bar ago" if since == 1 else f"{since} bars ago"
+    line = f"{match['symbol']} {day_text(match['ts'])} close {match['close']:.7g}, {ago}\n  "
+    if isinstance(past, str):
+        line += past
+    else:
+        line += (
+            f"n={past['n']} mean {percent(past['mean'])} random {percent(past['random_mean'])} "
+            f"({part_text(past['earlier'])} | {part_text(past['recent'])})"
+        )
+    faults = match["faults"]
+    said = [
+        *([f"Largest one-day move {jump_words(faults['jump'])}."] if "jump" in faults else []),
+        *(
+            [f"Longest gap over {GAP_DAYS} days: {gap_words(faults['gap'])}."]
+            if "gap" in faults
+            else []
+        ),
+    ]
+    return line + (f"\n  {' '.join(said)}" if said else "")
+
+
+def _old_line(old: list[dict]) -> str:
+    named = [
+        f"{m['symbol']}, bars end {day_text(m['bars_to'])} (its class: {m['class_last']})"
+        for m in old
+    ]
+    return f"Bars that are old, so not counted as a match now: {first_names(named, '; ')}."
+
+
+def skipped_text(data: dict) -> str:
+    reasons = [
+        (data["short"], "with too few bars"),
+        (data["rule_errors"], "where the rule raised an error"),
+        (data["bad_prices"], "with a missing or zero open price"),
+        (
+            data["unreadable"],
+            "with a bars file that cannot be read (run alpha-terminal scan to write it)",
+        ),
+    ]
+    return ", ".join(f"{count} {reason}" for count, reason in reasons if count) or "none"
+
+
+def render_scan(data: dict) -> str:
+    within, matches, read = data["within"], data["matches"], data["markets"]
+    where = "the newest completed bar"
+    if within:
+        where += f" or up to {within} bar{'s' if within > 1 else ''} before it"
+    head = [
+        f'Setup scan "{data["name"][:60]}": {len(matches)} of {read} markets match on {where}. '
+        "UTC days.",
+    ]
+    if matches:
+        head.append(
+            f"Under each: earlier matches n, mean {data['horizon']} bars later after costs of "
+            f"{data['commission_pct']:.2f}% a side ({data['commission_from']}), mean of random "
+            "dates (earlier years | recent years)."
+        )
+    behind = f", {data['behind']} of them with old bars" if data["behind"] else ""
+    tail = [
+        *([_old_line(data["old"])] if data["old"] else []),
+        f"Markets read: {read}{behind}. Skipped: {skipped_text(data)}.",
+    ]
+    if data["first_error"]:
+        tail.append(f"First error, on {data['first_error']}")
+    tail += [
+        f"Library's last day: {data['last_day']}; survivors only.",
+        "A match is a reading, not a signal to buy.",
+        *data["notes"],
+    ]
+    if data["run_id"]:
+        tail.append(f"Recorded as run {data['run_id']}, a look at {read} markets.")
+    shown = [_match_lines(match) for match in matches[:MAX_MARKETS]]
+
+    def left_out(count: int) -> str:
+        left = count + len(matches) - len(shown)
+        words = "market matches and is" if left == 1 else "markets match and are"
+        return f"{left} more {words} not shown." if left else ""
+
+    return fit(head, shown, tail, left_out=left_out)
