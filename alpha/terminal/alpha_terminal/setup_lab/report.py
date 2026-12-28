@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from alpha_terminal.engine.costs import SHORT_COST
+from alpha_terminal.engine.held import empty_line
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, RANDOM_DRAWS
 from alpha_terminal.text import MAX_TEXT, fit
 from alpha_terminal.text import day as day_text
@@ -141,6 +143,8 @@ def render_trade(data: dict) -> str:
         f"{_exit_words(data['exits'])} "
         f"Costs: {costs_words(data['commission_pct'], data['commission_from'])}."
     )
+    if data["exits"]["direction"] == "short":
+        lines.append(SHORT_COST)
     lines.append(
         f"{matches_line(data['match_days'], len(data['match_bars']))} "
         f"{data['dropped_open']} dropped because a trade was still open."
@@ -314,6 +318,7 @@ def render_when_trades(data: dict) -> str:
         data["headline"],
         f"{every['n']} trade{'' if every['n'] == 1 else 's'}: {data['long']} long, "
         f"{data['short']} short.",
+        *([empty_line(data["empty"])] if data["empty"] else []),
         "This describes trades that are already known. A rule made from it is a new idea and "
         "needs its own test.",
     ]
