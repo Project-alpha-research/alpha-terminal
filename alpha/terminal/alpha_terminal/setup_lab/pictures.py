@@ -208,6 +208,8 @@ def show_setup(
     if not name:
         raise SetupLabError("Give the setup a name: its page is found by it.")
     result = setup_lab(df, rule, symbol=symbol, warmup=warmup, commission_pct=commission_pct)
+    if not result.data["horizons"]:
+        return result.text  # too few bars
     if not result.data["match_bars"]:
         said = f"The rule matched no bar of {shown}, so there is nothing to draw and no page."
         # The first note says that the ledger could not be written.

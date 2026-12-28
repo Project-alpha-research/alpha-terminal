@@ -376,6 +376,19 @@ def test_23_no_day_with_enough_markets() -> None:
     assert (row["variants"], row["variant_sharpes"]) == (1, [])
 
 
+def test_a_factor_without_values_prints_no_figure() -> None:
+    def nothing(p: SimpleNamespace) -> pd.DataFrame:
+        return p.close * np.nan
+
+    text = entry.panel_test(nothing, name="nothing", panel=rw(24, 60, 5))["text"]
+    head, rule, said, recorded = text.splitlines()
+    assert head.startswith("Panel test: nothing. 24 stock markets, 60 UTC days ")
+    assert rule.startswith("Rule: rank by the factor at the close of day t;")
+    assert said == "No day had enough markets, so no reading was made."
+    assert recorded.endswith("Counted as one try at PANEL:stock|1d (run 1; 1 tries so far).")
+    assert "+0.00%" not in text
+
+
 def test_24_the_text(six: None) -> None:
     result = hand()
     lines = result["text"].split("\n")

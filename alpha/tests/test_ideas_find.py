@@ -464,6 +464,20 @@ def test_a_line_says_what_the_idea_is_and_what_it_needs() -> None:
         assert part in line
 
 
+def test_a_line_names_the_market_of_its_record(only_first) -> None:
+    lines = {line.split(" | ")[0]: line for line in find_ideas("crypto", limit=50).splitlines()}
+    assert "| crypto |" in lines["crypto-size"]
+    assert "| several markets |" in lines["carry"]
+    assert "| US stocks |" in find_ideas("accounting adjustments")
+
+
+def test_no_match_says_what_to_change_and_counts_nothing() -> None:
+    text = find_ideas("zebra umbrella")
+    assert text.startswith("No idea fits these words. Use fewer or other words.")
+    assert "not shown" not in text
+    assert "No idea fits" not in find_ideas("price only", limit=0)
+
+
 def test_the_limit_and_the_length_leave_out_whole_ideas_and_count_them() -> None:
     text = find_ideas(limit=3)
     assert len(ids(text)) == 3

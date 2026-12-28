@@ -51,6 +51,13 @@ _NOT_PRICE = (
 )
 _CLOCKS = {"holds days": "day", "holds weeks": "week", "holds months": "month"}
 _MARKETS = {"crypto": ("crypto", "multi"), "stocks": ("us-equities", "multi")}
+_MARKET_WORDS = {
+    "us-equities": "US stocks",
+    "crypto": "crypto",
+    "futures": "futures",
+    "multi": "several markets",
+}
+_NO_MATCH = "No idea fits these words. Use fewer or other words."
 _LAST_LINE = "'Not tested' means not run with run_idea. A test written by hand is not seen here."
 
 
@@ -112,6 +119,7 @@ def _line(record: Record, notes: Notes | None) -> str:
     cells = (
         record.id,
         record.name,
+        _MARKET_WORDS[record.market],
         f"holds {record.holding_clock}",
         "needs " + "; ".join(needs) if needs else "price only",
         f"code: {'yes' if record.run else 'no'}",
@@ -171,6 +179,8 @@ def find_ideas(
     shown = records[: max(limit, 0)]
 
     def left_out(count: int) -> str:
+        if not records:
+            return _NO_MATCH
         hidden = count + len(records) - len(shown)
         return f"Ideas that matched and are not shown: {hidden}."
 

@@ -30,6 +30,7 @@ from alpha_terminal.setup_lab.study import (
     look_key,
     read_matches,
     record,
+    too_few_bars,
 )
 
 ATR_BARS = 14
@@ -178,6 +179,12 @@ def trade_setup(
     exits = exit_settings(direction, stop_atr, stop_pct, target_r, max_bars)
     limit = exits["max_bars"]
     first = warmup if exits["stop_atr"] is None else max(warmup, ATR_BARS)
+    if len(df) <= first:
+        # No bar was looked at, so there is no try to record.
+        return SetupLabResult(
+            text=too_few_bars(symbol, len(df), first, limit),
+            data={"symbol": symbol, "match_bars": [], "trade_list": [], "run_id": 0},
+        )
     data = read_matches(df, rule, symbol, warmup, first, commission_pct, seed)
     pct = data["commission_pct"]
     positions, _ = forward_returns(df, first, limit, pct)

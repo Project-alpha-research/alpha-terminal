@@ -104,11 +104,23 @@ def _listed(items: list) -> str:
     return cut(", ".join(map(str, items)), LIST_CHARS)
 
 
+def _no_page(pages: dict[str, dict[str, _Page]], symbol: str, name: str) -> str:
+    kept = [f'"{cut(n, NAME_CHARS)}" on {s}' for s, named in pages.items() for n in named]
+    return " ".join(
+        [
+            f'No page of the setup "{cut(name, NAME_CHARS)}" on {cut(symbol, NAME_CHARS)} is kept.',
+            *([f"The kept pages are: {_listed(kept).rstrip('.')}."] if kept else []),
+            "Ask to see the setup first.",
+        ]
+    )
+
+
 def _store(symbol: str, name: str, text: str) -> tuple[_Page, list[str], dict[int, bool]]:
     """The page, the numbers whose earlier answer was replaced, and every kept answer by `ts`."""
-    page = _read(state_dir() / PAGES_FILE, _PAGES).get(symbol, {}).get(name)
+    pages = _read(state_dir() / PAGES_FILE, _PAGES)
+    page = pages.get(symbol, {}).get(name)
     if page is None:
-        raise SetupLabError("Ask for confirm_setup first.")
+        raise SetupLabError(_no_page(pages, symbol, name))
     said = _said(text)
     marks = {mark.number: mark for mark in page.marks}
     if unknown := [number for number in said if number not in marks]:
@@ -201,9 +213,12 @@ def agreement(table: pd.DataFrame, ts: pd.Series, *, symbol: str, name: str) -> 
         met = table.iloc[row_of[answer.ts]]
         if bool(met.all()) != answer.yes:
             failed = ", ".join(f"'{cut(each, NAME_CHARS)}'" for each in met.index[~met])
-            said = "yes" if answer.yes else "no"
-            line = f"{day(answer.ts)}: you said {said}; False there: {failed or 'no condition'}."
-            differ.append(cut(line, LINE_CHARS))
+            said = (
+                f"you said yes; False there: {failed}."
+                if answer.yes
+                else "you said no; the rule still marks this day."
+            )
+            differ.append(cut(f"{day(answer.ts)}: {said}", LINE_CHARS))
     total, gone = len(entry.answers), len(entry.answers) - len(here)
     lines = [
         f"The new rule agrees with {len(here) - len(differ)} of your {total} earlier "
