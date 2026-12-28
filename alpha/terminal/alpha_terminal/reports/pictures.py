@@ -18,7 +18,6 @@ import textwrap
 from collections.abc import Sequence
 from dataclasses import replace
 
-import httpx
 import pandas as pd
 
 from alpha_terminal.engine.benchmarks import hold
@@ -161,7 +160,7 @@ def show_result(run: int, *, api: TerminalApi | None = None) -> Reading:
     blocks = _document(drawn, name)
     try:
         page = write_named_page(f"pictures-{run}", name, blocks, api)
-    except (ReportError, TerminalApiError, httpx.HTTPError, OSError) as error:
+    except (ReportError, TerminalApiError, OSError) as error:
         said = [f"The page was not written. {error}"]
     else:
         said = [f"Open Workspace, Notebook, {page.name}."]
