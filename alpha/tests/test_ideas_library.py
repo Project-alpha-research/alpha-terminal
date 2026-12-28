@@ -173,9 +173,27 @@ def test_7_a_bad_record_raises_a_plain_error(own_library: Path, text: str) -> No
         load_records("checked")
 
 
-def test_8_an_unknown_id_points_to_the_command() -> None:
-    with pytest.raises(LibraryError, match="seed-library"):
+def test_8_an_unknown_id_points_to_the_search_or_to_near_names() -> None:
+    with pytest.raises(LibraryError) as caught:
         find_record("nope")
+    assert str(caught.value) == "No library record named nope. Use find_ideas to search."
+    with pytest.raises(LibraryError) as caught:
+        find_record("time series momentun")
+    assert str(caught.value) == (
+        "No library record named time series momentun. "
+        "Near names: Time-series momentum, CustomerMomentum."
+    )
+
+
+def test_8_a_record_is_found_by_its_name_and_a_shared_name_lists_the_ids() -> None:
+    for name in ("time-series momentum", "Time-series momentum", "TIME_SERIES_MOMENTUM"):
+        assert find_record(name).id == "time-series-momentum"
+    assert find_record("accruals").id == "accruals"  # an exact id wins over a shared name
+    with pytest.raises(LibraryError) as caught:
+        find_record("Accruals")
+    assert str(caught.value) == (
+        "Several library records are named Accruals. Use an id: accruals, osap-accruals."
+    )
 
 
 def test_9_the_command_writes_the_checked_then_212_more(

@@ -7,9 +7,10 @@ other packages, so every one of them can import it.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from difflib import get_close_matches
 
 # Our choice, so that the assistant can quote a text whole. The terminal itself keeps the last
 # 20,000 characters of what a call prints.
@@ -47,6 +48,18 @@ def cut(text: object, size: int) -> str:
     """The text on one line of at most `size` characters, with "..." where it was cut."""
     line = " ".join(str(text).split())
     return line if len(line) <= size else line[: size - 3] + "..."
+
+
+def alike(name: str) -> str:
+    """A name for comparing: without capitals, and with "-" and "_" read as a space."""
+    return " ".join(name.casefold().replace("-", " ").replace("_", " ").split())
+
+
+def near_names(wanted: str, names: Mapping[str, str], most: int = 3) -> list[str]:
+    """The shown names nearest to `wanted`; `names` maps each name that counts to the shown one."""
+    shown = {alike(name): label for name, label in names.items()}
+    found = get_close_matches(alike(wanted), shown, n=max(len(shown), 1))
+    return list(dict.fromkeys(shown[name] for name in found))[:most]
 
 
 def fit[Item](
