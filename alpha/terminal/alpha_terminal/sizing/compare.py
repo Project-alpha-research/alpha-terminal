@@ -12,6 +12,9 @@ Each weight itself is known before the entry: from bars up to the one before it,
 were closed by then. A trade counts as closed when it left on an earlier bar, or at the open of the
 entry's own bar.
 
+Dividends and interest on cash are left out of every row, because a size here follows the profits
+that prices made.
+
 The owner may keep the best row, so each row that differs from the run is one try.
 """
 
@@ -29,6 +32,7 @@ from lse_terminal.backtest.contract import Trade
 from alpha_patterns.series import atr
 from alpha_terminal.chart_bars import read_bars
 from alpha_terminal.engine.accounting import Account, account
+from alpha_terminal.engine.benchmarks import INCOME_COLUMNS
 from alpha_terminal.engine.recorded import (
     SURVIVORS,
     RecordedError,
@@ -83,6 +87,7 @@ NO_FREE_MONEY = (
     "The run sized those trades with the cash it had free then, so the row same share is not the "
     "run itself."
 )
+NO_INCOME = "Dividends and interest are left out of every row."
 BORROWED = "Sizes above 1.00 need borrowed money; its interest is not counted."
 CHOICE = "Picking the best of these rows is a choice made after seeing them."
 
@@ -269,6 +274,8 @@ def compare_sizes(run: int) -> Reading:
         return Reading(str(error), {})
     trades = [t for t, *w in zip(every, *weights, strict=True) if np.isfinite(w).all()]
     left = len(every) - len(trades)
+    # The sizes below follow price profits only, so income on the bars would book other shares.
+    prices = bars.drop(columns=[name for name in INCOME_COLUMNS if name in bars])
     if len(trades) < FEWEST:
         return Reading(
             f"Run {run} has {len(trades)} trades with {BARS_BEFORE} bars of moving prices before "
@@ -281,13 +288,14 @@ def compare_sizes(run: int) -> Reading:
     terms = {"capital": rec.capital, "rate": rec.cost_pct / 100}
     with call("look"):
         rows = [
-            _row(rule, sized, book(trades, bars, sized, **terms), rec.capital)
-            for rule, sized in size_rules(trades, bars, share=share, **terms).items()
+            _row(rule, sized, book(trades, prices, sized, **terms), rec.capital)
+            for rule, sized in size_rules(trades, prices, share=share, **terms).items()
         ]
     own_sizes = any(not math.isnan(trade.qty) for trade in every)
     overlap = _overlap(trades, bars)
-    # A run without sizes of its own holds the same share itself, so that row is no new try. When
-    # its trades overlap it had no free money for some of them, and then the row is another test.
+    # A run without sizes of its own holds the same share itself (one with income does so on prices
+    # alone, which `long_test` has shown), so that row is no new try. When its trades overlap
+    # it had no free money for some of them, and then the row is another test.
     tried = rows if own_sizes or overlap else rows[1:]
     sharpes = [r["per_bar_sharpe"] for r in tried if r["per_bar_sharpe"] is not None]
     recorded = record_look(rec.row, "compare_sizes", {}, variants=len(tried), sharpes=sharpes)
@@ -296,6 +304,7 @@ def compare_sizes(run: int) -> Reading:
         f"The same {len(trades)} trades with other sizes. Each row holds {share:.2f} of the "
         "account on average, weighted by the bars held:",
         _table(rows),
+        *([NO_INCOME] if len(prices.columns) < len(bars.columns) else []),
         HOW,
         SCALED,
         *([_left_line(left)] if left else []),

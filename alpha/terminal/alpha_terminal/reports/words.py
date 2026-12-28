@@ -294,12 +294,16 @@ def streaks_line(found: Mapping | None) -> str:
     )
 
 
-def concentration_line(found: Mapping | None) -> str:
+def concentration_line(found: Mapping | None, readings: Mapping) -> str:
+    """Interest on idle cash is in the net profit and in no trade, so a run with it says less."""
+    earned = bool(readings.get("alphaCashInterest"))
     if found is None:
-        return "Profit concentration: not computed (no trades, or no net profit)."
+        none = "the trades made no profit" if earned else "no net profit"
+        return f"Profit concentration: not computed (no trades, or {none})."
+    whole, rest = ("trades' profit", "that profit") if earned else ("net profit", "the net")
     return (
         f"Profit concentration: the best {found['top']} of {found['trades']} trades made "
-        f"{found['top_share']:.0%} of the net profit; without the single best trade the net "
+        f"{found['top_share']:.0%} of the {whole}; without the single best trade {rest} "
         f"would be {found['without_best']:,.0f}."
     )
 

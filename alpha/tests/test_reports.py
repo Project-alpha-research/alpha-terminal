@@ -202,6 +202,13 @@ def test_the_compact_view_sets_holding_and_random_dates_beside_the_strategy() ->
     )
 
 
+def test_a_run_with_income_says_that_the_random_dates_leave_it_out() -> None:
+    said = "Both sides of this comparison leave dividends and interest out."
+    assert said not in (random_line(r1(HELD_AND_RANDOM)) or "")
+    for key in ("alphaDividends", "alphaCashInterest"):
+        assert (random_line(r1({**HELD_AND_RANDOM, key: 0.0})) or "").endswith(said)
+
+
 def test_without_random_dates_the_table_says_so_and_an_old_row_has_no_table() -> None:
     held = {k: v for k, v in HELD_AND_RANDOM.items() if "Random" not in k}
     row = r1(held)
@@ -354,6 +361,7 @@ LABELLED = [
     "alphaBarsPerYear",
     "alphaBarsTo",
     "alphaBestParams",
+    "alphaCashInterest",
     "alphaCostFrom",
     "alphaCostPct",
     "alphaCostTotal",
@@ -364,6 +372,7 @@ LABELLED = [
     "alphaDataSource",
     "alphaDeflatedSharpe",
     "alphaDetail",
+    "alphaDividends",
     "alphaEarlierBars",
     "alphaEarlierLooks",
     "alphaEarlierMaxDrawdownPct",
@@ -866,6 +875,12 @@ def test_the_checks_say_what_the_stored_result_holds(f10) -> None:
     assert (
         "Profit concentration: the best 2 of 11 trades made 60% of the net profit; "
         "without the single best trade the net would be 20." in shown
+    )
+    earning = {**row, "readings": {**row["readings"], "alphaCashInterest": 70.0}}
+    assert (
+        "Profit concentration: the best 2 of 11 trades made 60% of the trades' profit; "
+        "without the single best trade that profit would be 20."
+        in drawn_texts(idea_document("idea", [earning]))
     )
     assert (
         "Break-even cost: above about 0.30% a side, this run's profit would be gone "
