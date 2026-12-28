@@ -233,6 +233,7 @@ def _changes(before: Mapping, row: Mapping) -> list[Item]:
         said.append(f"The rule was not compared with that of run {first}: one is not on record.")
     if settings:
         said.append(" ".join(settings))
+    # `setting_changes` tells what a row does not hold, so here both rows hold all of these.
     if not said:
         said.append(
             f"Since run {first} the code, the market, the dates, the commission and the settings "

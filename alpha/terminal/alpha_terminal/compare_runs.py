@@ -25,6 +25,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from difflib import unified_diff
 
+from alpha_terminal.engine.costs import row_pct
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.paired import sharpe_difference
 from alpha_terminal.engine.recorded import (
@@ -45,6 +46,7 @@ CODE_WIDTH = 90
 NOT_ON_RECORD = "not on record"
 NOT_SET = "not set"
 _DATES = ("First bar", "Last bar", "Number of bars")
+_ALWAYS_TOLD = ("Market", "First bar", "Last bar", "Commission")  # also when a row lacks it
 _PLURAL = ("dates", "bars")
 
 # Each figure of the table: its key in the readings, its digits and its unit.
@@ -130,7 +132,7 @@ def _fields(row: Mapping) -> dict[str, tuple[object, str]]:
         "First bar": (ends[0], stamp),
         "Last bar": (ends[1], stamp),
         "Number of bars": (row.get("bar_count"), "{:,}".format),
-        "Commission": ((row.get("costs") or {}).get("pct"), _rate),
+        "Commission": (row_pct(row), _rate),
         "Capital": (_capital(row), "{:,.10g}".format),
         "Engine version": (row.get("engine_version"), str),
     }
@@ -173,13 +175,13 @@ def _setting_lines(first: Mapping, second: Mapping) -> dict[str, str]:
 
 
 def setting_changes(first: Mapping, second: Mapping) -> list[str]:
-    """One sentence for each thing that differs between two ledger rows of any kind: the market,
-    the dates, the commission, the capital, the engine version and the script's own settings.
+    """One sentence for each thing that differs between two ledger rows of any kind.
 
-    A thing that only one of the two rows holds is left out: nobody can say that it changed.
+    A row without a market, a date or a commission is told as such, so no line means the same.
     """
     one, two = _fields(first), _fields(second)
-    differ = [n for n in one if None not in (one[n][0], two[n][0]) and one[n][0] != two[n][0]]
+    held = [n for n in one if None not in (one[n][0], two[n][0])]
+    differ = [n for n in one if (one[n][0] != two[n][0] if n in held else n in _ALWAYS_TOLD)]
     lines = [_beside(n, first, one[n][1], second, two[n][1]) for n in differ]
     return [*lines, *_setting_lines(first, second).values()]
 

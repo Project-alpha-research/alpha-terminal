@@ -14,6 +14,7 @@ from alpha_terminal.ideas.origin import idea_source, withdraw_source
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.ideas.story import story_parts
 from alpha_terminal.terminal_api import TerminalApi
+from lse_terminal.backtest.contract import BacktestError
 
 NAME = "Gold in January"
 EVERY = 'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(20, len(df) - 6, 7)]'
@@ -33,6 +34,19 @@ def quick(frame: pd.DataFrame, script: str = EVERY) -> int:
 
 def part(heading: str, name: str = NAME) -> list:
     return next(list(p.items) for p in story_parts(name) if p.heading == heading)
+
+
+def broken(frame: pd.DataFrame, options: dict) -> int:
+    """A run that ends with an error, so its row does not hold the rate it paid."""
+    with pytest.raises(BacktestError):
+        AlphaEngine().run("raise ValueError('no bars')", frame, "XAU/USD", "1d", options)
+    return len(read_rows())
+
+
+def changes() -> list[str]:
+    """What the steps say has changed since the step before."""
+    told = [item for item in part("What was done") if isinstance(item, str)]
+    return [text for text in told if not text.startswith(("Step ", "Reason: "))]
 
 
 def test_a_look_that_only_names_the_run_as_the_other_one_is_a_step(walk400: pd.DataFrame) -> None:
@@ -111,11 +125,46 @@ def test_a_changed_setting_is_told_and_an_odd_one_does_not_stop_the_story(
     add_run(NAME, 1)
     row = read_rows()[2]
     append_row({**row, "options": {**row["options"], "capital": "much"}, "bars_from": None})
-    told = [i for i in part("What was done") if isinstance(i, str)]
-    changes = [text for text in told if not text.startswith(("Step ", "Reason: "))]
     same = "the code, the market, the dates, the commission and the settings of the script are the"
-    assert changes == [
+    assert changes() == [
         "Setting hold: 5 in run 1, 9 in run 2.",
         f"Since run 2 {same} same.",
-        f"Since run 3 {same} same.",
+        "First bar: 2010-01-01 in run 3, not on record in run 4.",
+    ]
+
+
+def test_a_commission_changed_between_two_errors_is_told(walk400: pd.DataFrame) -> None:
+    for options in ({}, {"commission_pct": 0}, {"commission_pct": 0}):
+        broken(walk400, options)
+    add_run(NAME, 1)
+    assert [row["costs"]["pct"] for row in read_rows()] == [None] * 3
+    told = changes()
+    assert told[0] == "Commission: 0.10% a side in run 1, 0.00% a side in run 2."
+    assert told[1].startswith("Since run 2 the code, the market, the dates, the commission and")
+    assert len(told) == 2
+
+
+def test_a_commission_changed_around_an_error_is_told(walk400: pd.DataFrame) -> None:
+    add_run(NAME, quick(walk400))
+    add_run(NAME, broken(walk400, {}))
+    AlphaEngine().run(EVERY, walk400, "XAU/USD", "1d", {"commission_pct": 0})
+    told = [text for text in changes() if not text.startswith("Changed since run ")]
+    assert told == ["Commission: 0.10% a side in run 2, 0.00% a side in run 3."]
+
+
+def test_a_commission_the_engine_cannot_read_is_its_default(walk400: pd.DataFrame) -> None:
+    broken(walk400, {"commission_pct": "much"})
+    broken(walk400, {"commission_pct": 0.2})
+    add_run(NAME, 1)
+    assert changes() == ["Commission: 0.10% a side in run 1, 0.20% a side in run 2."]
+
+
+def test_a_commission_that_no_row_holds_is_not_called_the_same(walk400: pd.DataFrame) -> None:
+    add_run(NAME, quick(walk400))
+    row = {**read_rows()[0], "source": "elsewhere", "costs": None}
+    append_row(row)
+    append_row(row)
+    assert changes() == [
+        "Commission: 0.10% a side in run 1, not on record in run 2.",
+        "Commission: not on record in run 2, not on record in run 3.",
     ]
