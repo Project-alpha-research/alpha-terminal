@@ -89,6 +89,7 @@ def test_the_tools_are_served_by_group_then_place_then_id(
     assert res.status_code == 200
     files = {path.stem for path in (Path(alpha_terminal.__file__).parent / "tools").iterdir()}
     assert sorted(t["id"] for t in res.json()) == sorted(files)
+    assert [t["id"] for t in res.json()] == [tool.id for tool in load_tools()]
     assert set(res.json()[0]) == {"id", "group", "name", "what", "prompt", "call"}
     for name, group, place in [
         ("d", "Learn", ""),
