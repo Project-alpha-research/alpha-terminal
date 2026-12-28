@@ -342,6 +342,13 @@ def test_a_long_run_makes_a_small_page_and_a_second_call_changes_nothing(api) ->
     assert len(read_rows()) == rows
 
 
+@pytest.mark.parametrize("typed", [1.0, "1", np.int64(1)])
+def test_a_run_has_one_page_in_whatever_form_its_number_is_typed(api, typed) -> None:
+    show_result(backtest(planted()), api=api)
+    assert "Nothing changed" in str(show_result(typed, api=api))
+    assert list(pages(api)) == [PAGE]
+
+
 def test_a_page_the_owner_changed_stays(api) -> None:
     run = backtest(planted())
     show_result(run, api=api)
