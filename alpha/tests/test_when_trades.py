@@ -365,3 +365,42 @@ def test_what_cannot_be_opened_is_the_sentence_of_the_run(
     next((state / "results").iterdir()).unlink()
     assert "is damaged or missing" in str(when_trades(run))
     assert len(read_rows()) == 2
+
+
+# Trades that held no money
+
+
+def test_a_trade_beside_one_with_the_whole_account_is_said_and_not_counted() -> None:
+    spans = ((1, 5), (2, 4), (6, 8))
+    script = f"trades = [{{'entry_i': i, 'exit_i': j}} for i, j in {spans}]"
+    result = when_trades(engine_run(full_walk(5, 60), script))
+    alone = when_trades(engine_run(full_walk(5, 60), script.replace("(2, 4), ", "")))
+    lines = result.text.splitlines()
+    assert lines[1] == "2 trades: 2 long, 0 short."
+    assert lines[2] == (
+        "1 more trade started while all the money was in use and held none, so not counted here."
+    )
+    assert (result.data["empty"], alone.data["empty"]) == (1, 0)
+    assert result.data["all"] == alone.data["all"]
+    assert "held none" not in alone.text
+
+
+def test_a_run_whose_trades_all_held_nothing_is_one_sentence_and_no_row() -> None:
+    script = 'trades = [{"entry_i": i, "exit_i": i + 1, "qty": 0} for i in (3, 8)]'
+    run = engine_run(full_walk(5, 60), script)
+    said = "No trade of run 1 held any money, so there is nothing to compare."
+    assert when_trades(run).text == said
+    assert len(read_rows()) == 1
+
+
+def test_thousands_of_trades_beside_as_many_that_held_nothing_still_fit() -> None:
+    # Both fills lie far outside their bars and the side reads the exit, so the headline holds both
+    # doubts, and each trade gains, so the account never runs out.
+    script = """price = (df.high * 1.5).to_numpy()
+trades = [{"entry_i": i, "exit_i": i + 2, "entry": price[i], "exit": price[i + 2],
+           "direction": "long" if price[i + 2] > price[i] else "short"}
+          for i in range(len(df) - 3)]"""
+    result = when_trades(engine_run(full_walk(11, 5000, 3600), script, "1h"))
+    assert "Look-ahead suspected" in result.text and "outside their bar" in result.text
+    assert result.data["empty"] > 2000 and "held none" in result.text
+    assert len(result.text) < 3000

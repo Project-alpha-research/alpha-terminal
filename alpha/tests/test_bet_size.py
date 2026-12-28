@@ -288,3 +288,16 @@ def test_what_rounding_leaves_does_not_set_the_size_used() -> None:
     reading = bet_size(backtest(wide(60), script))
     assert (reading.data["trades"], reading.data["empty"]) == (3, 13)
     assert reading.data["rows"][0]["size"] == pytest.approx(1.0)
+
+
+def test_the_worst_fall_is_named_by_how_it_is_measured() -> None:
+    frame = wide(8)
+    frame.loc[1, "close"] = 80.0
+    prices = ((1, 110.0), (3, 90.0), (5, 105.0))
+    trades = [{"entry_i": i, "exit_i": i + 1, "exit": price} for i, price in prices]
+    reading = bet_size(backtest(frame, trades))
+    used = reading.data["rows"][0]
+    assert (used["name"], used["worst_fall_pct"]) == ("used", pytest.approx(10.0))
+    assert reading.data["day_by_day_fall_pct"] == pytest.approx(20.0)
+    assert "worst fall, trade to trade" in str(reading)
+    assert "\nDay by day this run fell 20.00% at worst.\n" in str(reading)
