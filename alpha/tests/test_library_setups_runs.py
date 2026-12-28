@@ -16,7 +16,7 @@ import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.ideas.find import find_ideas, run_idea
-from alpha_terminal.ideas.library import Record, load_records
+from alpha_terminal.ideas.library import Record, library_page, load_records
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi
 
@@ -190,3 +190,19 @@ def test_the_owners_own_study_stands_first(terminal: None, study: None) -> None:
     assert text.startswith(STUDIED)
     assert "Setup Lab: AAA daily bars" in text
     assert STUDIED not in run_idea("spring", symbol="AAA")
+
+
+@pytest.mark.parametrize(
+    ("name", "line"),
+    [
+        ("upthrust", "Direction: short"),  # its idea expects a fall
+        # Its second study is from 1993, ten years before the source.
+        (
+            "round-number-cross",
+            "What later work found: Later studies: not looked up by us. An earlier",
+        ),
+    ],
+)
+def test_the_page_states_the_side_and_the_order_of_the_studies(name: str, line: str) -> None:
+    record = next(r for r in SETUPS if r.id == name)
+    assert f"\n{line}" in library_page(record)

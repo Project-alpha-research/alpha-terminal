@@ -5,7 +5,7 @@ one reading, with its numbers in the open, so that a result belongs to exactly t
 geometry (true range, swings, order blocks, directional index) comes from `alpha_patterns`. Every
 answer at bar t uses bars up to the close of t alone: a swing counts from the bar that confirmed it.
 
-Each function gives one True or False per bar of `df` (ts, open, high, low, close, volume).
+Each setup function gives one True or False per bar of `df` (ts, open, high, low, close, volume).
 """
 
 from __future__ import annotations

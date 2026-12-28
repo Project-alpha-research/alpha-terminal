@@ -8,7 +8,7 @@ mechanism_claimed = "The author finds that stop orders gather just beyond round 
 data_needed = ["daily prices"]
 direction = "long"
 holding_clock = "days to weeks"
-decay_evidence = "Donaldson and Kim (1993, Journal of Financial and Quantitative Analysis 28(3), doi 10.2307/2331416) find round hundreds in the Dow Jones average act as barriers."
+decay_evidence = "Later studies: not looked up by us. An earlier study, Donaldson and Kim (1993, Journal of Financial and Quantitative Analysis 28(3), doi 10.2307/2331416), finds round hundreds in the Dow Jones average act as barriers."
 can_test_today = "yes - daily bars are held."
 notes = ""
 
