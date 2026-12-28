@@ -150,6 +150,14 @@ test('10n: a market study row is named', async () => {
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Market study');
 });
 
+test('10o: a row of a mix of ideas is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: null, k_mix: 1, m_mix: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  const [row] = draws.find((d) => d.kind === 'table').args[0];
+  assert.deepEqual([row.kind, row.market], ['Mix', 'MIX']);
+});
+
 test('20: a panel row is named', async () => {
   const one = tableOf([{ time: '2000-01-02', run: 1, kind: 5, m_panel_stock: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
