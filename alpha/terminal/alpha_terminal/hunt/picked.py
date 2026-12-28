@@ -44,7 +44,8 @@ NO_LOOK = (
 def pick(number: int, name: str = "") -> str:
     """Follow an idea of the hunt on paper from its last day on, and keep it on the shelf.
 
-    `name` is what the follow calls it; without one it keeps the name of the hunt.
+    `name` is what the follow calls it; without one it keeps the name of the hunt. When another
+    followed idea has that name, the number of the idea is put behind it.
     """
     try:
         store = Store()
@@ -56,10 +57,7 @@ def pick(number: int, name: str = "") -> str:
             return f"Idea {row['number']} cannot be followed now. {why}: {row['name']}."
         there = paper.followed_now().get(row["number"])
         if there:
-            return (
-                f"Idea {row['number']} is followed on paper since {there['start']} as "
-                f'"{there["name"]}". {NO_ORDER}'
-            )
+            return _since(there)
         return _pick(store, row, " ".join(name.split()) or row["name"])
     except (StoreError, BarsStoreError, JournalError, OSError) as error:
         return f"Nothing is followed. {error}"
@@ -67,28 +65,59 @@ def pick(number: int, name: str = "") -> str:
         return f"Nothing is followed. {type(error).__name__}: {error}."
 
 
-def _pick(store: Store, row: dict, name: str) -> str:
-    from alpha_terminal.follow.book import journal
+def _since(plan: Mapping) -> str:
+    return (
+        f"Idea {plan['number']} is followed on paper since {plan['start']} as "
+        f'"{plan["name"]}". {NO_ORDER}'
+    )
 
+
+def _begin(row: Mapping, idea: Idea, plan: dict, panel: object) -> tuple[dict, str]:
+    """Start the follow and write its page: the first line that counts, and the id of the page.
+
+    Both happen under the lock of the journal, because another chat may have picked while the bars
+    were read. A follow is ended by its name, so no two that go on may share one.
+    """
+    from alpha_terminal.follow.book import active, journal
+
+    kept, page = plan, ""
+
+    def first_line(rows: list[dict]) -> list[dict]:
+        nonlocal kept, page
+        if there := paper.followed_now(rows).get(row["number"]):
+            kept = there
+            return []
+        taken = {other["name"] for other in active(rows)}
+        while plan["name"] in taken:
+            plan["name"] += f" (idea {row['number']})"
+        record = record_of(row, idea, plan["name"], panel)
+        write_record(record)
+        page = record.id
+        return [plan]
+
+    journal().add(first_line)
+    return kept, page
+
+
+def _pick(store: Store, row: dict, name: str) -> str:
     idea, ground = idea_of(row), GROUNDS[row["ground"]]
     panel = ground.load()
     slope = paper.slope_on_group(idea, panel)
     buys, holds = paper.names_now(idea, panel)
     account = account_lines(idea, panel)
-    record = record_of(row, idea, name, panel)
-    write_record(record)
     plan = paper.plan_of(idea, row["number"], name, panel, slope, _second_look(store, row, panel))
-    # Another chat may have picked it while the bars were read; the first line stays.
-    journal().add(lambda rows: [] if row["number"] in paper.followed_now(rows) else [plan])
+    plan, page = _begin(row, idea, plan, panel)
     store.set_idea(row["number"], state=FOLLOWED)
     store.safe_copy()
+    if not page:
+        return _since(plan)
     lines = [
-        f'"{name}" (idea {row["number"]}) is followed on paper after {plan["start"]}. Each daily '
-        "scan adds the new days, beside the same money in the whole group. "
+        f'"{plan["name"]}" (idea {row["number"]}) is followed on paper after {plan["start"]}. '
+        "Each daily scan adds the new days, beside the same money in the whole group. "
         'Ask: "What do my followed ideas do?"',
         "" if pd.notna(row["look_p"]) else NO_LOOK,
         row["flag"],
-        f"Your private shelf holds it as {record.id}, with its reason and its code.",
+        f"Your private shelf holds it as {page}, with its reason and its code.",
         _names("At the next open it buys", buys),
         _names("It holds now", holds),
         *account,
@@ -195,7 +224,7 @@ def write_record(record: Record) -> None:
         file.write_bytes(raw)
         read = load_shelf(Path(aside))
         if read.ideas != [record]:
-            raise OSError(f"The page for the shelf is not valid. {' '.join(read.problems)}")
+            raise StoreError(f"The page for the shelf is not valid. {' '.join(read.problems)}")
     write_whole(shelf_dir() / "ideas" / file.name, raw)
 
 

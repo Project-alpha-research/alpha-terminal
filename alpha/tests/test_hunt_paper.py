@@ -20,10 +20,11 @@ from alpha_terminal.follow.replay import Seen
 from alpha_terminal.follow.table import follows_frame
 from alpha_terminal.follow_health import health
 from alpha_terminal.follow_rival import _followed_line, pause_and_rival
-from alpha_terminal.hunt import makers, paper, work
+from alpha_terminal.hunt import makers, paper, picked, work
 from alpha_terminal.hunt.reading import book, prices
 from alpha_terminal.hunt.store import Store
 from alpha_terminal.hunt.tried import idea_of
+from alpha_terminal.ideas.shelf import load_shelf
 from alpha_terminal.ideas.together import joined_returns
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.why_losing import why_losing
@@ -226,6 +227,55 @@ def test_a_follow_ends_and_can_begin_again(monkeypatch: pytest.MonkeyPatch, fold
     assert lines() == []
     hunt.pick(number, name="Three again")
     assert len(lines("start")) == 2
+
+
+def one_name_on_two_grounds() -> tuple[int, int]:
+    """The same idea in funds and in stocks: both have the name "up, 1 days"."""
+    for ground in ("funds", "stocks"):
+        hunt.add("up", RISING, ground, 1, "Because.", "none of these")
+        hunt.start(ground, families=["your own"])
+        work.step()
+    ideas = Store().ideas().set_index("ground")
+    assert set(ideas["name"]) == {"up, 1 days"}
+    return int(ideas.loc["funds", "number"]), int(ideas.loc["stocks", "number"])
+
+
+def test_two_ideas_of_one_name_are_followed_and_ended_apart(
+    monkeypatch: pytest.MonkeyPatch, folder: Path
+) -> None:
+    library = Library(monkeypatch, folder, no_skill(seed=10, days=1100, markets=40), hidden=3)
+    funds, stocks = one_name_on_two_grounds()
+    hunt.pick(funds)
+    own = f"up, 1 days (idea {stocks})"
+    assert f'"{own}" (idea {stocks}) is followed on paper after' in hunt.pick(stocks)
+    assert {page.name for page in load_shelf().ideas} == {"up, 1 days", own}
+    assert "no longer followed" in unfollow("up, 1 days")
+    library.add_days()
+    of_stocks = next(row["follow"] for row in lines("start") if row["number"] == stocks)
+    assert [line["follow"] for line in lines()] == [of_stocks]
+    assert f"{own}: idea {stocks} of the edge hunt" in followed()
+    assert "no longer followed" in unfollow(own)
+
+
+@pytest.mark.parametrize("same", [False, True], ids=["another idea", "the same idea"])
+def test_a_pick_of_another_chat_while_the_bars_are_read_is_seen(
+    monkeypatch: pytest.MonkeyPatch, folder: Path, same: bool
+) -> None:
+    Library(monkeypatch, folder, no_skill(seed=10, days=1100, markets=40), hidden=3)
+    funds, stocks = one_name_on_two_grounds()
+    reads = picked.account_lines
+
+    def meanwhile(*args: object) -> list[str]:
+        monkeypatch.setattr(picked, "account_lines", reads)
+        hunt.pick(funds if same else stocks, name="Up")
+        return reads(*args)
+
+    monkeypatch.setattr(picked, "account_lines", meanwhile)
+    said = hunt.pick(funds, name="Mine" if same else "Up")
+    names = ["Up"] if same else ["Up", f"Up (idea {funds})"]
+    assert [row["name"] for row in lines("start")] == names
+    assert sorted(page.name for page in load_shelf().ideas) == names
+    assert f'"{names[-1]}"' in said and "Mine" not in said
 
 
 def test_the_other_questions_about_a_followed_idea_know_a_find_of_the_hunt(
