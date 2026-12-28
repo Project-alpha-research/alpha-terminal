@@ -184,7 +184,8 @@ def test_bars_of_closed_days_the_run_did_not_have_are_no_change(
     served: Served, api: TerminalApi, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(clean, "lookup", lambda symbol: "stock")
-    record(served.frame, 'trades = [{"entry_i": 2, "exit_i": 5}]')
+    served.frame["ts"] -= 2 * 86400  # from 2019-12-30: New Year's Day and a weekend are inside
+    record(served.frame, 'trades = [{"entry_i": 0, "exit_i": 5}]')
     monkeypatch.setattr(clean, "lookup", lambda symbol: None)  # the terminal cannot say it today
     assert repeat(api) == SAME
 

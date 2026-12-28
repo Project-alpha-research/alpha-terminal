@@ -169,7 +169,7 @@ def test_the_move_starts_at_the_last_close_before_the_note_and_ends_at_the_day(
 def test_the_move_of_a_small_stock_ends_at_the_terminals_newest_close(api: Terminal) -> None:
     catalyst("NVDA", "news", kind="fact", expected="up", until="2026-12-18")
     quiet = Pacer(clock=lambda: 0.0, sleep=lambda _seconds: None)
-    for ago in range(7):  # a small stock is read on one day of the week, here before the 25th
+    for ago in range(7):  # a small stock is read on one day of the week, here before the 18th
         today = date(2026, 12, 12) + timedelta(days=ago)
         refresh(api, [Market("NVDA", "stock", "small")], quiet, today=today)
     assert [row["symbol"] for row in index(group="small")] == ["NVDA"]
