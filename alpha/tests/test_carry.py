@@ -1,4 +1,4 @@
-"""ALPHA's statistics packages arrive unchanged, and they load in this environment.
+"""ALPHA's statistics packages are installed, and they load in this environment.
 
 The engine we build next stands on `alpha_core` and `alpha_validation`. These cases prove the
 carry is installed and importable, so a broken lock or a missing dependency fails here, in one

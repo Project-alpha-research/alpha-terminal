@@ -16,10 +16,12 @@ from pathlib import Path
 
 import alpha_terminal
 import lse_terminal
+import pandas as pd
 import pytest
 from alpha_terminal import context, follow, kept, notes, setup_lab, sizing
 from alpha_terminal.alpha_panel import ToolsError, load_tools, tool_lines, write_guards
 from alpha_terminal.cli import main
+from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.ideas import card, find, origin, saved, together
 from alpha_terminal.launcher import build_app
 from fastapi import FastAPI
@@ -44,6 +46,7 @@ NO_ENTRY = {
     "page_card": "the page of a saved idea calls it",
     "reason_lines": "the page of a saved idea calls it",
     "runs_of": "the runs of a card as data; idea_card prints them",
+    "read_cards": "the cards as data; what_do_we_know and cards read them",
 }
 ENTRY = """group = "{group}"
 name = "Name"
@@ -109,8 +112,11 @@ def test_the_tools_are_served_by_group_then_place_then_id(
 def test_every_call_exists() -> None:
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     script = (STATIC / "app.js").read_text(encoding="utf-8")
+    ours = {route.path for route in build_app().routes}
     for tool in load_tools():
-        if tool.call.startswith("page:"):
+        if tool.call.startswith("page:/"):
+            assert tool.call.removeprefix("page:") in ours, tool.id
+        elif tool.call.startswith("page:"):
             section, _, sub = tool.call.removeprefix("page:").partition("/")
             assert f'id="rail-{section}"' in page, tool.id
             # Their page draws the second row of tabs from this list in app.js.
@@ -216,7 +222,10 @@ def test_tool_lines_hold_every_function_and_no_page() -> None:
     for tool, line in zip(in_order, lines, strict=True):
         module, _, name = tool.call.partition(":")
         assert line.startswith(f"{tool.group} | {tool.name} | {tool.what} | ")
-        assert line.endswith(f"from {module} import {name.partition('.')[0]}")
+        way = tool.way or f"from {module} import {name.partition('.')[0]}"
+        assert line.endswith(f" | {way}")
+    for inner in ("AlphaEngine", "sharpe_kit", "trial_readings"):
+        assert inner not in "\n".join(lines)
     names = tool_lines()
     assert names.splitlines()[:-1] == [
         f"{group}: {'; '.join(tool.name for tool in shown if tool.group == group)}."
@@ -229,6 +238,29 @@ def test_tool_lines_hold_every_function_and_no_page() -> None:
         # run_python answers in JSON, and their bridge cuts that answer at 20,000 characters.
         answer = {"exit_code": 0, "stdout": text, "stderr": "", "note": ""}
         assert len(json.dumps(answer)) < 20_000
+
+
+def test_each_reading_a_way_names_is_in_the_answer_of_a_backtest(
+    walk400: pd.DataFrame, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
+    ways = {tool.id: tool.way for tool in load_tools() if tool.way}
+    named = {id: re.findall(r"alpha[A-Z]\w+", way) for id, way in ways.items()}
+    assert {id for id, readings in named.items() if readings} == {
+        "sharpe-range",
+        "benchmarks",
+        "split-reading",
+        "look-ahead",
+        "try-count",
+    }
+    assert {ways[id] for id, readings in named.items() if not readings} == {
+        "the tool run_backtest",
+        "the tool run_walkforward",
+        "the tool run_montecarlo",
+    }
+    script = 'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(5, len(df) - 6, 20)]'
+    answer = AlphaEngine().run(script, walk400, "TEST", "1d", {"commission_pct": 0.1}).stats
+    assert {name for readings in named.values() for name in readings} <= set(answer)
 
 
 def test_a_group_is_found_in_any_case_and_an_unknown_one_shows_the_names() -> None:

@@ -155,7 +155,8 @@ def horizon_figures(
         share_gain=float((own > 0).mean()),
         random_mean=float(random_means.mean()),
         diff=float(own.mean() - random_means.mean()),
-        range=(float(low), float(high)),
+        # Every draw from one match is that match, so its range would have no width.
+        range=None if n == 1 else (float(low), float(high)),
     )
     return row
 
@@ -199,9 +200,10 @@ def record(
 
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
     markets, a setup trade, `when_it_works`, `compare_setup`, `event_days`, `take_apart`,
-    `eye_score`, `candle_table` and `correlations` send no `readings`: they cannot be saved as an
-    idea, so no page is drawn from them. `variant_sharpes` holds the defined Sharpe a bar of each
-    try, and `result_sha256` names the stored result of a call that keeps one.
+    `eye_score`, `candle_table`, `correlations`, `character`, `character_table` and `two_markets`
+    send no `readings`: they cannot be saved as an idea, so no page is drawn from them.
+    `variant_sharpes` holds the defined Sharpe a bar of each try, and `result_sha256` names the
+    stored result of a call that keeps one.
     """
     pct = data["commission_pct"]
     row = {

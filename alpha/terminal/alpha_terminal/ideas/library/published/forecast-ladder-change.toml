@@ -1,0 +1,35 @@
+id = "forecast-ladder-change"
+name = "Six-speed forecast plus its own change"
+tier = "checked"
+year_published = 2021
+market = "multi"
+idea = "A trend that gets stronger is said to go on more than one that gets weaker."
+mechanism_claimed = "The authors read a change of momentum as a sign that more buyers follow."
+data_needed = ["daily prices"]
+direction = "long-short"
+holding_clock = "weeks to months"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Ardila-Alvarez, Forro and Sornette"
+year = 2021
+title = "The acceleration effect and Gamma factor in asset pricing"
+venue = "Physica A 569"
+url = "https://doi.org/10.1016/j.physa.2020.125367"
+
+[run]
+family = "trend"
+rule = "As forecast-ladder, but the forecast has its own change over the last 10 bars added before it is divided by 10. Both parts count from 0 to 1 of the account together."
+differs = "Our version, not the author's exact system. The paper ranks US stocks by the change of their momentum. Ours adds the change to one market's forecast. The change is made from the same prices, so it is no second source. Read it beside forecast-ladder: only the difference says what the change adds."
+run_with = "sweep"
+data_held = "yes"
+data_note = "Prices leave dividends and the interest on idle cash out, unless the test runs on the long files. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large and random dates cannot be worked out."
+markets = ["SPY", "QQQ", "GLD", "TLT"]
+code = '''
+from alpha_terminal.home.trend import combined_forecast
+from alpha_terminal.ideas.steps import forecast_change, step_trades
+level = combined_forecast(df["close"])
+trades = step_trades(df, (level + forecast_change(level, 10)) / 10)
+'''

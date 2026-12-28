@@ -43,7 +43,7 @@ def hunted(tmp_path_factory: pytest.TempPathFactory):
 def is_a_text(said: str) -> None:
     """A text to quote: short, with the two closing sentences, and without a word of a verdict."""
     assert len(said) < 3000
-    assert said.endswith(summary.FOOT)
+    assert said.removesuffix("\nThe page: ALPHA panel, Edge hunt.").endswith(summary.FOOT)
     words = re.sub(r"[^a-z]+", " ", said.lower())
     assert not [word for word in FORBIDDEN_WORDS if f" {word} " in f" {words} "]
 
@@ -63,6 +63,7 @@ def test_a_market_without_skill(hunted, monkeypatch: pytest.MonkeyPatch) -> None
     assert ideas["corrected"].min() > 0.10
     said = hunt.status()
     is_a_text(said)
+    assert said.endswith("The page: ALPHA panel, Edge hunt.")
     better = re.search(r"Of 100 coin tosses, (\d+) looked better than 1 in 20 luck; about 5", said)
     assert better and int(better[1]) <= 12
     assert re.search(r"Of 100 hunts of this size, about \d+ would name an edge of Sharpe 1.2", said)
@@ -139,6 +140,7 @@ def test_the_start_says_both_parts_the_costs_and_the_time(
     assert hunt.status() == 'No edge hunt was started yet. Say: "Hunt for edges in stocks."'
     said = hunt.start("Stocks")
     is_a_text(said)
+    assert said.endswith("The page: ALPHA panel, Edge hunt.")
     assert "I have 144 ideas for stocks, and 100 coin tosses" in said
     assert re.search(r"Search: the days up to 2022-12-31 on \d+ stocks\.", said)
     assert "split by years and by halves of the markets" in said

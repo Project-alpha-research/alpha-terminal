@@ -14,12 +14,20 @@ unsorted rows. Second, the movers' row filter (scope and floor in `movers.js`): 
 fields with constants and shows no number it made. Do not copy it for anything that shows a
 computed number.
 
-`ui/ui.js` is not a widget. It is the one script ALPHA adds to their page (see
-`alpha/terminal/alpha_terminal/assistant_claude.py`): it chooses Claude on a fresh page, warns when
-an assistant on LSE's servers is chosen, adds the ALPHA button with its panel to the top bar, and
+The two files in `ui/` are not widgets. They are the scripts ALPHA adds to their page (see
+`alpha/terminal/alpha_terminal/assistant_claude.py`). `ui/ui.js` runs directly
+before their `app.js`: it chooses Claude on a fresh page, warns when an
+assistant on LSE's servers is chosen, adds the ALPHA button with its panel to the top bar, and
 puts five start buttons above the message box of an empty chat. The panel's list is
 the folder `alpha/terminal/alpha_terminal/tools/` and its routes are in `alpha_panel.py` beside it. A click
-fills the message box and never sends.
+fills the message box and never sends. An entry with `page:` opens a page of theirs; with
+`page:/api/alpha/` it opens a page of ours in a new tab.
+
+`ui/after.js` runs directly after their `app.js`, because it wraps functions that exist only then. It
+prints our lines under the report of RUN (the words come from
+`alpha/terminal/alpha_terminal/engine/run_lines.py`), says "The script is empty." on an empty file,
+draws the Dashboard again after a change of theme, and shows an answer of the hidden `#status` in one
+line at the bottom of the page.
 
 ## Numbers and times
 
@@ -43,6 +51,7 @@ Trend, momentum, volatility, things to know and breadth call `alphaAge(ui, time)
 before they draw a reading, with the newest time of the table they read. It draws a red number of
 days when the data is more than 5 days old, and nothing before that: a long weekend is normal. In
 the tests the clock stands on 2026-12-08, in the week of the fixtures (`now` of `runWidget` moves it).
+Matches today calls it too, with the newest bar day of its setups.
 
 ## One table a widget
 

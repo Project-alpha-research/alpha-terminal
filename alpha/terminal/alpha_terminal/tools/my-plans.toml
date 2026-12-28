@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "My trade plans"
+what = "Lists your newest trade plans and says if a line was changed or lost."
+prompt = "Show my trade plans: print plans() from alpha_terminal.own_trades.plan."
+call = "alpha_terminal.own_trades.plan:plans"
+place = 1022

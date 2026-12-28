@@ -24,6 +24,7 @@ import pandas as pd
 from lse_terminal.backtest.contract import BacktestError
 
 from alpha_terminal.engine.clean import dividend_note
+from alpha_terminal.ideas import episodes
 from alpha_terminal.ideas.library import DATA_NOTE, LibraryError, Record, Run, find_record
 from alpha_terminal.ideas.run_table import Table, lookahead_lines, names_of, table_text
 from alpha_terminal.ideas.run_text import Answer, whole_text
@@ -119,7 +120,7 @@ def _make_runs(
     start = monotonic()
     made = Table()
     horizons = TABLE_HORIZONS if run.horizon is None else (run.horizon,)
-    bars: dict[str, pd.DataFrame | None] = {}
+    bars = made.bars
     for place, (symbol, version) in enumerate(runs[:TABLE_LINES]):
         if monotonic() - start >= seconds:
             left = names_of(runs[place:TABLE_LINES])
@@ -164,8 +165,10 @@ def _run_table(
         return "\n".join(trouble)
     first, count = made.done[0][2], len(made.done)
     unwritten = [(symbol, v) for symbol, v, data in made.done if not data["run_id"]]
+    alone = any(row["n"] == 1 for *_, data in made.done for row in data["horizons"].values())
     long_lines = [f"{LONG_BARS}.", dividend_note(first["symbol"], None)] if asked.since else []
     under = [
+        *(["No range: one match."] if alone else []),
         *long_lines,
         costs_line(first["commission_pct"], first["commission_from"]),
         *lookahead_lines(made),
@@ -177,6 +180,8 @@ def _run_table(
         "UTC days; stock lists hold survivors only.",
         *trouble,
     ]
+    looks = [(names_of([(m, v)]), made.bars[m], data) for m, v, data in made.done]
+    under += episodes.of_setup(run, looks)
     return Answer(table_text(made), [data["run_id"] for *_, data in made.done], under)
 
 
@@ -197,8 +202,10 @@ def _run_setup(record: Record, run: Run, asked: Asked) -> Answer | str:
     if asked.many or (run.versions and asked.version is None):
         return _run_table(run, markets, load, asked)
     horizons = None if run.horizon is None else [run.horizon]
-    result = _setup(run, load(markets[0]), markets[0], asked.version, horizons)
-    return Answer(result.text, [result.data["run_id"]])
+    market, bars = markets[0], load(markets[0])
+    result = _setup(run, bars, market, asked.version, horizons)
+    under = episodes.of_setup(run, [(market, bars, result.data)])
+    return Answer(result.text, [result.data["run_id"]], under)
 
 
 def _run_group(record: Record, run: Run, asked: Asked) -> Answer | str:
@@ -240,7 +247,11 @@ def _run_sweep(run: Run, asked: Asked) -> Answer:
     symbols = asked.markets or run.markets or None
     with contextlib.redirect_stdout(io.StringIO()):  # it prints the text it also returns
         result = sweep(run.code, symbols=symbols, options=options, seconds=asked.seconds)
-    return Answer(result["text"], [row["runId"] for row in result["rows"] if row["ok"]])
+    run_ids = [row["runId"] for row in result["rows"] if row["ok"]]
+    lines = episodes.of_script(run, run_ids)
+    if len(lines) > TABLE_LINES:  # too many to keep whole: they are cut, and counted, with the rows
+        return Answer("\n".join([result["text"], *lines]), run_ids)
+    return Answer(result["text"], run_ids, lines)
 
 
 def _run_long(record: Record, run: Run, asked: Asked, since: str) -> Answer | str:
@@ -253,7 +264,8 @@ def _run_long(record: Record, run: Run, asked: Asked, since: str) -> Answer | st
     result = long_test(run.code, market, params=asked.params, start=since)
     left = names_of([(other, None) for other in others])
     named = f"This ran on {market} alone, not on {left}.\n" if left else ""
-    return Answer(named + result.text, [result.data["run"]])
+    run_ids = [result.data["run"]]
+    return Answer(named + result.text, run_ids, episodes.of_script(run, run_ids))
 
 
 def _not_possible(run: Run, asked: Asked) -> str:
@@ -342,15 +354,15 @@ def run_idea(
     if since is not None and start is None:
         return f'since= takes a day such as "1993-01-01", not {since!r}.'
     pages = load_shelf()
-    try:
-        record = find_record(id)
-    except LibraryError as error:
-        found = next((r for r in pages.ideas if r.id == id), None)
-        if found is None:
-            return "\n".join([str(error), *pages.trouble()])
-        record = found
+    # The shelf first: its ids are never library ids, but one can equal the name of a record.
+    record = next((r for r in pages.ideas if r.id == id), None)
+    if record is not None:
         studied = [study_line(s) for s in pages.studies if s.id == record.study]
     else:
+        try:
+            record = find_record(id)
+        except LibraryError as error:
+            return "\n".join([str(error), *pages.trouble()])
         rules = [record.run.rule] if record.run else []
         studied = studied_lines(pages.studies, record.name, rules)
     many = not isinstance(symbol, str | None)

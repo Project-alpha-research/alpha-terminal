@@ -119,7 +119,7 @@ def _capital(row: Mapping) -> float | None:
         return None
 
 
-def _rate(cost: float) -> str:
+def rate_words(cost: float) -> str:
     return f"{cost:.2f}% a side" if round(cost, 2) == cost else f"{cost:.4g}% a side"
 
 
@@ -132,7 +132,7 @@ def _fields(row: Mapping) -> dict[str, tuple[object, str]]:
         "First bar": (ends[0], stamp),
         "Last bar": (ends[1], stamp),
         "Number of bars": (row.get("bar_count"), "{:,}".format),
-        "Commission": (row_pct(row), _rate),
+        "Commission": (row_pct(row), rate_words),
         "Capital": (_capital(row), "{:,.10g}".format),
         "Engine version": (row.get("engine_version"), str),
     }

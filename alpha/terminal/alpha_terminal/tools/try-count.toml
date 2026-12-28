@@ -1,6 +1,7 @@
 group = "Can I trust it?"
 name = "Number of tries"
-what = "Counts a market's tries, and how likely a result is above the best of that many without skill."
+what = "Counts the tries a market has had, and how likely a result is above the best of that many tries without skill."
 prompt = "Run my last backtest again. How many tries has this market had, and what does the deflated Sharpe say?"
 call = "alpha_terminal.engine.trials:trial_readings"
+way = "in the answer of every new backtest: alphaTrialCount and alphaDeflatedSharpe"
 place = 700

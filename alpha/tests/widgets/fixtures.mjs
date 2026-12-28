@@ -159,6 +159,11 @@ export const answers = {
       low_pct: -2, high_pct: 2, last: 20261204, m_btc_usd: null, n_1_turn_of_the_month: null,
       m_aapl: 1, n_2_gap_fade: 1 },
   ]),
+  // The saved setups on the newest bar (the matches widget), keyed as the follows table is.
+  '/api/data/alpha_matches/rows': tableOf([
+    { time: '2000-01-02', ideas: 2, matches: 1, bar_day: 1796601600, stale: 0, n_1_pullback: 1, n_2_dip: null, m_aapl: 1, m_btc_usd: null },
+    { time: '2000-01-03', ideas: 2, matches: 0, bar_day: 1796601600, stale: 0, n_1_pullback: null, n_2_dip: 1, m_aapl: null, m_btc_usd: 1 },
+  ]),
   // The repeat check line (the status widget). Not there until a scan repeats a run.
   '/api/data/alpha_repeat/rows': { __error: 'no dataset named alpha_repeat' },
   // The bars library line (the status widget). Not there until a scan writes it.

@@ -29,6 +29,7 @@ from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
 from alpha_terminal.notes import my_call, my_score, notes, write
+from alpha_terminal.research import agent_files
 from alpha_terminal.shapes import unusual
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
@@ -555,7 +556,7 @@ def test_a_scan_writes_the_daily_brief_after_the_tables(
     three_markets(monkeypatch)
     api, _ = terminal(http, lambda _s: weekday_rows(320))
     report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
-    pages = api.get("/api/notebooks")
+    pages = [p for p in api.get("/api/notebooks") if p["folder"] != "Learn"]
     assert [(p["id"], p["name"], p["folder"]) for p in pages] == [
         (report.brief_id, "Home brief 2026-12-07", "ALPHA briefs")
     ]
@@ -605,7 +606,7 @@ def test_a_damaged_report_index_leaves_the_brief_out_with_one_note(
     report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
     assert "alpha_trend" in report.tables
     assert report.brief_id is None
-    assert api.get("/api/notebooks") == []
+    assert [page["folder"] for page in api.get("/api/notebooks")] == ["Learn"]  # no brief
     said = [note for note in report.unwritten if note.startswith("Daily brief: not written. ")]
     assert len(said) == 1
     assert "index.json cannot be used" in said[0]
@@ -622,7 +623,7 @@ def test_the_command_names_the_second_page_when_the_owner_wrote_on_the_first(
     monkeypatch.setattr(cli, "TerminalApi", lambda *a, **k: terminal(http, lambda _s: rows)[0])
     assert main(["scan"]) == 0
     api = TerminalApi(client=http)
-    (page,) = api.get("/api/notebooks")
+    (page,) = [p for p in api.get("/api/notebooks") if p["folder"] != "Learn"]
     api.put(f"/api/notebooks/{page['id']}", {"name": page["name"], "blocks": []})
     capsys.readouterr()
     assert main(["scan"]) == 0
@@ -693,3 +694,28 @@ def test_when_the_part_tomorrow_raises_the_brief_is_written_without_it(
         "Daily brief: written without the part Tomorrow. ValueError: no such day"
         in report.unwritten
     )
+
+
+def test_the_brief_names_a_finished_research_job_on_one_day_only(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    api, _ = terminal(http, lambda _s: weekday_rows())
+
+    def lines(now: datetime = NOW) -> tuple[list[str], list[str]]:
+        report = scan(api, now=now, state=state, pacer=Quiet().pacer())
+        return brief_texts(api, report.brief_id), report.unwritten
+
+    before, _ = lines()
+    asked = {"theme": "calm stocks", "asset_class": "stock", "horizon": 5, "runs": 1}
+    job = agent_files.new_job({**asked, "rounds": None})
+    assert lines()[0] == before  # it still runs
+    agent_files.write_json(job / "state.json", {"state": "finished", "run": 1, "reason": "x"})
+    told = "Research agent: 0 factors on 'calm stocks'. Ask: what did the research agent find?"
+    assert lines()[0] == [*before[:-1], told, before[-1]]
+    assert lines()[0] == [*before[:-1], told, before[-1]]
+    assert told not in lines(NOW + timedelta(days=1))[0]
+    (agent_files.root() / "told.json").write_text("not json")
+    said, notes = lines()
+    assert said == before
+    assert [note for note in notes if note.startswith("Research agent: not in the brief. ")]
