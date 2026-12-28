@@ -52,7 +52,7 @@ def text_of(data: dict) -> str:
             *closing_lines(data, _WORDS),
         ],
         left_out=left_out,
-        draw=lambda shown: _of_theidea_lines(data, sorted(shown)),
+        draw=lambda shown: _of_the_ideas(data, sorted(shown)),
     )
 
 
@@ -102,7 +102,7 @@ def _headline(data: dict) -> str:
     )
 
 
-def _of_theidea_lines(data: dict, shown: Sequence[int]) -> list[str]:
+def _of_the_ideas(data: dict, shown: Sequence[int]) -> list[str]:
     """The lines and tables that have a row for each shown idea."""
     return [
         *idea_lines(data, shown),
@@ -118,7 +118,7 @@ def _name(data: dict, i: int) -> str:
 def idea_lines(data: dict, shown: Sequence[int]) -> list[str]:
     """The number, the market and the commission of each shown idea, and each doubt once.
 
-    The ideas that are not shown count in the four accounts, so a doubt counts them too.
+    The ideas that are not shown count in the accounts, so a doubt counts them too.
     """
     lines, doubts = [], {}
     costs = dict.fromkeys(cost_words(data["ideas"][i].pct) for i in shown)
