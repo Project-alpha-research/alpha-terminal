@@ -7,7 +7,8 @@ alone: its range and the filters that learned from chance are on the same line.
 from __future__ import annotations
 
 from alpha_terminal.engine.recorded import SURVIVORS
-from alpha_terminal.setup_lab.report import SHORT_COST, costs_words, exit_words, skipped_text
+from alpha_terminal.setup_lab.report import SHORT_COST, costs_words, exit_words
+from alpha_terminal.setup_lab.scan_report import skipped_text
 from alpha_terminal.text import day, fit
 
 FEW = 100  # below this many read trades the text says so; nothing is withheld
