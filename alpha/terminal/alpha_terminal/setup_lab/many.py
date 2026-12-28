@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.costs import cost_pct
+from alpha_terminal.engine.data_flags import largest_faults
 from alpha_terminal.engine.state import call
 from alpha_terminal.home.universe import SMALL
 from alpha_terminal.research.bars_store import index, stored_bars
@@ -47,6 +48,7 @@ from alpha_terminal.setup_lab.study import (
     each_horizon,
     forward_returns,
     generator,
+    match_spans,
     part,
     record,
 )
@@ -129,8 +131,9 @@ def _market(
     """One market at each horizon. `state` is that of a coin in the wide group."""
     ts = read.df["ts"].to_numpy(dtype=np.int64)
     figures, harsh, past_end = {}, {}, {}
+    ended = state in (LEFT, MERGED_WORD)
     for h in horizons:
-        eligible = forward_returns(read.df, warmup, h, pct, ended=state in (LEFT, MERGED_WORD))
+        eligible = forward_returns(read.df, warmup, h, pct, ended=ended)
         figures[h] = harsh[h] = _figures(read, eligible, h)
         past_end[h] = 0
         if state == LEFT:
@@ -142,6 +145,7 @@ def _market(
         "bars_to": int(ts[-1]),
         "match_bars": read.matches,
         "horizons": figures,
+        "faults": largest_faults(read.df, match_spans(ts, read.matches, horizons, ended=ended)),
         **({"state": state, "total_loss": harsh, "past_end": past_end} if state else {}),
     }
 
@@ -204,6 +208,17 @@ def _sides(markets: list[dict], group: str, horizons: Sequence[int]) -> dict:
             "past_end": sum(m["past_end"][h] for m in markets),
         }
         for h in horizons
+    }
+
+
+def _faults(markets: list[dict]) -> dict[str, list[dict]]:
+    """The markets with a jump and those with a gap, the largest first."""
+    return {
+        kind: sorted(
+            ({"symbol": m["symbol"], **m["faults"][kind]} for m in markets if kind in m["faults"]),
+            key=lambda fault: -abs(fault["size"]),
+        )
+        for kind in ("jump", "gap")
     }
 
 
@@ -281,6 +296,7 @@ def setup_many(
             for r in most[g]
             if r.matches
         },
+        "faults": _faults(markets),
         "per_market": markets,
     }
     if panel and markets:

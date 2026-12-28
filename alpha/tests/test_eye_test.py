@@ -113,7 +113,7 @@ def test_the_page_the_text_and_the_page_file_give_nothing_away(state: Path, clie
         assert not re.search(r"\d{4}-\d{2}-\d{2}", shown)
     assert "pullback" not in source.text
     assert 'Eye test "pullback" (seed 7): 30 pairs from 6 markets' in str(result)
-    assert f"http://127.0.0.1:7787{path(result.data['id'])}" in str(result)
+    assert f"http://127.0.0.1:9{path(result.data['id'])}" in str(result)
     assert re.fullmatch(r"[0-9a-f]{8}", result.data["id"])
     assert read_rows() == []
 

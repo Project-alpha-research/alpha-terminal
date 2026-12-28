@@ -18,10 +18,12 @@ from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.state import call
 from alpha_terminal.lab import LabError, run_lab
 from alpha_terminal.rank_markets.folds import days_needed, today_fold, yearly_folds
-from alpha_terminal.rank_markets.reading import MIN_MARKETS, Series, read_scores
+from alpha_terminal.rank_markets.ledger import record_call
+from alpha_terminal.rank_markets.race import race, race_names
+from alpha_terminal.rank_markets.reading import MIN_MARKETS, Series, figures, read_scores
 from alpha_terminal.rank_markets.report import render
 from alpha_terminal.research.bars_store import ResearchPanel, load_panel
-from alpha_terminal.research.reading import ResearchError, look_key, record, whole
+from alpha_terminal.research.reading import ResearchError, whole
 from alpha_terminal.text import Reading, day
 
 FIELDS = ("open", "high", "low", "close", "volume")
@@ -91,19 +93,6 @@ def _question(frames: dict[str, pd.DataFrame], horizon: int, seed: int) -> dict:
     }
 
 
-def _figures(series: dict[str, Series], horizon: int) -> dict:
-    found = {}
-    for name, one in series.items():
-        earlier, recent = one.parts()
-        found[name] = {
-            "mean": one.mean(),
-            "range": one.range(horizon),
-            "earlier": earlier,
-            "recent": recent,
-        }
-    return found
-
-
 def _one_score_days(scores: np.ndarray) -> float:
     """Share of the scored days on which every market got the same score: nothing was learned."""
     known = scores[np.isfinite(scores).any(axis=1)]
@@ -133,7 +122,7 @@ def _readings(scores: dict, opened: pd.DataFrame, data: dict) -> dict:
         "read_from": int(days[0].timestamp()),
         "read_to": int(days[-1].timestamp()),
         "read_days": len(days),
-        "real": _figures(real, horizon),
+        "real": figures(real, horizon),
         "shuffled": {name: [one[name].mean() for one in dealt] for name in real},
         "by_year": {int(y): float(v) for y, v in corr.groupby(corr.index.year).mean().items()},
         "one_score_days": (
@@ -181,28 +170,10 @@ def _facts(data: dict) -> list[str]:
     return facts
 
 
-def _record(close: pd.DataFrame, data: dict, error: LabError | None = None) -> str:
-    """One row a call, also when the lab gave no answer; that row counts as no try."""
-    pct = data["commission_pct"]
-    options = {k: data[k] for k in ("horizon", "seed", "commission_pct", "symbols")}
-    days = np.repeat(close.index.as_unit("s").asi8, close.shape[1])
-    bars = pd.DataFrame({"ts": days, "close": close.to_numpy().ravel()})
-    return record(
-        "rank_markets",
-        data["market"],
-        {k: data[k] for k in ("bars_from", "bars_to", "bar_count")},
-        options,
-        look_key(bars, options),
-        costs={"on": pct > 0, "pct": pct, "from": data["commission_from"]},
-        variants=0 if error else 1,
-        labels=[*([] if pct > 0 else ["costs-off"]), *(["error"] if error else [])],
-        error=str(error) if error else None,
-    )
-
-
 def rank_markets(
     horizon: int = 5,
     *,
+    models: Sequence[str] | None = None,
     asset_class: str | None = "stock",
     symbols: Sequence[str] | None = None,
     commission_pct: float | None = None,
@@ -213,8 +184,12 @@ def rank_markets(
 
     `print(rank_markets())` ranks the stocks. Name `symbols` to rank a list of your own (their
     class then does not matter).
+
+    `print(rank_markets(models=["momentum", "linear", "lightgbm"]))` asks if a model beats plain
+    momentum: each line is read on the same unseen days, and no list of today is made.
     """
     horizon, seed = whole(horizon, "horizon", 1), whole(seed, "seed", 0, MAX_SEED)
+    lines = None if models is None else race_names(models)
     if isinstance(symbols, str):
         symbols = [symbols]  # one name, not a list of letters
     with call("rank_markets") as state:
@@ -235,10 +210,12 @@ def rank_markets(
         "bar_count": len(days),
     }
     question = _question(frames, horizon, seed)
+    if lines is not None:
+        return race(lines, frames, question, data | {"notes": [*state.notes, *notes]}, seconds)
     try:
         scores = run_lab("rank_markets", question, seconds)
     except LabError as error:
-        _record(frames["close"], data, error)
+        record_call(frames["close"], data, error)
         raise
     data |= {"folds": question["folds"], "fits": scores["fits"]}
     data |= _readings(scores, frames["open"], data)
@@ -247,5 +224,5 @@ def rank_markets(
     data["ranking"] = _today(scores["today"], names)
     data["today_scores"] = {n: float(v) for n, v in zip(names, scores["today"], strict=True)}
     data["notes"] = [*state.notes, *notes, *_facts(data)]
-    data["recorded"] = _record(frames["close"], data)
+    data["recorded"] = record_call(frames["close"], data)
     return Reading(render(data), data)

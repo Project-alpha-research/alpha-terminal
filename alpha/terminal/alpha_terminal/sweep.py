@@ -137,11 +137,13 @@ def _row_line(row: Mapping) -> str:
 
 
 def _summary_line(summary: Mapping) -> str:
+    median = summary["median_return_per_year_pct"]
+    per_year = _one(median) if median is None else f"{_one(median)}%"
     return (
         f"Summary: markets {summary['markets']}, tested {summary['tested']}, "
         f"errors {summary['errors']}, gain after costs {summary['gain_after_costs']}, "
         f"gain in both parts {summary['gain_in_both_parts']}, flagged {summary['flagged']}, "
-        f"median return/yr {_one(summary['median_return_per_year_pct'])}%, "
+        f"median return/yr {per_year}, "
         f"median Sharpe {_two(summary['median_sharpe'])}."
     )
 

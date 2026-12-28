@@ -69,11 +69,18 @@ class FollowError(RuntimeError):
 class Seen:
     """What the idea did on one day."""
 
-    position: str  # after the close: long, short or none
+    position: str  # after the close: long, short, none, or "12 names"
     ret: float  # the return of the day, after costs
+    names: tuple[str, ...] = ()  # of an idea that holds many markets
+
+    @classmethod
+    def of_names(cls, names: tuple[str, ...], ret: float) -> Seen:
+        count = f"{len(names)} name{'' if len(names) == 1 else 's'}"
+        return cls(count if names else "none", ret, names)
 
     def as_json(self) -> dict:
-        return {"position": self.position, "return": self.ret}
+        names = {"names": list(self.names)} if self.names else {}
+        return {"position": self.position, "return": self.ret, **names}
 
 
 @dataclass(frozen=True)

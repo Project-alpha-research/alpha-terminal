@@ -35,6 +35,7 @@ class CallState:
     check_inner: bool = False  # the inner run being made is to be checked for look-ahead
     # What the time limit of that check counts beside its own runs (`lookahead.left_out`).
     seconds_used: float = 0.0  # a walk-forward: the time since its start
+    best_place: int = 0  # a walk-forward: which of its runs, in grid order, was the best variant's
     runs_after: int = 0  # a Monte Carlo: the script runs of its permutation test
     fed_candles: pd.DataFrame | None = (
         None  # the first windowed frame of the call, as the script saw it

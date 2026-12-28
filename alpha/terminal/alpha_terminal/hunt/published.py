@@ -19,6 +19,9 @@ from alpha_terminal.ideas.library import Record, load_records
 from alpha_terminal.setup_lab.study import answers
 
 PUBLISHED, FAMILY = "library", "published"
+# An idea of the owner and his assistant (`added.py`) carries its code in the same way.
+WRITTEN, WRITTEN_FAMILY = "written", "your own"
+WITH_CODE = (PUBLISHED, WRITTEN)
 _HOLD = 5  # days, for a record that names none; `run_idea` reads it in the same way
 _KINDS = {"panel_test": "rank", "setup_lab": "when"}
 

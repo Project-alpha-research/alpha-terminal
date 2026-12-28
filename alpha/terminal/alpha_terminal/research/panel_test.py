@@ -238,10 +238,11 @@ def first_run(
 
 
 def part_of(panel: object, days: object, names: object = slice(None)) -> object:
-    """The same panel with some of its days, and of its markets."""
+    """The same panel with some of its days, and of its markets, in every frame it has."""
     part = copy.copy(panel)
-    for frame in ("open", "high", "low", "close", "volume"):
-        object.__setattr__(part, frame, getattr(panel, frame).loc[days, names])
+    for name, frame in vars(panel).items():
+        if isinstance(frame, pd.DataFrame):
+            object.__setattr__(part, name, frame.loc[days, names])
     return part
 
 
