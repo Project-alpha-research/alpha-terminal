@@ -6,6 +6,7 @@ if (!breadth) {
   ui.text("No breadth table yet. Run: alpha-terminal scan", { dim: true });
   return;
 }
+alphaAge(ui, breadth.rows.at(-1)?.time);
 const FIGURES = [
   ["above_50", "Above the 50-day average"],
   ["above_200", "Above the 200-day average"],
