@@ -1,0 +1,5 @@
+group = "System"
+name = "Use ALPHA from another Claude session"
+what = "Says how a Claude session outside the terminal uses ALPHA on this computer, with the same ledger."
+prompt = "How do I use ALPHA from another Claude session? Print page() from alpha_terminal.other_sessions."
+call = "alpha_terminal.other_sessions:page"

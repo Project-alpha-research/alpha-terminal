@@ -1,0 +1,5 @@
+group = "System"
+name = "Rules for another Claude session"
+what = "Prints the research rules and the list of ALPHA's calls that a session outside the terminal needs."
+prompt = "Which rules must another Claude session follow with ALPHA? Print rules() from alpha_terminal.other_sessions."
+call = "alpha_terminal.other_sessions:rules"

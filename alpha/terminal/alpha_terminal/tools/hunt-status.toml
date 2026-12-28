@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "How the hunt goes"
+what = "Says how far the edge hunt is, what a hunt of this size can find, and which ideas stand first."
+prompt = "How is the edge hunt going? Use status from alpha_terminal.hunt and quote the answer word for word."
+call = "alpha_terminal.hunt:status"

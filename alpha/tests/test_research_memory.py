@@ -232,10 +232,12 @@ def test_a_run_on_many_markets_names_no_market() -> None:
     note_lesson("Quiet days are common", runs=[1])
     note_lesson("Rankings turn over fast", runs=[2])
     note_lesson("Both agree", runs=[1, 3])
+    append_row({"kind": "mix", "market": "MIX|1d"})
+    note_lesson("Equal parts did as well", runs=[4])
     markets = [row["market"] for row in read_notes("lessons")[0]]
-    assert markets == ["", "", ""]
+    assert markets == ["", "", "", ""]
     assert "LIBRARY" not in lessons() and "PANEL" not in lessons()
-    assert [lesson.markets for lesson in read_lessons()[0]] == [("GLD",), (), ()]
+    assert [lesson.markets for lesson in read_lessons()[0]] == [(), ("GLD",), (), ()]
 
 
 def test_a_lesson_on_many_runs_names_four_and_counts_the_rest() -> None:

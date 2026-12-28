@@ -54,16 +54,16 @@ A note that says "phase inferred" means this: the fork plan keeps the part but n
 | `monte-carlo`: Path-risk simulation | Re-samples recorded results to show how bad a path could get. | Carried in Phase 2 | engine plug-in (Monte Carlo method) | The three return families move with `alpha-validation`. The Kronos family needs Kronos (Phase 4). |
 | `front-door`: Front door (`alpha next`) | Says where the project stands and offers three ways to start. | Carried in Phase 1 | launcher route (opens Home); dashboard widgets | Home opens first. The command-line narration is not carried. Tests and ideas show in the Research-runs widget (Phase 2). |
 | `idea-card`: Idea card (`alpha idea`) | Writes a short card for an idea before any test. | Carried in Phase 3 | data-library table; notebook page | Phase inferred: the report page per idea in Phase 3 needs the card. The AI writes cards through our MCP tools in Phase 5. |
-| `idea-workspace`: Idea workspace (one page per idea) | Shows the whole story of one idea on one screen. | Carried in Phase 3 | notebook page (report per idea) | The plan's report page per idea does this job. The React panel is not carried. |
+| `idea-workspace`: Idea workspace (one page per idea) | Shows the whole story of one idea on one screen. | Carried in Phase 3 | notebook page (report per idea) | The plan's report page per idea does this job. `alpha_terminal.ideas.story` writes a second page that tells the way from the claim to the newest result. The React panel is not carried. |
 | `forward-follow`: Follow a tested idea on paper | Follows a rule or setup forward on paper in a hash-chained journal. | Carried in Phase 6 | worker (daily job); our own screen (Follow) | The plan names the Follow journal in Phase 6. |
 | `portfolio-book`: Portfolio view across strategies | Shows how stored rule tests move together and all paper follows as one account. | Carried in Phase 6 | our own screen (Follow) | Phase inferred: it reads the follow journal. |
 | `reserved-period-confirmation`: Confirm one idea once on the reserved period | Tests one frozen rule once on data from 2024-01-01 on. | Retired | — | Owner removed the reserved period on 2026-12-08: tests use all the data. The split reading (Phase 2) shows earlier beside recent years; the forward test (Phase 6) confirms. |
 | `follow-today-screen`: Today screen for followed ideas | Shows what is active today among followed ideas. | Carried in Phase 6 | our own screen (Follow); dashboard widget | Home later shows the health of followed ideas. |
-| `idea-library`: Library of published ideas (seed library) | Browses a starting map of published ideas and turns one into a card. | Carried in Phase 3 | data-library table; MCP tool (Phase 5) | Phase inferred: it feeds idea cards. The TOML files move as data. A record can hold code: `find_ideas` and `run_idea` (`alpha_terminal.ideas.find`) list and run ideas through `run_python`. The owner's private pages stand beside them on the shelf (`alpha_terminal.ideas.shelf`), outside this repository. |
+| `idea-library`: Library of published ideas (seed library) | Browses a starting map of published ideas and turns one into a card. | Carried in Phase 3 | data-library table; MCP tool (Phase 5) | Phase inferred: it feeds idea cards. The TOML files move as data. A record can hold code: `find_ideas` and `run_idea` (`alpha_terminal.ideas.find`) list and run ideas through `run_python`; `since=` runs one on the long files, `group=` asks a setup of a whole class of markets. The owner's private pages stand beside them on the shelf (`alpha_terminal.ideas.shelf`), outside this repository. |
 | `nightly-run`: Nightly real run | Proves each night that the rule and setup paths still work. | Carried in Phase 6 | worker (nightly job) | The plan names the nightly run in Phase 6. |
 | `home-backup`: Back up and restore the data home | Writes, checks and restores one archive of the data home. | Open: needs a decision | — | The data now lives in LSE's config folder plus our ledger. Choice: carry the backup for those folders, or retire it. |
 | `risk-numbers`: Risk numbers that state their basis | Shows VaR, CVaR and other risk figures with what they measure. | Carried in Phase 2 | engine plug-in | LSE shows VaR and CVaR tiles. Our engine fills them and names its bar range and costs. |
-| `prop-firm-check`: Prop-firm challenge check | Scores a strategy against a trading firm's challenge rules. | Open: needs a decision | — | The plan does not mention it. Choice: carry `propfirm.py` with `alpha-validation` as a reading, or retire it. |
+| `prop-firm-check`: Prop-firm challenge check | Scores a strategy against a trading firm's challenge rules. | Carried in Phase 4 | `run_python` | Phase inferred: the plan does not mention it. `challenge` (`alpha_terminal.challenge`) reads what a recorded run would have made of an offer, with every fee and lost attempt counted. The owner types the rules; the presets of `propfirm.py` are not used. |
 | `price-forecasts`: Price forecasts with Kronos | Asks Kronos for a range of likely prices and checks past forecasts. | Carried in Phase 4 | ML job (our forecast script) | The plan: "Kronos joins as our own forecast script". |
 | `research-cases`: Research cases from idea to decision | Turned an idea into a staged, tracked case. | Retired | — | Owner removed it (2026-11-23). The plan does not carry the research-case machinery. |
 | `quick-screening`: Quick idea screening | Runs a fast, recorded first look at many ideas. | Open: needs a decision | — | The plan does not mention it. Choice: carry it as a recorded trial family in the ledger (Phase 2), or retire it. |
@@ -92,8 +92,8 @@ A note that says "phase inferred" means this: the fork plan keeps the part but n
 | `rule-test`: Test a trading rule on several assets | Turns an idea spec into rule tests, run files and ledger rows. | Carried in Phase 2 | engine plug-in; run ledger | One ledger row per outside call. |
 | `result-diagnostics`: Diagnostic pass and audit on every rule test | Reads facts, benchmarks, sensitivity and audit checks of a rule test. | Carried in Phase 2 | engine plug-in (readings as flat result keys); dashboard widget | Phase 2 names "the honesty readings". |
 | `investigation-tools`: Investigation tools (toolbox checks) | Asks of a rule test where its return comes from and when it changed. | Carried in Phase 3 | notebook page (readings); MCP tool (Phase 5) | Phase inferred. Kept by the plan as "the toolbox checks". |
-| `price-lookalikes`: Has price action like this happened before? | Finds earlier stretches shaped like the latest bars and what followed. | Carried in Phase 4 | indicator plug-in | The plan names lookalike in Phase 4. |
-| `price-novelty`: What is unusual right now? | Scores how unlike all earlier stretches the latest bars are. | Carried in Phase 4 | indicator plug-in; dashboard widget | The plan names "unusual now" in Phase 4, with a Home widget. |
+| `price-lookalikes`: Has price action like this happened before? | Finds earlier stretches shaped like the latest bars and what followed. | Carried in Phase 4 | our own code (`alpha_terminal.shapes.lookalike`, called through `run_python`) | The closest earlier stretches, and what followed after 5, 10 and 20 bars after costs, beside random stretches. It needs no lab. |
+| `price-novelty`: What is unusual right now? | Scores how unlike all earlier stretches the latest bars are. | Carried in Phase 4 | our own code (`alpha_terminal.shapes.unusual_now`, called through `run_python`); dashboard widget | Each Home market against its own past, most unusual first. The daily scan writes the widget's tables. Both need the lab. |
 | `filing-events`: Company filings, earnings dates and insider trades | Reads SEC filings and Form 4 trades as known at a cutoff. | Carried in Phase 4 | provider plug-in | Event studies on earnings and insider clusters. Needs a contact identity for SEC downloads. |
 | `positioning-short-volume-context`: Futures positioning and short volume | Reads CFTC positioning and FINRA short volume as known. | Open: needs a decision | — | The plan does not mention them. The owner's stored files are read as known by `alpha_terminal.context`. Choice still open: what updates them, provider plug-ins where LSE lacks them or nothing. |
 | `crypto-derivatives-context`: Crypto funding and open interest | Reads exchange funding and open interest as known. | Open: needs a decision | — | The plan lists a later Home widget for crypto funding but no phase. The owner's stored files are read as known by `alpha_terminal.context`. Choice still open: what updates them, a provider plug-in or nothing. |
@@ -139,9 +139,9 @@ There are 86 entries: 73 capabilities and 13 decision cards.
 | Answer | Capabilities | Decision cards | All |
 |---|---|---|---|
 | LSE has it | 5 | 0 | 5 |
-| Carried | 47 | 4 | 51 |
+| Carried | 48 | 4 | 52 |
 | Retired | 7 | 8 | 15 |
-| Open: needs a decision | 14 | 1 | 15 |
+| Open: needs a decision | 13 | 1 | 14 |
 | **Total** | **73** | **13** | **86** |
 
 Carried, per phase:
@@ -152,7 +152,7 @@ Carried, per phase:
 | 1. Home board | 4 | 0 | 4 |
 | 2. Honest numbers | 14 | 0 | 14 |
 | 3. Judge and reports | 7 | 0 | 7 |
-| 4. Swing toolkit | 8 | 0 | 8 |
+| 4. Swing toolkit | 9 | 0 | 9 |
 | 5. Engines | 9 | 2 | 11 |
 | 6. Forward test | 4 | 0 | 4 |
 | 7. Mac app | 0 | 0 | 0 |

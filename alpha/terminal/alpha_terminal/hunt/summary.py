@@ -1,0 +1,171 @@
+"""What the stored numbers of the hunt say, in words: the same for the texts and for the page.
+
+Nothing here reads a price or writes a file. It sorts and counts the rows of the store, and every
+sentence is made from a number that stands in them. No corrected number is given on a plain return:
+it is always on what known effects leave.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+
+import numpy as np
+import pandas as pd
+
+from alpha_terminal.hunt.correct import chance, corrected
+from alpha_terminal.hunt.makers import TOSS
+from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
+from alpha_terminal.hunt.signals import NONE
+from alpha_terminal.text import fit
+
+SIZES = (0.5, 0.8, 1.2)
+NONE_YET = 'No edge hunt was started yet. Say: "Hunt for edges in stocks."'
+SURVIVORS = (
+    "These are today's markets only. Those that went under are missing (survivors only), so "
+    "results look better than life was."
+)
+KNOWN_YEARS = "These years are known to whoever wrote the rule, so only paper days are clean."
+FOOT = f"{SURVIVORS} {KNOWN_YEARS}"
+
+
+def nobody_takes(idea: Mapping) -> str:
+    """Why others leave the idea alone; one without such a reason says so in plain words."""
+    other = idea["other_side"]
+    return f"Why nobody takes it: {'no reason is known' if other == NONE else other}."
+
+
+def percent(value: object) -> str:
+    return "none" if pd.isna(value) else f"{float(value) * 100:+.1f}%"
+
+
+def number(value: float) -> str:
+    """A corrected number as a percent, with one place where it is small; never as a plain 0."""
+    if value < 0.0005:
+        return "under 0.1%"
+    return f"{value * 100:.1f}%" if value < 0.1 else f"{value * 100:.0f}%"
+
+
+def ranked(ideas: pd.DataFrame) -> pd.DataFrame:
+    """All ideas but the coin tosses, with `corrected` and their place in the list.
+
+    One correction over all second looks ever made, clean and marked ideas apart. Second looks come
+    first, the smallest corrected number on top; the rest follow by their search. Look-alikes stand
+    behind the best of their group, and `twin` is the one of them that had a second look. An idea
+    with an error is at the end and still in the list.
+    """
+    found = ideas[ideas["maker"] != TOSS].copy()
+    looked = found["look_p"].notna()
+    found["error"] = found["error"].astype(object).where(found["error"].notna(), "")
+    found["corrected"] = np.nan
+    found.loc[looked, "corrected"] = corrected(
+        found.loc[looked, "look_p"].astype(float), found.loc[looked, "clean"].astype(bool)
+    )
+    order = ["corrected", "look_t", "search_t", "number"]
+    found = found.sort_values(order, ascending=[True, False, False, True], na_position="last")
+    own = found["ground"].astype(str) + "|" + found["hunt"].astype(str) + "|"
+    group = own + found["search_group"].astype("object").where(
+        found["search_group"].notna(), "alone " + found["number"].astype(str)
+    ).astype(str)
+    twins = found.loc[looked, "number"].groupby(group[looked]).first()
+    found["twin"] = group.map(twins).astype(float)
+    found["family_of"] = group.map({name: i for i, name in enumerate(dict.fromkeys(group))})
+    found = found.sort_values("family_of", kind="stable").drop(columns="family_of")
+    return found.assign(place=range(1, len(found) + 1)).reset_index(drop=True)
+
+
+def funnel(ideas: pd.DataFrame, hunts: Sequence[Mapping]) -> dict[str, int]:
+    """The five numbers. The coin tosses are not among them."""
+    real = ideas[ideas["maker"] != TOSS]
+    return {
+        "ideas made": len(real),
+        "searched": int((real["state"] != "waiting").sum()),
+        "groups of look-alikes": sum(int(hunt["alike"] or 0) for hunt in hunts),
+        "second looks": int(real["look_p"].notna().sum()),
+        "followed": int((real["state"] == "followed").sum()),
+    }
+
+
+def tosses(ideas: pd.DataFrame) -> str:
+    """The check of the machine: against luck only."""
+    p = ideas.loc[(ideas["maker"] == TOSS) & ideas["look_p"].notna(), "look_p"].astype(float)
+    if p.empty:
+        return "The coin tosses had no second look yet."
+    return (
+        f"Of {len(p)} coin tosses, {int((p < 0.05).sum())} looked better than 1 in 20 luck; "
+        f"about {round(len(p) / 20)} are expected."
+    )
+
+
+def can_find(groups: int, looks: int, years: tuple[float, float], halves: bool) -> list[str]:
+    """What a hunt of this size can name, and how often it names something that is only luck."""
+    if not groups or not looks or min(years) <= 0:
+        return []
+    shares = [(size, *chance(size, groups, looks, years, halves)) for size in SIZES]
+    lines = [
+        f"about {named * 100:.0f} would name an edge of Sharpe {size}" for size, named, _ in shares
+    ]
+    false = max(luck for _, _, luck in shares)
+    return [
+        f"Of 100 hunts of this size, {'; '.join(reversed(lines))}.",
+        f"About {false * 100:.0f} of them would also name something that is only luck.",
+    ]
+
+
+def compared(idea: Mapping) -> str:
+    if idea["against"] == "average":
+        return "beside holding the whole group all the time"
+    return "beside the same money in the whole group on the same days"
+
+
+def known_words(idea: Mapping) -> str:
+    """What the known effects explain of the second look."""
+    if idea["look_explained"] >= 1:
+        return f"fully explained by {idea['look_by']}"
+    share = f"known effects explain {max(0.0, idea['look_explained']) * 100:.0f}% of its moves"
+    return f"{share}, most of it {idea['look_by']}" if idea["look_by"] else share
+
+
+def standing(idea: Mapping, ideas: int) -> str:
+    """One sentence on why the idea stands where it stands, made from its own numbers."""
+    place = f"Place {int(idea['place'])} of {ideas}."
+    if pd.notna(idea["error"]) and idea["error"]:
+        return f"{place} Its code raised an error, so there is no number: {idea['error']}"
+    if idea["state"] == "waiting":
+        return f"{place} It is not searched yet."
+    if pd.notna(idea["look_p"]):
+        low, high = idea["look_from"], idea["look_to"]
+        said = f"{place} Second look: {percent(idea['look_low_cost'])} a year"
+        if idea["cost"] == HIGH_COST:
+            said = f"{place} Second look: {percent(idea['look_high_cost'])} a year"
+        said += f", range {percent(low)} to {percent(high)}."
+        if low <= 0 <= high:
+            said += " This cannot be told apart from nothing."
+        return said
+    if not idea["search_days"]:
+        return f"{place} No money ever went in: there are too few bars for it."
+    before, own = idea["search_before"], idea["search_low_cost"]
+    pct = LOW_COST
+    if idea["cost"] == HIGH_COST:
+        own, pct = idea["search_high_cost"], HIGH_COST
+    if before > 0 >= own:
+        return (
+            f"{place} Good before costs ({percent(before)} a year), below zero after {pct:.2f}% a "
+            f"side. {idea['search_trips']:.0f} round trips a year."
+        )
+    if own <= 0:
+        return f"{place} It earned less than its group in the search, also before costs."
+    if pd.notna(idea["twin"]):
+        return f"{place} Its look-alike, idea {int(idea['twin'])}, had the second look."
+    if pd.isna(idea["search_group"]):
+        return f"{place} The second looks are given out when all ideas are searched."
+    return f"{place} No second look yet: the looks went to groups higher up."
+
+
+def whole(lines: Sequence[str], items: Sequence[str] = ()) -> str:
+    """The lines that say something, the items that fit, and the end of every text."""
+    return fit(
+        [line for line in lines if line],
+        items,
+        [FOOT],
+        left_out=lambda count: f"{count} more did not fit in this text." if count else "",
+    )

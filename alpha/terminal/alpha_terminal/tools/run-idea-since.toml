@@ -1,0 +1,6 @@
+group = "Test it"
+name = "A library idea since 1993"
+what = "Runs a library idea on the long price files here; a strategy gets dividends and interest on cash."
+prompt = "Run the 200-day average on SPY since 1993. Use run_idea from alpha_terminal.ideas.find with moving-average-trend and since='1993-01-01'."
+call = "alpha_terminal.ideas.find:run_idea"
+place = 332
