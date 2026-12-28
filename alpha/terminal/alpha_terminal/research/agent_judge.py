@@ -1,9 +1,9 @@
 """The two steps of the research agent that need ALPHA's own environment: the bars and the test.
 
 RD-Agent lives in another Python, so the two sides meet in files. `freeze` copies the bars library
-once, so every factor of a job is read on the same days. `judge` gives each factor's values to
-`panel_test` and keeps the whole answer. A factor whose answer is on disk is not read again, so a
-restart adds no second ledger row for it.
+once, or the table of all coins, so every factor of a job is read on the same days. `judge` gives
+each factor's values to `panel_test` and keeps the whole answer. A factor whose answer is on disk
+is not read again, so a restart adds no second ledger row for it.
 
     python -m alpha_terminal.research.agent_judge freeze <job folder>
     python -m alpha_terminal.research.agent_judge judge <job folder> <factor folder> ...
@@ -18,8 +18,12 @@ from pathlib import Path
 
 import pandas as pd
 
+from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.research.agent_files import AgentError, write_json
+from alpha_terminal.research.agent_markets import coin_panel_of, write_coins
 from alpha_terminal.research.bars_store import BarsStoreError, ResearchPanel, load_panel
+from alpha_terminal.research.crypto_wide import wide_panel
+from alpha_terminal.research.panel_report import WIDE
 
 FIELDS = ("open", "high", "low", "close", "volume")
 NOT_TOLD_APART = (
@@ -33,7 +37,8 @@ def freeze(job: Path) -> None:
     facts = json.loads((job / "job.json").read_text())
     if facts.get("markets"):
         return
-    panel = load_panel(asset_class=facts["asset_class"])
+    of_coins = facts["asset_class"] == WIDE
+    panel = wide_panel() if of_coins else load_panel(asset_class=facts["asset_class"])
     days = panel.close.index
     if not len(days):
         raise AgentError(
@@ -42,6 +47,8 @@ def freeze(job: Path) -> None:
     (job / "panel").mkdir(exist_ok=True)
     for name in FIELDS:
         getattr(panel, name).to_parquet(job / "panel" / f"{name}.parquet")
+    if of_coins:
+        write_coins(job, panel)
     found = {
         "markets": len(panel.close.columns),
         "first": f"{days[0]:%Y-%m-%d}",
@@ -55,7 +62,10 @@ def judge(job: Path, names: list[str]) -> None:
 
     facts = json.loads((job / "job.json").read_text())
     frames = {name: pd.read_parquet(job / "panel" / f"{name}.parquet") for name in FIELDS}
-    panel = ResearchPanel(**frames, markets=(), missing=(), short=())
+    if facts["asset_class"] == WIDE:
+        panel = coin_panel_of(job, frames)
+    else:
+        panel = ResearchPanel(**frames, markets=(), missing=(), short=())
     for name in names:
         folder = job / "factors" / name
         request = json.loads((folder / "request.json").read_text())
@@ -88,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
             freeze(args.job)
         else:
             judge(args.job, args.factors)
-    except (AgentError, BarsStoreError) as error:
+    except (AgentError, BarsStoreError, LocalDataError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
     return 0

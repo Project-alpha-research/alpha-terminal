@@ -29,6 +29,7 @@ from rdagent.utils import convert2bool
 from rdagent.utils.agent.tpl import T
 
 import factor_data
+from market_words import market_words
 
 JOB = Path(os.environ["ALPHA_RDAGENT_JOB"])
 JUDGE_SECONDS = 1800
@@ -57,7 +58,8 @@ class PanelScenario(QlibFactorScenario):
         return (
             "ALPHA's cross-market panel test reads each factor on its own. No model is trained and "
             f"Qlib is not used. The panel holds {job['markets']} {job['asset_class']} markets, "
-            f"{job['first']} to {job['last']}, daily UTC bars. Stock lists hold survivors only. "
+            f"{job['first']} to {job['last']}, daily UTC bars. "
+            f"{market_words(job['asset_class'])} "
             "Rule: rank the markets by the factor at the close of day t, buy at the next open, "
             f"sell at the open {job['horizon']} days later, every {job['horizon']}th day. "
             "A higher factor value must mean 'expected to do better': put the sign into the "
