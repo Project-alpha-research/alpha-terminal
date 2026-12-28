@@ -20,7 +20,7 @@ import pandas as pd
 
 from alpha_terminal.engine.clean import lookup
 from alpha_terminal.engine.recorded import Recorded
-from alpha_terminal.ideas.published_returns import _read_newest
+from alpha_terminal.ideas.published_returns import read_newest
 from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_history import load_long
 from alpha_terminal.research.bars_store import BarsStoreError, load_panel, stored_bars
@@ -227,7 +227,7 @@ def library_basket() -> pd.Series:
 
 def published_months() -> tuple[pd.DataFrame, pd.Period]:
     """The long-short month of each effect the file holds, and the file's last month."""
-    table = _read_newest()[1]
+    table = read_newest()[1]
     months = pd.PeriodIndex(pd.to_datetime(table["month"]), freq="M")
     wide = table.assign(month=months).pivot_table(
         index="month", columns="signal", values="long_short_return", aggfunc="first"
