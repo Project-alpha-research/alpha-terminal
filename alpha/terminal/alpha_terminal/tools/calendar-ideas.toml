@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Calendar ideas"
+what = "Tests one of eight ideas on trading days, such as the turn of the month or the day before a holiday, and says on how many separate episodes it rests."
+prompt = "Test the turn of the month since 1993. Use run_idea from alpha_terminal.ideas.find with turn-of-the-month and since='1993-01-01'."
+call = "alpha_terminal.ideas.find:run_idea"
+place = 336
