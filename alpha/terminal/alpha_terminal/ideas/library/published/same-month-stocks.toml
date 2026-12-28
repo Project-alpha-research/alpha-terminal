@@ -1,0 +1,36 @@
+id = "same-month-stocks"
+name = "Same month as last years, across stocks"
+tier = "checked"
+year_published = 2008
+market = "us-equities"
+idea = "Stocks that did well in a calendar month are said to do well in the same month of later years."
+mechanism_claimed = "The authors rule out several causes and settle none."
+data_needed = ["daily prices for a wide stock universe"]
+direction = "long-short"
+holding_clock = "weeks"
+decay_evidence = "Keloharju, Linnainmaa and Nyberg (2016, Journal of Finance 71(4), doi 10.1111/jofi.12398) find it again in stocks, commodities and country indices."
+can_test_today = "yes - the bars library holds about 300 large US stocks for ten years."
+notes = ""
+
+[source]
+authors = "Heston and Sadka"
+year = 2008
+title = "Seasonality in the cross-section of stock returns"
+venue = "Journal of Financial Economics 87(2)"
+url = "https://doi.org/10.1016/j.jfineco.2007.02.003"
+
+[run]
+family = "ranking"
+rule = "The mean return of the same calendar month in the five years before, at least three of them. The month is the one that holds the day 15 days ahead."
+differs = "Our version ranks every 21 bars instead of at each month's end, holds the best third equally, and never sells short. So one holding covers parts of two calendar months, and that blurs the effect."
+run_with = "panel_test"
+data_held = "partly"
+data_note = "Stocks that exist today only: names that failed are missing. The first value needs three years, so about seven years are left."
+markets = []
+horizon = 21
+code = '''
+from alpha_terminal.ideas.ranks import same_month
+
+def factor(p):
+    return same_month(p, 5, 3)
+'''

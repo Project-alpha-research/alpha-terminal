@@ -1,0 +1,6 @@
+group = "Trade plan"
+name = "Entry timing"
+what = "Sets a run's own entry beside the first price of the session and beside a pullback, and counts the signals a pullback would have missed."
+prompt = "Would a 1-hour pullback entry have been better? Use entry_timing from alpha_terminal.intraday.entry with the run number of my newest backtest."
+call = "alpha_terminal.intraday.entry:entry_timing"
+place = 848

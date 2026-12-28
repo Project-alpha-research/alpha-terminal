@@ -2,9 +2,7 @@
 
 Example prompt: "Do my saved ideas move together?"
 
-The number of separate bets is 1 divided by the average of all squared entries of the correlation
-matrix, the diagonal included: n / (sum of the squared eigenvalues / n). Equal ideas give 1, and n
-ideas that have nothing to do with each other give n.
+The number of separate bets is worked out in `bets`.
 
 Why it is built this way: only days on which every idea has data can compare them. A return of
 another day (a weekend of a coin beside a stock) is compounded into the next common day, so it is
@@ -32,6 +30,7 @@ from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year
 from alpha_terminal.engine.walkforward import sharpe
 from alpha_terminal.follow.book import GONE, active, cost_words, journal, newest_seen, tested_as
+from alpha_terminal.ideas.bets import STILL, correlations, separate_bets
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.ideas import KINDS
@@ -41,7 +40,6 @@ from alpha_terminal.text import MAX_TEXT, Reading, cut, day, fit, table
 DAY = 86400
 FEW_DAYS = 60
 KEEP_RETURNS = (*KINDS, "rank_account", "pair_trade")  # the kinds that store one for each bar
-STILL = 1e-12  # a spread below this is rounding: the series does not move
 BEST_SETTINGS = "These are the returns of its best settings, chosen on the same bars."
 OPPOSITE = (
     "Ideas that move against each other (correlation near -1) also count as one bet, "
@@ -62,7 +60,7 @@ class _LeftOut(ValueError):
 @dataclass(frozen=True)
 class _Idea:
     name: str
-    run: int
+    run: int | None  # None for a followed idea of the edge hunt
     symbol: str
     about: str  # the run, the market, the commission and what must be said beside them
     doubts: tuple[str, ...]  # what `about` says against the figures
@@ -213,15 +211,6 @@ def joined_returns(
 # --- the figures ----------------------------------------------------------------------------------
 
 
-def _correlations(returns: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The correlation matrix, nan for an idea that does not move, and which ideas move."""
-    moves = returns.std(axis=1, ddof=1) > STILL
-    found = np.full((len(returns), len(returns)), np.nan)
-    if moves.any():
-        found[np.ix_(moves, moves)] = np.corrcoef(returns[moves])
-    return found, moves
-
-
 def _figures(common: np.ndarray, returns: np.ndarray) -> dict:
     """Return a year, volatility, Sharpe and deepest fall; None for one that is not defined."""
     stamps = common * float(DAY)
@@ -239,10 +228,9 @@ def _figures(common: np.ndarray, returns: np.ndarray) -> dict:
 
 
 def _compare(ideas: Sequence[_Idea], common: np.ndarray, returns: np.ndarray) -> dict:
-    correlations, moves = _correlations(returns)
+    table, moves = correlations(returns)
     pairs = list(combinations(range(len(ideas)), 2))
-    defined = [correlations[a, b] for a, b in pairs if moves[a] and moves[b]]
-    squares = correlations[np.ix_(moves, moves)] ** 2
+    defined = [table[a, b] for a, b in pairs if moves[a] and moves[b]]
     return {
         "common_days": len(common),
         "ideas": [
@@ -254,7 +242,7 @@ def _compare(ideas: Sequence[_Idea], common: np.ndarray, returns: np.ndarray) ->
             }
             for idea, own in zip(ideas, returns, strict=True)
         ],
-        "correlations": [[None if np.isnan(c) else float(c) for c in row] for row in correlations],
+        "correlations": [[None if np.isnan(c) else float(c) for c in row] for row in table],
         "average_correlation": float(np.mean(defined)) if defined else None,
         "both_lost": [
             (ideas[a].name, ideas[b].name, float(np.mean((returns[a] < 0) & (returns[b] < 0))))
@@ -262,7 +250,7 @@ def _compare(ideas: Sequence[_Idea], common: np.ndarray, returns: np.ndarray) ->
         ],
         "mix": _figures(common, returns.mean(axis=0)),
         "moving": int(moves.sum()),
-        "bets": float(1 / squares.mean()) if defined else None,
+        "bets": separate_bets(returns) if defined else None,
     }
 
 

@@ -25,7 +25,7 @@ differs = "The paper ranks by calendar month; our version ranks by the last 21 b
 family = "ranking"
 run_with = "panel_test"
 data_held = "partly"
-data_note = "Daily bars are held for today's names only; delisted stocks are absent."
+data_note = "Daily bars are held for today's names only; delisted stocks are absent. That flatters a rule that buys losers most of all, because the losers that never came back are not here."
 horizon = 20
 code = '''
 def factor(p):

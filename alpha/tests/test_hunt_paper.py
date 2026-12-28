@@ -24,9 +24,11 @@ from alpha_terminal.hunt import makers, paper, picked, work
 from alpha_terminal.hunt.reading import book, prices
 from alpha_terminal.hunt.store import Store
 from alpha_terminal.hunt.tried import idea_of
+from alpha_terminal.ideas.mix import mix_ideas
 from alpha_terminal.ideas.shelf import load_shelf
 from alpha_terminal.ideas.together import joined_returns
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
+from alpha_terminal.setup_lab import SetupLabError
 from alpha_terminal.why_losing import why_losing
 from hunt_world import Library, money_leads, moves, no_skill, panel_of
 
@@ -298,6 +300,33 @@ def test_the_other_questions_about_a_followed_idea_know_a_find_of_the_hunt(
     assert "idea 2 of the edge hunt" in joined.ideas[1].about
     for said in (health("Up 5", api=object()), why_losing("Up 5", api=object())):
         assert '"Up 5" is an idea of the edge hunt.' in str(said)
+
+
+def test_a_find_of_the_hunt_can_be_mixed_with_a_followed_run(
+    monkeypatch: pytest.MonkeyPatch, folder: Path
+) -> None:
+    """A find has no run number, and the other idea has one."""
+
+    def no_bars(symbol: str) -> pd.DataFrame:
+        raise SetupLabError(f"LSE sent no daily bars for {symbol}.")
+
+    monkeypatch.setattr("alpha_terminal.research.correlations.load_bars", no_bars)
+    library = Library(monkeypatch, folder, no_skill(seed=9, days=1100, markets=12), hidden=150)
+    code = "def factor(p):\n    return p.close / p.close.shift(5)\n"
+    hunt.pick(searched("5 days", code), name="A find")
+    library.add_days(150)
+    gains = np.random.default_rng(1).normal(0.0005, 0.01, len(lines()))
+    start = {"type": "start", "follow": "x", "idea": "x", "name": "A run", "run": 7}
+    start |= {"symbol": "SPY", "kind": "run", "start": lines("start")[0]["start"]}
+    days = [
+        {"type": "day", "follow": "x", "day": line["day"], "position": "long", "return": gain}
+        for line, gain in zip(lines(), gains.tolist(), strict=True)
+    ]
+    journal().add(lambda _rows: [{**start, "options": {"commission_pct": 0.1}}, *days])
+    found = mix_ideas(paper=True)
+    assert "A find" in found.text and "A run" in found.text
+    assert list(found.data["days"].columns) == ["A find", "A run"]
+    assert read_rows()[-1]["options"]["runs"] == [None, 7]
 
 
 def test_a_journal_that_cannot_be_read_stops_no_program(

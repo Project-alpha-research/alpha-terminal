@@ -1,0 +1,20 @@
+id = "f-score"
+name = "Cheap stocks with improving accounts (F-score)"
+tier = "checked"
+year_published = 2000
+market = "us-equities"
+idea = "Among cheap stocks, prefer those whose accounts got better in nine simple yes-or-no points."
+mechanism_claimed = "The author says that investors overlook good news in the accounts of unloved companies."
+data_needed = ["accounting data: profit, cash flow, debt, margins, turnover", "market value"]
+direction = "long-short"
+holding_clock = "months to years"
+decay_evidence = "McLean and Pontiff (2016, Journal of Finance 71(1), doi 10.1111/jofi.12365) report that, across many published stock characteristics, average returns were lower after publication than in the original sample."
+can_test_today = "no - waits for company filings by their filing date."
+notes = ""
+
+[source]
+authors = "Piotroski"
+year = 2000
+title = "Value investing: the use of historical financial statement information to separate winners from losers"
+venue = "Journal of Accounting Research 38"
+url = "https://doi.org/10.2307/2672906"
