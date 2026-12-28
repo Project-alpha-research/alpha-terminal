@@ -41,6 +41,10 @@ ONE_AT_A_TIME = (
     "On no day you sold did you keep a second position. Both shares are then 100%, so there is "
     "nothing to compare."
 )
+NO_BARS_BESIDE = (
+    "You did keep a second position on a day you sold, but no bars fit to show if it was a gain or "
+    "a loss, so the shares of gains and losses taken cannot be compared."
+)
 LATER = "This uses later prices on purpose: it describes the past and is no rule."
 
 
@@ -92,12 +96,12 @@ def _from_library(symbol: str) -> pd.DataFrame | None:
     return None
 
 
-def _kept_a_second(trades: Sequence[OwnTrade], still_open: Sequence[OpenTrade]) -> bool:
-    """Was a position held through any day on which another one was closed?"""
+def _times_held(trades: Sequence[OwnTrade], still_open: Sequence[OpenTrade]) -> int:
+    """How many times a position was held through a day on which another one was closed."""
     spans = [(t.opened.floor("D"), t.closed.floor("D")) for t in trades]
     spans += [(t.opened.floor("D"), None) for t in still_open]
     days = {t.closed.floor("D") for t in trades}
-    return any(
+    return sum(
         begun < day and (ended is None or day < ended) for day in days for begun, ended in spans
     )
 
@@ -248,10 +252,13 @@ def exit_habits(source: str, symbol: str = "", *, api: TerminalApi | None = None
     data["shares"] = shares_taken(trades, bars, still_open)
     data["dealt"] = other_exits(trades, bars, SEED)
     data["after"] = _after(trades, bars)
-    if _kept_a_second(trades, still_open):
-        lines += _share_lines(data["shares"], len(still_open))
-    else:
+    # Asked of every position read: one that was left out for want of bars was held all the same.
+    if not _times_held(newest, found.still_open):
         lines.append(ONE_AT_A_TIME)
+    elif _times_held(trades, still_open) == data["shares"]["no_bar"]:
+        lines.append(NO_BARS_BESIDE)
+    else:
+        lines += _share_lines(data["shares"], len(still_open))
     lines += _dealt_lines(data["dealt"], len(trades))
     lines += _after_lines(data["after"])
     lines.append(

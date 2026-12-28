@@ -156,6 +156,27 @@ def test_one_trade_after_the_other_has_nothing_to_compare(place: Path) -> None:
     assert "you took" not in text and "1987" not in text
 
 
+@pytest.mark.parametrize(
+    ("second", "bars"),
+    [
+        (("GONE", "long", 100, 80, 9), {}),  # a loser closed later, in a market without bars
+        (("GONE", "long", 100, None, None), {}),  # the same, never sold
+        (("OLD", "long", 400, None, None), {"OLD": FALLING}),  # bought before a split
+        (("ENDS", "long", 100, 80, 9), {"ENDS": [100]}),  # its bars end before the selling day
+    ],
+)
+def test_a_second_position_without_fitting_bars_is_not_denied(
+    place: Path, second: tuple, bars: dict
+) -> None:
+    source = write(place, ("WIN", "long", 100, 110, 6), second)
+    text = exit_habits(source, api=Api({"WIN": FOUR_BARS["WIN"], **bars})).text
+    assert "On no day you sold did you keep a second position" not in text
+    assert "You did keep a second position on a day you sold" in text
+    assert "the shares of gains and losses taken cannot be compared" in text
+    assert "you took" not in text and "1987" not in text
+    assert "Winners:" in text  # the other parts are still shown
+
+
 def test_a_price_from_before_a_split_is_left_out_and_counted(place: Path) -> None:
     api = Api({"OLD": [25, 26, 27, 28, 29, 30], "WIN": FOUR_BARS["WIN"]})
     source = write(place, ("OLD", "long", 100, 110, 6), ("WIN", "long", 100, 110, 6))
