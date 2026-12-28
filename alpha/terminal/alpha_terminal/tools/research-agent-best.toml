@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "What the research agent found"
+what = "Shows the best few factors of the last research job by their earlier years, beside what so many tries give by luck."
+prompt = "What did the research agent find last night? Print agent.best() from alpha_terminal.research."
+call = "alpha_terminal.research.agent:best"

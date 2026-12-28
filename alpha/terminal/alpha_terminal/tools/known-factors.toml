@@ -1,0 +1,5 @@
+group = "Can I trust it?"
+name = "Is it just momentum?"
+what = "Splits a test's return into the market, its sector and momentum, and shows what is left."
+prompt = "Is my newest backtest just momentum? Print known_factors(run) from alpha_terminal.known_factors with its run number, and explain it in plain words."
+call = "alpha_terminal.known_factors:known_factors"

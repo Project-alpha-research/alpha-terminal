@@ -1,26 +1,37 @@
-"""The three pictures of a recorded run: its account beside holding, its falls, its calendar.
+"""The pictures of a recorded run's account: beside holding, its falls, its calendar.
 
 Why it is built this way: a picture and the sentences on it must show the same figure, so both read
-it from one `Drawn`, which takes each figure from tested code and from what the run stored. The
-drawing only places it. A figure that is not defined for the run raises `NoPicture` with the reason,
-so that the page can say it and still draw the others.
+it from one `Drawn`, and so do the pictures of its trades in `trade_pictures.py`. `Drawn` takes each
+figure from tested code and from what the run stored. The drawing only places it. A figure that is
+not defined for the run raises `NoPicture` with the reason, so that the page can say it and still
+draw the others.
 """
 
 from __future__ import annotations
 
 from calendar import month_abbr, month_name
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 
 import numpy as np
 import pandas as pd
+from numpy.lib.stride_tricks import sliding_window_view
 
+from alpha_terminal.anatomy import Excursion, excursions
+from alpha_terminal.engine.crises import Replay
+from alpha_terminal.engine.held import held_trades
 from alpha_terminal.engine.recorded import Recorded
+from alpha_terminal.engine.run_series import returns_by_bar, side_by_bar
+from alpha_terminal.notebook import Line
+from alpha_terminal.reports.known_falls import falls_inside, shades
 from alpha_terminal.reports.svg import (
+    BLUE,
     DARK,
     FONT,
+    GREY,
     HEIGHT,
+    RED,
     WIDTH,
     Axes,
     Note,
@@ -36,10 +47,11 @@ from alpha_terminal.reports.svg import (
 from alpha_terminal.text import cut, day
 from alpha_validation.metrics import DrawdownEpisode, drawdown_episodes
 
-BLUE, GREY, RED = "#2563eb", "#6b7280", "#b91c1c"
 SECONDS = 86400
 BESIDE, NOTES_AT = 452, 480  # the right edge of a picture with notes, and where the notes start
 ROWS = 18  # the years that fit under each other in 12 px
+WINDOW = 126  # bars of the rolling Sharpe, half a year of a stock
+FLAT = 1e-12  # a deviation up to this is what rounding leaves of returns that do not vary
 
 
 class NoPicture(ValueError):
@@ -72,13 +84,10 @@ class Drawn:
         if len(self.equity) < 2:
             raise NoPicture(f"Run {self.rec.run} has one bar, so there is nothing to draw.")
 
-    def need_percent(self) -> None:
+    def need_percent(self, so: str = "its falls and its months have no percentages") -> None:
         self.need_line()
         if self.gone is not None:
-            raise NoPicture(
-                f"The account was at 0 or below on {day(self.ts[self.gone])}, so its falls and "
-                "its months have no percentages."
-            )
+            raise NoPicture(f"The account was at 0 or below on {day(self.ts[self.gone])}, so {so}.")
 
     @cached_property
     def growth(self) -> np.ndarray:
@@ -115,6 +124,62 @@ class Drawn:
         ends = self.equity.iloc[1:].set_axis(when).groupby(level=0).last()
         return (ends / ends.shift(fill_value=self.equity.iloc[0]) - 1).to_dict()
 
+    @cached_property
+    def bar_ts(self) -> np.ndarray:
+        """The time of every bar of the market, also of those the script dropped."""
+        return self.rec.bars["ts"].to_numpy(dtype="int64")
+
+    @cached_property
+    def close(self) -> np.ndarray:
+        return self.rec.bars["close"].to_numpy(dtype="float64")
+
+    @cached_property
+    def held(self) -> tuple[list[dict], int]:
+        """The trades that held money, in the order they began, and how many held none."""
+        return held_trades(self.rec.result, self.rec.cost_pct / 100)
+
+    @property
+    def trades(self) -> list[dict]:
+        return self.held[0]
+
+    @cached_property
+    def excursions(self) -> list[Excursion]:
+        return excursions(self.trades, self.rec.bars)
+
+    @cached_property
+    def known_falls(self) -> list[Replay]:
+        return falls_inside(self.rec)
+
+    @cached_property
+    def rolling(self) -> pd.DataFrame:
+        """For each window of bars, by its last bar: its Sharpe a year, nan where the returns do not
+        vary, and the share of its bars in a trade."""
+        returns = returns_by_bar(self.rec)
+        if len(returns) < WINDOW + 1:
+            raise NoPicture(
+                f"The rolling Sharpe needs {WINDOW + 1} returns, and this run has {len(returns)}."
+            )
+        self.need_percent("it has no rolling Sharpe")
+        windows = sliding_window_view(returns.to_numpy(), WINDOW)
+        spread = windows.std(axis=1, ddof=1)
+        known = spread > FLAT
+        sharpe = np.full(len(windows), np.nan)
+        sharpe[known] = windows.mean(axis=1)[known] / spread[known] * np.sqrt(self.rec.per_year)
+        # A script can drop bars from its frame, and both columns need one value a bar.
+        side = side_by_bar(self.rec).reindex(self.ts).abs().to_numpy()[:-1]
+        share = sliding_window_view(side, WINDOW).mean(axis=1)
+        return pd.DataFrame({"sharpe": sharpe, "held": share}, index=returns.index[WINDOW - 1 :])
+
+
+@dataclass(frozen=True)
+class Picture:
+    """One picture of the page; `draw` makes it plain, or with its notes."""
+
+    heading: str
+    draw: Callable[[Drawn, bool], str]
+    about: Callable[[Drawn], list[str]] = lambda _run: []  # sentences above it
+    under: Callable[[Drawn], list[Line]] = lambda _run: []  # lines below it
+
 
 def money(value: float) -> str:
     return f"{value:,.0f}" if abs(value) >= 1000 else f"{value:,.2f}"
@@ -124,26 +189,27 @@ def signed(value: float) -> str:
     return f"{value:+z.1%}"
 
 
-def _days(count: float) -> str:
+def count_days(count: float) -> str:
     whole = round(count / SECONDS)
     return "1 day" if whole == 1 else f"{whole:,} days"
 
 
-def _plain_number(value: float) -> str:
+def plain_number(value: float) -> str:
     """An axis label with no more digits than its round step needs."""
     return f"{round(value, 10) + 0.0:,.10f}".rstrip("0").rstrip(".")
 
 
-def _finish(run: Drawn, title: str, body: list[str], notes: Sequence[Note] | None) -> str:
+def finish(run: Drawn, title: str, body: list[str], notes: Sequence[Note] | None) -> str:
     """The whole picture: the title with its market, the drawing, and the notes when asked for."""
     head = svg_text(8, 18, cut(f"{run.market}: {title}", 70), 'font-weight="bold"')
     beside = [] if notes is None else draw_notes(notes, NOTES_AT)
     return svg_document(WIDTH, HEIGHT, FONT, [head, *body, *beside], DARK)
 
 
-def _axes(run: Drawn, ticks: Sequence[float], noted: bool) -> Axes:
+def axes_of(across: Sequence[float], ticks: Sequence[float], noted: bool) -> Axes:
+    """The axes from the first to the last value of each side, with room for notes when noted."""
     right = BESIDE if noted else Axes.right
-    return Axes(run.ts[0], run.ts[-1], ticks[0], ticks[-1], right=right)
+    return Axes(across[0], across[-1], ticks[0], ticks[-1], right=right)
 
 
 def _account_notes(run: Drawn, axes: Axes) -> list[Note]:
@@ -173,7 +239,7 @@ def _account_notes(run: Drawn, axes: Axes) -> list[Note]:
     spans = [(ts[-1 if e.recovery_index is None else e.recovery_index], e) for e in every]
     end, longest = max(spans, key=lambda span: span[0] - ts[span[1].peak_index])
     until = "the last bar" if longest.recovery_index is None else day(end)
-    length = _days(end - ts[longest.peak_index])
+    length = count_days(end - ts[longest.peak_index])
     return [*notes, Note(f"The longest time below a peak was {length}, up to {until}.")]
 
 
@@ -184,23 +250,26 @@ def account_picture(run: Drawn, noted: bool) -> str:
     known = len(run.equity) if run.gone is None else run.gone + 1
     equity, held = run.equity.to_numpy()[:known], run.holding.to_numpy()
     ticks = round_ticks(min(equity.min(), held.min()), max(equity.max(), held.max()))
-    axes = _axes(run, ticks, noted)
+    axes = axes_of(run.ts, ticks, noted)
     body = [
-        *draw_axes(axes, ticks, _plain_number),
+        *shades(run.known_falls, run.bar_ts, axes),
+        *draw_axes(axes, ticks, plain_number),
         line(axes, run.ts, held, GREY),
         line(axes, run.ts[:known], equity, BLUE),
         svg_text(WIDTH - 100, 18, f"blue: run {run.rec.run}", f'text-anchor="end" fill="{BLUE}"'),
         svg_text(WIDTH - 12, 18, "grey: holding", f'text-anchor="end" fill="{GREY}"'),
     ]
-    return _finish(run, "the account", body, _account_notes(run, axes) if noted else None)
+    return finish(run, "the account", body, _account_notes(run, axes) if noted else None)
 
 
 def _falls_notes(run: Drawn, axes: Axes) -> list[Note]:
     ts, notes = run.ts, []
     for number, fall in enumerate(run.falls, start=1):
         low, back = ts[fall.trough_index], fall.recovery_index
-        down = _days(low - ts[fall.peak_index])
-        after = "not regained yet" if back is None else f"regained {_days(ts[back] - low)} later"
+        down = count_days(low - ts[fall.peak_index])
+        after = (
+            "not regained yet" if back is None else f"regained {count_days(ts[back] - low)} later"
+        )
         text = f"Fall {number}: {-fall.depth:.1%} in {down} to {day(low)}, {after}."
         notes.append(Note(text, (axes.x(low), axes.y(fall.depth))))
     notes.append(Note(f"Below a peak on {np.mean(run.below < 0):.0%} of the bars."))
@@ -215,14 +284,15 @@ def _falls_notes(run: Drawn, axes: Axes) -> list[Note]:
 def falls_picture(run: Drawn, noted: bool) -> str:
     """How far the account lay below its last peak."""
     ticks = round_ticks(float(run.below.min()), 0.0)
-    axes = _axes(run, ticks, noted)
+    axes = axes_of(run.ts, ticks, noted)
     body = [
-        *draw_axes(axes, ticks, lambda tick: f"{_plain_number(tick * 100)}%"),
+        *shades(run.known_falls, run.bar_ts, axes, under=True),
+        *draw_axes(axes, ticks, lambda tick: f"{plain_number(tick * 100)}%"),
         area(axes, run.ts, run.below, RED),
         line(axes, run.ts, run.below, RED),
     ]
     title = f"falls of run {run.rec.run} from its last peak"
-    return _finish(run, title, body, _falls_notes(run, axes) if noted else None)
+    return finish(run, title, body, _falls_notes(run, axes) if noted else None)
 
 
 def _month(key: tuple[int, int]) -> str:
@@ -288,4 +358,4 @@ def calendar_picture(run: Drawn, noted: bool) -> str:
             body.append(_cell(kind, value, largest[kind == "year"], (x, y, width, height)))
             at[key] = (x + width - 3, y + height / 2)
     title = f"months and years of run {run.rec.run}, percent"
-    return _finish(run, title, body, calendar_notes(run, at) if noted else None)
+    return finish(run, title, body, calendar_notes(run, at) if noted else None)
