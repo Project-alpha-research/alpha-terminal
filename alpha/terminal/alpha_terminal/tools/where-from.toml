@@ -1,0 +1,6 @@
+group = "Can I trust it?"
+name = "Where the return comes from"
+what = "Splits a test's return into the market's own move, calm and wild markets, the days it changed, and its years."
+prompt = "Where does the return of my newest backtest come from, and is it still there? Print where_from(run) from alpha_terminal.stress with its run number, and explain it in plain words."
+call = "alpha_terminal.stress:where_from"
+place = 725
