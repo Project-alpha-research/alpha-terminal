@@ -19,7 +19,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 
-import httpx
 import pandas as pd
 
 from alpha_terminal.engine import clean
@@ -278,7 +277,7 @@ def _lines_and_news(
     came: list[str] = []
     try:
         calendar = _calendar(api, last_day, after)
-    except (TerminalApiError, httpx.HTTPError, KeyError, TypeError, ValueError) as error:
+    except (TerminalApiError, KeyError, TypeError, ValueError) as error:
         ahead.append(f"Releases: the calendar cannot be read. {error_words(error)}")
     else:
         shown, left_out = _shown(calendar, now, after)

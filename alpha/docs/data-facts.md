@@ -84,6 +84,38 @@ of the catalogue on 2026-12-27:
   60 daily bars of each. An index and a volatility index have none.
 - The newest bar is still forming: its day, hour, week or month has not ended.
 
+## Trading days
+
+Checked on 2026-12-27: the fixed calendar (`alpha_terminal.research.us_calendar`) equals the days in
+the long files exactly, for all 29 names, for example SPY since 1993 (8,511 days) and AAPL since
+1990. LSE's bars of SPY from 27 December 2016 to 24 December 2026 miss no session and hold 17 thin
+extra bars on weekdays when the exchange was closed, such as Thanksgiving. A rule that counts bars
+is off by one there. A rule that uses the calendar marks the right day, but an entry or exit at the
+next bar can fall on the thin bar. The long files have no such bars.
+
+The days on which the exchange closed at short notice are listed in `CLOSED_ONCE` of
+`alpha/terminal/alpha_terminal/research/us_calendar.py`. A rule reads `planned_sessions()`, which
+does not know them.
+
+## Bars inside a day
+
+`day_sessions("SPY", "30m")` (`alpha_terminal.intraday.report`) shows a market's New York sessions,
+and `load_intraday` (`alpha_terminal.intraday.load`) reads and keeps the bars.
+
+- LSE's stock bars run from 04:00 to 20:00 New York time. The session is 09:30 to 16:00, or to
+  13:00 on a short day. The days and hours come from a rule (`intraday/hours.py`) that agreed with
+  the daily bars of SPY on every day from 2016 to November 2026.
+- One-hour bars begin on the full hour, so the bar of 09:00 mixes half an hour before the open with
+  half an hour after it. It is left out: with `1h` a session begins at 10:00. `30m` is exact and is
+  the default.
+- One-hour bars were seen back to December 2016 for SPY and AAPL and to August 2017 for BTC/USD, and
+  30m bars of SPY back to December 2016. How far back 5m and 15m go was never measured: each call
+  prints the first bar it got.
+- A first read goes back 10 years for 30m and 1h, 5 for 15m and 2 for 5m, at most 40 calls a minute.
+  The next one reads the newest days only. When they do not agree with the kept bars, a split moved
+  the old prices, and all of it is read again.
+- The bar that is still forming is left out.
+
 ## Long history on the owner's Mac
 
 These bars come from files on the owner's Mac, not from LSE. `import_long("SPY")` puts them into My

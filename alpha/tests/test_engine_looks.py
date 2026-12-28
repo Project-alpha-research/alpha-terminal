@@ -179,7 +179,10 @@ def test_a_silent_terminal_holds_the_end_of_a_script_for_at_most_15_seconds() ->
     done = child(TWO_LOOKS, url="http://127.0.0.1:9")
     held = time.time() - float(done.stdout)
     assert 5 < held <= 15
-    assert "does not answer" in done.stderr
+    assert (
+        "The terminal is running but did not answer /api/data/import in time. "
+        "Try again in a minute." in done.stderr
+    )
 
 
 def panel() -> SimpleNamespace:

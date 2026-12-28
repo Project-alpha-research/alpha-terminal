@@ -18,3 +18,17 @@ year = 2002
 title = "The Halloween indicator, 'Sell in May and go away': another puzzle"
 venue = "American Economic Review 92(5)"
 url = "https://doi.org/10.1257/000282802762024683"
+
+[run]
+family = "calendar"
+rule = "Hold from the open of the first session of November to the open of the first session of May, else cash."
+differs = "This is our version. The paper compares monthly returns of 37 countries; ours holds one fund for the half year."
+run_with = "sweep"
+data_held = "partly"
+data_note = "One episode a year: about 33 on SPY in the long files, 10 in LSE's bars. Sessions come from a fixed calendar of the US exchanges, not from later bars. LSE holds a thin bar on about two closed days a year; the long files do not."
+markets = ["SPY", "EFA"]
+code = '''
+from alpha_terminal.ideas.steps import in_out
+from alpha_terminal.research.us_calendar import next_session
+trades = in_out(next_session(df).month.isin([11, 12, 1, 2, 3, 4]))
+'''

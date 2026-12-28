@@ -108,7 +108,7 @@ class Fake:
         return self.now
 
 
-def run(fake: Fake, symbols: list[str] | None, script: str = "x", **kwargs) -> dict:
+def run(fake: Fake, symbols: str | list[str] | None, script: str = "x", **kwargs) -> dict:
     kwargs.setdefault("pacer", Counter(fake.log))
     return sweep(script, symbols, api=fake, clock=fake.clock, **kwargs)
 
@@ -214,6 +214,13 @@ def test_one_market_posts_the_pinned_script_to_the_backtest_route() -> None:
     assert body["options"]["commission_pct"] == 0
 
 
+def test_one_market_may_be_a_plain_text() -> None:
+    fake = Fake()
+    result = run(fake, "COST")
+    assert [body["symbol"] for _, body, _ in fake.calls] == ["COST"]
+    assert (result["summary"]["markets"], result["left"]) == (1, [])
+
+
 def test_a_market_the_terminal_refuses_gets_a_row_and_the_others_go_on() -> None:
     fake = Fake({"B": TerminalApiError("candles failed", 502)})
     result = run(fake, ["A", "B", "C"])
@@ -268,6 +275,19 @@ def test_a_terminal_that_does_not_answer_stops_the_sweep() -> None:
     assert result["left"] == ["B", "C", "D", "E"]
     assert "Stopped at B: does not answer" in result["text"]
     assert "4 of 5 markets are left" in result["text"]
+
+
+def test_a_connection_that_breaks_at_the_third_market_keeps_the_two_finished_rows() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if json.loads(request.content)["symbol"] == "C":
+            raise httpx.RemoteProtocolError("Server disconnected", request=request)
+        return httpx.Response(200, json=answer())
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://127.0.0.1")
+    result = sweep("x", list("ABCD"), api=TerminalApi(client=client), pacer=Counter([]))
+    assert [r["symbol"] for r in result["rows"]] == ["A", "B"]
+    assert result["left"] == ["C", "D"]
+    assert "Stopped at C: ALPHA Terminal stopped answering during POST" in result["text"]
 
 
 # --- the text --------------------------------------------------------------------------------

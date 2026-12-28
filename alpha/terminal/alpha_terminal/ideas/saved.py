@@ -17,8 +17,6 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
-import httpx
-
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.run_store import RunStoreError, load_script
 from alpha_terminal.files import locked, write_whole
@@ -29,7 +27,7 @@ from alpha_terminal.reports.ideas import KINDS, idea_of
 from alpha_terminal.reports.page import MAX_TABLE_RUNS, saved_document
 from alpha_terminal.reports.setup_page import setup_document
 from alpha_terminal.reports.words import error_line, kind_words, market_parts
-from alpha_terminal.reports.write import ReportError, write_saved_page
+from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import fit, table
 
@@ -37,7 +35,7 @@ SETUP_LAB = "setup_lab"
 # What a reader of the file may count on; a file without them is damaged.
 FIELDS = ("id", "name", "why", "run", "kind", "symbol", "timeframe", "saved_at")
 # What can keep a page from being written after its idea or its card is stored.
-PAGE_ERRORS = (ReportError, TerminalApiError, RecordsError, httpx.HTTPError, OSError)
+PAGE_ERRORS = (ReportError, TerminalApiError, RecordsError, OSError)
 
 
 class SavedIdeaError(RuntimeError):
@@ -167,12 +165,8 @@ def _write(
 ) -> str:
     """Write the page and say where it is; raises one of `PAGE_ERRORS`."""
     blocks = _page(idea, row, rows, about)
-    client = api or TerminalApi()
-    try:
-        receipt = write_saved_page(client, idea["id"], idea["name"], blocks)
-    finally:
-        if api is None:
-            client.close()
+    # The key is the idea's own id, so no two saved ideas share a page.
+    receipt = write_named_page(idea["id"], idea["name"], blocks, api)
     return f"Open Workspace, Notebook, {receipt.name}."
 
 
@@ -185,7 +179,7 @@ def _page_again(idea: Mapping, rows: Sequence[Mapping], api: TerminalApi | None)
     try:
         return _write(idea, row, rows, about, api)
     except PAGE_ERRORS as error:
-        silent = isinstance(error, TerminalApiError) and error.status is None
+        silent = isinstance(error, TerminalApiError) and error.status is None and not error.slow
         # Its own sentence says to run the command again, and the same card again writes nothing.
         reason = "ALPHA Terminal does not answer." if silent else str(error)
         return (

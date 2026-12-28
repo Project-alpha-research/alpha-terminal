@@ -19,6 +19,8 @@ READING_LABELS: dict[str, str] = {
     "alphaCostPct": "Cost per side, percent of traded value",
     "alphaCostFrom": "Where the cost came from",
     "alphaCostTotal": "Total cost paid",
+    "alphaDividends": "Dividends received less paid",
+    "alphaCashInterest": "Interest on idle cash",
     "alphaBarsPerYear": "Bars in a year, as measured",
     "alphaSharpeBasis": "How the bars in a year were measured",
     "alphaTrialCount": "Tests counted for the luck adjustment",
