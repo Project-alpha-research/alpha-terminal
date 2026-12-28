@@ -11,7 +11,7 @@ from __future__ import annotations
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -162,6 +162,69 @@ def f10() -> Callable[..., pd.DataFrame]:
         return frame
 
     return build
+
+
+class GrowingMarket:
+    """The `lse` provider for `f10`'s kind of bars, 40 of them; bar `today` is the newest one."""
+
+    name = "lse"
+
+    def __init__(self) -> None:
+        opened = 100.0 + np.arange(40)
+        self.bars = pd.DataFrame(
+            {
+                "ts": 1577836800 + np.arange(40) * 86400,
+                "open": opened,
+                "high": opened + 2,
+                "low": opened - 2,
+                "close": opened + 1,
+                "volume": 1000.0,
+            }
+        )
+        self.today = 9
+
+    def plain_bars(self, count: int) -> pd.DataFrame:
+        return self.bars.iloc[:count].reset_index(drop=True)
+
+    def configured(self) -> bool:
+        return True
+
+    def candles(self, symbol: str, timeframe: str, **kwargs: object) -> pd.DataFrame:
+        return self.plain_bars(self.today + 1)
+
+
+@pytest.fixture
+def growing_market() -> GrowingMarket:
+    return GrowingMarket()
+
+
+@pytest.fixture
+def by_hand() -> Callable[..., None]:
+    """Writes the follow journal of an idea, or of a challenger with `beside`, line by line."""
+    from alpha_terminal.follow.book import journal
+
+    def by_hand(
+        returns,
+        *,
+        name: str = "Always in",
+        key: str = "saved-1",
+        pct: float = 0.0,
+        start: int = 0,
+        **more,
+    ) -> None:
+        """A follow whose days have these returns, each with a long position."""
+        first = date(2026, 1, 1) + timedelta(days=start)
+        own = {"follow": key, **({"beside": more["beside"]} if "beside" in more else {})}
+        plan = {"type": "start", "idea": key, "name": name, "run": 1, "symbol": "BTC/USD", **own}
+        stored = {"result_sha256": "0" * 64, "bars_sha256": "0" * 64, "script": "", "hold": None}
+        options = {"commission_pct": pct}
+        lines = [{**plan, **stored, "kind": "run", "options": options, "start": f"{first}", **more}]
+        for number, value in enumerate(returns, start=1):
+            seen = {"day": f"{first + timedelta(days=number)}", "position": "long"}
+            lines.append({"type": "day", **own, **seen, "return": float(value)})
+        journal().add(lambda _rows: lines)
+
+    return by_hand
 
 
 @pytest.fixture
