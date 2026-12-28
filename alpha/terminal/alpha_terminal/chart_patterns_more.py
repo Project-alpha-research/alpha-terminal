@@ -8,7 +8,6 @@ one in its direction, with one column for each direction. The carried functions 
 are, but three of them answer for the whole series they are given, so an earlier answer can change
 when bars are added: head and shoulders, harmonics and wedges. Each of those is called here in a
 way that gives, at each bar, the answer known at that bar's close; the function says how.
-Support and resistance alone is worked out here, for speed; `_gathering_prices` says why.
 """
 
 from __future__ import annotations
@@ -19,13 +18,11 @@ from dataclasses import replace
 import numpy as np
 import pandas as pd
 from lse_terminal.contracts import indicator
-from scipy.signal import find_peaks
 
 from alpha_core import DataError
 from alpha_patterns import (
     OHLCV,
     DCExtreme,
-    FloatArray,
     HSConfig,
     HSEvent,
     TripleTapConfig,
@@ -41,10 +38,10 @@ from alpha_patterns import (
     hawkes_process,
     log_atr,
     permutation_entropy,
+    support_resistance_levels,
     vsa_indicator,
     wedge_lines,
 )
-from alpha_patterns._kde import weighted_gaussian_kde
 from alpha_terminal.chart_bars import draw_levels, empty, need_volume, read_bars
 
 HOLD = 60
@@ -253,28 +250,6 @@ def alpha_triple_tap(
     return draw_levels(df, columns, events, HOLD)
 
 
-def _gathering_prices(
-    bars: OHLCV, lookback: int, atr_mult: float
-) -> Iterator[tuple[int, FloatArray]]:
-    """`(bar, levels)` as `alpha_patterns.support_resistance_levels` gives them, in half the time.
-
-    The carried package may use numpy only, so it walks each density in Python to find its peaks.
-    That is too slow for a chart: SciPy's compiled search finds the same ones. A test compares both.
-    """
-    log_close, atr = np.log(bars.close), log_atr(bars, lookback)
-    weights = 0.01 + np.arange(lookback) * (0.99 / lookback)  # the newest close counts most
-    for i in range(lookback, len(bars)):
-        window = log_close[i - lookback + 1 : i + 1]
-        low, high = window.min(), window.max()
-        if high <= low:
-            raise DataError("the window is flat")
-        grid = np.arange(low, high, (high - low) / 200)
-        density = weighted_gaussian_kde(
-            window, grid, bandwidth_factor=atr[i] * atr_mult, weights=weights
-        )
-        yield i, np.exp(grid[find_peaks(density, prominence=density.max() * 0.25)[0]])
-
-
 @indicator(
     "alpha_support_resistance",
     title="ALPHA Support and Resistance (newest 1,500 bars)",
@@ -296,7 +271,7 @@ def alpha_support_resistance(
     start = max(0, len(bars) - NEWEST - lookback)
     newest = bars.slice(start, len(bars))
     try:
-        found = list(_gathering_prices(newest, lookback, atr_mult))
+        found = support_resistance_levels(newest, lookback=lookback, atr_mult=atr_mult)
     except DataError as error:
         # The bars are valid by now: what is left is a window of equal closes.
         raise ValueError(
@@ -305,7 +280,9 @@ def alpha_support_resistance(
         ) from error
     out = empty(df, columns)
     support, resistance = (out[column].to_numpy(copy=True) for column in columns)
-    for i, levels in found:
+    for i, levels in enumerate(found):
+        if levels is None:
+            continue
         close = newest.close[i]
         support[start + i] = max(levels[levels <= close], default=np.nan)
         resistance[start + i] = min(levels[levels > close], default=np.nan)

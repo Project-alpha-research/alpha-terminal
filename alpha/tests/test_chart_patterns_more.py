@@ -12,7 +12,6 @@ import alpha_terminal.chart_patterns  # noqa: F401  (registers the indicators, t
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.chart_bars import read_bars
 from fastapi.testclient import TestClient
 from lse_terminal.contracts import compute
 from lse_terminal.engine.server import create_app
@@ -23,7 +22,6 @@ from alpha_patterns import (
     inject_head_shoulders,
     inject_triple_tap,
     inject_wedge,
-    support_resistance_levels,
 )
 
 NAN = np.nan
@@ -210,18 +208,6 @@ def test_support_and_resistance_are_the_prices_where_closes_gather():
     between = out[closes == 105.0].iloc[4:]
     np.testing.assert_allclose(between["support"], 100.0, atol=0.2)
     np.testing.assert_allclose(between["resistance"], 110.0, atol=0.2)
-
-
-@pytest.mark.parametrize(("lookback", "atr_mult"), [(10, 0.1), (40, 0.5), (120, 3.0)])
-def test_support_and_resistance_equal_the_carried_levels(lookback, atr_mult):
-    bars = walk(700)
-    out = compute("alpha_support_resistance", bars, lookback=lookback, atr_mult=atr_mult)
-    carried = support_resistance_levels(read_bars(bars, ""), lookback=lookback, atr_mult=atr_mult)
-    close = bars["close"].to_numpy()
-    for i in range(lookback, len(bars)):
-        below, above = carried[i][carried[i] <= close[i]], carried[i][carried[i] > close[i]]
-        expected = [max(below, default=NAN), min(above, default=NAN)]
-        np.testing.assert_allclose(out.iloc[i], expected, rtol=1e-12)
 
 
 def test_closes_that_do_not_move_are_one_plain_sentence():
