@@ -24,7 +24,7 @@ import pandas as pd
 from lse_terminal.backtest.contract import BacktestError
 
 from alpha_terminal.engine.clean import dividend_note
-from alpha_terminal.ideas import episodes
+from alpha_terminal.ideas import episodes, outside
 from alpha_terminal.ideas.library import DATA_NOTE, LibraryError, Record, Run, find_record
 from alpha_terminal.ideas.run_table import Table, lookahead_lines, names_of, table_text
 from alpha_terminal.ideas.run_text import Answer, whole_text
@@ -34,9 +34,11 @@ from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_history import load_long
 from alpha_terminal.long_test import long_test
 from alpha_terminal.owner_code import RULE_ERRORS
-from alpha_terminal.research.bars_store import BarsStoreError
+from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
+from alpha_terminal.research.coins import load_coin
 from alpha_terminal.research.panel_test import PanelTestError, panel_test
 from alpha_terminal.setup_lab import SetupLabError, load_bars, setup_lab, setup_many
+from alpha_terminal.setup_lab.many_report import WIDE
 from alpha_terminal.setup_lab.report import costs_line
 from alpha_terminal.sweep import sweep
 from alpha_terminal.terminal_api import TerminalApiError
@@ -91,6 +93,12 @@ def _setup(run: Run, bars: pd.DataFrame, symbol: str, version, horizons: Sequenc
     return setup_lab(bars, _rule(run, version), symbol=symbol, warmup=run.warmup, **more)
 
 
+def _under(run: Run, looks: Sequence[tuple[str, pd.DataFrame, Mapping]]) -> list[str]:
+    """What stands under a setup: `looks` holds the name, the bars and the data of each run."""
+    reach = outside.sentences(run.code, [(bars, data) for _, bars, data in looks])
+    return [*reach, *episodes.of_setup(run, looks)]
+
+
 # --- the long files --------------------------------------------------------------------------
 
 
@@ -139,7 +147,8 @@ def _make_runs(
             result = _setup(run, frame, symbol, version, horizons)
         except RULE_ERRORS as error:
             # One version that fails must not hide the runs that are already in the ledger.
-            kind = "" if isinstance(error, SetupLabError) else f"{type(error).__name__}: "
+            plain = isinstance(error, SetupLabError | LocalDataError)
+            kind = "" if plain else f"{type(error).__name__}: "
             reason = cut(f"{kind}{error}", REASON)
             made.failed.setdefault(reason, []).append((symbol, version))
             continue
@@ -181,7 +190,7 @@ def _run_table(
         *trouble,
     ]
     looks = [(names_of([(m, v)]), made.bars[m], data) for m, v, data in made.done]
-    under += episodes.of_setup(run, looks)
+    under += _under(run, looks)
     return Answer(table_text(made), [data["run_id"] for *_, data in made.done], under)
 
 
@@ -204,7 +213,7 @@ def _run_setup(record: Record, run: Run, asked: Asked) -> Answer | str:
     horizons = None if run.horizon is None else [run.horizon]
     market, bars = markets[0], load(markets[0])
     result = _setup(run, bars, market, asked.version, horizons)
-    under = episodes.of_setup(run, [(market, bars, result.data)])
+    under = _under(run, [(market, bars, result.data)])
     return Answer(result.text, [result.data["run_id"]], under)
 
 
@@ -222,7 +231,9 @@ def _run_group(record: Record, run: Run, asked: Asked) -> Answer | str:
         return result.text
     names = names_of([(market, None) for market in asked.markets])
     unused = f"group= reads all its markets, so {names} had no effect.\n" if names else ""
-    return Answer(unused + result.text, [result.data["run_id"]])
+    load = load_coin if asked.group.strip().lower() == WIDE else stored_bars
+    under = outside.in_group(run.code, result.data, load)
+    return Answer(unused + result.text, [result.data["run_id"]], under)
 
 
 def _run_panel(record: Record, run: Run, asked: Asked) -> Answer:
