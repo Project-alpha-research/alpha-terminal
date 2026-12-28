@@ -15,7 +15,6 @@ import ast
 import io
 import math
 import re
-import textwrap
 import tokenize
 from collections.abc import Mapping, Sequence
 
@@ -29,6 +28,7 @@ from alpha_terminal.follow.show import FEW_DAYS
 from alpha_terminal.ideas.card import LABELS
 from alpha_terminal.ideas.records import RecordsError, key_of
 from alpha_terminal.ideas.saved import PAGE_ERRORS, SavedIdeaError
+from alpha_terminal.ideas.story_print import story_blocks, way_of_the_data, write_print_page
 from alpha_terminal.ideas.story_records import (
     NAME_CHARS,
     Code,
@@ -48,7 +48,6 @@ from alpha_terminal.ideas.story_records import (
     steps,
 )
 from alpha_terminal.journal import JournalError
-from alpha_terminal.notebook import Line, layout
 from alpha_terminal.reports.setup_page import results_lines
 from alpha_terminal.reports.words import (
     READING_LABELS,
@@ -60,11 +59,10 @@ from alpha_terminal.reports.words import (
 from alpha_terminal.reports.write import write_changed_page
 from alpha_terminal.setup_lab.report import percent
 from alpha_terminal.terminal_api import TerminalApi
-from alpha_terminal.text import cut, day, table
+from alpha_terminal.text import cut, day
 
 __all__ = ["Code", "Part", "Table", "idea_story", "story_parts"]
 
-WRAP = 100  # characters in a line of the page
 QUOTED_LINES = 10  # of the script's own words
 DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 NO_CARD = "No card was written."
@@ -338,26 +336,10 @@ def story_parts(name: str) -> list[Part]:
 # --- the page ------------------------------------------------------------------------------------
 
 
-def _lines(item: Item) -> Line:
-    if isinstance(item, Table):
-        return Line(table(item.rows), mono=True)
-    if isinstance(item, Code):
-        return Line(item.text.strip("\n"), 13, mono=True)
-    return Line(textwrap.fill(item, WRAP))
-
-
-def story_blocks(title: str, parts: Sequence[Part]) -> list[dict]:
-    """The Notebook page of the story."""
-    lines = [Line(title, 28, bold=True)]
-    for part in parts:
-        lines += [Line(part.heading, 18, bold=True), *map(_lines, part.items)]
-    return layout(lines)[0]
-
-
-def _write(key: str, title: str, parts: Sequence[Part], api: TerminalApi | None) -> str:
+def _write(key: str, title: str, blocks: list[dict], api: TerminalApi | None) -> str:
     client = api or TerminalApi()
     try:
-        receipt = write_changed_page(client, f"story-{key}", title, story_blocks(title, parts))
+        receipt = write_changed_page(client, f"story-{key}", title, blocks)
     except PAGE_ERRORS as error:
         return f"The page was not written. {str(error)[:300]}"
     finally:
@@ -394,4 +376,6 @@ def idea_story(name: str, *, api: TerminalApi | None = None) -> str:
     except PROBLEMS as problem:
         return str(problem)
     title = f"Story: {cut(records.title, NAME_CHARS)}"
-    return _answer(records, _write(key_of(str(name)), title, parts, api))
+    drawing = way_of_the_data(records)
+    place = _write(key_of(str(name)), title, story_blocks(title, parts, drawing), api)
+    return "\n".join([_answer(records, place), write_print_page(str(name), title, parts, drawing)])

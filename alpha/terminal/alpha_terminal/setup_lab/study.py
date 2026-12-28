@@ -155,7 +155,8 @@ def horizon_figures(
         share_gain=float((own > 0).mean()),
         random_mean=float(random_means.mean()),
         diff=float(own.mean() - random_means.mean()),
-        range=(float(low), float(high)),
+        # Every draw from one match is that match, so its range would have no width.
+        range=None if n == 1 else (float(low), float(high)),
     )
     return row
 

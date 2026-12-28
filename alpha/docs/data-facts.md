@@ -119,7 +119,7 @@ and `load_intraday` (`alpha_terminal.intraday.load`) reads and keeps the bars.
 ## Long history on the owner's Mac
 
 These bars come from files on the owner's Mac, not from LSE. `import_long("SPY")` puts them into My
-Data as `SPY_LONG`.
+Data as `SPY_LONG`, and `load_bars("SPY_LONG")` then reads the whole file there.
 
 - 29 names: AAPL AMZN DIA EEM EFA GLD GOOGL HYG IEF IWM JNJ JPM LQD META MSFT NVDA QQQ SLV SPY TLT
   USO XLE XLF XLI XLK XLP XLU XLV XOM.

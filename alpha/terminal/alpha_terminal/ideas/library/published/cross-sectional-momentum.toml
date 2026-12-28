@@ -18,3 +18,19 @@ year = 1993
 title = "Returns to buying winners and selling losers: implications for stock market efficiency"
 venue = "Journal of Finance 48(1)"
 url = "https://doi.org/10.1111/j.1540-6261.1993.tb04702.x"
+
+[run]
+family = "ranking"
+rule = "The return from the close of month t-13 to the close of month t-2, which is eleven monthly returns, for holding in month t."
+differs = "Instead of at each month's end, our version ranks every 21 bars, holds the best third equally, and never sells short. The paper tries 3 to 12 months; leaving out the newest month became the usual form later."
+run_with = "panel_test"
+data_held = "yes"
+data_note = "Stocks that exist today only: names that failed are missing."
+markets = []
+horizon = 21
+code = '''
+from alpha_terminal.ideas.ranks import past_return
+
+def factor(p):
+    return past_return(p, 12, 2)
+'''
