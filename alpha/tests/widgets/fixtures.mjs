@@ -95,6 +95,13 @@ export const answers = {
     fields: [{ name: 'time', type: 'date' }, { name: 'all', type: 'number' },
       { name: 'stock', type: 'number' }, { name: 'crypto', type: 'number' }],
   },
+  // The breadth of the library's stocks (the breadth widget): shares in percent, and their places.
+  '/api/data/alpha_breadth/rows': tableOf([
+    { time: '2026-12-03', above_50: 58.4, above_200: 61, new_highs: 4, new_lows: 10, highs_less_lows: -2,
+      counted_50: 300, counted_200: 290, counted_252: 280, above_50_place: 70.2, above_200_place: 55, highs_less_lows_place: 30 },
+    { time: '2026-12-04', above_50: 62.4, above_200: null, new_highs: 12, new_lows: 3, highs_less_lows: 3.2,
+      counted_50: 300, counted_200: 19, counted_252: 280, above_50_place: 72.3, above_200_place: null, highs_less_lows_place: 80.6 },
+  ]),
   // The momentum tables (the momentum widget). One crypto market is too few to rank: null.
   '/api/data/alpha_mom_rank/rows': tableOf([
     { time: '2026-12-03', aapl: 100, msft: 0, btc_usd: null },
@@ -115,6 +122,13 @@ export const answers = {
   ]),
   '/api/data/alpha_vol_state/rows': tableOf([
     { time: '2026-12-04', aapl: 4, msft: 2, btc_usd: 1 },
+  ]),
+  // The unusual tables (the unusual widget): one row, each market on its own last bar.
+  '/api/data/alpha_unusual_pct/rows': tableOf([
+    { time: '2026-12-04', aapl: 88, msft: 40, btc_usd: null },
+  ]),
+  '/api/data/alpha_unusual_like/rows': tableOf([
+    { time: '2026-12-04', aapl: 0.81, msft: 0.93, btc_usd: null },
   ]),
   // The things table (the things widget): one code per market, and the scan's data check.
   '/api/data/alpha_things/rows': tableOf([

@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Market breadth"
+what = "Counts how many stocks of the bars library stand above their averages or at a new high or low, each with its place in its own past."
+prompt = "Is this rally broad? Print is_it_broad() from alpha_terminal.home.breadth and explain the figures in plain words."
+call = "alpha_terminal.home.breadth:is_it_broad"
+place = 35

@@ -8,23 +8,25 @@ Systems for Favorable Games"). It takes the average of the past as certain, and 
 few trades is not. So the same size is worked out once more with every trade moved down by the same
 amount, until their mean is the low end of its 95% range.
 
-Why it is built this way: everything comes from the stored result, so nothing is rerun. A trade's
-profit is after commission and in percent of the money in that trade; a size s is the value of the
-position over the account, so the account changes by s times that profit. The trades are taken one
-after the other in their order. This describes sizes and picks none, so a look adds no try. It
-reads closed trades only and gives no signal, so it cannot look ahead.
+Why it is built this way: everything comes from the stored result and bars, so the script is not
+rerun. A trade's profit is after commission and in percent of the money in that trade; a size s is
+the value of the position over the account, so the account changes by s times that profit. The
+trades are taken one after the other in their order. That hides a fall inside a trade, so one line
+gives the worst fall of the run day by day. This describes sizes and picks none, so a look adds no
+try. It reads closed trades only and gives no signal, so it cannot look ahead.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 from scipy.optimize import brentq
 
 from alpha_core import DataError
 from alpha_terminal.engine.checks import SHARPE_INTERVAL_MAX_BARS
+from alpha_terminal.engine.held import empty_line, held_trades, still_open
 from alpha_terminal.engine.recorded import (
     SURVIVORS,
     RecordedError,
@@ -32,6 +34,7 @@ from alpha_terminal.engine.recorded import (
     record_look,
     sizes_used,
     warnings_of,
+    with_interest,
 )
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.reports.words import market_parts
@@ -41,7 +44,6 @@ from alpha_validation.bootstrap import block_bootstrap_ci
 KINDS = ("run", "montecarlo", "walkforward")  # the kinds that store their trades
 FEWEST = 3
 SEED = 20261227
-NOTHING = 1e-9  # of the capital: what rounding leaves when all of it is in use
 NAMES = {
     "used": "used in this run",
     "full": "full (fastest growth)",
@@ -84,15 +86,21 @@ def growth_optimal(ret: np.ndarray) -> float:
     return float(brentq(slope, 0.0, upper, xtol=1e-14, rtol=1e-14))
 
 
+def _path(changes: np.ndarray) -> tuple[float, float]:
+    """Where an account of 1.00 ends after these changes in turn, and its worst fall in percent."""
+    # An account that is gone stays gone: it cannot turn positive again with the next change.
+    account = np.cumprod(np.r_[1.0, np.maximum(0.0, 1 + changes)])
+    fall = 1 - account / np.maximum.accumulate(account)
+    return float(account[-1]), float(fall.max()) * 100
+
+
 def outcome(ret: np.ndarray, size: float) -> dict:
     """The account from 1.00 over the trades in their order, always holding `size` of it."""
-    # An account that is gone stays gone: it cannot turn positive again with the next trade.
-    account = np.cumprod(np.r_[1.0, np.maximum(0.0, 1 + size * ret)])
-    fall = 1 - account / np.maximum.accumulate(account)
+    final, fall = _path(size * ret)
     return {
         "size": size,
-        "final": float(account[-1]),
-        "worst_fall_pct": float(fall.max()) * 100,
+        "final": final,
+        "worst_fall_pct": fall,
         "worst_trade_pct": max(0.0, -float(ret.min())) * size * 100,
     }
 
@@ -111,62 +119,8 @@ def _mean_range(ret: np.ndarray) -> tuple[float, float] | None:
     return ends if all(map(math.isfinite, ends)) else None
 
 
-def _still_open(trades: Sequence[Mapping]) -> Iterator[list[Mapping]]:
-    """For each trade, in the order of their entries, the earlier ones that are still open then.
-
-    On one bar the engine first closes the trades of earlier bars, so of the trades that end there
-    only one that also started there is still open.
-    """
-    still: list[Mapping] = []
-    for trade in trades:
-        opened = trade["entry_ts"]
-        still = [t for t in still if t["exit_ts"] > opened or t["entry_ts"] == opened]
-        yield still
-        still.append(trade)
-
-
 def _during(trades: Sequence[Mapping]) -> list[bool]:
-    return [bool(still) for still in _still_open(trades)]
-
-
-def _money_in(trade: Mapping) -> float | None:
-    """The money in a trade; None when its profit is exactly 0, for then the result cannot tell."""
-    return trade["pnl"] * 100 / trade["pnl_pct"] if trade["pnl"] and trade["pnl_pct"] else None
-
-
-def _all_in_use(still: Sequence[Mapping], equity: float, side_rate: float) -> bool:
-    """Whether the known money in the open trades adds up to the closed equity.
-
-    The entry costs of the open trades are paid and not yet in the closed equity, so the money may
-    be short of it by that much. More money than equity comes from quantities that the script set,
-    and those do not run out, so it does not show that a trade held nothing.
-    """
-    money = sum(_money_in(trade) or 0.0 for trade in still)
-    return money * (1 + side_rate) >= equity * (1 - NOTHING) and money <= equity * (1 + NOTHING)
-
-
-def _held(result: Mapping, side_rate: float) -> tuple[list[dict], int]:
-    """The closed trades that held money, and the number of those that held none.
-
-    While one trade uses the whole account, the engine books a second one with nothing, or with the
-    billionth of a cent that rounding leaves. Counted as a trade it would move the mean, its range
-    and the size that the run used. A trade that broke even also has a profit of 0, so a profit of
-    0 is left out only where the account was fully in use.
-    """
-    closed = [trade for trade in result["trades"] if trade["pnl_pct"] is not None]
-    closed.sort(key=lambda trade: (trade["entry_ts"], trade["exit_ts"]))
-    held, booked = [], float(result["capital"])
-    for trade, still in zip(closed, _still_open(closed), strict=True):
-        money = _money_in(trade)
-        if money is None:
-            equity = booked - sum(t["pnl"] for t in still)
-            empty = bool(still) and _all_in_use(still, equity, side_rate)
-        else:
-            empty = bool(still) and money <= NOTHING * result["capital"]
-        if not empty:
-            held.append(trade)
-        booked += trade["pnl"]
-    return held, len(closed) - len(held)
+    return [bool(still) for still in still_open(trades)]
 
 
 def _load(run: int) -> tuple[dict, dict]:
@@ -175,7 +129,7 @@ def _load(run: int) -> tuple[dict, dict]:
         raise RecordedError(f"Run {run} keeps no trades. Use the number of a backtest.")
     if "error" in (row.get("labels") or []):
         raise RecordedError(f"Run {run} ended with an error, so it has no trades to read.")
-    return row, load_result(row.get("result_sha256") or "")
+    return row, with_interest(row, load_result(row.get("result_sha256") or ""))
 
 
 def _head(row: Mapping) -> list[str]:
@@ -194,11 +148,6 @@ def _mean_line(ret: np.ndarray, ends: tuple[float, float] | None) -> str:
     return f"{mean}, 95% range {ends[0]:+.2%} to {ends[1]:+.2%}."
 
 
-def _empty_line(empty: int) -> str:
-    count = "1 more trade" if empty == 1 else f"{empty} more trades"
-    return f"{count} started while all the money was in use and held none, so not counted here."
-
-
 def _rows(ret: np.ndarray, used: float, low: float | None) -> list[dict]:
     full = growth_optimal(ret)
     sizes = {"used": used, "full": full, "half": full / 2, "quarter": full / 4}
@@ -215,7 +164,9 @@ def _amount(value: float) -> str:
 
 
 def _table(rows: Sequence[Mapping]) -> str:
-    cells = [["", "size", "account from 1.00", "worst fall", "loss on the worst trade"]]
+    cells = [
+        ["", "size", "account from 1.00", "worst fall, trade to trade", "loss on the worst trade"]
+    ]
     cells += [
         [
             NAMES[row["name"]],
@@ -236,7 +187,7 @@ def bet_size(run: int) -> Reading:
     except (RecordedError, RunStoreError) as error:
         return Reading(str(error), {})
     side_rate = ((row.get("costs") or {}).get("pct") or 0.0) / 100
-    trades, empty = _held(result, side_rate)
+    trades, empty = held_trades(result, side_rate)
     if len(trades) < FEWEST:
         made = "no trades" if not trades else f"only {len(trades)} closed"
         return Reading(f"Run {run} made {made}, and a size needs at least {FEWEST} trades.", {})
@@ -244,9 +195,10 @@ def bet_size(run: int) -> Reading:
     ends = _mean_range(ret)
     data: dict = {"trades": len(ret), "returns": ret.tolist(), "mean_pct": float(ret.mean()) * 100}
     data["empty"] = empty
+    data["day_by_day_fall_pct"] = _path(np.array(result["returns"], dtype="float64"))[1]
     if ends is not None:
         data["low_pct"], data["high_pct"] = (end * 100 for end in ends)
-    lines = [*_head(row), _mean_line(ret, ends), *([_empty_line(empty)] if empty else [])]
+    lines = [*_head(row), _mean_line(ret, ends), *([empty_line(empty)] if empty else [])]
     if ret.min() >= 0:
         lines.append(NO_LOSS)
     else:
@@ -259,6 +211,7 @@ def bet_size(run: int) -> Reading:
         if ends is not None and ends[0] <= 0:
             lines.append(NO_EDGE_LOW)
         lines += [SAME_TRADES, KELLY, BORROWED]
+    lines.append(f"Day by day this run fell {data['day_by_day_fall_pct']:.2f}% at worst.")
     if any(_during(trades)):
         lines.append(OVERLAP)
     lines += [NOT_A_STOP, record_look(row, "bet_size", {}), SURVIVORS]

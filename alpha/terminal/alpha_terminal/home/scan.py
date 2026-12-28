@@ -28,9 +28,11 @@ from alpha_terminal.home.bars import (
     Panel,
     build_panel,
     clean_daily_bars,
+    count_slow,
     fetch_daily_bars,
     last_completed_day,
 )
+from alpha_terminal.home.breadth import write_breadth
 from alpha_terminal.home.brief import write_daily_brief
 from alpha_terminal.home.momentum import momentum_tables
 from alpha_terminal.home.repeat import repeat_oldest
@@ -44,16 +46,24 @@ from alpha_terminal.home.volatility import volatility_tables
 from alpha_terminal.journal import JournalError
 from alpha_terminal.kept.headlines import keep_headlines
 from alpha_terminal.kept.store import keep_rows, rows_to_keep
+from alpha_terminal.lab import LabError
 from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.research.bars_store import RefreshSummary, library_frame, refresh
 from alpha_terminal.research.universe import research_markets, screener_answer
+from alpha_terminal.shapes import unusual_tables
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # A reading gets the panel and the full-history tables the readings before it returned.
 Reading = Callable[[Panel, Mapping[str, pd.DataFrame]], dict[str, pd.DataFrame]]
 # `things_tables` stays last: it reads the tables the readings before it made.
-READINGS: list[Reading] = [trend_tables, momentum_tables, volatility_tables, things_tables]
+READINGS: list[Reading] = [
+    trend_tables,
+    momentum_tables,
+    volatility_tables,
+    unusual_tables,
+    things_tables,
+]
 # The board draws recent rows; readings compute on the full history before they are cut.
 TABLE_ROWS = 500
 
@@ -82,16 +92,42 @@ def _read_bars(
 ) -> tuple[dict[Market, CleanBars], list[str]]:
     cleaned: dict[Market, CleanBars] = {}
     skipped: list[str] = []
+    slow = 0
     for market in markets:
         try:
             raw = fetch_daily_bars(api, market.symbol, pacer)
         except TerminalApiError as error:
-            if error.status is None:
-                raise  # the terminal itself is gone; the next market would fail the same way
+            slow = count_slow(error, slow)
             skipped.append(f"{market.symbol}: LSE gave no daily bars ({error}); left out.")
             continue
+        slow = 0
         cleaned[market] = clean_daily_bars(raw, market.asset_class, now)
     return cleaned, skipped
+
+
+def _write_readings(
+    api: TerminalApi, panel: Panel
+) -> tuple[dict[str, pd.DataFrame], dict[str, TableReceipt], list[str]]:
+    """The full tables, the receipts of those written, and a sentence for each that was not."""
+    done: dict[str, pd.DataFrame] = {}
+    tables: dict[str, TableReceipt] = {}
+    notes: list[str] = []
+    for reading in READINGS:
+        try:
+            made = reading(panel, done)
+        except LabError as error:
+            # Only the unusual shapes ask the lab; a computer without it still gets the rest.
+            notes.append(f"Unusual shapes: tables not written. {error}")
+            continue
+        done.update(made)
+        for name, frame in made.items():
+            recent = frame.tail(TABLE_ROWS)
+            if not recent.notna().any().any():
+                # A short history gives no ranks or flags yet; a table of nothing cannot be stored.
+                notes.append(f"{name}: no market has enough history yet; table not written.")
+                continue
+            tables[name] = write_table(api, name, recent)
+    return done, tables, notes
 
 
 def _fill_library(
@@ -207,19 +243,8 @@ def scan(
     )
     receipt = write_table(api, "alpha_data_check", check, title="Home: data check")
     tables[receipt.name] = receipt
-    panel = build_panel(cleaned)
-    done: dict[str, pd.DataFrame] = {}
-    notes: list[str] = []
-    for reading in READINGS:
-        made = reading(panel, done)
-        done.update(made)
-        for name, frame in made.items():
-            recent = frame.tail(TABLE_ROWS)
-            if not recent.notna().any().any():
-                # A short history gives no ranks or flags yet; a table of nothing cannot be stored.
-                notes.append(f"{name}: no market has enough history yet; table not written.")
-                continue
-            tables[name] = write_table(api, name, recent)
+    done, written, notes = _write_readings(api, build_panel(cleaned))
+    tables |= written
     notes += _write_research(api)
     # After the Home tables: a slow script of an idea must not hold them back.
     notes += _follow_and_repeat(api, pacer)
@@ -227,6 +252,8 @@ def scan(
     if library:
         summary, more = _fill_library(api, universe.markets, cleaned, now, pacer)
         notes += more
+        if summary is not None:
+            notes += write_breadth(api, TABLE_ROWS)
         notes += score_notes(api, pacer, now)  # it reads the bars that were just stored
     # Written last: the page is a record of the tables above, so it never holds a half-made scan.
     findings = {m.symbol: c.findings for m, c in cleaned.items() if c.findings}

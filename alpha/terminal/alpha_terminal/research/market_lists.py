@@ -130,11 +130,36 @@ def _read_list(day: str) -> tuple[list[dict], Counter]:
         ) from error
 
 
-def list_on(day: date | str) -> dict:
+def _without_bars(markets: Sequence[dict]) -> str:
+    """How many markets of the newest list have no bars in the library; "" when all have them."""
+    # Imported here, because the library imports this module.
+    from alpha_terminal.research.bars_store import rows_or_copy
+
+    rows, damaged = rows_or_copy()
+    if damaged and not rows:
+        return (
+            " How many of them have bars is not known, because the bars index cannot be read: "
+            "run alpha-terminal scan to write it again."
+        )
+    held = {row["symbol"] for row in rows}
+    count = sum(row["symbol"] not in held for row in markets)
+    has = "has" if count == 1 else "have"
+    return f" {count} of them {has} no bars in the library." if count else ""
+
+
+def list_on(day: date | str | None = None) -> dict:
     """The market list of `day`, or the newest one before it: `text`, `day` and `markets`.
 
-    `day` in the answer is the list's own day; it is None, with no markets, when no list is so old.
+    Without a day it is the newest list, and the text also counts its markets without bars. `day` in
+    the answer is the list's own day; it is None, with no markets, when no list is so old.
     """
+    if day is None:
+        days = _days()
+        if not days:
+            text = "No market list was kept yet. Run alpha-terminal scan to make the first one."
+            return {"text": text, "day": None, "markets": []}
+        newest = list_on(days[-1])
+        return newest | {"text": newest["text"] + _without_bars(newest["markets"])}
     try:
         asked = f"{date.fromisoformat(day) if isinstance(day, str) else day:%Y-%m-%d}"
     except ValueError as error:

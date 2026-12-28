@@ -66,12 +66,21 @@ def test_ink_line_scales_points_into_the_box() -> None:
     )
 
 
-@pytest.mark.parametrize(("n", "points"), [(1000, 168), (200, 200)])
+@pytest.mark.parametrize(("n", "points"), [(1000, 198), (200, 200)])
 def test_ink_line_keeps_at_most_200_points_and_the_last_value(n: int, points: int) -> None:
     block = ink_line("e1", list(range(n)), x=0, y=0, w=100, h=50)
     assert block is not None
     assert len(block["points"]) == points
     assert block["points"][-1] == [100.0, 0.0]
+
+
+def test_ink_line_draws_a_fall_of_one_bar_at_its_true_place() -> None:
+    values = [100.0] * 2500
+    values[1234] = 60.0
+    block = ink_line("e1", values, x=0, y=0, w=720, h=50)
+    assert block is not None
+    assert len(block["points"]) <= 200
+    assert [p for p in block["points"] if p[1] > 0] == [[round(720 * 1234 / 2499, 1), 50.0]]
 
 
 def test_ink_line_flat_and_too_short() -> None:

@@ -10,10 +10,14 @@ decides anything.
 A random trade enters at a bar's open and leaves at the open `holding` bars later, or at the same
 bar's close for a same-bar trade. The strategy's own return is worked out the same way before the
 two are compared, so fills of its own cannot tilt the comparison.
+
+On bars that carry dividends or a cash rate, holding gets its dividends. The random side works with
+price ratios only, so there the strategy's trades are first booked again on prices alone.
 """
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import math
 from collections.abc import Sequence
@@ -26,6 +30,8 @@ from alpha_terminal.engine.accounting import Account, account
 from alpha_terminal.engine.stats import annual_return, curve_figures, measured_bars_per_year
 
 DRAWS = 1000
+INCOME_COLUMNS = ("dividend", "cash_rate")
+PRICES_ONLY = "Both sides of this comparison leave dividends and interest out."
 
 
 class NoPlacement(ValueError):
@@ -117,15 +123,30 @@ def _random_dates(
     }
 
 
-def _words(found: dict) -> list[str]:
+def _without_income(
+    trades: Sequence[Trade], df: pd.DataFrame, capital: float, side_rate: float
+) -> tuple[Sequence[Trade], pd.DataFrame]:
+    """The trades and the bars on prices alone: income made the booked sizes larger."""
+    carried = [column for column in INCOME_COLUMNS if column in df]
+    if not carried:
+        return trades, df
+    copies, plain = [copy.copy(t) for t in trades], df.drop(columns=carried)
+    for trade in copies:
+        trade.qty = trade._asked_qty  # type: ignore[attr-defined]
+    account(copies, plain, capital, side_rate)
+    return copies, plain
+
+
+def _words(found: dict, prices_only: bool) -> list[str]:
     needed = ("alphaRandomReturnPerYearPct", "alphaRandomLowPct", "alphaRandomHighPct")
     if not all(key in found for key in (*needed, "alphaHoldReturnPerYearPct")):
         return []
     middle, low, high = (found[key] for key in needed)
+    shared = f" {PRICES_ONLY}" if prices_only else ""
     return [
         f"Random dates: the same trades placed on random dates made {middle:.1f}% a year "
         f"(middle), from {low:.1f}% to {high:.1f}%; the strategy beat "
-        f"{found['alphaRandomBeatPct']:.0f}% of them. Holding the market made "
+        f"{found['alphaRandomBeatPct']:.0f}% of them.{shared} Holding the market made "
         f"{found['alphaHoldReturnPerYearPct']:.1f}% a year."
     ]
 
@@ -150,11 +171,12 @@ def compare(
     }
     sentences: list[str] = []
     try:
-        found |= _random_dates(trades, df, capital, side_rate, seed_text)
+        placed, plain = _without_income(trades, df, capital, side_rate)
+        found |= _random_dates(placed, plain, capital, side_rate, seed_text)
     except NoPlacement as why:
         sentences.append(f"Random dates: not computed, because {why}.")
     finite = {key: value for key, value in found.items() if math.isfinite(value)}
     if len(finite) < len(found):
         left_out = ", ".join(key for key in found if key not in finite)
         sentences.append(f"Not defined for this run, so left out: {left_out}.")
-    return finite, sentences + _words(finite)
+    return finite, sentences + _words(finite, plain is not df)

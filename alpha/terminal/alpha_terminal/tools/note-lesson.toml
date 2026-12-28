@@ -1,0 +1,5 @@
+group = "Follow it"
+name = "Write down a lesson"
+what = "Keeps what a test taught you, with the runs it rests on, so that a later chat still knows it."
+prompt = "Write down what we learned from my newest test: use note_lesson from alpha_terminal.ideas.memory with the run number. Show me the sentence first."
+call = "alpha_terminal.ideas.memory:note_lesson"

@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Unusual now"
+what = "Lists your Home markets that move least like their own past; needs the lab."
+prompt = "Which of my markets look unusual now? Print unusual_now() from alpha_terminal.shapes, with a run_python timeout of 600."
+call = "alpha_terminal.shapes:unusual_now"

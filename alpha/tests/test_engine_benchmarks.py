@@ -238,5 +238,7 @@ def test_one_backtest_answer_holds_every_new_key_and_writes_one_row(
     }
     stats = client.post("/api/backtest", json=body).json()["stats"]
     assert HOLD_KEYS | RANDOM_KEYS | {"alphaReturnPerYearPct"} <= set(stats)
+    # These bars carry no dividends and no cash rate.
+    assert not {"alphaDividends", "alphaCashInterest"} & set(stats)
     [row] = read_rows()
     assert row["readings"]["alphaRandomDraws"] == 1000
