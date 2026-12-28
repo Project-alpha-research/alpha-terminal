@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Shapes that repeat"
+what = "Sorts the price stretches of a class of markets into groups of the same shape and shows what followed each group on years it was not made from."
+prompt = "Search all crypto for shapes that repeat, and test them honestly. Print mine_shapes('crypto') from alpha_terminal.shapes."
+call = "alpha_terminal.shapes:mine_shapes"
