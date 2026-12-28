@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Strongest names, few of one sector"
+what = "Holds the strongest names of a ranking with a limit on the names of one sector, and shows the sectors of the account."
+prompt = "Hold the 20 strongest stocks, but at most 4 of one sector. Use rank_account with max_per_sector from alpha_terminal.research.rank_account."
+call = "alpha_terminal.research.rank_account:rank_account"
+place = 588

@@ -1,0 +1,5 @@
+group = "Learn"
+name = "Six short lessons"
+what = "Shows on made-up prices what missing data, costs, luck, leaks and trends do to a test; it records nothing."
+prompt = "Teach me why the best of many tests looks good. Print lesson(\"luck\") from alpha_terminal.learn; lesson() lists all six."
+call = "alpha_terminal.learn:lesson"
