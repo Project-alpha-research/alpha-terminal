@@ -55,9 +55,13 @@ INCOME_INSIDE = (
     "the run's returns hold the dividends or interest it was tested with and the parts leave them "
     "out, so that income falls into what is left."
 )
+OTHER_MOMENTUM = (
+    "This table has the published momentum effect in place of our basket, so what is left can "
+    "differ from the daily table."
+)
+BASKET_SURVIVORS = "The momentum basket holds survivors only, so it looks better than life."
+MONTHS_BEFORE_COSTS = "The published months are before costs and need short selling."
 ALWAYS = (
-    "The momentum basket holds survivors only, so it looks better than life.",
-    "The published months are before costs and need short selling.",
     "Slopes are averages over the whole time; a strategy that is in the market half of the time "
     "shows half a slope.",
     "What is left can also be luck or a part that is not in this list.",
@@ -73,7 +77,7 @@ def _share(value: float) -> str:
     return f"{round(value * 100) + 0:d}%"
 
 
-def _between(low: float, high: float, form: str = ".2f") -> str:
+def _between(low: float, high: float, form: str = "z.2f") -> str:
     return f"({format(low, form)} to {format(high, form)})"
 
 
@@ -83,7 +87,7 @@ def _table(found: Mapping) -> str:
     low, high = (_points(end) for end in found["range"])
     lines = [["Part", "Slope (95% range)", "Points a year"]]
     lines += [
-        [part["name"], f"{part['slope']:.2f} {_between(*part['range'])}", _points(part["earned"])]
+        [part["name"], f"{part['slope']:z.2f} {_between(*part['range'])}", _points(part["earned"])]
         for part in found["parts"]
     ]
     lines.append(["what is left", "", f"{_points(found['left'])} ({low} to {high})"])
@@ -216,6 +220,10 @@ def _opened(run: int) -> Recorded:
     return rec
 
 
+def _has(found: Mapping | None, name: str) -> bool:
+    return found is not None and any(part["name"] == name for part in found["parts"])
+
+
 def _text(lines: Sequence[str]) -> str:
     return "\n".join(line for line in lines if line)
 
@@ -238,6 +246,12 @@ def known_factors(run: int, *, sector: str | None = None) -> Reading:
     except PartError as error:
         return Reading(f"Run {run} cannot be split, because {error}.", {})
     monthly, months = _by_month(returns, start, source)
+    basket = _has(daily["split"], MOMENTUM)
+    cautions = [
+        BASKET_SURVIVORS if basket else "",
+        MONTHS_BEFORE_COSTS if months else "",
+        *ALWAYS,
+    ]
     paid = "Its commission is already in these returns. " if rec.cost_pct > 0 else ""
     text = _text(
         [
@@ -245,8 +259,9 @@ def known_factors(run: int, *, sector: str | None = None) -> Reading:
             f"{paid}{_source_line(rec, source)}",
             daily["text"],
             monthly,
+            OTHER_MOMENTUM if basket and _has(months, EFFECTS[0]) else "",
             "Points a year are averages, not compounded.",
-            " ".join(ALWAYS),
+            " ".join(filter(None, cautions)),
             SURVIVORS,
             record_look(rec.row, "known_factors", {"sector": fund}),
         ]
