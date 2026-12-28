@@ -18,7 +18,7 @@ import pandas as pd
 import pytest
 from alpha_terminal import files
 from alpha_terminal.engine import run_store
-from alpha_terminal.engine.ledger import ledger_path, read_rows
+from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
 from alpha_terminal.launcher import build_app
@@ -379,3 +379,21 @@ def test_the_kind_has_a_code_and_words() -> None:
     assert KIND_WORDS["stress"] == "Harder look"
     row = {"run_index": 1, "kind": "stress", "market": "AAPL|1d", "labels": []}
     assert list(runs_frame([row])["kind"]) == [7]
+
+
+def test_a_run_number_is_read_in_any_form_here_too(run: Run) -> None:
+    number = run(CROSS)
+    assert stress(str(number)).startswith(f"A harder look at run {number}: ")
+    assert stress(2.5) == stress("two") == "run= takes the number of a run, such as 2."
+    assert stress("99").startswith("There is no run 99 in the ledger: use run ")
+
+
+def test_a_doubt_about_the_run_is_a_sentence_and_no_code_label(run: Run) -> None:
+    run(CROSS)
+    row = {**read_rows()[0], "labels": ["costs-off", "lookahead-suspected"]}
+    row["costs"] = {**row["costs"], "on": False, "pct": 0.0}
+    append_row({k: v for k, v in row.items() if k != "run_index"})
+    text = stress(2)
+    assert "Look-ahead suspected in this run: the figures may use future prices." in text
+    assert "not after costs" in text
+    assert not re.search("Labels of that run|costs-off|lookahead-suspected", text)

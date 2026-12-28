@@ -3,4 +3,5 @@ name = "Monte Carlo"
 what = "Reshuffles a test's returns and bars to show how much of the result may be luck."
 prompt = "Run a Monte Carlo on the last idea I backtested, on the same bars, and explain it in plain words."
 call = "alpha_terminal.engine.runner:AlphaEngine.montecarlo"
+way = "the tool run_montecarlo"
 place = 600
