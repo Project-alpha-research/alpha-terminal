@@ -1,6 +1,6 @@
 group = "Find an idea"
 name = "Research list"
-what = "Chooses the library's markets: your Home list, today's most traded US stocks, a fixed fund list, and LSE's coins, currencies, futures and commodities."
+what = "Chooses the library's markets: your Home list, today's 1,300 most traded US stocks, a fixed fund list, and LSE's coins, currencies, futures and commodities."
 prompt = "How does ALPHA choose the markets of its research list? Read research_markets in alpha_terminal.research.universe and explain it in plain words."
 call = "alpha_terminal.research.universe:research_markets"
 place = 120

@@ -15,8 +15,9 @@ The lines on the owner's own notes come from `home/tomorrow_notes.py`.
 
 from __future__ import annotations
 
+import contextlib
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -36,7 +37,8 @@ from alpha_terminal.ideas.saved import SETUP_LAB, SavedIdeaError, load_ideas
 from alpha_terminal.journal import JournalError
 from alpha_terminal.notes.market import class_of
 from alpha_terminal.notes.write import RELEASE, journal
-from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
+from alpha_terminal.research.bars_store import BarsStoreError, rows_or_copy, stored_bars
+from alpha_terminal.research.market_lists import in_group
 from alpha_terminal.setup_lab.load import load_bars
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import cut, day, fit
@@ -65,11 +67,11 @@ trades = [{"entry_i": len(df) - 1, "exit_i": len(df) - 1}] if bool(_seen[len(df)
 # --- setups that match now ------------------------------------------------------------------------
 
 
-def _bars(api: TerminalApi, symbol: str, now: datetime) -> pd.DataFrame:
-    try:
-        return stored_bars(symbol)
-    except BarsStoreError:
-        return load_bars(symbol, api=api, now=now)
+def _bars(api: TerminalApi, symbol: str, now: datetime, held: Collection[str]) -> pd.DataFrame:
+    if symbol in held:
+        with contextlib.suppress(BarsStoreError):
+            return stored_bars(symbol)
+    return load_bars(symbol, api=api, now=now)
 
 
 def _matches(idea: Mapping, bars: pd.DataFrame, asset_class: str) -> bool:
@@ -97,7 +99,9 @@ def _figures(run: int, row: Mapping | None) -> str:
     )
 
 
-def _setup_lines(api: TerminalApi, last_day: pd.Timestamp, now: datetime) -> list[str]:
+def _setup_lines(
+    api: TerminalApi, last_day: pd.Timestamp, now: datetime, held: Collection[str]
+) -> list[str]:
     try:
         ideas = [idea for idea in load_ideas() if idea["kind"] == SETUP_LAB and idea.get("code")]
     except SavedIdeaError as error:
@@ -115,7 +119,7 @@ def _setup_lines(api: TerminalApi, last_day: pd.Timestamp, now: datetime) -> lis
     for idea in ideas[:MAX_IDEAS]:
         name, symbol = cut(idea["name"], NAME_CHARS), idea["symbol"]
         try:
-            bars, asset_class = _bars(api, symbol, now), class_of(symbol, api)
+            bars, asset_class = _bars(api, symbol, now, held), class_of(symbol, api)
             match = _matches(idea, bars, asset_class)
         except PROBLEMS as error:
             errors.append(cut(f"{name} on {symbol}: {error_words(error)}", ERROR_CHARS))
@@ -297,7 +301,9 @@ def _lines_and_news(api: TerminalApi, now: datetime, *, store: bool) -> tuple[li
     """The lines of the part, and those among them that a short text leaves out first."""
     last_day = last_completed_day(now)
     after = _next_weekday(last_day)
-    ahead = _setup_lines(api, last_day, now)
+    # A small stock's file can be a week old, and these lines need its newest bar: read it fresh.
+    held = {row["symbol"] for row in in_group(rows_or_copy()[0])}
+    ahead = _setup_lines(api, last_day, now, held)
     rows, problems = _notes_rows()
     came: list[str] = []
     try:
@@ -315,7 +321,7 @@ def _lines_and_news(api: TerminalApi, now: datetime, *, store: bool) -> tuple[li
                 problems = list(dict.fromkeys([*problems, str(error)]))
 
     def read(symbol: str) -> pd.DataFrame:
-        return _bars(api, symbol, now)
+        return _bars(api, symbol, now, held)
 
     news, more_news = open_news(rows, now, last_day, after)
     ahead += [*ending_calls(rows, last_day, read), *news, *more_news]
