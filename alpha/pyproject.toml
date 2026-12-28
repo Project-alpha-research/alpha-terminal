@@ -41,7 +41,7 @@ alpha-validation = { workspace = true }
 alpha-patterns = { workspace = true }
 
 [tool.uv.workspace]
-# ALPHA's statistics packages, carried byte for byte from Project-ALPHA (Phase 2, order engine-carry).
+# ALPHA's statistics packages, carried from Project-ALPHA (packages/README.md).
 members = ["packages/alpha-core", "packages/alpha-validation", "packages/alpha-patterns"]
 
 [tool.hatch.build.targets.wheel]
@@ -63,7 +63,7 @@ markers = [
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-# Carried packages stay byte for byte: not linted or formatted here.
+# Carried packages keep their own style: not linted or formatted here.
 extend-exclude = ["packages", "tests/patterns"]
 
 [tool.ruff.lint]
