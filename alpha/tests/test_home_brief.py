@@ -1,4 +1,4 @@
-"""The daily brief: lines and document from literal tables, and the page on the real terminal."""
+"""The daily brief: its lines from literal tables, and its page on the real terminal."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import pandas as pd
 import pytest
 from alpha_terminal.home.brief import (
     BRIEF_FOLDER,
-    brief_document,
     brief_lines,
     write_daily_brief,
 )
@@ -55,7 +54,10 @@ def test_a_trend_change_says_which_way() -> None:
 
 def test_a_data_finding_is_a_sentence() -> None:
     lines = brief_lines(tables(), {"NVDA": 32}, DAY)
-    assert "NVDA: a one-day move above 50 percent. Check for a split that is not adjusted." in lines
+    assert (
+        "NVDA: a one-day move over 50% up or 30% down. Check for a split that is not adjusted."
+        in lines
+    )
 
 
 def test_a_missing_table_drops_its_line() -> None:
@@ -103,7 +105,7 @@ def test_a_market_is_named_by_its_stored_column_name() -> None:
     assert "Strongest trend: BTC_USD (4.3), BRK_B (1.0)." in lines
     assert "Volatility high or extreme: BTC_USD." in lines
     assert "Crash flag on: BTC_USD." in lines
-    assert "BRK_B: a one-day move above 50 percent." in " ".join(lines)
+    assert "BRK_B: a one-day move over 50% up or 30% down." in " ".join(lines)
     assert not [line for line in lines if "/" in line.split(":")[0]]
 
 
@@ -114,24 +116,34 @@ def test_a_value_older_than_four_rows_does_not_count() -> None:
     assert "Strongest trend: BTC_USD (1.0)." in lines
 
 
-def test_the_document_lays_one_text_block_per_line() -> None:
-    doc = brief_document(["A", "B", "C"], NAME)
-    assert doc["folder"] == BRIEF_FOLDER == "ALPHA briefs"
-    assert doc["name"] == NAME
-    assert doc["view"] == {"x": 0, "y": 0, "zoom": 1}
-    blocks = doc["blocks"]
-    assert [b["y"] for b in blocks] == [40, 116, 172]
-    assert [b["id"] for b in blocks] == ["b1", "b2", "b3"]
-    assert (blocks[0]["size"], blocks[0]["bold"], blocks[0]["h"]) == (28, True, 60)
-    assert (blocks[1]["size"], blocks[1]["h"], "bold" in blocks[1]) == (16, 40, False)
-    assert all((b["type"], b["x"], b["w"]) == ("text", 40, 720) for b in blocks)
-    assert [b["text"] for b in blocks] == ["A", "B", "C"]
-
-
 @pytest.fixture()
 def api() -> TerminalApi:
     client = TestClient(build_app(), base_url="http://127.0.0.1")
     return TerminalApi(client=client)
+
+
+def texts(api: TerminalApi, page: str) -> list[str]:
+    return [b.get("text", "") for b in api.get(f"/api/notebooks/{page}")["blocks"]]
+
+
+def test_the_document_lays_one_text_block_per_line(api: TerminalApi) -> None:
+    done = {"alpha_trend_breadth": one_row(all=62.5)}
+    doc = api.get(f"/api/notebooks/{write_daily_brief(api, done, {}, DAY)}")
+    assert doc["folder"] == BRIEF_FOLDER == "ALPHA briefs"
+    assert doc["name"] == NAME
+    assert doc["view"] == {"x": 0, "y": 0, "zoom": 1}
+    blocks = doc["blocks"]
+    assert [b["y"] for b in blocks] == [40, 116, 172, 228]
+    assert [b["id"] for b in blocks] == ["b1", "b2", "b3", "b4"]
+    assert (blocks[0]["size"], blocks[0]["bold"], blocks[0]["h"]) == (28, True, 60)
+    assert all((b["size"], b["h"], "bold" in b) == (16, 40, False) for b in blocks[1:])
+    assert all((b["type"], b["x"], b["w"]) == ("text", 40, 720) for b in blocks)
+    assert [b["text"] for b in blocks] == [
+        "Home brief, 2026-12-07 (the last completed UTC day).",
+        "Readings; no tested edge.",
+        "Share of markets in uptrend: 62%.",
+        "UTC daily bars; last bar 2026-12-07; survivors only.",
+    ]
 
 
 def test_the_brief_is_written_as_one_page(api: TerminalApi) -> None:
@@ -158,3 +170,36 @@ def test_a_page_of_the_owner_with_the_same_name_is_left_alone(api: TerminalApi) 
     assert api.get(f"/api/notebooks/{mine}")["blocks"] == []
     folders = sorted(n["folder"] for n in api.get("/api/notebooks"))
     assert folders == [BRIEF_FOLDER, "My notes"]
+
+
+def test_a_page_the_owner_wrote_on_stays_and_the_new_text_goes_to_a_second_page(
+    api: TerminalApi,
+) -> None:
+    first = write_daily_brief(api, tables(), {}, DAY)
+    page = api.get(f"/api/notebooks/{first}")
+    page["blocks"].append(
+        {"id": "o1", "type": "text", "x": 40, "y": 900, "w": 300, "h": 40, "text": "OWNER NOTE"}
+    )
+    api.put(f"/api/notebooks/{first}", page)
+    owners = api.get(f"/api/notebooks/{first}")["blocks"]
+    second = write_daily_brief(api, tables(), {"NVDA": 32}, DAY)
+    assert api.get(f"/api/notebooks/{first}")["blocks"] == owners
+    assert "OWNER NOTE" in texts(api, first)
+    assert second != first
+    assert any(text.startswith("NVDA:") for text in texts(api, second))
+    # A third scan goes on with our second page.
+    assert write_daily_brief(api, tables(), {}, DAY) == second
+    names = sorted(n["name"] for n in api.get("/api/notebooks"))
+    assert names == [NAME, f"{NAME} (page 2)"]
+
+
+def test_a_page_of_today_with_no_stored_hash_stays_and_one_new_page_is_written(
+    api: TerminalApi,
+) -> None:
+    old = api.post("/api/notebooks", {"name": NAME, "folder": BRIEF_FOLDER})["id"]
+    before = api.get(f"/api/notebooks/{old}")
+    new = write_daily_brief(api, tables(), {}, DAY)
+    assert new != old
+    assert write_daily_brief(api, tables(), {"NVDA": 32}, DAY) == new
+    assert api.get(f"/api/notebooks/{old}") == before
+    assert len(api.get("/api/notebooks")) == 2

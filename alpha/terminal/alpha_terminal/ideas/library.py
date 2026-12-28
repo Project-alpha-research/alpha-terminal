@@ -23,6 +23,9 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
     ValidationError,
     field_validator,
     model_validator,
@@ -51,6 +54,8 @@ def _id_shape(value: str) -> str:
     return value
 
 
+# Strict, so that a whole number stays one: a rule may use its version as a count of bars.
+Version = StrictInt | StrictFloat | StrictStr
 PageId = Annotated[str, AfterValidator(_id_shape)]
 
 
@@ -86,6 +91,10 @@ class Run(Frozen):
     markets: list[str] = []
     warmup: int = Field(default=0, ge=0)
     horizon: int | None = Field(default=None, ge=1)
+    family: Literal["trend", "ranking", "setups", "calendar"] | None = None
+    # Read side by side: the rule is called as `rule(df, version=...)`. The first is the default,
+    # so it is the first line of the table and the last one to be left out.
+    versions: list[Version] = []
 
     @model_validator(mode="after")
     def _code_has_what_its_tool_takes(self) -> Run:
@@ -93,15 +102,21 @@ class Run(Frozen):
             tree = ast.parse(self.code)
         except (SyntaxError, ValueError) as error:
             raise ValueError(f"its code does not parse: {error}") from None
+        if self.versions and self.run_with != "setup_lab":
+            raise ValueError("only a setup_lab record has versions")
         if self.run_with == "sweep":
             if not _assigns(tree, "trades"):
                 raise ValueError("its code must assign the name trades, because sweep reads it")
             return self
         name = {"setup_lab": "rule", "panel_test": "factor"}[self.run_with]
-        if not any(isinstance(node, ast.FunctionDef) and node.name == name for node in tree.body):
+        found = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name]
+        if not found:
             raise ValueError(
                 f"its code must define a function named {name}, because {self.run_with} calls it"
             )
+        taken = {argument.arg for argument in (*found[-1].args.args, *found[-1].args.kwonlyargs)}
+        if self.versions and "version" not in taken:
+            raise ValueError("its rule must have an argument version, because it lists versions")
         return self
 
 
@@ -212,9 +227,14 @@ def find_record(record_id: str) -> Record:
     )
 
 
-_LSE_LINE = (
+DATA_NOTE = "ALPHA's note on data (old pipeline, before LSE):"
+# The words before 2026-12-27. Pages in the owner's workspace still hold them (`earlier_pages`).
+_OLD_LSE_LINE = (
     "With LSE data: about 10 years of bars, today's names only (survivors only), "
     "split-adjusted; no split or dividend tables."
+)
+_LSE_LINE = (
+    f"{_OLD_LSE_LINE} For 29 US names `import_long` has longer files, with splits and dividends."
 )
 _START = (
     "## Start a test from it\n\n"
@@ -223,7 +243,7 @@ _START = (
 )
 
 
-def library_page(record: Record) -> str:
+def library_page(record: Record, *, lse_line: str = _LSE_LINE) -> str:
     """The Markdown page for one record: its fields in plain words, then how to start a test."""
     source = record.source
     year = source.year if source.year is not None else "year not stated"
@@ -235,7 +255,7 @@ def library_page(record: Record) -> str:
         f"Direction: {record.direction}",
         f"Holding: {record.holding_clock}",
         f"What later work found: {record.decay_evidence}",
-        f"ALPHA's note on data (old pipeline, before LSE): {record.can_test_today}",
+        f"{DATA_NOTE} {record.can_test_today}",
     ]
     if record.notes:
         parts.append(f"Notes: {record.notes}")
@@ -250,11 +270,22 @@ def library_page(record: Record) -> str:
         parts.append("Tier: hand-checked.")
     else:
         parts += ["Tier: imported, not hand-checked.", _attribution(record.imported)]
-    parts.append(_LSE_LINE)
+    parts.append(lse_line)
     if record.run is not None:
         parts += _run_lines(record.id, record.run)
     parts.append(_START)
     return "\n\n".join(parts) + "\n"
+
+
+def earlier_pages(record: Record) -> tuple[str, ...]:
+    """The texts a page of this record can hold from before the command kept hashes."""
+    # Those pages had no line for a family or for versions.
+    old_run = record.run and record.run.model_copy(update={"family": None, "versions": []})
+    return tuple(
+        library_page(record.model_copy(update={"run": run}), lse_line=line)
+        for run in (None, old_run)
+        for line in (_OLD_LSE_LINE, _LSE_LINE)
+    )
 
 
 def _run_lines(record_id: str, run: Run) -> list[str]:
@@ -263,6 +294,8 @@ def _run_lines(record_id: str, run: Run) -> list[str]:
         f"Rule: {run.rule}",
         f"What differs from the source: {run.differs}",
         f"Data held: {run.data_held}. {run.data_note}",
+        *([f"Family: {run.family}"] if run.family else []),
+        *([f"Versions: {', '.join(map(str, run.versions))}"] if run.versions else []),
         "In run_python: `from alpha_terminal.ideas.find import run_idea`, then "
         f'`print(run_idea("{record_id}"))`',
     ]

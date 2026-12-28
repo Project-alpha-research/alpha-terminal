@@ -9,7 +9,18 @@ name = "alpha-terminal"
 version = "0.0.1"
 description = "ALPHA Terminal: our additions to LSE Terminal (launcher, plug-ins, research tools)."
 requires-python = ">=3.12,<3.13"
-dependencies = ["lse-terminal", "alpha-core", "alpha-validation", "alpha-patterns", "filelock>=3.15"]
+dependencies = [
+    "lse-terminal",
+    "alpha-core",
+    "alpha-validation",
+    "alpha-patterns",
+    "filelock>=3.15",
+    "statsmodels==0.15.0",
+    "ruptures==1.1.10",
+    "arch==8.0.0",
+    "exchange-calendars==4.13.4",
+    "itables==2.9.2",
+]
 
 [project.scripts]
 alpha-terminal = "alpha_terminal.cli:main"

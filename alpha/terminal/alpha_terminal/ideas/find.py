@@ -1,42 +1,32 @@
-"""Find an idea of the library or of the owner's shelf that fits, and run one by its name.
+"""Find an idea of the library or of the owner's shelf that fits a few words.
 
-Why it is built this way: a record with a `[run]` table holds code for a tool that already exists
-(Setup Lab, the panel reading or the sweep), so this module only hands the code over and returns the
-tool's own text. The tool writes the ledger row; here we note which run belongs to which idea
-(`tried.py`), because the ledger does not know the library. The filter is plain word matching, so
-the same question always gives the same list. A past study of the owner on the same topic is said
-first and refuses nothing. Both calls return text, because the assistant
-prints it from `run_python`.
+Why it is built this way: the filter is plain word matching, so the same question always gives the
+same list. A past study of the owner on the same topic is said first and refuses nothing. The call
+returns text, because the assistant prints it from `run_python`. `run_idea` runs one of the ideas
+(`run.py`) and is imported here, so that finding and running have one import path.
 """
 
 from __future__ import annotations
 
-import contextlib
-import io
 import re
+from collections.abc import Sequence
 
-import numpy as np
-import pandas as pd
-
-from alpha_terminal.ideas.library import LibraryError, Record, Run, find_record, load_records
+from alpha_terminal.ideas.library import Record, load_records
+from alpha_terminal.ideas.run import run_idea
 from alpha_terminal.ideas.shelf import (
     EMPTY,
     Shelf,
     load_shelf,
     named,
     studied_lines,
-    study_line,
     whole_words,
 )
-from alpha_terminal.ideas.tried import IdeaNotesError, Notes, last_try, note_runs, read_tried
-from alpha_terminal.research.bars_store import BarsStoreError
-from alpha_terminal.research.panel_test import PanelTestError, panel_test
-from alpha_terminal.setup_lab import SetupLabError, load_bars, setup_lab
-from alpha_terminal.sweep import sweep
-from alpha_terminal.terminal_api import TerminalApiError
+from alpha_terminal.ideas.tried import IdeaNotesError, Notes, last_try, read_tried
+from alpha_terminal.text import fit
+
+__all__ = ["find_ideas", "run_idea"]
 
 MAX_CHARS = 2900  # the assistant reads up to 3,000 characters of a printed answer
-DEFAULT_HORIZON = 5
 # A record whose data list holds one of these words needs more than prices.
 _NOT_PRICE = (
     "volume",
@@ -62,95 +52,6 @@ _NOT_PRICE = (
 _CLOCKS = {"holds days": "day", "holds weeks": "week", "holds months": "month"}
 _MARKETS = {"crypto": ("crypto", "multi"), "stocks": ("us-equities", "multi")}
 _LAST_LINE = "'Not tested' means not run with run_idea. A test written by hand is not seen here."
-
-# --- run one ---------------------------------------------------------------------------------
-
-
-def _function(run: Run, name: str):
-    space: dict = {"pd": pd, "np": np}
-    exec(run.code, space)
-    return space[name]
-
-
-def _run_setup(run: Run, symbol: str) -> tuple[str, list[int]]:
-    rule = _function(run, "rule")
-    horizons = {} if run.horizon is None else {"horizons": [run.horizon]}
-    result = setup_lab(load_bars(symbol), rule, symbol=symbol, warmup=run.warmup, **horizons)
-    return result.text, [result.data["run_id"]]
-
-
-def _run_panel(record_id: str, run: Run, symbol: str | None) -> tuple[str, list[int]]:
-    result = panel_test(
-        _function(run, "factor"),
-        name=record_id,
-        horizon=run.horizon or DEFAULT_HORIZON,
-        source=run.code,
-    )
-    unused = f"This idea ranks many markets, so {symbol} was not used.\n" if symbol else ""
-    return unused + result["text"], [result["runId"]]
-
-
-def _run_sweep(run: Run, symbol: str | None, seconds: float) -> tuple[str, list[int]]:
-    symbols = [symbol] if symbol else (run.markets or None)
-    with contextlib.redirect_stdout(io.StringIO()):  # it prints the text it also returns
-        result = sweep(run.code, symbols=symbols, seconds=seconds)
-    return result["text"], [row["runId"] for row in result["rows"] if row["ok"]]
-
-
-def _head(record: Record, run: Run) -> str:
-    source = record.source
-    year = source.year if source.year is not None else "year not stated"
-    return (
-        f"{record.name}\nRule: {run.rule}\nWhat differs from the source: {run.differs}\n"
-        f"Source: {source.authors} ({year}), {source.title}, {source.venue}, {source.url}\n\n"
-    )
-
-
-def run_idea(id: str, *, symbol: str | None = None, seconds: float = 540) -> str:
-    """Run one idea by its id and return the tool's own text under the idea's rule and source.
-
-    `seconds` limits a sweep, the only way to run that asks the terminal for many markets.
-    """
-    before = ""
-    try:
-        record = find_record(id)
-    except LibraryError as error:
-        pages = load_shelf()
-        found = next((r for r in pages.ideas if r.id == id), None)
-        if found is None:
-            return "\n".join([str(error), *pages.trouble()])
-        record = found
-        before = "".join(study_line(s) + "\n" for s in pages.studies if s.id == record.study)
-    return before + _run_record(record, symbol, seconds)
-
-
-def _run_record(record: Record, symbol: str | None, seconds: float) -> str:
-    run = record.run
-    if run is None:
-        return "This idea has no code yet. Its page says what to build. " + record.can_test_today
-    symbol = symbol or None
-    try:
-        if run.run_with == "sweep":
-            text, run_ids = _run_sweep(run, symbol, seconds)
-        elif run.run_with == "panel_test":
-            text, run_ids = _run_panel(record.id, run, symbol)
-        elif symbol or run.markets:
-            text, run_ids = _run_setup(run, symbol or run.markets[0])
-        else:
-            return f'This idea names no market. Name one: run_idea("{record.id}", symbol="SPY").'
-    except (SetupLabError, PanelTestError, BarsStoreError, TerminalApiError) as error:
-        return str(error)
-    answer = _head(record, run) + text
-    recorded = [n for n in run_ids if n]  # 0 is a run the ledger could not record
-    if recorded:
-        try:
-            note_runs(record.id, recorded)
-        except IdeaNotesError as error:
-            answer += f"\nThis run was not noted as tried. {error}"
-    return answer
-
-
-# --- find some -------------------------------------------------------------------------------
 
 
 def _other_data(record: Record) -> list[str]:
@@ -201,8 +102,8 @@ def _words(text: str) -> list[str]:
 
 
 def _said(record: Record) -> str:
-    rule = record.run.rule if record.run else ""
-    parts = (record.id, record.name, record.idea, record.mechanism_claimed, rule)
+    ran = (record.run.rule, record.run.family or "") if record.run else ()
+    parts = (record.id, record.name, record.idea, record.mechanism_claimed, *ran)
     return "\n".join(parts).lower()
 
 
@@ -268,11 +169,15 @@ def find_ideas(
 
     top = [*([warning] if warning else []), *pages.trouble()]
     shown = records[: max(limit, 0)]
-    while True:
-        hidden = len(records) - len(shown)
-        studied = studied_lines(pages.studies, text, [r.run.rule for r in shown if r.run])
-        end = [f"Ideas that matched and are not shown: {hidden}.", _LAST_LINE]
-        answer = "\n".join([*studied, *top, *(_line(r, notes) for r in shown), *end])
-        if len(answer) <= MAX_CHARS or not shown:
-            return answer
-        shown.pop()
+
+    def left_out(count: int) -> str:
+        hidden = count + len(records) - len(shown)
+        return f"Ideas that matched and are not shown: {hidden}."
+
+    def draw(fitting: Sequence[Record]) -> list[str]:
+        # The studies come first and depend on the rules of the ideas that are shown.
+        studied = studied_lines(pages.studies, text, [r.run.rule for r in fitting if r.run])
+        return [*studied, *top, *(_line(r, notes) for r in fitting)]
+
+    # A text of exactly `MAX_CHARS` still fits here.
+    return fit([], shown, [_LAST_LINE], left_out=left_out, limit=MAX_CHARS + 1, draw=draw)

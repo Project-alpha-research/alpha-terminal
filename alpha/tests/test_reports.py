@@ -28,11 +28,11 @@ from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
 from alpha_terminal.reports.beside import comparison_table, random_line
 from alpha_terminal.reports.ideas import group_ideas, idea_of, page_name
+from alpha_terminal.reports.labels import READING_LABELS
 from alpha_terminal.reports.page import idea_document
 from alpha_terminal.reports.words import (
     CONFIRMATION_LINE,
     FORBIDDEN_WORDS,
-    READING_LABELS,
     SPLIT_NOTE,
     day,
     footer_line,
@@ -237,7 +237,10 @@ def test_5_the_page_of_one_run_has_both_views_and_the_footer() -> None:
     assert shown[note_at] == "The recent part is the last third of the bars by time."
     assert blocks[note_at + 1].get("mono") is True
     assert shown[note_at + 1].startswith("Split reading")
-    assert "Confirmation: the forward test on new data. Not started." in shown
+    assert (
+        "Confirmation: the forward test on new data. followed() from alpha_terminal.follow shows "
+        "it for the ideas you follow." in shown
+    )
     runs = [b["text"].split("\n") for b in blocks if b.get("mono") and b["text"].startswith("Run")]
     assert runs[0][0].startswith("Run")
     assert runs[0][1].startswith("3")
@@ -385,6 +388,8 @@ LABELLED = [
     "alphaMeanBlock",
     "alphaOosBars",
     "alphaOosSharpe",
+    "alphaOwnDeflatedSharpe",
+    "alphaOwnTrialCount",
     "alphaPboSplits",
     "alphaPermutationErrors",
     "alphaPermutationP",
@@ -446,6 +451,8 @@ def test_values_are_shown_by_their_kind() -> None:
     assert format_value("alphaDeflatedSharpe", 0.41) == "41%"
     assert format_value("alphaProbSharpePositive", 1) == "100%"
     assert format_value("maxDrawdownPct", 12.345) == "12.35%"
+    assert format_value("alphaExpectedMaxSharpe", 0.01234) == "0.0123"
+    assert format_value("alphaPermutationP", 1 / 1001) == "0.001"
     assert format_value("alphaSplitDate", "2022-09-02") == "2022-09-02"
     assert format_value("x", True) == "yes"
     assert format_value("x", False) == "no"
@@ -806,7 +813,8 @@ def test_the_range_line_follows_the_sharpe_line_and_drops_with_a_zero_range() ->
     lines = headline_lines(r1({"alphaSharpeLow": 0.1234, "alphaSharpeHigh": 1.5}))
     at = next(i for i, t in enumerate(lines) if t.startswith("Sharpe 0.84"))
     assert lines[at + 1] == "Sharpe range (95% block-bootstrap interval): 0.12 to 1.50 a year."
-    for change in ({"alphaSharpeLow": 0.0, "alphaSharpeHigh": 0.0}, {}):
+    old, new = (dict.fromkeys(("alphaSharpeLow", "alphaSharpeHigh"), v) for v in (0.0, None))
+    for change in (old, new, {}):
         assert not [t for t in headline_lines(r1(change)) if t.startswith("Sharpe range")]
 
 

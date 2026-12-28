@@ -20,7 +20,7 @@ from alpha_terminal.cli import main
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.ideas import shelf_add
 from alpha_terminal.ideas.find import find_ideas, run_idea
-from alpha_terminal.ideas.library import load_records
+from alpha_terminal.ideas.library import PUBLISHED_DIR, load_records
 from alpha_terminal.ideas.shelf import load_shelf, shelf
 from alpha_terminal.launcher import build_app
 from alpha_terminal.terminal_api import TerminalApi
@@ -162,7 +162,7 @@ def one_market(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_without_a_folder_every_call_answers_as_before() -> None:
     assert shelf() == shelf("teacher a") == EMPTY
     assert "studied" not in find_ideas("flag")
-    assert len(ids(find_ideas(limit=50))) <= 28
+    assert set(ids(find_ideas(limit=50))) <= {r.id for r in load_records()}
     assert run_idea("up-day") == (
         "No library record named up-day. "
         "Run alpha-terminal seed-library --tier all and read the pages in alpha-library/."
@@ -257,7 +257,9 @@ def test_an_idea_with_the_id_of_a_library_record_is_a_problem(full: Path) -> Non
 
 
 def test_the_library_never_reads_the_shelf(full: Path) -> None:
-    assert [len(load_records(t)) for t in ("checked", "imported", "all")] == [28, 212, 240]
+    files = len(list(PUBLISHED_DIR.glob("*.toml")))
+    counts = [len(load_records(t)) for t in ("checked", "imported", "all")]
+    assert counts == [files, 212, files + 212]
 
 
 # --- find_ideas and run_idea -----------------------------------------------------------------
@@ -343,7 +345,7 @@ def test_add_shelf_copies_the_pages_and_keeps_what_exists(
     source = put(tmp_path / "mine", pages())
     assert main(["add-shelf", str(source)]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert "7 written, 0 kept" in out[0]
+    assert "7 written, 0 updated, 0 kept" in out[0]
     assert out[-2:] == [CLEAN, ENDING]
     for name, text in pages().items():
         assert (state / "shelf" / f"{name}.toml").read_text(encoding="utf-8") == text
@@ -363,11 +365,18 @@ def test_add_shelf_copies_the_pages_and_keeps_what_exists(
 
     api.post("/api/ws-files/write", {"path": "alpha-shelf/studies/gaps.md", "content": "mine"})
     assert main(["add-shelf", str(source)]) == 0
-    assert "0 written, 7 kept" in capsys.readouterr().out
+    assert "0 written, 0 updated, 7 kept, 1 of them changed by you" in capsys.readouterr().out
     assert read("studies/gaps") == "mine"
     assert main(["add-shelf", str(source), "--refresh"]) == 0
-    assert "7 written, 0 kept" in capsys.readouterr().out
+    assert "7 written, 0 updated, 0 kept" in capsys.readouterr().out
     assert "Do gaps close?" in read("studies/gaps")
+
+    api.post("/api/ws-files/write", {"path": "alpha-shelf/ideas/pole.md", "content": "mine"})
+    newer = {n: pages()[n].replace("Made-up idea.", "Newer idea.") for n in pages()}
+    assert main(["add-shelf", str(put(source, newer))]) == 0
+    assert "0 written, 2 updated, 5 kept, 1 of them" in capsys.readouterr().out
+    assert "Newer idea." in read("ideas/up-day")
+    assert read("ideas/pole") == "mine"
 
 
 @pytest.mark.parametrize(

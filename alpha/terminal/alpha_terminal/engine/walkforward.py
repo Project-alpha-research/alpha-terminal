@@ -58,6 +58,7 @@ class Variant:
     # The window bar each trade entered on. A script that shortens its frame numbers its trades on
     # the shorter one, so the bar on the trade is not always the window's; None reads it as is.
     entry_bars: list[int] | None = None
+    cost_total: float = 0.0
 
     @property
     def entries(self) -> list[int]:
@@ -128,13 +129,22 @@ def _efficiency(oos_net: float, oos_len: int, train_net: float, train_len: int) 
     return (oos_net / oos_len) / (train_net / train_len) if train_net > 0.0 else math.nan
 
 
+def _fresh_net(equity: np.ndarray, capital: float, start: int, end: int) -> float:
+    """The profit of bars `start` to `end` in money, as if the slice began with the capital.
+
+    The one long run has grown or shrunk before the slice, and its own money would weigh each fold
+    by what came before it. With no money left before the slice there is nothing to earn on.
+    """
+    before = capital if start == 0 else float(equity[start - 1])
+    return capital * (float(equity[end]) / before - 1.0) if before > 0.0 else 0.0
+
+
 def _fold_row(
     k: int, fold: Fold, v: Variant, per_year: float, capital: float
 ) -> tuple[dict, float]:
     train_start, train_end, test_start, test_end = fold
-    first = capital if train_start == 0 else float(v.equity[train_start - 1])
-    train_net = float(v.equity[train_end]) - first
-    oos_net = float(v.equity[test_end] - v.equity[test_start - 1])
+    train_net = _fresh_net(v.equity, capital, train_start, train_end)
+    oos_net = _fresh_net(v.equity, capital, test_start, test_end)
     entered = sum(test_start <= bar <= test_end for bar in v.entries)
     eff = _efficiency(oos_net, test_end - test_start + 1, train_net, train_end - train_start + 1)
     row = {
@@ -156,7 +166,10 @@ def _fold_row(
 def walk_forward(
     variants: list[Variant], geometry: list[Fold], bars_per_year: float, capital: float = 100_000.0
 ) -> dict:
-    """Their answer, from variants that each ran once over the whole window."""
+    """Their answer, from variants that each ran once over the whole window.
+
+    `oosReturns` holds the joined test returns for the caller, who takes them out of the answer.
+    """
     rows, efficiencies, tests = [], [], []
     for k, fold in enumerate(geometry):
         chosen = _choose(variants, fold)
@@ -176,6 +189,7 @@ def walk_forward(
         "meanEfficiency": research.jnum(sum(finite) / len(finite) if finite else math.nan),
         "alphaOosSharpe": sharpe(joined) * math.sqrt(bars_per_year),
         "alphaOosBars": len(joined),
+        "oosReturns": joined,
     }
 
 
@@ -202,21 +216,30 @@ class _Keeper:
                 gone.trades, gone.entry_bars = [], []
 
 
+def on_bars(times: np.ndarray, values: np.ndarray, window: np.ndarray, before: float) -> np.ndarray:
+    """A curve placed on the bars at the times `window`, matched by time.
+
+    A bar the curve does not have carries its last value, and `before` until its first one.
+    Matching by position would put the values on the wrong bars.
+    """
+    last = np.searchsorted(times, window, side="right") - 1
+    held = values[np.maximum(last, 0)] if len(values) else np.zeros(len(window))
+    return np.where(last >= 0, held, before)
+
+
 def _on_window(result: BacktestResult, window: np.ndarray) -> tuple[np.ndarray, list[int]]:
-    """The equity and the trade entries on the window's bars, matched by time.
+    """The equity and the trade entries on the window's bars.
 
     A script may shorten its frame (`dropna`), and then its curve has fewer bars than the window,
     by an amount that depends on its parameters. Folds are cut on the window, so a bar the script
     dropped carries the last equity (the capital before its first bar), and a trade's entry is the
-    window bar with the same time. Matching by position would put a slice on the wrong bars.
+    window bar with the same time.
     """
     stamps = np.array([t for t, _ in result.equity_curve], dtype="int64")
     values = np.array([e for _, e in result.equity_curve], dtype="float64")
     if len(stamps) == len(window) and np.array_equal(stamps, window):
         return values, [accounting._bars(t)[0] for t in result.trades]
-    last = np.searchsorted(stamps, window, side="right") - 1
-    held = values[np.maximum(last, 0)] if len(values) else np.zeros(len(window))
-    equity = np.where(last >= 0, held, float(result.initial_capital))
+    equity = on_bars(stamps, values, window, float(result.initial_capital))
     entries = [int(np.searchsorted(window, stamps[accounting._bars(t)[0]])) for t in result.trades]
     return equity, entries
 
@@ -228,7 +251,16 @@ def _variant(
         return Variant(combo, _NO_BARS, _NO_BARS, [], 0.0, error)
     curve, entries = _on_window(result, window)
     r = returns_of(curve)
-    return Variant(combo, curve, r, list(result.trades), sharpe(r), "", entry_bars=entries)
+    return Variant(
+        combo,
+        curve,
+        r,
+        list(result.trades),
+        sharpe(r),
+        "",
+        entry_bars=entries,
+        cost_total=float(result.stats["alphaCostTotal"]),
+    )
 
 
 def _detail(v: Variant, result: BacktestResult | None, per_year: float) -> dict:
@@ -276,8 +308,8 @@ def _best(variants: list[Variant]) -> Variant:
     return best
 
 
-def _overfit(variants: list[Variant]) -> tuple[float, int]:
-    """The probability of backtest overfitting and its splits; 0 and 0 when it cannot be read."""
+def _overfit(variants: list[Variant]) -> tuple[float | None, int]:
+    """The probability of backtest overfitting and its splits; None and 0 when it cannot be read."""
     ran = [v for v in variants if not v.error]
     reason = ""
     if len(variants) > PBO_MAX_VARIANTS:
@@ -294,8 +326,8 @@ def _overfit(variants: list[Variant]) -> tuple[float, int]:
             return found.pbo, found.n_splits
         except DataError as error:
             reason = str(error)
-    note(f"Overfitting probability not computed: {reason}; it is shown as 0.")
-    return 0.0, 0
+    note(f"Overfitting probability not computed: {reason}; it is shown as not defined.")
+    return None, 0
 
 
 def _name(params: dict[str, float]) -> str:
@@ -313,8 +345,9 @@ def sweep(
     """Run every variant once, choose by Sharpe in each fold and add the readings of the search.
 
     `run` is one inner run of the script with the combination as its parameters. This sets the
-    call's variants, their Sharpes and the best variant's returns, which the ledger row and the
-    deflated Sharpe read; it never opens the call or writes the row.
+    call's variants, their Sharpes, the best variant's returns and cost total, and the joined test
+    returns, which the ledger row, the deflated Sharpe and the Sharpe range read; it never opens
+    the call or writes the row.
     """
     plan = read_inputs(params, folds_asked, train_asked, metric)
     if len(plan.combos) > PBO_MAX_VARIANTS:
@@ -340,6 +373,8 @@ def sweep(
     state.variants = len(variants)
     state.variant_sharpes = [v.per_bar_sharpe for v in variants if not v.error]
     state.returns = best.returns
+    state.oos_returns = answer.pop("oosReturns")
+    state.cost = {**state.cost, "alphaCostTotal": best.cost_total}
     # The keeper never lets go of the best of the whole window, so its arrays are here also above
     # the cap and the script need not run again.
     state.stored_result = result_payload(

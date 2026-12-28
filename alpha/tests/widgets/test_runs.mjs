@@ -101,6 +101,34 @@ test('10g: a setup trade row is named', async () => {
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Setup trade');
 });
 
+test('10h: a row of a setup beside its comparisons is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 12, m_spy: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Setup beside comparisons');
+});
+
+test('10i: an event days row is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 13, m_spy: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Event days');
+});
+
+test('10j: a row of a rule taken apart is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 14, m_spy: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Rule taken apart');
+});
+
+test('10k: an eye test row is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 15, m_library: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Eye test');
+});
+
 test('20: a panel row is named', async () => {
   const one = tableOf([{ time: '2000-01-02', run: 1, kind: 5, m_panel_stock: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
@@ -120,6 +148,18 @@ test('22: a closer look is named', async () => {
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
   assert.equal(error, null);
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Closer look');
+});
+
+test('23: a kind without a number is named by its k_ column', async () => {
+  const two = tableOf([
+    { time: '2000-01-02', run: 1, kind: null, k_made_up_kind: 1, m_spy: 1 },
+    { time: '2000-01-03', run: 2, kind: 1, k_made_up_kind: null, m_spy: 1 },
+    { time: '2000-01-04', run: 3, kind: null, k_made_up_kind: null, m_spy: 1 },
+  ]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': two }), code);
+  assert.equal(error, null);
+  assert.deepEqual(plain(draws.find((d) => d.kind === 'table').args[0].map((r) => r.kind)),
+    ['–', 'Backtest', 'Made up kind']);
 });
 
 test('11: with no runs table it says so and draws no error', async () => {

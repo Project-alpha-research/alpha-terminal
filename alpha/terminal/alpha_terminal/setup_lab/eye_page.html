@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Eye test</title>
+<style>
+  body { margin: 0; padding: 24px; background: #f4f4f5; color: #18181b; font: 16px system-ui, sans-serif; text-align: center; }
+  h1 { margin: 0 0 20px; font-size: 20px; }
+  #charts { display: flex; gap: 20px; justify-content: center; }
+  #charts[hidden] { display: none; }
+  button { flex: 1 1 0; max-width: 720px; padding: 8px; border: 2px solid #d4d4d8; border-radius: 8px; background: #fff; cursor: pointer; }
+  button:hover, button:focus-visible { border-color: #1d4ed8; }
+  img { display: block; width: 100%; }
+  #said { min-height: 24px; margin: 16px 0 0; color: #b91c1c; }
+</style>
+<h1 id="ask"></h1>
+<div id="charts">
+  <button id="left" type="button"><img id="left-chart" alt="Left chart"></button>
+  <button id="right" type="button"><img id="right-chart" alt="Right chart"></button>
+</div>
+<p id="said" role="status"></p>
+<script id="test" type="application/json">__TEST__</script>
+<script>
+(() => {
+  const at = (id) => document.getElementById(id);
+  const { of, pairs } = JSON.parse(at('test').textContent);
+  let sending = false;
+
+  const show = () => {
+    const pair = pairs[0];
+    at('charts').hidden = !pair;
+    at('ask').textContent = pair
+      ? `Pair ${pair.n} of ${of}. Which chart would you rather trade?`
+      : 'Done. Ask the assistant for your score.';
+    if (!pair) return;
+    for (const side of ['left', 'right']) {
+      at(`${side}-chart`).src = `data:image/svg+xml,${encodeURIComponent(pair[side])}`;
+    }
+  };
+
+  const pick = async (side) => {
+    if (sending || !pairs.length) return;
+    sending = true;
+    at('said').textContent = '';
+    try {
+      const answer = await fetch(`${location.pathname}/answer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pair: pairs[0].n, side }),
+      });
+      // 410: the score has ended this test, so no pair is left to answer.
+      if (answer.status === 410) pairs.length = 0;
+      else if (!answer.ok) throw new Error(answer.status);
+      else pairs.shift();
+      show();
+    } catch {
+      at('said').textContent = 'Not saved. Try again.';
+    } finally {
+      sending = false;
+    }
+  };
+
+  // The second click of a double click, or a key held down, would answer a pair not yet seen.
+  at('left').addEventListener('click', (event) => { if (event.detail < 2) pick('L'); });
+  at('right').addEventListener('click', (event) => { if (event.detail < 2) pick('R'); });
+  document.addEventListener('keydown', (event) => {
+    const side = { ArrowLeft: 'L', ArrowRight: 'R' }[event.key];
+    // With another key held, an arrow belongs to the browser: "back", for one.
+    if (!side || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    pick(side);
+  });
+  show();
+})();
+</script>
+</html>

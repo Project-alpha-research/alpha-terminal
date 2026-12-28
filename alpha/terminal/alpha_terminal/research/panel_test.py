@@ -9,7 +9,6 @@ it finds is a sentence on the result; nothing is withheld.
 
 from __future__ import annotations
 
-import contextlib
 import copy
 import hashlib
 import inspect
@@ -20,19 +19,20 @@ from collections.abc import Callable
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, costs, state, trials
-from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
+from alpha_terminal.engine import costs, state, trials
+from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.trials import look_key, trial_readings
-from alpha_terminal.research import bars_store, panel_stats
+from alpha_terminal.owner_code import RULE_ERRORS
+from alpha_terminal.research import bars_store, panel_coins, panel_stats
 from alpha_terminal.research.market_lists import first_list_day
-from alpha_terminal.research.panel_report import notes_of, readings_of, text_of
+from alpha_terminal.research.panel_report import WIDE, notes_of, readings_of, text_of
 
 COMMISSION_PCT = costs.DEFAULT_COMMISSION_PCT
 CUT_FRACTIONS = (0.2, 0.9)
 CUT_COUNT = 5
 CHECK_SKIP_SECONDS = 20.0
-_FAILURES = (ArithmeticError, AttributeError, LookupError, TypeError, ValueError)
 _EPOCH = pd.Timestamp("1970-01-01")
 
 
@@ -50,15 +50,19 @@ def panel_test(
     source: str | None = None,
     lookahead: tuple[int, int, int] | None = None,
 ) -> dict:
-    """Rank by `factor` each `horizon` days and read the thirds; returns readings, text, runId."""
+    """Rank by `factor` each `horizon` days and read the thirds; returns readings, text, runId.
+
+    `asset_class="crypto-wide"` also ranks the coins that left Binance, and shows what they change.
+    """
     started = time.monotonic()
     _check_arguments(factor, name, horizon, lookahead)
+    wide = asset_class == WIDE
     if panel is None:
-        panel = bars_store.load_panel(asset_class=asset_class)
+        panel = panel_coins.wide_panel() if wide else bars_store.load_panel(asset_class=asset_class)
     call = _call_facts(panel, factor, name, horizon, asset_class, source)
     values, first_seconds = _first_run(factor, panel, call)
 
-    fwd = panel_stats.forward_returns(panel.open, horizon)
+    fwd = panel_stats.forward_returns(panel.open, horizon, panel.close if wide else None)
     rows = panel_stats.rebalance_rows(values, horizon)
     table, skipped = panel_stats.period_table(values, fwd, rows)
     net = panel_stats.with_costs(table, COMMISSION_PCT)
@@ -73,16 +77,24 @@ def panel_test(
     looked, look_note = _look(factor, panel, values, first_seconds, lookahead)
     notes = notes_of(call, whole, skipped, looked, look_note)
     readings = readings_of(call, whole, parts, per_year, skipped, split, looked)
+    # Less all markets: the rise of every market is in the top third's own return, and is no skill.
+    own = [] if whole["spread_sharpe"] is None else [whole["spread_sharpe"]]
+    more: list[str] = []
+    if wide:
+        coins = panel_coins.read_coins(panel, values, fwd, rows, horizon, per_year)
+        readings.update(coins.readings)
+        own += coins.sharpes
+        notes += coins.notes
+        more = coins.lines
     readings["alphaPanelSeconds"] = round(time.monotonic() - started, 1)
-    own = [] if whole["period_sharpe"] is None else [whole["period_sharpe"]]
-    found, trial_notes = _trials(net["top_net"].to_numpy(), own, call)
+    found, trial_notes = _trials(net["spread_net"].to_numpy(), own, call)
     readings.update(found)
     notes += trial_notes
     readings["alphaNotes"] = "; ".join(notes)  # the row keeps the sentences too
     run_id = _record(call, readings, own, notes)
     readings["alphaNotes"] = "; ".join(notes)  # again: a failed write adds its own note
     readings["alphaRunId"] = run_id
-    return {"readings": readings, "text": text_of(call, readings, notes), "runId": run_id}
+    return {"readings": readings, "text": text_of(call, readings, notes, more), "runId": run_id}
 
 
 def _check_arguments(factor: object, name: str, horizon: int, lookahead: object) -> None:
@@ -139,6 +151,14 @@ def _call_facts(
         raise PanelTestError("The panel needs at least 2 days.")
     script = _script_hash(factor, name, source)
     data = _sha(pd.util.hash_pandas_object(panel.close, index=True).to_numpy().tobytes())
+    left = 0
+    if asset_class == WIDE:
+        if not hasattr(panel, "coins"):
+            raise PanelTestError(
+                f'The asset class "{WIDE}" needs the panel of all coins: leave `panel` out, '
+                "or give wide_panel() from alpha_terminal.research.crypto_wide."
+            )
+        left = panel_coins.count_left(panel)
     options = {"params": {"horizon": horizon}, "commission_pct": COMMISSION_PCT}
     return {
         "name": name,
@@ -146,6 +166,8 @@ def _call_facts(
         "asset_class": asset_class,
         "market": f"PANEL:{asset_class}|1d",
         "markets": markets,
+        "left": left,
+        "variants": panel_coins.VARIANTS if asset_class == WIDE else 1,
         "first_list_day": first_list_day(),
         "days": len(days),
         "first": f"{days[0]:%Y-%m-%d}",
@@ -181,7 +203,7 @@ def _first_run(factor: object, panel: object, call: dict) -> tuple[pd.DataFrame,
     except PanelTestError as error:
         _record_error(call, str(error))
         raise
-    except _FAILURES as error:
+    except RULE_ERRORS as error:
         sentence = f"The factor function failed: {type(error).__name__}: {error}."
         _record_error(call, sentence)
         raise PanelTestError(sentence) from error
@@ -200,7 +222,7 @@ def _cut_runs(factor: Callable, panel: object, values: pd.DataFrame) -> tuple[di
             object.__setattr__(cut, frame, getattr(panel, frame).loc[:cut_date])
         try:
             again = _as_values(factor(cut), panel)
-        except (PanelTestError, *_FAILURES):
+        except RULE_ERRORS:  # PanelTestError is a RuntimeError
             found["errors"] += 1
             continue
         found["checked"] += 1
@@ -276,16 +298,19 @@ def _trials(returns: np.ndarray, own: list[float], call: dict) -> tuple[dict, li
     market, key = call["market"], call["look_key"]
     if len(returns) >= 2:
         with state.call("panel") as made:
-            found = trial_readings(returns, own, 1, rows, market, key)
+            found = trial_readings(returns, own, call["variants"], rows, market, key)
         return found, made.notes
     earlier = trials.earlier_looks(rows, market, key)[0]
     found = {
-        "alphaTrialCount": 1 + earlier,
+        "alphaOwnTrialCount": call["variants"]
+        + trials.earlier_looks(trials.own_rows(rows), market, key)[0],
+        "alphaOwnDeflatedSharpe": None,
+        "alphaTrialCount": call["variants"] + earlier,
         "alphaTrialCountNote": trials.TRIAL_NOTE,
         "alphaEarlierLooks": earlier,
-        "alphaDeflatedSharpe": 0.0,
-        "alphaProbSharpePositive": 0.0,
-        "alphaExpectedMaxSharpe": 0.0,
+        "alphaDeflatedSharpe": None,
+        "alphaProbSharpePositive": None,
+        "alphaExpectedMaxSharpe": None,
     }
     return found, []
 
@@ -295,8 +320,6 @@ def _row(call: dict) -> dict:
     return {
         "source": "panel",
         "kind": "panel",
-        "engine": ENGINE_NAME,
-        "engine_version": ENGINE_VERSION,
         "script_hash": call["script_hash"],
         "look_key": call["look_key"],
         "pin": None,
@@ -325,8 +348,8 @@ def _row(call: dict) -> dict:
 
 
 def _record_error(call: dict, sentence: str) -> None:
-    with contextlib.suppress(LedgerError):  # the caller raises the factor's own error
-        append_row({**_row(call), "error": sentence})
+    # What it answers is left out: the caller raises the factor's own error.
+    write_look({**_row(call), "error": sentence})
 
 
 def _record(call: dict, readings: dict, own: list[float], notes: list[str]) -> int:
@@ -334,7 +357,7 @@ def _record(call: dict, readings: dict, own: list[float], notes: list[str]) -> i
     flags = readings["alphaPanelLookaheadFlags"]
     row = {
         **_row(call),
-        "variants": 1,
+        "variants": call["variants"],
         "variant_sharpes": own,
         "readings": {
             **readings,
@@ -343,10 +366,7 @@ def _record(call: dict, readings: dict, own: list[float], notes: list[str]) -> i
         },
         "labels": [trials.SUSPECT] if flags else [],
     }
-    try:
-        return append_row(row)["run_index"]
-    except LedgerError as error:
-        notes.insert(
-            0, f"Not recorded; not in the try count. The run ledger could not be written: {error}"
-        )
-        return 0
+    run_id, problem = write_look(row)
+    if problem:
+        notes.insert(0, problem)
+    return run_id

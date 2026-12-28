@@ -47,7 +47,7 @@ A note that says "phase inferred" means this: the fork plan keeps the part but n
 | `crypto-backfill`: Crypto history download that resumes | Downloads years of exchange history in chunks and resumes. | Retired | — | Download code retires (plan). Its stores stay on disk, read-only. |
 | `retained-coverage`: "Are my daily bars complete?" check | Checks daily bars for missing, doubled or misplaced days. | Carried in Phase 1 | worker (daily job) | The plan carries the data check functions and runs them in the daily jobs. The parts tied to download manifests retire. |
 | `crypto-snapshots`: Freeze crypto data into exact snapshots | Freezes crypto data into one snapshot and checks it later. | Retired | — | Replaced by the engine's data hash (Phase 2). Old frozen panels stay on disk, read-only, for the judge's calibration (Phase 3). |
-| `backtest`: Run a backtest | Simulates a strategy on stored prices with costs. | Carried in Phase 2 | engine plug-in (`python`) | Our engine owns accounting, costs and statistics. A ranking reading across many stocks, funds, coins, currencies or futures (`alpha_terminal.research.panel_test`) is in. Portfolio tests and other cross-sectional tests come in Phase 5 (Nautilus worker). |
+| `backtest`: Run a backtest | Simulates a strategy on stored prices with costs. | Carried in Phase 2 | engine plug-in (`python`) | Our engine owns accounting, costs and statistics. A ranking reading across many stocks, funds, coins (also those that left), currencies or futures (`alpha_terminal.research.panel_test`) is in. Portfolio tests and other cross-sectional tests come in Phase 5 (Nautilus worker). |
 | `run-reports`: Reports, figures and run comparison | Re-opens a stored run, exports figures and compares runs. | Carried in Phase 3 | notebook page (report per idea); dashboard widget (Research runs) | The Research-runs widget comes in Phase 2. The report page per idea comes in Phase 3. |
 | `rules-and-scans`: Write trading rules and scan markets | Saves a rule, tests it and scans many markets for it. | Open: needs a decision | — | LSE has strategy scripts but no scanner on your own list. `alpha_terminal.setup_lab.scan_setup` scans the newest list of the bars library for a rule through `run_python`. Choice still open: a worker that posts a Home table, or that call plus LSE scripts. |
 | `validation-gauntlet`: Statistical checks on a strategy | Runs walk-forward, random-chance and overfitting checks. | Carried in Phase 2 | engine plug-in (walk-forward and permutation test) | All variants kept, deflated Sharpe, overfitting probability, trial count, permutation test. |
@@ -103,10 +103,10 @@ A note that says "phase inferred" means this: the fork plan keeps the part but n
 | `family-deflated-sharpe`: Deflated Sharpe over the idea's family | Records the family trial count behind a deflated Sharpe. | Carried in Phase 3 | our own code (`alpha_judge`) | The plan moves the deflation into `alpha_judge`. |
 | `inverted-signal-control`: Opposite-direction control | Compares a rule with its opposite direction without a new trial. | Carried in Phase 2 | our own code (`alpha_terminal.stress`, called through `run_python`) | Every trade flipped before the accounting, same dates and costs. |
 | `walk-forward-efficiency`: Walk-forward efficiency | Reads the out-of-sample to in-sample return ratio. | Carried in Phase 2 | engine plug-in (walk-forward) | LSE also shows an efficiency ratio, but from best-of-grid folds. Ours keeps all variants. |
-| `setup-find`: Find every match of a chart setup | Records every match of a setup and shows contact sheets. | Carried in Phase 4 | engine plug-in (`setup`); our own screen (Setup Lab) | Every match drawn on the chart. |
+| `setup-find`: Find every match of a chart setup | Records every match of a setup and shows contact sheets. | Carried in Phase 4 | our own code (`alpha_terminal.setup_lab.show_setup`, called through `run_python`) | A Notebook page with a small chart of each match: the newest 12, the 3 best and the 3 worst. `confirm_setup` shows the matches, near misses and ordinary dates first, with the outcome hidden; `answer_setup` keeps the owner's yes and no to them. |
 | `price-noise`: Price-noise robustness controls | Re-runs perturbed price copies and describes the change. | Carried in Phase 2 | our own code (`alpha_terminal.stress`, called through `run_python`) | One call also shows the opposite direction and nearby settings. |
 | `implausibly-good`: Implausible-result flag | Flags an unusually high Sharpe or hit rate. | Carried in Phase 2 | engine plug-in (reading) | Phase inferred: part of the diagnostic pass. |
-| `setup-study`: Outcomes after each setup occurrence | Measures returns after matches against drift and random dates. | Carried in Phase 4 | our own code (`alpha_terminal.setup_lab`, called through `run_python`) | Matched random-date controls. `setup_many` pools the whole bars library, each class of market apart. |
+| `setup-study`: Outcomes after each setup occurrence | Measures returns after matches against drift and random dates. | Carried in Phase 4 | our own code (`alpha_terminal.setup_lab`, called through `run_python`) | Matched random-date controls. `setup_many` pools the whole bars library, each class of market apart; its group `crypto-wide` reads all coins, also those that left. `compare_setup` puts five fair comparisons beside one setup. `event_days` reads the days around scheduled US releases. `take_apart` removes the parts of a rule one at a time on the same bars. |
 | `setup-trade`: Trade setup occurrences with declared exits | Measures setup trades after costs, in percent and in R. | Carried in Phase 4 | our own code (`alpha_terminal.setup_lab.trade_setup`, called through `run_python`) | Stop, target and time limit, beside the same exits on random dates. One flat cost a side. Thin-market costs with the EDGE spread estimator are not built. |
 | `data-health`: Daily data health report | Checks a daily series for adjustments, gaps and survivorship. | Carried in Phase 1 | worker (daily job) | The plan carries the check functions into the daily jobs. |
 | `data-health-on-runs`: Data health on rule tests and setup runs | Records the worst health reading for the data a run used. | Carried in Phase 2 | engine plug-in | Phase inferred: the engine records the data it was fed. |
@@ -126,7 +126,7 @@ These are triage cards in the same file. They are not workflows of their own.
 | G: Delivery-task pilot | Whether to keep the hand-off pilot. | Retired | — | Owner chose DELETE. Team tooling, not product. Nothing on main to carry. |
 | D: QuantPad code | Whether to keep the QuantPad code. | Retired | — | Owner chose DELETE. Only comments and decision records remain on main. |
 | N1: Confirm shortlisted RD-Agent factors on the reserved data | Whether RD-Agent finds may use the ten reserved looks. | Retired | — | Owner removed the reserved period on 2026-12-08: tests use all the data. The split reading (Phase 2) shows earlier beside recent years; the forward test (Phase 6) confirms. |
-| N2: RD-Agent idea-family failure limit | Whether three near-copies in one round close a family. | Open: needs a decision | — | Still undecided. Choice: build the limit into the RD-Agent worker in Phase 5, or not. |
+| N2: RD-Agent idea-family failure limit | Whether three near-copies in one round close a family. | Retired | — | Owner's answer of 2026-12-09: no limit. The RD-Agent worker has none. |
 | N3: Move RD-Agent research toward stocks and own setups | Where RD-Agent should search. | Carried in Phase 5 | worker (RD-Agent) | Owner chose KEEP. |
 | N4: Make the Qlib v3 feature recipe the default | Whether version 3 becomes the default. | Open: needs a decision | — | Still undecided. Linked to `alpha158-v2`. |
 | N5: When to resume Workstation screen work | When to build Workstation screens again. | Retired | — | The plan does not carry the Workstation screens. New screens go into LSE's app. |
@@ -140,8 +140,8 @@ There are 86 entries: 73 capabilities and 13 decision cards.
 |---|---|---|---|
 | LSE has it | 5 | 0 | 5 |
 | Carried | 45 | 4 | 49 |
-| Retired | 7 | 7 | 14 |
-| Open: needs a decision | 16 | 2 | 18 |
+| Retired | 7 | 8 | 15 |
+| Open: needs a decision | 16 | 1 | 17 |
 | **Total** | **73** | **13** | **86** |
 
 Carried, per phase:

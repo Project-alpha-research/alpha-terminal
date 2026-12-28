@@ -18,7 +18,7 @@ computed number.
 `alpha/terminal/alpha_terminal/assistant_claude.py`): it chooses Claude on a fresh page, warns when
 an assistant on LSE's servers is chosen, adds the ALPHA button with its panel to the top bar, and
 puts five start buttons above the message box of an empty chat. The panel's list is
-`alpha/terminal/alpha_terminal/tools.toml` and its routes are in `alpha_panel.py` beside it. A click
+the folder `alpha/terminal/alpha_terminal/tools/` and its routes are in `alpha_panel.py` beside it. A click
 fills the message box and never sends.
 
 ## Numbers and times

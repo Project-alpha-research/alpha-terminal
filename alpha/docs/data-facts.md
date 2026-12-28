@@ -71,7 +71,7 @@ The bars library reads these groups each day. The counts are those of the catalo
 - Stocks have weekend stub bars (some Saturdays carry a bar).
 - A Sunday bar of a currency, a future or a commodity is real trading: 10 Sunday bars in the newest
   60 daily bars of each. An index and a volatility index have none.
-- The newest bar is still forming: its day has not ended.
+- The newest bar is still forming: its day, hour, week or month has not ended.
 
 ## Long history on the owner's Mac
 
@@ -108,6 +108,10 @@ coin, and `wide_panel()` (`alpha_terminal.research.crypto_wide`) gives all coins
   everything.
 - "Left" is not "dead": Monero left Binance and still trades elsewhere.
 - A day without a bar is empty in the panel and left out by `load_coin`; it is never filled.
+- `setup_many(rule, group="crypto-wide")` (`alpha_terminal.setup_lab`) tests a setup on all of them.
+  A coin that left or merged exits at its last close when its bars end before the horizon.
+- `panel_test(..., asset_class="crypto-wide")` ranks all these coins. A coin with no open on the exit
+  day is sold at its last close before it, so its last fall counts.
 
 ## Outside data on the owner's Mac
 
@@ -132,9 +136,14 @@ When a value is known:
 - A value is on a bar only when it was known at that bar's end, so a trade on it is a trade at the
   next open. A daily FRED number is there from the bar of the next day at the earliest: Monday's VIX
   is on Tuesday's bar. A corrected number appears only from the day of the correction.
-- The end of a bar comes from the usual distance between the rows. Give `known_on` all the bars of a
-  market and pick days afterwards: rows a week apart are read as weekly bars, and each then holds
-  values from the week after its day.
+- The end of a bar is its start plus the usual distance between the rows, and never later than the
+  start of the next row, so a February ends on 1 March. The last row has no next one: it takes the
+  shortest distance seen, which can be early and is not late. The exception is two or three monthly
+  rows of equal length: the last month can then end up to three days late, so give more rows.
+  `known_on`, `kept_on` and the engine use this one rule (`alpha_terminal.bar_ends`). One row alone
+  is a day for `known_on`; for `kept_on` it ends at its start.
+- Give `known_on` all the bars of a market and pick days afterwards: rows a week apart are read as
+  weekly bars, and each then holds values from the week after its day.
 
 A value that is too old is empty and never carried on. The oldest age allowed, in days from the day
 the value speaks of to the start of the bar:
@@ -178,6 +187,8 @@ The data hash of a ledger row covers the bars only. The notes of the test name t
 - The economic calendar carries revised values (actual, consensus, forecast, previous, each with
   a revised field) and created and updated times.
 - The news wire answers with headlines, sources and times.
+  The daily scan keeps them, each story once, from its first run with this step on
+  (`kept_headlines`); old headlines cannot be fetched again.
 
 ## Rules that follow
 
@@ -187,5 +198,5 @@ The data hash of a ledger row covers the bars only. The notes of the test name t
 - Label every stock universe "survivors only".
 - Never use current-only screener fields in a test.
   The kept copies are dated: `kept_on` puts a value only on bars that ended after it came.
-- The usable history starts at the plan window. Tests use all the data up to today. Each result shows the earlier years beside the recent years (the split reading).
+- LSE's bars start at the plan's 120-month window; 29 names go back further through `import_long`. Tests use all the data up to today. Each result shows the earlier years beside the recent years (the split reading).
 - A larger plan changes these facts. Measure again after an upgrade.

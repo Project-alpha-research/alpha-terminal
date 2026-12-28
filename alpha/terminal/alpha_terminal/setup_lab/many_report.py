@@ -1,14 +1,17 @@
 """The text of a setup on many markets, short enough for the assistant to quote whole.
 
 Every group and horizon keeps its row. When the text is too long the lines by year go first, then
-the look-ahead sentences from the end, one of each market before a second one of any; each cut is
-said and counted. It only formats: every figure is worked out before it gets here.
+the look-ahead sentences from the end, one of each market before a second one of any, and last the
+earlier and recent parts of the two readings beside all coins; each cut is said. It only formats:
+every figure is worked out before it gets here.
 """
 
 from __future__ import annotations
 
+from datetime import date
 from itertools import chain, zip_longest
 
+from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.report import (
     costs_line,
     day_text,
@@ -16,15 +19,22 @@ from alpha_terminal.setup_lab.report import (
     percent,
     skipped_text,
 )
-from alpha_terminal.setup_lab.study import lookahead_facts
+from alpha_terminal.text import MAX_TEXT, fit
 
-MANY_CHARS = 3000
+WIDE = "crypto-wide"  # the group that also holds the coins that left
 GROUP_WORDS = {"stock": "stocks", "etf": "ETFs", "crypto": "coins"}
 BLOCKS_NOTE = (
     "Rows on the same days are one event, so whole blocks of days are drawn again. "
     "With few blocks the true range is wider."
 )
+WIDE_NOTE = (
+    "A coin that left or merged exits at its last close when its bars end before the horizon. "
+    "Total loss: -100% less costs instead, for each match and random date where a coin left."
+)
 NO_YEARS = "The lines by calendar year are left out to keep this short; they are in .data."
+NO_PARTS = (
+    "So are the earlier and recent diffs of the coins that still trade and of the total loss."
+)
 
 
 def _count(number: int, word: str) -> str:
@@ -55,10 +65,31 @@ def _horizon_lines(horizon: int, row: dict) -> list[str]:
     ]
 
 
-def _group_lines(group: str, found: dict, with_years: bool) -> list[str]:
-    lines = [f"{_group_word(group)} ({found['markets']} read)"]
+def _side_line(name: str, row: dict, with_parts: bool) -> str:
+    """One reading beside all coins, on one line: its random mean and range are in `.data`."""
+    if not row["n"]:
+        return f"  {name}: n=0 no complete matches"
+    line = f"  {name}: n={row['n']} mean {percent(row['mean'])} diff {percent(row['diff'])}"
+    if not with_parts:
+        return line
+    return f"{line}, earlier {part_text(row['earlier'])} | recent {part_text(row['recent'])}"
+
+
+def _side_lines(side: dict, with_parts: bool) -> list[str]:
+    matches = f"{side['past_end']} match{'' if side['past_end'] == 1 else 'es'}"
+    return [
+        _side_line("coins that still trade", side["trading"], with_parts),
+        _side_line(f"all coins, total loss on {matches}", side["total_loss"], with_parts),
+    ]
+
+
+def _group_lines(group: str, found: dict, with_years: bool, with_parts: bool) -> list[str]:
+    sides = found.get("sides")  # only the wide group has them
+    lines = [f"{'all ' if sides else ''}{_group_word(group)} ({found['markets']} read)"]
     for horizon, row in found["horizons"].items():
         lines += _horizon_lines(horizon, row)
+        if sides:
+            lines += _side_lines(sides[horizon], with_parts)
     if with_years and found["years"]:
         years = ", ".join(f"{year} {part_text(p)}" for year, p in found["years"].items())
         lines.append(f"  diff by year, h={next(iter(found['horizons']))}: {years}")
@@ -85,14 +116,12 @@ def _lookahead_lines(checks: dict) -> list[tuple[str, str]]:
     return [line for line in chain(*zip_longest(*by_market)) if line]
 
 
-def _shown_lookahead(lines: list[tuple[str, str]], shown: int) -> list[str]:
-    said = [f"{symbol}: {fact}" for symbol, fact in lines[:shown]]
-    left = lines[shown:]
-    if left:
-        names = ", ".join(dict.fromkeys(symbol for symbol, _ in left))
-        words = "sentence is" if len(left) == 1 else "sentences are"
-        said.append(f"{len(left)} more look-ahead {words} left out, on: {names}.")
-    return said
+def _lookahead_left_out(left: list[tuple[str, str]]) -> str:
+    if not left:
+        return ""
+    names = ", ".join(dict.fromkeys(symbol for symbol, _ in left))
+    words = "sentence is" if len(left) == 1 else "sentences are"
+    return f"{len(left)} more look-ahead {words} left out, on: {names}."
 
 
 def _reading_lines(data: dict) -> list[str]:
@@ -123,7 +152,20 @@ def _head(data: dict) -> list[str]:
         "range; above = share of these markets whose mean is above their own random dates, "
         "about half by luck alone.",
         BLOCKS_NOTE,
+        *([WIDE_NOTE] if data["group"] == WIDE else []),
     ]
+
+
+def _held_line(data: dict) -> str:
+    """What the bars hold and leave out, with their last day."""
+    if data["group"] != WIDE:
+        return f"Library's last day: {data['last_day']}. UTC days; stock lists hold survivors only."
+    last = date.fromisoformat(data["last_day"])
+    return (
+        "Only pairs that began on Binance by August 2020. "
+        f"Files end on {last.day} {last:%B %Y}. Coins that left may still trade elsewhere, so a "
+        "total loss is harsher than life. UTC days."
+    )
 
 
 def _tail(data: dict) -> list[str]:
@@ -132,10 +174,7 @@ def _tail(data: dict) -> list[str]:
         lines.append(
             f"The {data['seconds']:g} seconds were used up: {_left(data)} and not in this answer."
         )
-    lines += [
-        f"Library's last day: {data['last_day']}. UTC days; stock lists hold survivors only.",
-        *data["notes"],
-    ]
+    lines += [_held_line(data), *data["notes"]]
     if data["run_id"]:
         horizons = len(next(iter(data["groups"].values()))["horizons"])
         tries = "1 try" if data["tries"] == 1 else f"{data['tries']} tries"
@@ -150,25 +189,27 @@ def render_many(data: dict) -> str:
     if not data["markets"]:
         return _nothing_read(data)
     checks = _lookahead_lines(data["lookahead"])
+    said = [f"{symbol}: {fact}" for symbol, fact in checks]
 
-    def text(with_years: bool, shown: int) -> str:
-        rows = [_group_lines(g, found, with_years) for g, found in data["groups"].items()]
-        return "\n".join(
-            [
-                *_head(data),
-                *chain(*rows),
-                *([] if with_years else [NO_YEARS]),
-                *_fact_lines(data["groups"]),
-                *_shown_lookahead(checks, shown),
-                *_tail(data),
-            ]
+    def head(with_years: bool, with_parts: bool = True) -> list[str]:
+        rows = [
+            _group_lines(g, found, with_years, with_parts) for g, found in data["groups"].items()
+        ]
+        cuts = [*([] if with_years else [NO_YEARS]), *([] if with_parts else [NO_PARTS])]
+        return [*_head(data), *chain(*rows), *cuts, *_fact_lines(data["groups"])]
+
+    full = "\n".join([*head(True), *said, *_tail(data)])
+    if len(full) < MAX_TEXT:
+        return full
+
+    def shorter(with_parts: bool) -> str:
+        # The first look-ahead sentence always stays, so it goes with the head.
+        return fit(
+            [*head(False, with_parts), *said[:1]],
+            said[1:],
+            _tail(data),
+            left_out=lambda count: _lookahead_left_out(checks[len(checks) - count :]),
         )
 
-    full = text(True, len(checks))
-    shown = len(checks)
-    while len(full) >= MANY_CHARS:
-        full = text(False, shown)
-        if shown <= 1:
-            break
-        shown -= 1
-    return full
+    text = shorter(True)
+    return text if len(text) < MAX_TEXT or data["group"] != WIDE else shorter(False)

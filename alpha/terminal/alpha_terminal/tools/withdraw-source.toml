@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Withdraw a source"
+what = "Marks a paper or a post as retracted, deleted or corrected on every idea card that rests on it."
+prompt = "A paper behind my ideas was retracted: use withdraw_source from alpha_terminal.ideas.origin. Ask me which one and why."
+call = "alpha_terminal.ideas.origin:withdraw_source"
+place = 940

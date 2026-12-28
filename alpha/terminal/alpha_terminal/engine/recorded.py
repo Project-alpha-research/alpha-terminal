@@ -12,28 +12,31 @@ for each, because the owner may keep the best one.
 
 from __future__ import annotations
 
-import gzip
 import json
-import zlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from hashlib import sha256
 from io import BytesIO
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from lse_terminal.backtest.contract import BacktestError, Trade
+from lse_terminal.backtest.contract import Trade
 from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
-from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
-from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
-from alpha_terminal.engine.run_store import RunStoreError, load_result, load_script
-from alpha_terminal.engine.runs_table import refresh_in_background
+from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.looks import write_look
+from alpha_terminal.engine.run_store import (
+    RunStoreError,
+    data_path,
+    load_data,
+    load_result,
+    load_script,
+)
+from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.walkforward import returns_of, sharpe
-from alpha_terminal.paths import state_dir
+from alpha_terminal.text import Reading as Reading  # the calls that look at a run import it here
+from alpha_terminal.text import day
 
 RERUN_KINDS = ("run", "montecarlo")
 SURVIVORS = "Bars are UTC days; stock lists hold survivors only."
@@ -41,23 +44,10 @@ _DOUBTS = {
     "lookahead-suspected": "Look-ahead suspected in this run: the figures may use future prices.",
     "fills-outside-bar": "Some fills of this run lie outside their bar: nobody could trade them.",
 }
-# What their trade reader and a script on other bars can raise; the look-ahead check has this list.
-_BROKEN = (BacktestError, ValueError, TypeError, KeyError, IndexError, OverflowError, SystemExit)
 
 
 class RecordedError(ValueError):
     """The run cannot be looked at; the message is a plain sentence that says what to do."""
-
-
-@dataclass(frozen=True)
-class Reading:
-    """What a call returns: `print` shows the text, `data` holds the figures behind it."""
-
-    text: str
-    data: dict
-
-    def __str__(self) -> str:
-        return self.text
 
 
 @dataclass(frozen=True)
@@ -107,7 +97,7 @@ class Recorded:
         ts = self.bars["ts"]
         cost = f"commission {self.cost_pct:.2f}% a side"
         line = (
-            f"Run {self.run}: {symbol} {frame}, {_day(ts.iloc[0])} to {_day(ts.iloc[-1])} "
+            f"Run {self.run}: {symbol} {frame}, {day(ts.iloc[0])} to {day(ts.iloc[-1])} "
             f"({len(ts):,} bars), {cost if self.cost_pct > 0 else 'not after costs'}."
         )
         return " ".join([line, *warnings_of(self.row)])
@@ -117,10 +107,6 @@ def warnings_of(row: Mapping) -> list[str]:
     """What a look must repeat: a doubt about the run is a doubt about everything read from it."""
     labels = row.get("labels") or []
     return [sentence for label, sentence in _DOUBTS.items() if label in labels]
-
-
-def _day(ts: float) -> str:
-    return datetime.fromtimestamp(int(ts), UTC).strftime("%Y-%m-%d")
 
 
 def find_row(run: int) -> dict:
@@ -176,10 +162,6 @@ def sizes_used(result: Mapping) -> np.ndarray:
     return sizes
 
 
-def _copy(sha: str) -> Path:
-    return state_dir() / "data" / f"{sha}.csv.gz"
-
-
 def _bars(row: Mapping) -> pd.DataFrame:
     missing = RecordedError(
         f"The stored bars of run {row['run_index']} are missing or damaged. "
@@ -189,11 +171,9 @@ def _bars(row: Mapping) -> pd.DataFrame:
     if entry is None:
         raise missing
     try:
-        raw = gzip.decompress(_copy(entry["sha256"]).read_bytes())
-    except (OSError, EOFError, zlib.error):
+        raw = load_data(entry["sha256"])
+    except RunStoreError:
         raise missing from None
-    if sha256(raw).hexdigest() != entry["sha256"]:
-        raise missing
     return pd.read_csv(BytesIO(raw), float_precision="round_trip")
 
 
@@ -205,30 +185,36 @@ def load_run(run: int) -> Recorded:
     try:
         script = load_script(row["script_sha256"])
         result = load_result(row["result_sha256"] or "")
+        side = {d["name"]: d["sha256"] for d in row["data"] if d["name"] != "candles"}
+        for sha in side.values():
+            load_data(sha)
     except RunStoreError as error:
         raise RecordedError(str(error)) from None
-    side = [d for d in row["data"] if d["name"] != "candles"]
-    return Recorded(
-        row, script, _bars(row), {d["name"]: str(_copy(d["sha256"])) for d in side}, result
-    )
+    files = {name: str(data_path(sha)) for name, sha in side.items()}
+    return Recorded(row, script, _bars(row), files, result)
 
 
 def _guarded[T](work: Callable[[], T]) -> T:
     try:
         return work()
-    except _BROKEN as error:
+    except FAILURES as error:
         raise RecordedError(f"The script did not finish: {error}") from None
 
 
 def raw_trades(
-    rec: Recorded, *, params: Mapping | None = None, bars: pd.DataFrame | None = None
+    rec: Recorded,
+    *,
+    params: Mapping | None = None,
+    bars: pd.DataFrame | None = None,
+    seconds: float | None = None,
 ) -> tuple[list[Trade], pd.DataFrame]:
     """The script's trades before the accounting, and the bars their bar numbers count.
 
     `qty` is nan where the script gave none. A script may drop rows from its frame, so book the
     trades on the frame returned here and never on `rec.bars`. `engine.accounting.account` writes
     sizes and profits onto the trades it is given: hand it `copy.copy` of each trade when the same
-    trades are booked more than once.
+    trades are booked more than once. `seconds` stops a script that runs longer; without it the
+    engine's own limit holds.
     """
     from alpha_terminal.engine.runner import AlphaEngine
 
@@ -239,7 +225,8 @@ def raw_trades(
         with call("look"):
             datasets = PythonRunner._load_datasets(rec.files)
             used = dict(rec.params if params is None else params)
-            raw, _ = engine._execute(rec.script, frame, used, datasets, _DEFAULT_TIMEOUT)
+            limit = _DEFAULT_TIMEOUT if seconds is None else seconds
+            raw, _ = engine._execute(rec.script, frame, used, datasets, limit)
             return PythonRunner._normalize(engine, raw, frame), frame.reset_index(drop=True)
 
     return _guarded(work)
@@ -251,14 +238,19 @@ def rerun(
     params: Mapping | None = None,
     bars: pd.DataFrame | None = None,
     cost_pct: float | None = None,
+    seconds: float | None = None,
 ) -> Rerun:
-    """The same script once more through our engine, as inner work: no ledger row, no new try."""
+    """The same script once more through our engine, as inner work: no ledger row, no new try.
+
+    `seconds` stops a script that runs longer; without it the engine's own limit holds.
+    """
     from alpha_terminal.engine.runner import AlphaEngine
 
     options = {
         "params": dict(rec.params if params is None else params),
         "commission_pct": rec.cost_pct if cost_pct is None else cost_pct,
         "capital": rec.capital,
+        "timeout": seconds,
     }
     frame = (rec.bars if bars is None else bars).copy()
 
@@ -291,29 +283,25 @@ def record_look(
     """
     key = json.dumps([name, row.get("look_key"), dict(settings)], sort_keys=True, default=str)
     kept = ("script_hash", "symbol", "timeframe", "market", "bars_from", "bars_to", "bar_count")
-    try:
-        made = append_row(
-            {
-                **{k: row.get(k) for k in (*kept, "bars_per_year", "data", "costs")},
-                "source": "look",
-                "kind": "look",
-                "engine": ENGINE_NAME,
-                "engine_version": ENGINE_VERSION,
-                "look": name,
-                "look_key": sha256(key.encode()).hexdigest(),
-                "options": {"run": row["run_index"], **settings},
-                "variants": variants,
-                "variant_sharpes": list(sharpes),
-                "readings": {},
-                "labels": [v for v in row.get("labels") or [] if v != "error"],
-                "error": None,
-                "family": None,
-            }
-        )
-    except LedgerError as error:
-        return f"Not recorded; not in the try count. The run ledger could not be written: {error}"
-    refresh_in_background()
+    index, problem = write_look(
+        {
+            **{k: row.get(k) for k in (*kept, "bars_per_year", "data", "costs")},
+            "source": "look",
+            "kind": "look",
+            "look": name,
+            "look_key": sha256(key.encode()).hexdigest(),
+            "options": {"run": row["run_index"], **settings},
+            "variants": variants,
+            "variant_sharpes": list(sharpes),
+            "readings": {},
+            "labels": [v for v in row.get("labels") or [] if v != "error"],
+            "error": None,
+            "family": None,
+        }
+    )
+    if problem:
+        return problem
     if not variants:
-        return f"Recorded as run {made['run_index']}; it adds no try, because it chooses nothing."
+        return f"Recorded as run {index}; it adds no try, because it chooses nothing."
     tries = "1 try" if variants == 1 else f"{variants} tries"
-    return f"Recorded as run {made['run_index']}; it adds {tries} on this market."
+    return f"Recorded as run {index}; it adds {tries} on this market."

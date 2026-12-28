@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
+from alpha_terminal.bar_ends import bar_ends
 from alpha_terminal.kept.store import COLUMNS_NAME, screener_folder
 
 OPTION_COLUMNS = ("opt_atm_iv", "opt_iv_rank", "opt_skew", "opt_pc_ratio")
@@ -86,11 +87,8 @@ def kept_on(df: pd.DataFrame, symbol: str, columns: str | Sequence[str]) -> pd.D
             "so that the kept values do not replace it."
         )
     start = pd.to_datetime(df["ts"], unit="s", utc=True)
-    steps = start.diff()
-    # The smallest of the most common distances: two bars over a weekend do not stretch a day.
-    usual = steps[steps > pd.Timedelta(0)].mode()
     # One bar alone has no known length, so only what came before its start is on it.
-    end = start + (usual.iloc[0] if len(usual) else pd.Timedelta(0))
+    end = pd.to_datetime(bar_ends(df["ts"]), unit="s", utc=True)
     received = kept.rows["received_at"]
     at = received.searchsorted(end, side="right") - 1
     # Position -1 (nothing came yet) is not in the index, so `reindex` leaves it empty.
@@ -154,13 +152,13 @@ def _nearest(name: str, known: set[str]) -> str:
     )
 
 
-def _damage(days: list[str]) -> str:
+def _damage(days: list[str], folder: str = "kept/screener") -> str:
     if not days:
         return ""
     more = ", ..." if len(days) > 3 else ""
     return (
         f"{_count(len(days), 'day file')} cannot be read ({', '.join(days[:3])}{more}); "
-        "restore the folder kept/screener from the daily backup."
+        f"restore the folder {folder} from the daily backup."
     )
 
 

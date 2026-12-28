@@ -324,6 +324,14 @@ def test_the_text_is_a_header_a_line_per_market_and_a_summary(
     assert capsys.readouterr().out == result["text"] + "\n"
 
 
+def test_small_numbers_keep_the_digits_that_tell_them_apart() -> None:
+    fake = Fake({"A": made(6, 0.449, alphaCostPct=0.04, alphaEarlierSharpe=0.351)})
+    _, row, summary = run(fake, ["A"])["text"].splitlines()[:3]
+    cells = row.split(" | ")
+    assert (cells[2], cells[5], cells[8], cells[10]) == ("0.45", "0.04", "0.35", "0.40")
+    assert "median Sharpe 0.45." in summary
+
+
 # --- the client ------------------------------------------------------------------------------
 
 

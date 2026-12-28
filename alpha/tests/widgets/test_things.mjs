@@ -36,7 +36,7 @@ test('14: the codes of the latest bar become fixed sentences, then the data chec
     'BTC_USD: the combined trend forecast turned up.',
     'ETH_USD: the combined trend forecast turned down.',
     'Data check',
-    'NVDA: a one-day move above 50 percent. Check for a split that is not adjusted.',
+    'NVDA: a one-day move over 50% up or 30% down. Check for a split that is not adjusted.',
   ]);
   for (const gone of ['no tested edge', 'Last completed bar', 'Bars are UTC']) {
     assert.ok(!t.some((x) => x.includes(gone)), gone);

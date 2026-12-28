@@ -287,3 +287,25 @@ def test_a_kept_column_does_not_replace_a_price_column(state: Path) -> None:
     keep(9, row("NVDA", volume=5.0))
     with pytest.raises(ValueError, match="already have a column volume"):
         kept_on(pd.DataFrame({"ts": [0], "volume": [1.0]}), "NVDA", ["volume"])
+
+
+def keep_on(day: datetime, value: float) -> None:
+    keep_rows(answer(row("NVDA", opt_atm_iv=value)), [Market("NVDA", "stock")], day)
+
+
+def test_a_month_ends_where_the_next_one_starts(state: Path) -> None:
+    months = pd.date_range("2024-01-01", periods=12, freq="MS")
+    bars = pd.DataFrame({"ts": [int(day.timestamp()) for day in months]})
+    keep_on(datetime(2024, 2, 20, tzinfo=UTC), 0.4)
+    before = kept_on(bars, "NVDA", "opt_atm_iv")["opt_atm_iv"]
+    keep_on(datetime(2024, 3, 2, tzinfo=UTC), 0.9)
+    after = kept_on(bars, "NVDA", "opt_atm_iv")["opt_atm_iv"]
+    assert after[1:3].tolist() == [0.4, 0.9]
+    assert after[1] == before[1]
+
+
+def test_one_bar_alone_holds_only_what_came_before_its_start(state: Path) -> None:
+    keep(9, row("NVDA", opt_atm_iv=0.4))
+    for first, value in (("2026-12-09", None), ("2026-12-10", 0.4)):
+        got = kept_on(pd.DataFrame({"ts": daily(first, 1)}), "NVDA", "opt_atm_iv")["opt_atm_iv"]
+        assert got.dropna().tolist() == ([] if value is None else [value])

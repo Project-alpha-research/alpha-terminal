@@ -68,6 +68,36 @@ def test_code_with_the_needed_name_loads(load, way: str, code: str) -> None:
     assert (run.markets, run.warmup, run.horizon) == ([], 0, None)
 
 
+@pytest.mark.parametrize("arguments", ["df, version", "df, *, version=10"])
+def test_a_list_of_versions_keeps_each_kind_of_value(load, arguments: str) -> None:
+    code = f"def rule({arguments}):\n    return df.close > version"
+    for said, versions in (("[10, 5]", [10, 5]), ('[0.5, 2, "wide"]', [0.5, 2, "wide"])):
+        run = load(with_run("setup_lab", code, f"versions = {said}\n")).run
+        assert run.versions == versions
+        assert [type(v) for v in run.versions] == [type(v) for v in versions]
+
+
+def test_the_family_and_the_versions_stand_on_the_page(load) -> None:
+    code = "def rule(df, version):\n    return df.close > version"
+    more = 'family = "setups"\nversions = [10, 5]\n'
+    page = library_page(load(with_run("setup_lab", code, more)))
+    assert "\n\nFamily: setups\n\nVersions: 10, 5\n\n" in page
+    page = library_page(load(with_run("setup_lab", code)))
+    assert "Family" not in page
+    assert "Versions" not in page
+
+
+def test_five_records_have_a_family() -> None:
+    families = {
+        "moving-average-trend": "trend",
+        "52-week-high": "ranking",
+        "short-term-reversal": "ranking",
+        "max-daily-return": "ranking",
+        "high-volume-premium": "setups",
+    }
+    assert {name: find_record(name).run.family for name in families} == families
+
+
 def test_loading_never_runs_the_code(load) -> None:
     load(with_run("sweep", "trades = []\nraise SystemExit(3)"))
 
@@ -84,6 +114,12 @@ def test_loading_never_runs_the_code(load) -> None:
         (with_run("sweep", "trades = []", "typo = 1\n"), "typo"),
         (with_run("sweep", "trades = []", "warmup = -1\n"), "warmup"),
         (with_run("other", "trades = []"), "run_with"),
+        (with_run("sweep", "trades = []", 'family = "luck"\n'), "family"),
+        (with_run("sweep", "trades = []", "versions = [1]\n"), "only a setup_lab record"),
+        (with_run("panel_test", "def factor(p): ...", "versions = [1]\n"), "only a setup_lab"),
+        (with_run("setup_lab", "def rule(df): ...", "versions = [1]\n"), "argument version"),
+        (with_run("setup_lab", "def rule(df, version): ...", "versions = [true]\n"), "versions"),
+        (with_run("setup_lab", "def rule(df, version): ...", "versions = 1\n"), "versions"),
     ],
 )
 def test_a_wrong_table_is_one_plain_error_that_names_the_file(load, text: str, said: str) -> None:

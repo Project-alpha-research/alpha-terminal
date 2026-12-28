@@ -9,13 +9,13 @@ plain sentence. The figures come from the carried metrics, so the maths is the p
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
 
 import numpy as np
 from lse_terminal.backtest.contract import Trade
 
 from alpha_core import DataError
 from alpha_terminal.engine.stats import measured_bars_per_year
+from alpha_terminal.text import day
 from alpha_validation.metrics import cagr, max_drawdown, sharpe_ratio, to_returns
 
 MIN_BARS = 30
@@ -40,12 +40,13 @@ UNDEFINED = (
 )
 
 
-def _day(ts: float) -> str:
-    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
+def _figures(
+    path: np.ndarray, per_year: int, start: Sequence[float]
+) -> tuple[float, float, float, bool]:
+    """Return per year (%), Sharpe, worst fall (%), and whether a figure was undefined.
 
-
-def _figures(path: np.ndarray, per_year: int) -> tuple[float, float, float, bool]:
-    """Return per year (%), Sharpe, worst fall (%), and whether a figure was undefined."""
+    `start` is the money before the path, when it is known: only the worst fall counts from it.
+    """
     undefined = False
 
     def one(compute: Callable[[], float]) -> float:
@@ -58,7 +59,7 @@ def _figures(path: np.ndarray, per_year: int) -> tuple[float, float, float, bool
 
     growth = one(lambda: cagr(path, periods_per_year=per_year) * 100)
     sharpe = one(lambda: sharpe_ratio(to_returns(path), periods_per_year=per_year))
-    drop = one(lambda: abs(max_drawdown(path)) * 100)
+    drop = one(lambda: abs(max_drawdown(np.concatenate([start, path]))) * 100)
     return growth, sharpe, drop, undefined
 
 
@@ -67,8 +68,14 @@ def _closed_at(trade: Trade) -> float:
 
 
 def split_reading(
-    equity_curve: Sequence[Sequence[float]], trades: Sequence[Trade]
+    equity_curve: Sequence[Sequence[float]],
+    trades: Sequence[Trade],
+    capital: float | None = None,
 ) -> tuple[dict, list[str]]:
+    """The figures of both parts and their sentences.
+
+    With `capital`, the earlier part's worst fall counts from it, so it holds the first bar's fall.
+    """
     n = len(equity_curve)
     first, last = (equity_curve[0][0], equity_curve[-1][0]) if n else (0.0, 0.0)
     if n < 2 or last <= first:
@@ -81,18 +88,19 @@ def split_reading(
     first_recent = max(1, int(np.searchsorted(ts, cut, side="left")))
     per_year = max(1, round(measured_bars_per_year(ts) or 1))
     paths = {"Earlier": equity[:first_recent], "Recent": equity[first_recent - 1 :]}
+    starts = {"Earlier": [] if capital is None else [capital], "Recent": []}
     closed = [_closed_at(t) for t in trades]
     counts = {
         "Earlier": sum(c < cut for c in closed),
         "Recent": sum(c >= cut for c in closed),
     }
 
-    out: dict = {"alphaSplitDate": _day(ts[first_recent])}
+    out: dict = {"alphaSplitDate": day(ts[first_recent])}
     notes: list[str] = []
     shown: dict[str, tuple[float, float, float, int]] = {}
     flag = False
     for side, path in paths.items():
-        growth, sharpe, drop, undefined = _figures(path, per_year)
+        growth, sharpe, drop, undefined = _figures(path, per_year, starts[side])
         flag = flag or undefined
         bars = len(path) - 1
         out.update(
@@ -114,8 +122,8 @@ def split_reading(
     (eg, es, ed, et), (rg, rs, rd, rt) = shown["Earlier"], shown["Recent"]
     split = out["alphaSplitDate"]
     reading = (
-        f"Split reading, earlier part ({_day(first)} to {split}) beside recent part "
-        f"({split} to {_day(last)}, the last third of the bars by time): "
+        f"Split reading, earlier part ({day(first)} to {split}) beside recent part "
+        f"({split} to {day(last)}, the last third of the bars by time): "
         f"return a year {eg:.1f}% beside {rg:.1f}%; Sharpe {es:.2f} beside {rs:.2f}; "
         f"trades {et} beside {rt}; worst fall {ed:.1f}% beside {rd:.1f}%."
     )

@@ -30,6 +30,7 @@ from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_core import DataError
 from alpha_terminal.engine.accounting import account
+from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import current, note
 from alpha_terminal.engine.walkforward import returns_of, sharpe
 from alpha_validation.bar_permutation import OHLC
@@ -145,8 +146,10 @@ def permutation_p(
     seed: int,
     *,
     capital: float = 100_000.0,
-) -> tuple[float, float, int, int]:
+) -> tuple[float | None, float, int, int]:
     """`(p_value, observed Sharpe, permutations run, reruns that failed)`.
+
+    The p-value is None when no permutation ran.
 
     The cost rate is the base run's, read from the call state; `capital` only matters to a script
     that sizes its own trades. Each rerun reads the side datasets afresh: their map hands out one
@@ -154,7 +157,7 @@ def permutation_p(
     """
     base_sharpe = sharpe(current().returns)
     if n_perms == 0:
-        return 1.0, base_sharpe, 0, 0
+        return None, base_sharpe, 0, 0
     rate = float(current().cost.get("alphaCostPct", 0.0)) / 100.0
     errors = 0
 
@@ -168,11 +171,7 @@ def permutation_p(
             raw, _ = runner._execute(script, frame, params, datasets, timeout)
             trades = PythonRunner._normalize(runner, raw, frame)
             curve = account(trades, frame, capital, rate).equity_curve
-        # The same list as the look-ahead check: their reader of trades raises ValueError,
-        # TypeError, KeyError and OverflowError on a bar or price it cannot read (a script that
-        # finds no entry on shuffled bars), and `sys.exit()` raises SystemExit, which their
-        # runner does not catch.
-        except (BacktestError, ValueError, TypeError, KeyError, OverflowError, SystemExit):
+        except FAILURES:
             errors += 1
             return 0.0
         return sharpe(returns_of(np.array([e for _, e in curve], dtype="float64")))
@@ -184,7 +183,7 @@ def permutation_p(
         found = permutation_test(bars, score, n_perms=n_perms, seed=stream_seed(seed))
     except DataError as error:
         note(f"The permutation test was skipped: {error}.")
-        return 1.0, base_sharpe, 0, 0
+        return None, base_sharpe, 0, 0
     return found.p_value, found.observed, found.n_paths, errors
 
 
@@ -222,7 +221,7 @@ def monte_carlo(
         "baseNetProfit": research.jnum(base.net_profit),
         **paths,
         "alphaPermutations": n_paths,
-        "alphaPermutationP": float(p),
+        "alphaPermutationP": None if p is None else float(p),
         "alphaPermutationSharpe": float(observed),
         "alphaPermutationErrors": errors,
     }

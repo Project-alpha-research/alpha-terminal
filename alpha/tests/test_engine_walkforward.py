@@ -20,6 +20,7 @@ from alpha_terminal.engine import accounting
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.walkforward import Variant, folds, sharpe, walk_forward
+from alpha_terminal.reports.words import reading_lines
 from lse_terminal.backtest.contract import BacktestError
 
 HOLD = (
@@ -89,17 +90,18 @@ def test_the_folds_keep_their_geometry_and_read_the_one_series(answer: dict) -> 
     first, second = answer["folds"]
     assert [first[k] for k in ("trainStart", "trainEnd", "testStart", "testEnd")] == [3, 5, 6, 7]
     assert [second[k] for k in ("trainStart", "trainEnd", "testStart", "testEnd")] == [5, 7, 8, 9]
-    assert first["trainNetProfit"] == pytest.approx(106000 - 103000)
-    assert first["oosNetProfit"] == pytest.approx(108000 - 106000)
-    assert first["efficiency"] == pytest.approx((2000 / 2) / (3000 / 3))
-    assert second["trainNetProfit"] == pytest.approx(3000.0)
-    assert second["oosNetProfit"] == pytest.approx(109000 - 108000)
-    assert second["efficiency"] == pytest.approx(0.5)
+    # Each slice starts with fresh money: 100000 * (106000 / 103000 - 1), and so on.
+    assert first["trainNetProfit"] == pytest.approx(2912.6213592)
+    assert first["oosNetProfit"] == pytest.approx(1886.7924528)
+    assert first["efficiency"] == pytest.approx(0.9716981132)
+    assert second["trainNetProfit"] == pytest.approx(2857.1428571)
+    assert second["oosNetProfit"] == pytest.approx(925.9259259)
+    assert second["efficiency"] == pytest.approx(0.4861111111)
 
 
 def test_the_totals_add_the_test_slices(answer: dict) -> None:  # 3
-    assert answer["totalOosNetProfit"] == pytest.approx(3000.0)
-    assert answer["meanEfficiency"] == pytest.approx(0.75)
+    assert answer["totalOosNetProfit"] == pytest.approx(2812.7183788)
+    assert answer["meanEfficiency"] == pytest.approx(0.7289046122)
     assert answer["totalOosTrades"] == 0  # the one trade entered on bar 0, in no test slice
     assert all(isinstance(f["oosTrades"], int) for f in answer["folds"])
 
@@ -201,9 +203,11 @@ def test_the_test_slices_are_slices_of_the_run_the_script_makes_alone(
         returns = np.diff(eq) / eq[:-1]
         start, end = fold["testStart"], fold["testEnd"]
         joined.extend(returns[start - 1 : end])
-        assert fold["oosNetProfit"] == pytest.approx(eq[end] - eq[start - 1], rel=1e-12)
+        assert fold["oosNetProfit"] == pytest.approx(
+            100000 * (eq[end] / eq[start - 1] - 1), rel=1e-12
+        )
         assert fold["trainNetProfit"] == pytest.approx(
-            eq[fold["trainEnd"]] - eq[fold["trainStart"] - 1], rel=1e-12
+            100000 * (eq[fold["trainEnd"]] / eq[fold["trainStart"] - 1] - 1), rel=1e-12
         )
     assert len(got["folds"]) == 4
     assert got["alphaOosSharpe"] == pytest.approx(reading(joined) * math.sqrt(per_year), rel=1e-12)
@@ -211,9 +215,24 @@ def test_the_test_slices_are_slices_of_the_run_the_script_makes_alone(
 
 def test_one_variant_has_no_overfitting_probability(f10) -> None:  # 12
     got = AlphaEngine().walkforward(HOLD, f10(), {"k": "1"}, folds=2, train=0.6, options=NO_COST)
-    assert got["alphaProbOverfit"] == 0.0
+    assert got["alphaProbOverfit"] is None
     assert got["alphaPboSplits"] == 0
-    assert "Overfitting probability not computed: fewer than two variants" in got["alphaNotes"]
+    assert (
+        "Overfitting probability not computed: fewer than two variants; "
+        "it is shown as not defined." in got["alphaNotes"]
+    )
+    (row,) = read_rows()
+    assert row["readings"]["alphaProbOverfit"] is None
+    assert "Probability that the best variant is overfitted: not defined" in reading_lines(
+        row["readings"]
+    )
+    # Their page formats these keys, so none of them may be missing.
+    json.dumps(got, allow_nan=False)
+    for key in ("combosPerFold", "totalOosNetProfit", "totalOosTrades", "meanEfficiency"):
+        assert isinstance(got[key], int | float), key
+    for fold in got["folds"]:
+        for key in ("trainNetProfit", "oosNetProfit", "oosTrades", "efficiency"):
+            assert isinstance(fold[key], int | float), key
 
 
 def test_another_metric_is_not_used_and_lookahead_is_checked_on_the_best(f10) -> None:  # 13
@@ -282,7 +301,8 @@ def test_an_input_their_engine_refuses_is_read_with_a_note(f10, kwargs: dict, se
 def test_more_than_five_hundred_variants_are_run_and_no_probability_is_computed(f10) -> None:
     got = AlphaEngine().walkforward(HOLD, f10(), grid_of(501), folds=2, train=0.6, options=NO_COST)
     assert got["alphaVariants"] == 501
-    assert got["alphaProbOverfit"] == 0.0
+    assert got["alphaProbOverfit"] is None
+    json.dumps(got, allow_nan=False)
     assert "not computed: more than 500 variants" in got["alphaNotes"]
     assert [f["bestParams"] for f in got["folds"]] == [{"k": 1.0}, {"k": 1.0}]
     assert len(got["alpha"]["variants"]) == 501
@@ -420,7 +440,8 @@ def test_a_script_that_shortens_its_frame_is_read_on_the_windows_bars(walk400) -
         alone = engine.run(SHORTENS, walk400, "", "", {"params": fold["bestParams"], **NO_COST})
         stamps = [ts for ts, _ in alone.equity_curve]
         start, end = fold["testStart"], fold["testEnd"]
-        net = at(alone.equity_curve, window[end]) - at(alone.equity_curve, window[start - 1])
+        before = at(alone.equity_curve, window[start - 1])
+        net = 100000 * (at(alone.equity_curve, window[end]) / before - 1)
         assert fold["oosNetProfit"] == pytest.approx(net, rel=1e-12)
         entered = sum(
             start <= bisect.bisect_left(window, stamps[accounting._bars(t)[0]]) <= end

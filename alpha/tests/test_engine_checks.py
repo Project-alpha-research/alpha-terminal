@@ -143,11 +143,18 @@ def test_11_every_answer_has_the_range_and_no_deep_view_reading(f10) -> None:
     json.dumps(stats, allow_nan=False)
 
 
-def test_12_returns_that_do_not_vary_show_0_and_say_so(f10) -> None:
+def test_12_returns_that_do_not_vary_show_no_range_and_say_so(f10) -> None:
     stats = AlphaEngine().run(PIN + "trades = []", f10(), "T", "1d").stats
-    assert stats["alphaSharpeLow"] == 0.0
-    assert stats["alphaSharpeHigh"] == 0.0
+    assert (stats["alphaSharpeLow"], stats["alphaSharpeHigh"]) == (None, None)
     assert NOT_COMPUTED in stats["alphaNotes"]
+    assert "It is shown as not defined." in stats["alphaNotes"]
+    json.dumps(stats, allow_nan=False)
+    rows = list(group_ideas(read_rows()).values())[0]
+    assert rows[0]["readings"]["alphaSharpeLow"] is None
+    shown = texts(idea_document("idea", rows))
+    assert "Sharpe range, high end: not defined" in shown
+    assert not [t for t in shown if t.startswith("Sharpe range (95% block-bootstrap interval):")]
+    assert "Cannot be told apart from no edge." not in shown
     for value in stats.values():
         if isinstance(value, float):
             assert math.isfinite(value)
@@ -176,7 +183,7 @@ def test_15_the_row_names_the_engine_version(f10) -> None:
     assert [row["engine_version"] for row in read_rows()] == [ENGINE_VERSION]
 
 
-def test_16_a_range_that_cannot_be_found_is_a_note_and_a_zero(
+def test_16_a_range_that_cannot_be_found_is_a_note_and_no_number(
     f10, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def unstable(*args, **kwargs):
@@ -184,10 +191,9 @@ def test_16_a_range_that_cannot_be_found_is_a_note_and_a_zero(
 
     monkeypatch.setattr(checks, "block_bootstrap_ci", unstable)
     stats = AlphaEngine().run(PIN + S, f10(), "T", "1d").stats
-    assert stats["alphaSharpeLow"] == 0.0
-    assert stats["alphaSharpeHigh"] == 0.0
+    assert (stats["alphaSharpeLow"], stats["alphaSharpeHigh"]) == (None, None)
     assert (
-        "The Sharpe range is not computed (BCa adjustment unstable); it is shown as 0."
+        "The Sharpe range is not computed (BCa adjustment unstable); it is shown as not defined."
         in stats["alphaNotes"]
     )
 
@@ -202,9 +208,9 @@ def test_17_a_long_run_skips_the_range_without_calling_the_bootstrap(
     )
     monkeypatch.setattr(checks, "SHARPE_INTERVAL_MAX_BARS", 5)
     stats = AlphaEngine().run(PIN + S, f10(), "T", "1d").stats
-    assert stats["alphaSharpeLow"] == 0.0
-    assert stats["alphaSharpeHigh"] == 0.0
+    assert (stats["alphaSharpeLow"], stats["alphaSharpeHigh"]) == (None, None)
     assert "not computed above 5 returns" in stats["alphaNotes"]
+    assert "It is shown as not defined." in stats["alphaNotes"]
     assert calls == []
 
 

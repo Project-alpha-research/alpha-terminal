@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 from lse_terminal.backtest.contract import Trade
 
-from alpha_terminal.engine.datastore import _write_atomically
+from alpha_terminal.files import put_by_hash
 from alpha_terminal.paths import state_dir
 
 RESULT_SCHEMA = "AlphaResultV1"
@@ -32,9 +32,7 @@ class RunStoreError(RuntimeError):
 
 def _put(folder: str, suffix: str, raw: bytes, payload: bytes) -> str:
     sha = sha256(raw).hexdigest()
-    target = state_dir() / folder / f"{sha}{suffix}"
-    if not target.exists():
-        _write_atomically(target.parent, target, payload)
+    put_by_hash(state_dir() / folder / f"{sha}{suffix}", raw, payload)
     return sha
 
 
@@ -128,6 +126,11 @@ def result_payload(
                 "pnl": _finite(t.pnl),
                 "pnl_pct": _finite(t.pnl_pct),
                 "bars_held": t.bars_held,
+                "entry_price": _finite(t.entry_price),
+                "exit_price": _finite(t.exit_price),
+                "qty": _finite(t.qty),
+                # The stop the script planned (`engine/stops.py`); None when it gave none.
+                "stop": _finite(getattr(t, "_stop", None)),
             }
             for t in trades
         ],

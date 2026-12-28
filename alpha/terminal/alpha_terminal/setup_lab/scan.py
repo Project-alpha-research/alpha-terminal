@@ -19,12 +19,12 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
+from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research.bars_store import BarsStoreError, listed, stored_bars
 from alpha_terminal.setup_lab.controls import separate_matches
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import MAX_MARKETS, render_scan
 from alpha_terminal.setup_lab.study import (
-    RULE_ERRORS,
     Rule,
     SetupLabResult,
     answers,
@@ -96,11 +96,13 @@ def read_library(
     warmup: int,
     use: Callable[[MarketRead], None],
     seconds: float = math.inf,
+    load: Callable[[str], pd.DataFrame] = stored_bars,
 ) -> dict:
     """Run the rule on every market and give each one to `use`; count what was skipped and why.
 
     `use` raises `SetupLabError` when the prices of a market cannot be used. The reading stops when
-    `seconds` are used up, and `left` says how many markets were not reached.
+    `seconds` are used up, and `left` says how many markets were not reached. `load` gives the bars
+    of one market by its symbol.
     """
     found: dict = {"markets": 0, "short": 0, "rule_errors": 0, "unreadable": 0, "bad_prices": 0}
     found |= {"left": 0, "bar_count": 0, "first_error": "", "bars_from": None, "bars_to": None}
@@ -112,7 +114,7 @@ def read_library(
             break
         symbol = row["symbol"]
         try:
-            df = stored_bars(symbol)
+            df = load(symbol)
         except BarsStoreError:
             found["unreadable"] += 1
             continue

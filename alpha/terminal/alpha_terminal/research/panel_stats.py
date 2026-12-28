@@ -15,14 +15,30 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
+from alpha_terminal.engine.stats import annual_return
+
 MIN_MARKETS = 20
 _COLUMNS = ("ic", "top", "mid", "bottom", "all", "turnover", "n")
 
 
-def forward_returns(open_: pd.DataFrame, horizon: int) -> pd.DataFrame:
-    """Row t: bought at the open of day t+1, sold at the open of day t+1+horizon."""
+def forward_returns(
+    open_: pd.DataFrame, horizon: int, close: pd.DataFrame | None = None
+) -> pd.DataFrame:
+    """Row t: bought at the open of day t+1, sold at the open of day t+1+horizon.
+
+    With `close`, a market with no open on the exit day is sold at its newest close from the entry
+    day to the day before the exit day. Without that, the last fall of a market that ends is lost.
+    """
     held = open_.where(open_ > 0)
-    found = held.shift(-(1 + horizon)) / held.shift(-1) - 1
+    sold = held.shift(-(1 + horizon))
+    if close is not None:
+        newest = close.where(close > 0)
+        if horizon > 1:
+            newest = newest.ffill(limit=horizon - 1)
+        newest = newest.shift(-horizon)
+        newest.iloc[-(1 + horizon) :] = np.nan  # the exit day itself is not in the table yet
+        sold = sold.fillna(newest)
+    found = sold / held.shift(-1) - 1
     return found.replace([np.inf, -np.inf], np.nan)
 
 
@@ -78,13 +94,28 @@ def _std(values: pd.Series) -> float:
     return float(values.std(ddof=1)) if len(values) >= 2 else 0.0
 
 
+def _year(returns: pd.Series, per_year: float) -> float | None:
+    """The compounded return a year in percent, by the engine's own formula, like every other
+    yearly figure; None when a huge gain over a very short time is too large for a number."""
+    if not len(returns):
+        return 0.0
+    found = annual_return(1.0, float((1 + returns).prod()), len(returns), per_year)
+    return found if math.isfinite(found) else None
+
+
+def _sharpe(values: pd.Series) -> float | None:
+    """The Sharpe of one period, or `None` when the returns do not vary."""
+    spread = _std(values)
+    # Equal returns leave rounding dust, not a spread: a Sharpe on it would be nonsense.
+    return _mean(values) / spread if spread > 1e-12 else None
+
+
 def summarise(table: pd.DataFrame, per_year: float) -> dict:
     """The figures of a table from `with_costs`: returns in percent, never NaN."""
     ic = table["ic"].dropna()
     net = table["top_net"]
-    spread = _std(net)
-    # Equal returns leave rounding dust, not a spread: a Sharpe on it would be nonsense.
-    sharpe = _mean(net) / spread if spread > 1e-12 else None
+    sharpe, spread_sharpe = _sharpe(net), _sharpe(table["spread_net"])
+    top_year, all_year = _year(net, per_year), _year(table["all"], per_year)
     return {
         "periods": len(table),
         "ic_days": len(ic),
@@ -93,10 +124,13 @@ def summarise(table: pd.DataFrame, per_year: float) -> dict:
         "ic_positive": _mean(ic > 0),
         **{name: _mean(table[name]) * 100 for name in ("top", "mid", "bottom", "all")},
         "turnover": _mean(table["turnover"].iloc[1:]),
-        "top_year": _mean(net) * per_year * 100,
-        "spread_year": _mean(table["spread_net"]) * per_year * 100,
+        "top_year": top_year,
+        "all_year": all_year,
+        "spread_year": None if top_year is None or all_year is None else top_year - all_year,
         "sharpe": 0.0 if sharpe is None else sharpe * math.sqrt(per_year),
         "period_sharpe": sharpe,
+        "spread_sharpe_year": (spread_sharpe or 0.0) * math.sqrt(per_year),
+        "spread_sharpe": spread_sharpe,
     }
 
 

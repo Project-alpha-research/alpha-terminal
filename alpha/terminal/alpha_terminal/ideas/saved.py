@@ -17,22 +17,20 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
-import filelock
-
-from alpha_terminal.engine.datastore import _write_atomically
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.run_store import RunStoreError, load_script
+from alpha_terminal.files import locked, write_whole
 from alpha_terminal.ideas.card import page_card, reason_lines
 from alpha_terminal.ideas.records import RecordsError, key_of
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.ideas import KINDS, idea_of
 from alpha_terminal.reports.page import MAX_TABLE_RUNS, saved_document
 from alpha_terminal.reports.setup_page import setup_document
-from alpha_terminal.reports.words import KIND_WORDS, error_line, market_parts, text_table
+from alpha_terminal.reports.words import error_line, kind_words, market_parts
 from alpha_terminal.reports.write import ReportError, write_saved_page
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
+from alpha_terminal.text import fit, table
 
-LOCK_TIMEOUT = 30  # seconds
 SETUP_LAB = "setup_lab"
 # What a reader of the file may count on; a file without them is damaged.
 FIELDS = ("id", "name", "why", "run", "kind", "symbol", "timeframe", "saved_at")
@@ -55,7 +53,8 @@ def _unusable(error: object) -> SavedIdeaError:
     )
 
 
-def _load() -> list[dict]:
+def load_ideas() -> list[dict]:
+    """Every saved idea, oldest first; raises `SavedIdeaError` when the file cannot be used."""
     try:
         ideas = json.loads(_path().read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -73,25 +72,24 @@ def _store(facts: Mapping) -> tuple[dict, bool]:
     """Add the idea, or update the one of that name; the stored idea, and whether it was there."""
     path = _path()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with filelock.FileLock(f"{path}.lock", timeout=LOCK_TIMEOUT):
-            ideas = _load()
+        with locked(path, lambda held: SavedIdeaError(f"Nothing is saved. {held}")):
+            ideas = load_ideas()
             old = next((idea for idea in ideas if idea["name"] == facts["name"]), None)
             idea = {"id": f"saved-{uuid.uuid4().hex[:8]}"} if old is None else old
             # A second save without a reason keeps the reason given before.
             idea.update(facts, why=facts["why"] or idea.get("why", ""))
             if old is None:
                 ideas.append(idea)
-            text = json.dumps(ideas, indent=2, ensure_ascii=False)
-            _write_atomically(path.parent, path, text.encode())
-    except filelock.Timeout:
-        raise SavedIdeaError(
-            f"Nothing is saved. The file of saved ideas {path} is held by another "
-            f"program for more than {LOCK_TIMEOUT} seconds. Close it, then save again."
-        ) from None
+            write_whole(path, json.dumps(ideas, indent=2, ensure_ascii=False).encode())
     except OSError as error:
         raise _unusable(error) from None
     return idea, old is not None
+
+
+def saved_idea(name: str) -> dict | None:
+    """The saved idea of that name; raises `SavedIdeaError` when the file cannot be used."""
+    wanted = " ".join(name.split())
+    return next((idea for idea in load_ideas() if idea["name"] == wanted), None)
 
 
 def _find(rows: Sequence[Mapping], run: int) -> Mapping:
@@ -197,7 +195,7 @@ def _page_again(idea: Mapping, rows: Sequence[Mapping], api: TerminalApi | None)
 def write_page_again(key: str, api: TerminalApi | None = None) -> list[str]:
     """Write the page of each saved idea whose name has this key; one sentence for each page."""
     try:
-        ideas = [idea for idea in _load() if key_of(idea["name"]) == key]
+        ideas = [idea for idea in load_ideas() if key_of(idea["name"]) == key]
         rows = read_rows() if ideas else []
         return [_page_again(idea, rows, api) for idea in ideas]
     except (SavedIdeaError, LedgerError) as error:
@@ -260,9 +258,9 @@ def save_idea(
 
 
 def saved_ideas() -> str:
-    """The saved ideas as a table to print."""
+    """The saved ideas as a table to print; the newest stay when not all of them fit."""
     try:
-        ideas = _load()
+        ideas = load_ideas()
     except SavedIdeaError as error:
         return str(error)
     if not ideas:
@@ -271,10 +269,22 @@ def saved_ideas() -> str:
         [
             idea["name"],
             f"{idea['symbol']} {idea['timeframe']}".strip(),
-            KIND_WORDS[idea["kind"]],
+            kind_words(idea["kind"]),
             str(idea["run"]),
             idea["saved_at"][:10],
         ]
         for idea in ideas
     ]
-    return text_table([["Name", "Market", "Kind", "Run", "Saved"], *rows])
+    newest_first = sorted(
+        range(len(ideas)), key=lambda place: (ideas[place]["saved_at"], place), reverse=True
+    )
+
+    def left_out(older: int) -> str:
+        words = "idea is" if older == 1 else "ideas are"
+        return f"{older} older saved {words} not shown." if older else ""
+
+    def draw(places: Sequence[int]) -> list[str]:
+        shown = [rows[place] for place in sorted(places)]
+        return [table([["Name", "Market", "Kind", "Run", "Saved"], *shown])]
+
+    return fit([], newest_first, [], left_out=left_out, draw=draw)

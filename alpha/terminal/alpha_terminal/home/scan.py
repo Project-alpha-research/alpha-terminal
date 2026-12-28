@@ -19,6 +19,9 @@ import pandas as pd
 
 from alpha_terminal.engine.ledger import LedgerError
 from alpha_terminal.engine.runs_table import write_runs_table
+from alpha_terminal.follow import update_follows
+from alpha_terminal.follow.book import PROBLEMS, error_words
+from alpha_terminal.follow.table import write_follows_table
 from alpha_terminal.home.bars import (
     CleanBars,
     Pacer,
@@ -27,16 +30,22 @@ from alpha_terminal.home.bars import (
     clean_daily_bars,
     count_slow,
     fetch_daily_bars,
+    last_completed_day,
 )
 from alpha_terminal.home.brief import write_daily_brief
 from alpha_terminal.home.momentum import momentum_tables
+from alpha_terminal.home.repeat import repeat_oldest
 from alpha_terminal.home.seed import SeedResult, seed_home
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
 from alpha_terminal.home.things import things_tables
+from alpha_terminal.home.tomorrow import tomorrow_lines
 from alpha_terminal.home.trend import trend_tables
 from alpha_terminal.home.universe import Market, build_universe, universe_table
 from alpha_terminal.home.volatility import volatility_tables
-from alpha_terminal.kept.store import keep_rows
+from alpha_terminal.journal import JournalError
+from alpha_terminal.kept.headlines import keep_headlines
+from alpha_terminal.kept.store import keep_rows, rows_to_keep
+from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.research.bars_store import RefreshSummary, library_frame, refresh
 from alpha_terminal.research.universe import research_markets, screener_answer
@@ -64,14 +73,6 @@ class ScanReport:
     unwritten: list[str] = field(default_factory=list)
     brief_id: str | None = None
     library: RefreshSummary | None = None
-
-
-def last_completed_day(now: datetime) -> pd.Timestamp:
-    """The UTC day before the day that holds `now`, as a naive midnight."""
-    if now.tzinfo is None:
-        raise ValueError("`now` needs a time zone; a UTC day cannot be told from a naive time.")
-    today = pd.Timestamp(now.astimezone(UTC).date())
-    return today - pd.Timedelta(days=1)
 
 
 def _read_bars(
@@ -102,7 +103,7 @@ def _fill_library(
     now: datetime,
     pacer: Pacer,
 ) -> tuple[RefreshSummary | None, list[str]]:
-    """Keep the screener's day and the research bars on disk; leave Home the one row it draws."""
+    """Keep the screener's day, the headlines and the research bars; leave Home the row it draws."""
     notes: list[str] = []
     try:
         answer, notes = screener_answer(api)
@@ -115,6 +116,7 @@ def _fill_library(
         else:
             notes = keep_rows(answer, markets, received)
         notes += more
+        notes += keep_headlines(api, rows_to_keep(answer, markets), datetime.now(UTC))
         summary = refresh(api, markets, pacer, today=now.astimezone(UTC).date(), known=known)
     except TerminalApiError as error:
         return None, [*notes, str(error)]  # the Home tables are written and stay
@@ -126,6 +128,52 @@ def _fill_library(
         except TableError as error:
             notes.append(str(error))
     return summary, notes
+
+
+def _write_research(api: TerminalApi) -> list[str]:
+    """The table and the pages of the run ledger; a sentence for each that could not be written."""
+    # The pages read the same ledger, so a damaged ledger is said once, by the runs table's note.
+    notes: list[str] = []
+    ledger_usable = True
+    try:
+        write_runs_table(api)
+    except (TableError, LedgerError) as error:
+        notes.append(f"Research runs: table not written. {error}")
+        ledger_usable = not isinstance(error, LedgerError)
+    if ledger_usable:
+        try:
+            write_reports(api)
+        except ReportError as error:
+            notes.append(f"Report pages: not written. {error}")
+    return notes
+
+
+def _follow_and_repeat(api: TerminalApi, pacer: Pacer) -> list[str]:
+    """The new days of the followed ideas with their Home table, then one recorded test again."""
+    notes = update_follows(api, pacer)
+    try:
+        write_follows_table(api)
+    except JournalError:
+        pass  # `update_follows` has just said it
+    except TableError as error:
+        notes.append(f"Followed ideas: table not written. {error}")
+    return notes + repeat_oldest(api, pacer)
+
+
+def _write_brief(
+    api: TerminalApi, done: Mapping[str, pd.DataFrame], findings: Mapping[str, int], now: datetime
+) -> tuple[str | None, list[str]]:
+    """The id of the day's page, and a sentence for each part that could not be written."""
+    notes: list[str] = []
+    ahead: list[str] = []
+    try:
+        ahead = tomorrow_lines(api, now, store=True)
+    except PROBLEMS as error:
+        notes.append(f"Daily brief: written without the part Tomorrow. {error_words(error)}")
+    try:
+        return write_daily_brief(api, done, findings, last_completed_day(now), ahead), notes
+    except ReportError as error:
+        return None, [*notes, f"Daily brief: not written. {error}"]
 
 
 def scan(
@@ -174,25 +222,20 @@ def scan(
                 notes.append(f"{name}: no market has enough history yet; table not written.")
                 continue
             tables[name] = write_table(api, name, recent)
-    # The pages read the same ledger, so a damaged ledger is said once, by the runs table's note.
-    ledger_usable = True
-    try:
-        write_runs_table(api)
-    except (TableError, LedgerError) as error:
-        notes.append(f"Research runs: table not written. {error}")
-        ledger_usable = not isinstance(error, LedgerError)
-    if ledger_usable:
-        try:
-            write_reports(api)
-        except ReportError as error:
-            notes.append(f"Report pages: not written. {error}")
+    notes += _write_research(api)
+    # After the Home tables: a slow script of an idea must not hold them back.
+    notes += _follow_and_repeat(api, pacer)
     summary = None
     if library:
         summary, more = _fill_library(api, universe.markets, cleaned, now, pacer)
         notes += more
+        notes += score_notes(api, pacer, now)  # it reads the bars that were just stored
     # Written last: the page is a record of the tables above, so it never holds a half-made scan.
     findings = {m.symbol: c.findings for m, c in cleaned.items() if c.findings}
-    brief_id = write_daily_brief(api, done, findings, day) if brief and done else None
+    brief_id = None
+    if brief and done:
+        brief_id, more = _write_brief(api, done, findings, now)
+        notes += more
     return ScanReport(
         seed=seed,
         markets=len(universe.markets),
