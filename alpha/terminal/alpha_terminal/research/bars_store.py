@@ -45,6 +45,7 @@ from alpha_terminal.home.bars import (
     CleanBars,
     Pacer,
     clean_daily_bars,
+    count_slow,
     fetch_daily_bars,
 )
 from alpha_terminal.home.universe import DAILY, SMALL, Market
@@ -193,6 +194,7 @@ def refresh(
     skipped: list[str] = []
     failed: dict[str, str] = {}
     extended: list[str] = []
+    slow = 0
     try:
         for market in due:
             symbol = market.symbol
@@ -212,9 +214,9 @@ def refresh(
                     if grown is None:
                         raw = fetch_daily_bars(api, symbol, pacer)
                         cleaned = clean_daily_bars(raw, market.asset_class, now)
+                    slow = 0
                 except TerminalApiError as error:
-                    if error.status is None:
-                        raise  # the terminal is gone; the next market would fail the same way
+                    slow = count_slow(error, slow)
                     failed[symbol] = str(error)
                     continue
             if grown is not None:
