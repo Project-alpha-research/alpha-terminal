@@ -36,7 +36,9 @@ from alpha_terminal.known_factors.parts import (
     published_months,
     run_by_day,
     sector_fund,
+    source_of,
     tested_name,
+    told_source,
     whole_months,
 )
 from alpha_terminal.known_factors.split import split_until_it_fits
@@ -48,6 +50,10 @@ MOMENTUM = "momentum"
 MIN_MONTHS = 36
 TOO_ALIKE = (
     "A part is left out when it moves too much like the others or when the shared days are too few."
+)
+INCOME_INSIDE = (
+    "the run's returns hold the dividends or interest it was tested with and the parts leave them "
+    "out, so that income falls into what is left."
 )
 ALWAYS = (
     "The momentum basket holds survivors only, so it looks better than life.",
@@ -97,18 +103,17 @@ def _share_line(found: Mapping) -> str:
 
 
 def _source_line(rec: Recorded, source: Source) -> str:
+    income = {"alphaDividends", "alphaCashInterest"} & set(rec.row.get("readings") or {})
+    left_out = INCOME_INSIDE if income else "dividends are left out on both sides."
+    if not source.long and told_source(rec).startswith("My Data file"):
+        return (
+            "The run is on a My Data file and the parts are LSE's daily bars; other hours in that "
+            f"file would move the slopes. Close to close; {left_out}"
+        )
     clock = "LSE's daily bars, extended hours included"
     if source.long:
         clock = "the long files on this computer, session hours alone"
-    told = f"Prices of both sides: {clock}, close to close; dividends are left out on both sides."
-    if source.long or not str(
-        (rec.row.get("readings") or {}).get("alphaDataSource") or ""
-    ).startswith("My Data file"):
-        return told
-    return (
-        "The run is on a My Data file and the parts are LSE's daily bars; other hours in that file "
-        "would move the slopes. Close to close; dividends are left out on both sides."
-    )
+    return f"Prices of both sides: {clock}, close to close; {left_out}"
 
 
 def _daily_table(
@@ -224,7 +229,7 @@ def known_factors(run: int, *, sector: str | None = None) -> Reading:
     try:
         rec = _opened(run)
         name = tested_name(rec)
-        source = Source(long=name.endswith("_LONG"))
+        source = source_of(rec)
         returns, start = run_by_day(rec)
         joined, said, fund = _daily_table(returns, start, source, name, sector)
         daily = _by_day(joined, said, run)

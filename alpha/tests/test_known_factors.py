@@ -17,6 +17,7 @@ import pytest
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.known_factors import known_factors, parts, report
+from alpha_terminal.long_test import long_test
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.research import bars_store
 
@@ -198,6 +199,39 @@ def test_holding_spy_is_a_slope_of_one_on_its_own_source(data: Path) -> None:
     # The two sources hold other series, so the wrong one would show no slope at all.
     mixed = known_factors(backtest(frame(noise(50), days()), "SPY"))
     assert abs(mixed.data["day"]["parts"][0]["slope"]) < 0.2
+
+
+def test_a_long_test_run_is_read_on_the_long_files_and_says_where_its_dividends_went(
+    data: Path,
+) -> None:
+    """`long_test` records the plain name, so only the source on the row tells the long files."""
+    paid = {"action_type": "dividend", "ex_date": f"{days()[500]:%Y-%m-%d}", "amount": 2.0}
+    (data / "main" / "store" / "actions" / "SPY.json").write_text(json.dumps([paid]))
+    number = long_test(HOLD, "SPY", cash=False, commission_pct=0).data["run"]
+    row = read_rows()[-1]
+    assert row["market"] == "SPY|1d" and row["readings"]["alphaDividends"] > 0
+    found = known_factors(number)
+    assert [p["name"] for p in found.data["day"]["parts"]] == ["SPY"]
+    assert found.data["day"]["parts"][0]["slope"] == pytest.approx(1, abs=0.01)
+    assert "the long files on this computer, session hours alone" in found.text
+    assert "LSE's daily bars" not in found.text
+    assert "the library covers other years and another clock" in found.text
+    assert "left out on both sides" not in found.text
+    assert report.INCOME_INSIDE in found.text
+    assert len(found.text) < 3000
+    # On the ex-date the run gains the dividend and its market does not.
+    table = found.data["table"].loc[days()[500]]
+    before = frame(noise(50), days())["close"].iloc[499]
+    assert table["run"] - table["SPY"] == pytest.approx(2 / before)
+    prices = long_test(HOLD, "SPY", cash=False, dividends=False).data["run"]
+    assert "dividends are left out on both sides" in known_factors(prices).text
+
+
+def test_interest_in_a_run_is_said_too() -> None:
+    text = known_factors(backtest(held("AAA").assign(cash_rate=3.0))).text
+    assert "alphaCashInterest" in read_rows()[0]["readings"]
+    assert "LSE's daily bars" in text and report.INCOME_INSIDE in text
+    assert "left out on both sides" not in text
 
 
 def test_a_long_stock_takes_its_fund_from_the_long_files(data: Path) -> None:

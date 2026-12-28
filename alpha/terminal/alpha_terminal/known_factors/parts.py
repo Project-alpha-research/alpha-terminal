@@ -43,6 +43,8 @@ SECTOR_FUNDS = {
     "Utilities": "XLU",
 }
 EFFECTS = ("Mom12m", "BM", "Size", "STreversal")
+# What `long_test` writes on its rows; their symbol is the plain name, without `_LONG`.
+LONG_FILES = "files on this computer, Yahoo Finance"
 NEAR, FAR = 21, 252  # bars before the last day of the month
 MIN_RANKED = 20
 NO_SECTOR = "Sector part: left out; a fund, a coin or a currency has none."
@@ -81,6 +83,16 @@ def _stored_or_loaded(symbol: str) -> pd.DataFrame:
 def tested_name(rec: Recorded) -> str:
     """The symbol the run was made on, with `_LONG` when it has it (the row's market drops it)."""
     return str((rec.row.get("pin") or {}).get("symbol") or rec.row.get("symbol") or "").upper()
+
+
+def told_source(rec: Recorded) -> str:
+    """Where the row says the run's bars came from; empty when it does not say."""
+    return str((rec.row.get("readings") or {}).get("alphaDataSource") or "")
+
+
+def source_of(rec: Recorded) -> Source:
+    """The source of the run's own bars, which every part of its split must share."""
+    return Source(long=tested_name(rec).endswith("_LONG") or LONG_FILES in told_source(rec))
 
 
 def run_by_day(rec: Recorded) -> tuple[pd.Series, pd.Timestamp]:
