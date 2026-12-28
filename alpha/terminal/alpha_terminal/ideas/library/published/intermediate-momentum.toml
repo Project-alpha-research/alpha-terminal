@@ -1,0 +1,36 @@
+id = "intermediate-momentum"
+name = "Momentum of 12 to 7 months ago"
+tier = "checked"
+year_published = 2012
+market = "us-equities"
+idea = "The return of 12 to 7 months ago is said to tell more about next month than the last half year does."
+mechanism_claimed = "The author gives no cause and calls it a puzzle."
+data_needed = ["daily prices for a wide stock universe"]
+direction = "long-short"
+holding_clock = "months"
+decay_evidence = "Goyal and Wahal (2015, Journal of Financial and Quantitative Analysis 50(6), doi 10.1017/S0022109015000575) find no solid sign of it in 37 other countries, and say that in the US it comes largely from the reversal of month t-2."
+can_test_today = "yes - the bars library holds about 300 large US stocks for ten years."
+notes = ""
+
+[source]
+authors = "Novy-Marx"
+year = 2012
+title = "Is momentum really momentum?"
+venue = "Journal of Financial Economics 103(3)"
+url = "https://doi.org/10.1016/j.jfineco.2011.05.003"
+
+[run]
+family = "ranking"
+rule = "The return of months t-12 to t-7 (six months), for holding in month t."
+differs = "Instead of at each month's end, our version ranks every 21 bars, holds the best third equally, and never sells short. Read it beside cross-sectional-momentum, which uses t-12 to t-2."
+run_with = "panel_test"
+data_held = "yes"
+data_note = "Stocks that exist today only: names that failed are missing."
+markets = []
+horizon = 21
+code = '''
+from alpha_terminal.ideas.ranks import past_return
+
+def factor(p):
+    return past_return(p, 12, 7)
+'''
