@@ -15,6 +15,7 @@ from alpha_terminal.engine.accounting import account
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.recorded import (
     RecordedError,
+    find_row,
     load_run,
     raw_trades,
     record_look,
@@ -215,3 +216,18 @@ def test_a_doubt_about_the_run_is_repeated_in_its_first_line(walk400, lookahead_
     assert load_run(1).headline().endswith("commission 0.20% a side.")
     backtest(walk400, lookahead_scripts["SHIFT"])
     assert "Look-ahead suspected in this run" in load_run(2).headline()
+
+
+def test_a_run_number_is_read_in_any_form(walk400) -> None:
+    backtest(walk400)
+    backtest(walk400)
+    for given in (2, "2", 2.0, np.int64(2), np.float64(2)):
+        assert find_row(given)["run_index"] == 2, repr(given)
+        assert load_run(given).run == 2
+    for given in (2.5, True, "two", None, "", "2.0", float("nan"), float("inf")):
+        with pytest.raises(RecordedError) as caught:
+            find_row(given)
+        assert str(caught.value) == "run= takes the number of a run, such as 2.", repr(given)
+    for given in (99, "99", 99.0):
+        with pytest.raises(RecordedError, match=r"^There is no run 99\. The newest run is 2\.$"):
+            find_row(given)

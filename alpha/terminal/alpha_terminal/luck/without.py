@@ -181,8 +181,18 @@ def _trades(rec: Recorded, left: Callable[[], float]) -> tuple[dict, list[str]]:
             }
         )
     ranked = sorted(range(len(trades)), key=lambda k: -pnls[k])
-    best = {n: books.a_year(books.book(ranked[:n])[1]) for n in BEST if n < len(trades)}
-    found = {"count": len(trades), "all": whole, "each": each, "without_best": best}
+    gained = sum(pnl > 0 for pnl in pnls)
+    # With fewer gains than n, the best n hold losing trades, and leaving those out helps.
+    best = {
+        n: books.a_year(books.book(ranked[:n])[1]) for n in BEST if n < len(trades) and n <= gained
+    }
+    found = {
+        "count": len(trades),
+        "gained": gained,
+        "all": whole,
+        "each": each,
+        "without_best": best,
+    }
     profit = concentration_line(concentration(pnls), rec.row.get("readings") or {})
     return found, [*_trade_lines(found, len(largest)), profit]
 
@@ -204,6 +214,10 @@ def _trade_lines(found: dict, asked: int) -> list[str]:
     if best := found["without_best"]:
         told = "; ".join(f"without the best {n}: {_pct(pct)}" for n, pct in best.items())
         lines.append(f"W{told[1:]}.")
+    gained = found["gained"]
+    if few := [str(n) for n in BEST if gained < n < count]:
+        head = "No trade" if not gained else f"Only {gained} trade{'' if gained == 1 else 's'}"
+        lines.append(f"{head} gained, so the best {' or '.join(few)} are not left out.")
     return lines
 
 

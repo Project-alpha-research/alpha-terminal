@@ -10,10 +10,13 @@ from __future__ import annotations
 
 import hashlib
 import tomllib
+from collections.abc import Mapping
 from pathlib import Path
 
 from lse_terminal.ml.catalog import MODELS
 from lse_terminal.ml.runner import SCRIPTS_DIR
+
+from alpha_terminal.text import alike, cut, near_names
 
 _RECORD = Path(__file__).with_suffix(".toml")
 _NOT_CHECKED = "not checked for leaks"
@@ -32,15 +35,25 @@ def _same(path: Path, sha256: str) -> bool:
         return False
 
 
+def _names(model: Mapping) -> tuple[str, ...]:
+    file = Path(model["script"])
+    return model["key"], model["name"], file.name, file.stem
+
+
+def _unknown(name: str) -> str:
+    near = near_names(name, {known: model["name"] for model in MODELS for known in _names(model)})
+    more = f"Near names: {', '.join(near)}." if near else "leak_table() lists them all."
+    return f'There is no Machine Learning script named "{cut(name, 80)}". {more}'
+
+
 def leak_label(name: str, scripts: Path = SCRIPTS_DIR) -> str:
     """The label of one script, by its catalogue key, its shown name or its file name."""
     record = tomllib.loads(_RECORD.read_text(encoding="utf-8"))
     for model in MODELS:
-        file = Path(model["script"])
-        if name in (model["key"], model["name"], file.name, file.stem):
+        if alike(name) in map(alike, _names(model)):
             break
     else:
-        return _NOT_CHECKED
+        return _unknown(name)
     entry = record["scripts"].get(model["key"])
     if (
         entry is None
