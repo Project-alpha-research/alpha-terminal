@@ -155,7 +155,11 @@ def test_a_last_same_bar_trade_may_sit_on_the_last_bar() -> None:
 
 def test_two_calls_give_equal_figures() -> None:
     df = walk()
-    assert compared(df, [(5, 9), (30, 31)], 0.001) == compared(df, [(5, 9), (30, 31)], 0.001)
+    first, second = (compared(df, [(5, 9), (30, 31)], 0.001) for _ in range(2))
+    # The second call also says that the same test was made before.
+    notes, repeated = second["alphaNotes"].split("; The same script, settings and market ")
+    assert repeated.startswith("were tested before: run 1 on ")
+    assert {**second, "alphaNotes": notes} == first
 
 
 def test_the_note_says_the_comparison_in_plain_words() -> None:

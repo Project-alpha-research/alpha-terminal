@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import re
+import subprocess
+import sys
 from html import unescape
 from pathlib import Path
 
@@ -32,10 +35,15 @@ def text_of(html: str) -> str:
     return " ".join(unescape(re.sub(r"<[^>]+>", " ", body)).split())
 
 
+def table_data(html: str) -> list[list]:
+    """The rows as the page hands them to DataTables; a hidden cell is its text and its number."""
+    return json.loads(json.loads(re.search(r'"data_json": (".*")', html)[1]))
+
+
 def rows_of(html: str) -> list[list[str]]:
-    table = re.search(r'<table[^>]*id="ideas".*?</table>', html, re.DOTALL)[0]
-    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", table, re.DOTALL)[1:]
-    return [[unescape(c) for c in re.findall(r"<td>(.*?)</td>", row, re.DOTALL)] for row in rows]
+    """The rows without the hidden columns."""
+    shown = [row[: len(page.COLUMNS)] for row in table_data(html)]
+    return [[unescape(str(cell)) for cell in row] for row in shown]
 
 
 def an_idea(name: str, family: str, ground: str = "stocks", **more: object) -> Idea:
@@ -126,7 +134,7 @@ def test_the_page_of_six_ideas_by_hand(six: Store) -> None:
     ):
         assert words in text
     rows = rows_of(html)
-    assert {len(row) for row in rows} == {7}
+    assert {len(row) for row in rows} == {8}
     # The second looks by their number; 1 stands with its look-alike 2; the error comes last.
     assert [row[0] for row in rows] == ["4", "2", "1", "5", "3", "6"]
     # Two looks: 0.01 is the smaller of two, so 0.01 * 2 / 1; then 0.30 * 2 / 2.
@@ -173,7 +181,69 @@ def test_a_name_with_code_in_it_is_shown_as_text(six: Store) -> None:
     html = page.page_html(six)
     assert "<script>alert(1)" not in html
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
-    assert "http" not in html
+
+
+def test_the_page_loads_nothing_from_outside(six: Store) -> None:
+    html = page.page_html(six)
+    assert not re.search(
+        r"<(script|img|iframe|link)[^>]*\b(src|href)=|@import|from ['\"]http", html
+    )
+    # What is left are the names of the SVG format and the help links of itables, for a browser
+    # without JavaScript.
+    found = set(re.findall(r"https?://([^/\"> ]+)", html))
+    assert found <= {"itables.org", "www.w3.org"}
+
+
+def test_a_click_on_a_column_sorts_by_its_number(six: Store) -> None:
+    html = page.page_html(six)
+    rules = json.loads(re.search(r'"columnDefs": (\[.*\]),?\n', html)[1])
+    # The columns of the search, the second look and the corrected number, by hidden numbers.
+    assert {r["targets"]: r["orderData"] for r in rules if "orderData" in r} == {3: 8, 4: 9, 5: 10}
+    assert {"targets": [8, 9, 10], "visible": False, "searchable": False} in rules
+    numbers = {row[0]: [cell[1] for cell in row[8:]] for row in table_data(html)}
+    assert numbers[4] == pytest.approx([0.05, 0.06, 0.02])
+    assert numbers[2] == pytest.approx([0.08, 0.04, 0.30])
+    assert numbers[3] == [-0.03, -99, 99]  # no second look: below each gain, above each number
+    assert numbers[6] == [-99, -99, 99]  # an error
+    # The words of a column head sort it, and not only the small arrows; the first order is ours.
+    assert '"text_in_header_can_be_selected": true' not in html
+    assert '"order": []' in html
+
+
+def test_the_terminal_starts_without_the_table_package() -> None:
+    code = "import sys, alpha_terminal.launcher, alpha_terminal.hunt.page; "
+    code += "sys.exit('itables' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], timeout=60).returncode == 0
+
+
+def test_every_idea_says_how_it_did(six: Store) -> None:
+    six.put([an_idea("G", "calm")], 1)
+    sums = {"search_before": 0.013, "search_low_cost": -0.02, "search_high_cost": -0.05}
+    days = {"search_t": -2.0, "search_days": 900, "search_trips": 12.0}
+    six.write_search([{"number": 8, **sums, **days}])
+    six.put([an_idea("H", "calm")], 1)
+    said = {int(row[0]): row[7] for row in rows_of(page.page_html(six))}
+    assert page.COLUMNS[7] == "How it did"
+    assert said[4] == (
+        "Place 1 of 8. Second look: +6.0% a year, range -4.0% to +16.0%. "
+        "This cannot be told apart from nothing."
+    )
+    assert "Its look-alike, idea 2, had the second look." in said[1]
+    assert "Good before costs (+1.3% a year), below zero after 0.10% a side." in said[8]
+    assert "Its code raised an error, so there is no number: KeyError: 'fear'" in said[6]
+    assert "It is not searched yet." in said[9]
+    assert set(said) == {1, 2, 3, 4, 5, 6, 8, 9}
+    # The answer to a question about one idea holds the same sentence.
+    for number, sentence in said.items():
+        assert sentence in hunt.idea(number), number
+
+
+def test_the_links_at_the_top_go_to_the_checks_and_the_map(six: Store) -> None:
+    html = page.page_html(six)
+    titles = {}
+    for target in re.findall(r'<a href="#([^"]+)"', html[: html.index("<section")]):
+        titles[target] = re.search(rf'<section id="{target}"><h2>(.*?)</h2>', html)[1]
+    assert sorted(titles.values()) == ["The machine checks itself", "The map of what was searched"]
 
 
 def test_one_error_marks_no_other_idea(six: Store) -> None:
@@ -249,6 +319,27 @@ def test_before_the_first_hunt_the_address_says_how_to_start(client: TestClient)
     assert res.headers["content-type"].startswith("text/html")
     assert "Hunt for edges in stocks." in res.text
     assert not hunt_folder().exists()
+
+
+def test_while_the_first_hunt_works_the_address_says_how_far_it_is(client: TestClient) -> None:
+    store = Store()
+    assert "Hunt for edges in stocks." in client.get(ADDRESS).text  # a store without a hunt
+    number = store.new_hunt(ground="stocks", state="searching", night=0)
+    store.put([an_idea(name, "calm") for name in "ABCDE"], number)
+    store.write_search([{"number": 1, "search_t": 1.0}, {"number": 2, "error": "KeyError: 'x'"}])
+    at_work = (
+        "The first hunt is at work: 2 of 5 ideas. This page comes at the end of its first step."
+    )
+    assert at_work in text_of(client.get(ADDRESS).text)
+    # One that does not work now says why, and not that it is at work.
+    store.set_hunt(number, note="The edge hunt waits: <20% of the memory is free.")
+    waits = text_of(client.get(ADDRESS).text)
+    assert "The edge hunt waits: <20% of the memory is free." in waits
+    assert "at work" not in waits
+    store.set_hunt(number, state="stopped", note=None)
+    stopped = text_of(client.get(ADDRESS).text)
+    assert "2 of 5 ideas searched" in stopped
+    assert "It was stopped; start it again and it goes on." in stopped
 
 
 def a_run(number: int, **more: object) -> dict:

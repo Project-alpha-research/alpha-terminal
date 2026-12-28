@@ -32,8 +32,9 @@ def main() -> None:
     from rdagent.log.conf import LOG_SETTINGS
 
     import sandbox
+    from instruction import instruction
     from loop import AlphaLoop
-    from plugins import job_facts
+    from plugins import JOB, job_facts
 
     class SafePandas:
         """pandas, except that a factor's result file is read from the sandbox's parquet copy."""
@@ -50,7 +51,7 @@ def main() -> None:
         loop = AlphaLoop.load(session, checkout=True)
     else:
         loop = AlphaLoop(FACTOR_PROP_SETTING)
-        loop.plan["user_instruction"] = f"The research theme of the user: {job['theme']}"
+        loop.plan["user_instruction"] = instruction(JOB, job["theme"])
     asyncio.run(loop.run(loop_n=job["rounds"]))
 
 

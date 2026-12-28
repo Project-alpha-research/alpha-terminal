@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.context import known_on
-from alpha_terminal.context.sources import COT
+from alpha_terminal.context.sources import BY_SYMBOL, COT, find_series
 from alpha_terminal.engine.recorded import (
     SURVIVORS,
     Recorded,
@@ -41,6 +41,13 @@ NOT_KNOWN = "not known"
 FEW_BARS = 30
 _VIX = ([15, 20, 30], ["under 15", "15 to 20", "20 to 30", "over 30"])
 _CROWDING = ([10, 90], ["under 10", "10 to 90", "over 90"])
+_SLOPE = ([0], ["under 0", "0 and over"])
+_FIXED = {
+    "VIXCLS": _VIX,
+    "recession": ([0.5], ["no", "yes"]),
+    "T10Y2Y": _SLOPE,
+    "T10Y3M": _SLOPE,
+}
 _FUNDING = ("funding", "funding_binance")
 _TOP = ("not in the top 5%", "in the top 5%")
 _THIRDS = ("lowest third", "middle third", "highest third")
@@ -74,6 +81,11 @@ def _named(edges: Sequence[float]) -> list[str]:
     return [f"under {shown[0]}", *between, f"{shown[-1]} and over"]
 
 
+def _fixed(name: str) -> tuple[list[float], list[str]] | None:
+    """The edges and group names of a series whose groups are made from its values themselves."""
+    return _CROWDING if name.endswith("_crowding") else _FIXED.get(name)
+
+
 def group_bars(
     name: str, values: np.ndarray, edges: Sequence[float] | None = None
 ) -> tuple[list[str], np.ndarray]:
@@ -86,17 +98,11 @@ def group_bars(
     if edges:
         cuts = sorted(set(edges))
         names = _named(cuts)
-    elif name == "VIXCLS":
-        cuts, names = _VIX
-    elif name.endswith("_crowding"):
-        cuts, names = _CROWDING
+    elif fixed := _fixed(name):
+        cuts, names = fixed
     elif name in _FUNDING:
         values = _place(values, _WINDOWS[_TOP[0]], 180)
         cuts, names = [0.95], list(_TOP)
-    elif name == "recession":
-        cuts, names = [0.5], ["no", "yes"]
-    elif name in ("T10Y2Y", "T10Y3M"):
-        cuts, names = [0], ["under 0", "0 and over"]
     else:
         values = _place(values, _WINDOWS[_THIRDS[0]], 252)
         cuts, names = [1 / 3, 2 / 3], list(_THIRDS)
@@ -233,15 +239,30 @@ def _written(
     )
 
 
-def _series_lines(asked: str, read: str, told: str, names: list[str]) -> list[str]:
+def _series_lines(asked: str, column: str, read: str, told: str, names: list[str]) -> list[str]:
     lines = [f"Split by {told}"]
-    if asked != read:
+    if asked != column:
         lines.append(f"{asked} is read through {read}, its place in its last 3 years.")
     if window := _WINDOWS.get(names[0]):
         lines.append(f"The groups are its place in its own last {window} bars up to that bar.")
     if read == "recession":
         lines.append("A recession is counted from the day it was announced.")
     return lines
+
+
+def _settings(
+    read: str, edges: Sequence[float] | None, symbol: str, fall: float, within: int
+) -> dict:
+    """What was used and not what was typed, so that equal groups are one look in the record."""
+    cuts = sorted({float(edge) for edge in edges or ()})
+    fixed = _fixed(read)
+    if fixed and cuts == fixed[0]:
+        cuts = []
+    settings = {"series": read, "edges": cuts or None, "fall": fall, "within": within}
+    if read in BY_SYMBOL:
+        # Another coin gives other groups, so it is another look and its tries count too.
+        settings["symbol"] = symbol.upper()
+    return settings
 
 
 def _trades_line(split: _Split) -> str:
@@ -278,15 +299,19 @@ def split_by(
     try:
         _asked(edges, fall, within)
         rec = load_run(run)
-        market, _, kind = str(series).rpartition("_")
+        asked, read = str(series), find_series(str(series))
+        market, _, kind = read.rpartition("_")
         crowded = kind == "speculators" and market in COT and not edges
-        read = f"{market}_crowding" if crowded else str(series)
-        known = known_on(rec.bars, [read], symbol or rec.market[0])
+        if crowded:
+            read = f"{market}_crowding"
+        column = read if crowded else asked
+        symbol = symbol or rec.market[0]
+        known = known_on(rec.bars, [column], symbol)
     except (RecordedError, LocalDataError) as error:
         return Reading(str(error), {})
     if len(rec.bars) < 2:
         return Reading(f"Run {run} has one bar, so it has no return to split.", {})
-    names, codes = group_bars(read, known[read].to_numpy(dtype="float64"), edges)
+    names, codes = group_bars(read, known[column].to_numpy(dtype="float64"), edges)
     split = _Split(rec, names, codes)
     groups = [group for group in split.groups() if group["bars"]]
     found = {
@@ -295,20 +320,12 @@ def split_by(
         if group["code"] >= 0
     }
     whole = warning(split.close, codes >= 0, fall=fall, within=within)
-    settings = {
-        "series": series,
-        "edges": None if edges is None else list(edges),
-        "fall": fall,
-        "within": within,
-    }
-    if symbol:
-        # Another coin gives other groups, so it is another look and its tries count too.
-        settings["symbol"] = symbol
+    settings = _settings(read, edges, symbol, fall, within)
     recorded = record_look(rec.row, "split_by", settings, variants=len(groups))
     income = {"alphaDividends", "alphaCashInterest"} & set(rec.row.get("readings") or {})
     head = [
         rec.headline(),
-        *_series_lines(str(series), read, known.attrs["known"][0], names),
+        *_series_lines(asked, column, read, known.attrs["known"][0], names),
         _BEFORE,
         *([_MARKET_ALONE] if income else []),
     ]

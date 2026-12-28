@@ -17,7 +17,9 @@ try {
 // alpha_runs is left out: its rows are keyed by run number written as a day in 2000, so its
 // "Last UTC day" would be a date in 2000. alpha_follows and alpha_matches are left out for the same reason.
 // alpha_bars_library and alpha_repeat are left out: each has its own line below.
-const NOT_LISTED = ["alpha_runs", "alpha_follows", "alpha_matches", "alpha_bars_library", "alpha_repeat"];
+// alpha_short_history is left out: "Things to know" says what it holds.
+const NOT_LISTED = ["alpha_runs", "alpha_follows", "alpha_matches", "alpha_bars_library", "alpha_repeat",
+  "alpha_short_history"];
 const tables = (await lse.mydata.list())
   .filter((d) => String(d.name).startsWith("alpha_"))
   .filter((d) => !NOT_LISTED.includes(d.name))

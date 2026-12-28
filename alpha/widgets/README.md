@@ -45,6 +45,14 @@ bars library and not the Home markets, so its footer says itself that the librar
 only. The daily brief carries the same
 two lines.
 
+## How old the data is
+
+Trend, momentum, volatility, things to know and breadth call `alphaAge(ui, time)` of `_common.js`
+before they draw a reading, with the newest time of the table they read. It draws a red number of
+days when the data is more than 5 days old, and nothing before that: a long weekend is normal. In
+the tests the clock stands on 2026-12-08, in the week of the fixtures (`now` of `runWidget` moves it).
+Matches today calls it too, with the newest bar day of its setups.
+
 ## One table a widget
 
 A widget draws at most one table. Their rule `.w-table{flex:1 1 auto;min-height:0;overflow:auto}`

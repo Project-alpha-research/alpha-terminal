@@ -55,7 +55,10 @@ def _newest(name: str, series: Series) -> str:
 
 
 def outside(names: Sequence[str] | None = None, symbol: str | None = None) -> str:
-    """Without names, every series in one line each; with names, the newest value of each."""
+    """Without names, every series in one line each; with names, the newest value of each.
+
+    One name can be plain text.
+    """
     folder = data_dir() / FOLDER
     missing = f"This computer has no outside data: there is no folder {folder}."
     if not names:
@@ -63,7 +66,7 @@ def outside(names: Sequence[str] | None = None, symbol: str | None = None) -> st
     if not folder.is_dir():
         return missing
     lines, ends = [], set()
-    for name in dict.fromkeys(names):
+    for name in dict.fromkeys([names] if isinstance(names, str) else names):
         try:
             series = read_series(name, symbol)
         except LocalDataError as error:
