@@ -20,6 +20,11 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from hunt_world import money_leads, no_skill, put_in_place, survivors
 
 TREND_AND_VOLUME = ("trend", "volume")
+FOOT = (
+    "These are today's markets only. Those that went under are missing (survivors only), so "
+    "results look better than life was. "
+    "These years are known to whoever wrote the rule, so only paper days are clean."
+)
 
 
 @pytest.fixture(scope="module")
@@ -43,7 +48,7 @@ def hunted(tmp_path_factory: pytest.TempPathFactory):
 def is_a_text(said: str) -> None:
     """A text to quote: short, with the two closing sentences, and without a word of a verdict."""
     assert len(said) < 3000
-    assert said.removesuffix("\nThe page: ALPHA panel, Edge hunt.").endswith(summary.FOOT)
+    assert said.removesuffix("\nThe page: ALPHA panel, Edge hunt.").endswith(FOOT)
     words = re.sub(r"[^a-z]+", " ", said.lower())
     assert not [word for word in FORBIDDEN_WORDS if f" {word} " in f" {words} "]
 

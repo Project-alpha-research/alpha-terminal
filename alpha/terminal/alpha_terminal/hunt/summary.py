@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.hunt.correct import chance, corrected
-from alpha_terminal.hunt.grounds import GROUNDS, SURVIVORS
+from alpha_terminal.hunt.grounds import GROUNDS
 from alpha_terminal.hunt.makers import TOSS
 from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
 from alpha_terminal.hunt.signals import NONE
@@ -24,7 +24,6 @@ from alpha_terminal.text import fit
 SIZES = (0.5, 0.8, 1.2)
 NONE_YET = 'No edge hunt was started yet. Say: "Hunt for edges in stocks."'
 KNOWN_YEARS = "These years are known to whoever wrote the rule, so only paper days are clean."
-FOOT = f"{SURVIVORS} {KNOWN_YEARS}"
 
 
 def foot(*grounds: str) -> str:

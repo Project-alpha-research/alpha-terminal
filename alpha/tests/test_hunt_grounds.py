@@ -1,4 +1,4 @@
-"""Coins with those that left, small stocks, and numbers from outside the price. All made up."""
+"""Coins with those that left, and small stocks, as grounds of the edge hunt. All made up."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 from alpha_terminal import hunt
 from alpha_terminal.engine.ledger import read_rows
-from alpha_terminal.hunt import ask, grounds, makers, outside, page, summary, work
+from alpha_terminal.hunt import ask, grounds, makers, page, summary, work
 from alpha_terminal.hunt.grounds import GROUNDS
 from alpha_terminal.hunt.makers import make_ideas
 from alpha_terminal.hunt.reading import part, rank_money, read
@@ -17,17 +17,10 @@ from alpha_terminal.hunt.signals import Scores, score
 from alpha_terminal.hunt.store import Idea, Store
 from alpha_terminal.hunt.tried import table_of
 from alpha_terminal.paths import state_dir
+from alpha_terminal.research import bars_store
 from alpha_terminal.research.crypto_wide import TRADES, wide_panel
-from hunt_coins import (
-    COIN_START,
-    coin_table,
-    many_coins,
-    store_coins,
-    store_crowd,
-    store_fred,
-    store_funding,
-)
-from hunt_world import fear, money_leads, no_skill, put_in_place, store_fear
+from hunt_coins import coin_table, many_coins, store_coins
+from hunt_world import money_leads, put_in_place
 
 NOTHING_LOOKED = pd.DataFrame()
 IMPATIENT = "impatient buying, 5 days"
@@ -210,190 +203,51 @@ def test_a_ground_nobody_knows() -> None:
     assert "stocks, funds, coins, small" in hunt.start("moon")
 
 
-# --- numbers from outside --------------------------------------------------------------------
+# --- each ground reads its own list ----------------------------------------------------------
+
+# For each group of the bars library: its markets with enough days, and how many days they have.
+HELD = {
+    "small": (["TINY1", "TINY2", "TINY3"], 300),
+    "stocks": (["BIG1", "BIG2"], 400),
+    "funds": (["FUND1", "FUND2", "FUND3", "FUND4"], 350),
+}
+TOO_SHORT = {"small": "TINYNEW", "stocks": "BIGNEW", "funds": "FUNDNEW"}
 
 
-def all_files(data: Path, days: int = 2200) -> None:
-    index = pd.date_range(COIN_START, periods=days, freq="D")
-    wave = pd.Series(np.sin(np.arange(days) / 40), index=index)
-    for series in ("T10Y2Y", "NFCI", "VIXCLS"):
-        store_fred(data, series, wave)
-    for market in ("sp500", "gold", "bitcoin"):
-        store_crowd(data, market)
-    store_funding(data, "binance", 0.0001, "2020-01-01", "2025-12-31")
-    store_funding(data, "bybit", 0.0003, "2022-01-01", "2025-12-31")
+@pytest.fixture
+def library(data: Path) -> None:
+    """A bars library with all three groups on disk, each with one market under `MIN_DAYS`."""
+    rows = {}
+    for ground, (names, days) in HELD.items():
+        counts = dict.fromkeys(names, days) | {TOO_SHORT[ground]: bars_store.MIN_DAYS - 1}
+        for name, count in counts.items():
+            index = pd.bdate_range(end="2024-06-28", periods=count)
+            prices = dict.fromkeys(("open", "high", "low", "close"), 10.0)
+            bars_store._write_bars(name, pd.DataFrame({**prices, "volume": 1e6}, index=index))
+            # A small stock is a stock too: only its group tells it from one of the daily list.
+            kind = "etf" if ground == "funds" else "stock"
+            rows[name] = {"symbol": name, "asset_class": kind, "rows": count, "last": "2024-06-28"}
+            if ground == "small":
+                rows[name]["group"] = "small"
+    bars_store._write_index(rows)
 
 
-def test_hundreds_of_ideas_and_not_thousands(data: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    all_files(data)
-    put_in_place(monkeypatch, state_dir(), no_skill(markets=30), whole=True)
-    stocks = of(make_ideas(GROUNDS["stocks"], NOTHING_LOOKED), makers.OUTSIDE_MAKER)
-    # Four numbers with two sides and the end of the month, 12 signals, two sides, two kinds.
-    assert len(stocks) == len({idea.key for idea in stocks}) == (4 * 2 + 1) * 48
-    assert {idea.hold for idea in stocks} == {20}
-    coins = of(make_ideas(GROUNDS["coins"], NOTHING_LOOKED), makers.OUTSIDE_MAKER)
-    assert len(coins) == (6 * 2 + 1) * 48
-    assert {idea.family for idea in coins} == set(outside.FAMILIES)
-    assert len(of(make_ideas(GROUNDS["funds"], NOTHING_LOOKED), makers.OUTSIDE_MAKER)) == 432
-    said = hunt.start("coins", list(outside.FAMILIES))
-    assert "I have 624 ideas for coins" in said and outside.SEAM in said
+@pytest.mark.parametrize("ground", list(HELD))
+def test_a_ground_of_the_library_reads_its_own_list(library: None, ground: str) -> None:
+    names, days = HELD[ground]
+    assert sorted(GROUNDS[ground].symbols()) == names
+    close = GROUNDS[ground].load().close
+    assert sorted(close.columns) == names
+    assert len(GROUNDS[ground].days()) == len(close) == days
 
 
-def test_a_file_that_is_missing_is_named_and_its_ideas_are_not_made(
-    data: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    store_crowd(data, "gold")
-    put_in_place(monkeypatch, state_dir(), no_skill(markets=30), whole=True)
-    ideas = of(make_ideas(GROUNDS["stocks"], NOTHING_LOOKED), makers.OUTSIDE_MAKER)
-    assert {idea.family for idea in ideas} == {"crowd in gold futures", "end of the month"}
-    said = hunt.start("stocks", ["end of the month"])
-    left = "yield curve, financial conditions, crowd in S&P 500 futures."
-    assert f"Left out, because their files are not on this computer: {left}" in said
-    found = page.the_map(Store().ideas())
-    assert found.loc["yield curve", "stocks"] == "no data yet: yield curve"
-    assert found.loc["funding of bitcoin", "stocks"] == "only for coins"
-    assert found.loc["funding of bitcoin", "coins"] == "no data yet: funding of bitcoin"
-
-
-def test_an_edge_of_some_days_stands_higher_with_its_outside_number(
-    data: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    value = fear()
-    store_fred(data, "NFCI", value)
-    put_in_place(monkeypatch, state_dir(), money_leads(on=value > 20), whole=True)
-    monkeypatch.setattr(makers, "TOSSES", 0)
-    hunt.start("stocks", ["volume", "financial conditions"])
-    work.step()
-    ideas = summary.ranked(Store().ideas()).set_index("name")
-    plain = "money traded against its year, highest third, 20 days"
-    tight, easy = f"{plain}, when money is tight", f"{plain}, when money is easy"
-    found = ideas["search_t"]
-    assert found[tight] > found[plain] > found[easy]
-    assert ideas.loc[tight, "place"] < ideas.loc[plain, "place"]
-
-
-# The median needs 126 values, so the last 80 of 205 days before the cut have one.
-# After the cut each of the 60 has one, and the last stands some 15 days more until it is too old.
-@pytest.mark.parametrize(
-    ("before", "after", "side"), [(205, 640, "to search"), (800, 60, "for the second look")]
-)
-def test_an_input_with_few_days_on_one_side_of_the_cut(
-    data: Path, monkeypatch: pytest.MonkeyPatch, before: int, after: int, side: str
-) -> None:
-    index = pd.bdate_range(end="2022-12-30", periods=before).union(
-        pd.bdate_range("2023-01-02", periods=after)
-    )
-    store_fred(data, "NFCI", pd.Series(np.sin(np.arange(len(index)) / 9), index=index))
-    put_in_place(monkeypatch, state_dir(), no_skill(markets=60), whole=True)
-    monkeypatch.setattr(makers, "TOSSES", 0)
-    told = f"This input has 0.3 years {side}."
-    hunt.start("stocks", ["financial conditions"])
-    assert page.the_map(Store().ideas()).loc["financial conditions", "stocks"].endswith(told)
-    work.step()
-    ideas = Store().ideas()
-    assert len(ideas) == 96 and ideas["search_days"].notna().all() and ideas["error"].isna().all()
-    assert ideas["why"].str.endswith(told).all()
-    assert told in hunt.idea(int(ideas["number"].iloc[0]))
-
-
-def test_a_vix_with_few_days_before_the_cut_says_it_too(
-    data: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    put_in_place(monkeypatch, state_dir(), no_skill(markets=30), whole=True)
-    vix = fear()
-    store_fear(data, vix[vix.index >= vix[:"2022-12-31"].index[-205]])
-    ideas = of(make_ideas(GROUNDS["stocks"], NOTHING_LOOKED), makers.SIGNAL_MAKER)
-    short = {idea.body.split("|")[-1] for idea in ideas if "0.3 years to search" in idea.why}
-    assert short == {"fear high", "fear low"}
-
-
-def test_the_seam_of_the_funding(data: Path) -> None:
-    store_funding(data, "binance", 0.0001, "2020-01-01", "2025-12-31")
-    store_funding(data, "bybit", 0.0009, "2022-01-01", "2025-12-31")
-    days = pd.date_range("2022-12-30", "2023-01-02", freq="D")
-    value, said = outside._joined(outside.INPUTS["funding"], days)
-    # Three settlements a day: about 0.03% from the first file and 0.27% from the second.
-    assert value.tolist() == pytest.approx([0.03, 0.03, 0.27, 0.27], rel=0.11)
-    assert said == ""
-    assert outside.SEAM in outside.usable(coins=True)[1]
-
-
-@pytest.mark.parametrize(("there", "value"), [("binance", 0.03), ("bybit", 0.27)])
-def test_one_file_of_the_funding_is_missing(data: Path, there: str, value: float) -> None:
-    rate = {"binance": 0.0001, "bybit": 0.0009}[there]
-    store_funding(data, there, rate, "2020-01-01", "2025-12-31")
-    days = pd.date_range("2022-12-30", "2023-01-02", freq="D")
-    found, said = outside._joined(outside.INPUTS["funding"], days)
-    assert found.tolist() == pytest.approx([value] * 4, rel=0.11)
-    assert said.startswith("One of the two files of bitcoin funding is missing. ")
-    there_now, told = outside.usable(coins=True)
-    assert "funding" in there_now and said in told and outside.SEAM not in told
-
-
-# --- no look-ahead ---------------------------------------------------------------------------
-
-
-def switch_names() -> list[str]:
-    return [f"{name} {end}" for name in outside.INPUTS for end in ("high", "low")]
-
-
-def test_later_values_turn_no_earlier_switch(data: Path) -> None:
-    all_files(data)
-    index = pd.date_range(COIN_START, periods=2200, freq="D")
-    cut = 1500
-    names = [*switch_names(), outside.MONTH_END]
-    before = {name: outside.on_days(name, index) for name in names}
-    assert all(0 < found.iloc[:cut].sum() < cut for found in before.values())
-    for name, found in before.items():
-        pd.testing.assert_series_equal(outside.on_days(name, index[:cut]), found.iloc[:cut])
-    wave = pd.Series(np.sin(np.arange(2200) / 40), index=index)
-    wave.iloc[cut:] = 50.0
-    for series in ("T10Y2Y", "NFCI"):
-        store_fred(data, series, wave)
-    for name in ("curve high", "conditions low"):
-        again = outside.on_days(name, index)
-        pd.testing.assert_series_equal(again.iloc[:cut], before[name].iloc[:cut])
-        assert not again.equals(before[name])
-
-
-def test_a_number_on_its_own_median_turns_no_switch_on(data: Path) -> None:
-    index = pd.bdate_range("2021-01-04", periods=400)
-    store_fred(data, "NFCI", pd.Series(0.5, index=index))
-    assert outside._joined(outside.INPUTS["conditions"], index)[0].notna().sum() > 300
-    for name in ("conditions high", "conditions low"):
-        assert not outside.on_days(name, index).any()
-
-
-def test_a_corrected_number_counts_from_the_day_of_its_correction(data: Path) -> None:
-    index = pd.bdate_range("2021-01-04", periods=400)
-    weekly = pd.Series(np.arange(80) % 10 / 10, index=index[1::5])  # each Tuesday
-    store_fred(data, "NFCI", weekly)
-    before = outside._joined(outside.INPUTS["conditions"], index)[0]
-    tuesday, thursday, next_tuesday = 301, 303, 306
-    whole = pd.concat([weekly, pd.Series([99.0], index=[index[tuesday]])])
-    store_fred(data, "NFCI", whole, known=[*weekly.index, index[thursday]])
-    after = outside._joined(outside.INPUTS["conditions"], index)[0]
-    expected = before.copy()
-    expected.iloc[thursday:next_tuesday] = 99.0  # until the number of the next week is there
-    assert before.iloc[thursday - 1] == weekly[index[tuesday]]
-    pd.testing.assert_series_equal(after, expected)
-
-
-def test_the_end_of_the_month_by_hand(data: Path) -> None:
-    index = pd.bdate_range("2023-01-02", "2023-04-28")
-    on = outside.on_days(outside.MONTH_END, index)
-    march = [f"{day:%d}" for day in index[on.to_numpy() & (index.month == 3)]]
-    assert march == ["01", "02", "03", "29", "30", "31"]
-    every = pd.date_range("2023-01-01", "2023-04-30", freq="D")
-    coins = outside.on_days(outside.MONTH_END, every)
-    april = [f"{day:%d}" for day in every[coins.to_numpy() & (every.month == 4)]]
-    assert april == ["01", "02", "03", "28", "29", "30"]
-
-
-@pytest.mark.parametrize("freq", ["B", "D"])
-def test_the_end_of_the_month_reads_no_later_day(freq: str) -> None:
-    index = pd.date_range("2022-01-03", periods=200, freq=freq)
-    whole = outside.on_days(outside.MONTH_END, index)
-    for last in range(1, 200):
-        cut = outside.on_days(outside.MONTH_END, index[:last])
-        assert cut.tolist() == whole.iloc[:last].tolist(), last
+def test_the_coins_ground_reads_the_files_of_the_coins(library: None, data: Path) -> None:
+    """The coins of `test_crypto_wide.py`: OCEAN, which went into FET, keeps its column."""
+    lengths = {"BTCUSDT": 5, "XMRUSDT": 2, "OCEANUSDT": 4, "FETUSDT": 5}
+    coins = {pair: coin_table(np.full(days, 2.0), "2024-06-28") for pair, days in lengths.items()}
+    store_coins(data, coins)
+    names = ["BTCUSDT", "FETUSDT", "OCEANUSDT", "XMRUSDT"]
+    assert sorted(GROUNDS["coins"].symbols()) == names
+    close = GROUNDS["coins"].load().close
+    assert sorted(close.columns) == names
+    assert len(GROUNDS["coins"].days()) == len(close) == 5
