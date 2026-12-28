@@ -139,6 +139,14 @@ def test_load_coin_gives_the_bars_a_setup_reads(store) -> None:
     assert note in result.text
 
 
+def test_a_coin_is_found_by_the_name_the_outside_data_takes(store) -> None:
+    store({**FOUR, "BUSDUSDT": ("2023-12-30", [1.0] * 5), "BUSDT": ("2023-12-30", [7.0] * 5)})
+    pd.testing.assert_frame_equal(load_coin("BTC/USD"), load_coin("BTC"))
+    assert set(load_coin("BUSD")["close"]) == set(load_coin("busd/usd")["close"]) == {1.0}
+    with pytest.raises(LocalDataError, match="No coin BTC/EUR"):
+        load_coin("BTC/EUR")
+
+
 def test_the_name_luna_gives_the_coin_that_trades_and_names_the_other(store) -> None:
     store(NAMES)
     bars = load_coin("LUNA")

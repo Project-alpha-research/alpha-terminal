@@ -159,10 +159,13 @@ def test_the_frame_and_the_sentences(folder: Path) -> None:
     got = known_on(df, ["VIXCLS"])
     assert list(df) == ["ts", "close"]
     assert got.attrs["note"] == "kept"
-    assert got.attrs["known"] == ["VIXCLS: VIX; on 2 of 3 bars, 2024-01-03 to 2024-01-04."]
-    with pytest.raises(LocalDataError, match="No outside series named vix. Names: VIXCLS"):
-        known_on(df, ["vix"])
-    with pytest.raises(LocalDataError, match="Crypto funding needs the coin"):
+    assert got.attrs["known"] == [
+        "VIXCLS: VIX; on 2 of 3 bars, 2024-01-03 to 2024-01-04. The number on a bar is usually of "
+        "1 day earlier. The newest number is of 2024-01-02; 1 later bar repeats it."
+    ]
+    with pytest.raises(LocalDataError, match=r"^No outside series named vixen\. Near it: "):
+        known_on(df, ["vixen"])
+    with pytest.raises(LocalDataError, match="^funding needs the coin"):
         known_on(df, ["funding"])
     with pytest.raises(LocalDataError, match="This computer has no file"):
         known_on(df, ["DFF"])
@@ -193,7 +196,98 @@ def test_a_symbol_cannot_leave_the_data_folder(folder: Path, tmp_path: Path) -> 
     store(tmp_path / "X.parquet", pd.DataFrame([row]))
     (folder / "finra" / "short_volume").mkdir(parents=True)
     # Two steps up is still inside the data folder, where no such file is.
-    with pytest.raises(LocalDataError, match=r"^This computer has no file .*X\.parquet\.$"):
+    with pytest.raises(LocalDataError, match=r"^There is no short_volume of \.\./\.\./x on this"):
         read_series("short_volume", "../../x")
     with pytest.raises(LocalDataError, match=r"is outside the data folder .*, so it is not opened"):
         read_series("short_volume", "../../../../../x")
+
+
+def told(df: pd.DataFrame, name: str, symbol: str | None = None) -> str:
+    return known_on(df, [name], symbol).attrs["known"][0]
+
+
+def test_the_sentence_says_where_the_numbers_end(folder: Path) -> None:
+    fred(folder, "VIXCLS", [("2024-01-02", 14.0, "2024-01-03")])
+    df = bars("2024-01-02", "2024-01-15", "D")
+    have = known_on(df, ["VIXCLS"])["VIXCLS"].notna()
+    assert have.tolist() == [False] + [True] * 10 + [False] * 3
+    assert told(df, "VIXCLS") == (
+        "VIXCLS: VIX; on 10 of 14 bars, 2024-01-03 to 2024-01-12. The number on a bar is usually "
+        "of 5 days earlier. The newest number is of 2024-01-02; 9 later bars repeat it and the "
+        "last 3 bars have none."
+    )
+    assert told(df[:12], "VIXCLS").endswith("repeat it and the last bar has none.")
+    assert told(df[:2], "VIXCLS").endswith("The newest number is of 2024-01-02.")
+    assert told(df[:1], "VIXCLS") == "VIXCLS: VIX; no value on these bars."
+
+
+def test_a_number_for_each_day_is_of_one_day_earlier(folder: Path) -> None:
+    days = pd.date_range("2024-01-01", "2024-01-14").strftime("%Y-%m-%d").tolist()
+    rows = list(zip(days[:-1], np.arange(13.0), days[1:], strict=True))
+    fred(folder, "VIXCLS", rows)
+    text = told(bars(days[0], days[-1], "D"), "VIXCLS")
+    assert "The number on a bar is usually of 1 day earlier." in text
+    assert text.endswith("The newest number is of 2024-01-13.")
+    # One bar holds a number of 1 day before and one a number of 2 days before: the lower counts.
+    assert "usually of 1 day earlier" in told(bars("2024-01-14", "2024-01-15", "D"), "VIXCLS")
+
+
+def test_a_corrected_number_is_not_counted_as_repeated(folder: Path) -> None:
+    fred(folder, "PAYEMS", JOBS)
+    text = told(bars("2020-03-19", "2020-03-23"), "PAYEMS")
+    assert text.endswith("The newest number is of 2020-02-01; 1 later bar repeats it.")
+
+
+def test_numbers_of_the_bars_own_day_are_not_called_earlier(folder: Path) -> None:
+    settle(folder, [0.0001, 0.0002, 0.0003, 0.0004, 0.0005, 0.0006])
+    for df in (bars("2024-01-01", "2024-01-02", "D"), bars("2024-01-02", "2024-01-02 09:00", "h")):
+        text = told(df, "funding", "BTC/USD")
+        assert "earlier" not in text and "The newest number is of 2024-01-0" in text
+    assert told(bars("2020-06-08", "2020-06-09"), "recession").endswith("2020-06-09.")
+
+
+def test_a_series_is_found_by_the_names_people_type(folder: Path) -> None:
+    fred(folder, "VIXCLS", [("2024-01-02", 14.0, "2024-01-03")])
+    df = bars("2024-01-02", "2024-01-04")
+    got = known_on(df, ["VIXCLS", "vixcls", "VIX"])
+    assert list(got) == ["ts", "close", "VIXCLS", "vixcls", "VIX"]
+    pd.testing.assert_series_equal(got["VIX"], got["VIXCLS"], check_names=False)
+    pd.testing.assert_series_equal(got["vixcls"], got["VIXCLS"], check_names=False)
+    assert got.attrs["known"][2].startswith("VIX: VIX; on 2 of 3 bars")
+    pd.testing.assert_frame_equal(known_on(df, "VIXCLS"), known_on(df, ["VIXCLS"]))
+
+
+@pytest.mark.parametrize(
+    "name", ["crowding", "speculators", "treasury yield", "qqqq", "", "x" * 999]
+)
+def test_an_unknown_name_gets_a_few_near_ones(name: str) -> None:
+    with pytest.raises(LocalDataError) as error:
+        read_series(name, None)
+    text = str(error.value)
+    assert len(text) < 700
+    assert text.endswith("print(outside()) from alpha_terminal.context.overview lists all.")
+    if name == "crowding":
+        assert text.startswith(
+            "No outside series named crowding. Near it: sp500_crowding (place of large "
+            "speculators in sp500 futures in their last 3 years, 0 to 100), "
+        )
+        assert text.count("_crowding (") == 5
+    assert ("Near it" in text) == (name in ("crowding", "speculators", "treasury yield"))
+
+
+def test_what_is_missing_is_said_with_the_name_that_was_asked(folder: Path) -> None:
+    for name in ("funding", "funding_binance", "open_interest"):
+        with pytest.raises(LocalDataError) as error:
+            read_series(name, None)
+        assert str(error.value) == f'{name} needs the coin: add symbol="BTC/USD".'
+        with pytest.raises(LocalDataError) as error:
+            read_series(name, "NOPE/USD")
+        assert str(error.value) == f"There is no {name} of NOPE/USD on this computer."
+    with pytest.raises(LocalDataError) as error:
+        read_series("short_volume", None)
+    assert str(error.value) == 'short_volume needs the stock: add symbol="SPY".'
+    with pytest.raises(LocalDataError) as error:
+        known_on("SPY", ["VIXCLS"])
+    assert str(error.value) == (
+        'known_on needs the bars, not a name: known_on(load_bars("SPY"), ["VIXCLS"]).'
+    )

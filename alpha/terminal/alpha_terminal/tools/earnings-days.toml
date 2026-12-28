@@ -1,0 +1,5 @@
+group = "Test it"
+name = "After earnings"
+what = "Shows what a stock did after its earnings reports, beside random dates, and how far it moves on the day."
+prompt = "What does NVDA do after its earnings? Use event_days from alpha_terminal.setup_lab with the event earnings."
+call = "alpha_terminal.setup_lab:event_days"

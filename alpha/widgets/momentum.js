@@ -6,6 +6,7 @@ if (!momRank) {
   ui.text("No momentum table yet. Run: alpha-terminal scan", { dim: true });
   return;
 }
+alphaAge(ui, momRank.rows.at(-1)?.time);
 const revRank = await alphaTable(lse, "alpha_rev_rank");
 const crash = await alphaTable(lse, "alpha_crash");
 const universe = await alphaTable(lse, "alpha_universe");
