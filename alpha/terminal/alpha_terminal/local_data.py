@@ -21,6 +21,10 @@ class LocalDataError(RuntimeError):
     """A data file cannot be used; the message is a plain sentence."""
 
 
+class MissingFileError(LocalDataError):
+    """The file is not there. A caller that knows what the file holds can say that instead."""
+
+
 def data_dir() -> Path:
     """`ALPHA_DATA_DIR` when it is set, else the folder `data` beside the terminal's folder."""
     override = os.environ.get("ALPHA_DATA_DIR")
@@ -45,7 +49,7 @@ def read_table(relative: str, *, checked: bool = False) -> pd.DataFrame:
         raw = path.read_bytes()
         told = json.loads(path.with_suffix(".json").read_bytes())["sha256"] if checked else None
     except FileNotFoundError as error:
-        raise LocalDataError(f"This computer has no file {error.filename}.") from None
+        raise MissingFileError(f"This computer has no file {error.filename}.") from None
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise LocalDataError(f"The data file {path} cannot be read: {error}.") from None
     if told is not None and hashlib.sha256(raw).hexdigest() != told:
