@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Rank the markets with a model"
+what = "Ranks the stocks of the bars library by what a trained model expects over the next days, and shows what followed its rankings in years it had not seen; needs the lab."
+prompt = "Which stocks does a model expect to do better over the next 5 days? Print rank_markets(horizon=5) from alpha_terminal.rank_markets, with a run_python timeout of 600."
+call = "alpha_terminal.rank_markets:rank_markets"
+place = 45
