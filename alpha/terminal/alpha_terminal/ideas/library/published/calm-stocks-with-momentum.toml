@@ -1,0 +1,37 @@
+id = "calm-stocks-with-momentum"
+name = "Calm stocks with momentum"
+tier = "checked"
+year_published = 2018
+market = "us-equities"
+idea = "Among calm stocks, prefer those that also rose over the last year."
+mechanism_claimed = "The authors combine effects that weak hands and limits on borrowing are said to cause."
+data_needed = ["daily prices for a wide stock universe"]
+direction = "long"
+holding_clock = "months"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - the bars library holds about 300 large US stocks for ten years."
+notes = ""
+
+[source]
+authors = "Blitz and van Vliet"
+year = 2018
+title = "The conservative formula: quantitative investing made easy"
+venue = "Journal of Portfolio Management 44(7)"
+url = "https://doi.org/10.3905/jpm.2018.44.7.024"
+
+[run]
+family = "ranking"
+rule = "Among the half of the stocks with the smallest standard deviation of the last 36 finished monthly returns, rank by the return of months t-12 to t-2."
+differs = "Instead of at each month's end, our version ranks every 21 bars, holds the best third equally, and never sells short. The paper also uses the money paid out to shareholders, which we do not hold, and keeps 100 stocks."
+run_with = "panel_test"
+data_held = "partly"
+data_note = "Stocks that exist today only: names that failed are missing. The payout part waits for company filings."
+markets = []
+horizon = 21
+code = '''
+from alpha_terminal.ideas.ranks import month_spread, past_return
+
+def factor(p):
+    calm = month_spread(p, 36, 1).rank(axis=1, pct=True) <= 0.5
+    return past_return(p, 12, 2).where(calm)
+'''

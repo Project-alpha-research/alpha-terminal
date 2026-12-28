@@ -1,0 +1,37 @@
+id = "smooth-path-momentum"
+name = "Winners with a smooth path"
+tier = "checked"
+year_published = 2014
+market = "us-equities"
+idea = "Among stocks that rose, those that rose in many small steps are said to go on more than those that jumped."
+mechanism_claimed = "Small steps do not catch the eye, so people react too little, the authors say."
+data_needed = ["daily prices for a wide stock universe"]
+direction = "long-short"
+holding_clock = "months"
+decay_evidence = "McLean and Pontiff (2016, Journal of Finance 71(1), doi 10.1111/jofi.12365) report that, across many published stock characteristics, average returns were lower after publication than in the original sample."
+can_test_today = "yes - the bars library holds about 300 large US stocks for ten years."
+notes = ""
+
+[source]
+authors = "Da, Gurun and Warachka"
+year = 2014
+title = "Frog in the pan: continuous information and momentum"
+venue = "Review of Financial Studies 27(7)"
+url = "https://doi.org/10.1093/rfs/hhu003"
+
+[run]
+family = "ranking"
+rule = "Among the 40% of stocks with the best return of months t-12 to t-2, rank by the share of rising days less the share of falling days in those months (days without a change count in the total)."
+differs = "Instead of at each month's end, our version ranks every 21 bars, holds the best third equally, and never sells short. The formula is the paper's equation 1. The paper sorts all stocks into fifths by return first and holds for six months."
+run_with = "panel_test"
+data_held = "yes"
+data_note = "Stocks that exist today only: names that failed are missing. All three thirds are winners here: the test asks about the path, not about momentum."
+markets = []
+horizon = 21
+code = '''
+from alpha_terminal.ideas.ranks import past_return, smoothness
+
+def factor(p):
+    winners = past_return(p, 12, 2).rank(axis=1, pct=True) > 0.6
+    return smoothness(p, 12, 2).where(winners)
+'''
