@@ -391,6 +391,92 @@ def test_the_geometry_is_theirs_and_gives_way_to_fewer_folds() -> None:
     assert folds(0, 4, 0.7) == []
 
 
+def walk_hold(f10, grid: dict[str, str], script: str = HOLD, **options: object) -> dict:
+    call = {"folds": 2, "train": 0.6, **options}
+    return AlphaEngine().walkforward(script, f10(), grid, options=NO_COST, **call)
+
+
+def test_a_name_the_script_does_not_read_is_left_out_and_named(answer: dict, f10) -> None:
+    got = walk_hold(f10, {"k": "1,2", "nope": "1,2,3"})
+    for name in ("folds", "alpha", "alphaBestParams", "alphaProbOverfit", "alphaOosSharpe"):
+        assert got[name] == answer[name], name
+    assert (got["alphaVariants"], got["combosPerFold"], got["alphaPboSplits"]) == (2, 2, 70)
+    plain, row = read_rows()
+    assert (row["variants"], row["variant_sharpes"]) == (2, plain["variant_sharpes"])
+    assert (
+        "The script has no setting named nope, so its values were left out. It reads: k."
+        in got["alphaNotes"]
+    )
+    assert "no setting named" not in answer["alphaNotes"]
+
+
+def test_a_grid_of_names_the_script_does_not_read_is_an_empty_grid(f10) -> None:
+    got = walk_hold(f10, {"nope": "1,2,3", "nada": "1,2"})
+    assert (got["alphaVariants"], got["alphaBestParams"]) == (1, "")
+    assert got["alphaProbOverfit"] is None
+    assert (
+        "The script has no setting named nope, nada, so their values were left out. It reads: k."
+        in got["alphaNotes"]
+    )
+    assert "No parameter grid: one variant was run" in got["alphaNotes"]
+    assert read_rows()[-1]["variants"] == 1
+    none = walk_hold(f10, {"nope": "1,2"}, 'trades = [{"entry_i": 0, "exit_i": 9}]')
+    assert "so its values were left out. It reads no settings." in none["alphaNotes"]
+
+
+def test_real_settings_that_change_nothing_stay_and_have_no_probability(f10) -> None:
+    got = walk_hold(f10, {"k": "2,3"})
+    assert (got["alphaVariants"], read_rows()[-1]["variants"]) == (2, 2)
+    assert (got["alphaProbOverfit"], got["alphaPboSplits"]) == (None, 0)
+    assert (
+        "Overfitting probability not computed: all variants made the same returns; "
+        "it is shown as not defined." in got["alphaNotes"]
+    )
+    assert "no setting named" not in got["alphaNotes"]
+
+
+def test_a_setting_read_only_beside_another_value_stays(f10) -> None:
+    script = (
+        'a = params.get("a", 1); b = params.get("b", 1) if a > 1 else 1\n'
+        'trades = [{"entry_i": 0, "exit_i": int(a + 2 * b)}]'
+    )
+    got = walk_hold(f10, {"a": "1,2", "b": "1,2"}, script)
+    assert got["alphaVariants"] == 4
+    assert "no setting named" not in got["alphaNotes"]
+
+
+def test_a_first_variant_that_fails_does_not_hide_the_settings_read(f10) -> None:
+    script = 'k = params["k"]\nassert k != 1, "not one"\nn = params["n"]\ntrades = []'
+    got = walk_hold(f10, {"k": "1,2", "n": "1,2", "nope": "1,2"}, script)
+    assert (got["alphaVariants"], got["alphaVariantsFailed"]) == (4, 2)
+    assert "no setting named nope, so" in got["alphaNotes"]
+
+
+def test_a_large_grid_is_cut_to_its_real_settings(f10) -> None:
+    got = walk_hold(f10, {"nope": "1:300:1", "k": "2,1"})
+    assert (got["alphaVariants"], got["alphaBestParams"]) == (2, "k=1")
+    assert [f["bestParams"] for f in got["folds"]] == [{"k": 1.0}, {"k": 1.0}]
+    assert "not computed: more than 500 variants were run;" in got["alphaNotes"]
+    json.dumps(got, allow_nan=False)
+
+
+def test_the_folds_have_dates_and_the_unused_bars_are_named(f10) -> None:
+    ts = [1704067200 + i * 86400 for i in range(10)]  # 2024-01-01 and on
+    got = AlphaEngine().walkforward(
+        HOLD, f10().assign(ts=ts), {"k": "1,2"}, folds=2, train=0.6, options=NO_COST
+    )
+    names = ("alphaTrainFrom", "alphaTrainTo", "alphaTestFrom", "alphaTestTo")
+    assert [[f[name] for name in names] for f in got["folds"]] == [
+        ["2024-01-04", "2024-01-06", "2024-01-07", "2024-01-08"],
+        ["2024-01-06", "2024-01-08", "2024-01-09", "2024-01-10"],
+    ]
+    said = "The folds choose settings on bars from 2024-01-04 and test them on 2024-01-07 to "
+    assert f"{said}2024-01-10. The 3 bars before are in no fold." in got["alphaNotes"]
+    whole = walk_hold(f10, {"k": "1,2"}, folds=1)
+    assert "The folds choose settings on bars from" in whole["alphaNotes"]
+    assert "in no fold" not in whole["alphaNotes"]
+
+
 def test_changing_bars_after_a_fold_does_not_move_that_fold() -> None:
     rng = np.random.default_rng(3)
     first = rng.normal(0.001, 0.01, (2, 11))
