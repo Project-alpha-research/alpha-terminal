@@ -1,16 +1,17 @@
 """Write our Notebook pages, and never touch one the owner wrote on.
 
-The pages are those of an idea, a saved idea, the daily brief, the charts of a setup, the page that
-asks whether a setup is what the owner meant, and the pictures of a run.
+The pages are those of an idea, a saved idea, the story of an idea, the daily brief, the charts of a
+setup, the page that asks whether a setup is what the owner meant, and the pictures of a run.
 
 Why it is built this way: a Notebook `PUT` replaces the whole page, so the index remembers the
 sha256 of each page as we wrote it, and a page is rewritten only while it still has that sha256.
 When the owner changed the page or deleted it, the report writes a NEW page and the owner's stays
 as it is. `write_reports` does not send a page whose content would not change. The page of a saved
 idea, the daily brief, the pages of a setup and the pictures of a run are always checked and sent,
-because the owner was told to open them. The whole call holds a lock because a Home scan and the
-`report` command may run together, and two writers would otherwise each create the first page of an
-idea.
+because the owner was told to open them. The story of an idea is always checked too, but sent only
+when it changed: the same records give the same page. The whole call holds a lock because a Home
+scan and the `report` command may run together, and two writers would otherwise each create the
+first page of an idea.
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ from alpha_terminal.notebook import REPORT_FOLDER, create_page, page_sha256, rep
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.ideas import group_ideas, page_name
 from alpha_terminal.reports.page import idea_document
-from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 INDEX = "reports/index.json"
 LOCK_TIMEOUT = 60  # seconds
@@ -40,8 +41,9 @@ class ReportError(RuntimeError):
 
 @dataclass(frozen=True)
 class ReportReceipt:
-    # Its key in the index: the script's name, the id of a saved idea, `brief-<day>`,
-    # `pictures-<run>` or the name of a setup's page, such as `Setup: <name> on <symbol>`.
+    # Its key in the index: the script's name, the id of a saved idea, `story-<name>`,
+    # `brief-<day>`, `pictures-<run>` or the name of a setup's page, such as
+    # `Setup: <name> on <symbol>`.
     idea: str
     action: str  # "written", "updated" or "unchanged"
     page_id: str | None
@@ -175,3 +177,29 @@ def write_named_page(
     finally:
         if api is None:
             client.close()
+
+
+def _stands(api: TerminalApi, entry: dict) -> bool:
+    """Whether the Notebook still holds the page as we wrote it."""
+    try:
+        page = api.get(f"/api/notebooks/{entry['id']}")
+    except TerminalApiError as error:
+        if error.status == 404:
+            return False
+        raise
+    return page_sha256(page.get("blocks", [])) == entry["sha256"]
+
+
+def write_changed_page(api: TerminalApi, key: str, name: str, blocks: list[dict]) -> ReportReceipt:
+    """Write the page of `key`, and send nothing when it stands there with the same content."""
+
+    def work(path: Path) -> ReportReceipt:
+        index = _load(path)
+        last = (index.get(key) or [None])[-1]
+        if last is not None and last["sha256"] == page_sha256(blocks) and _stands(api, last):
+            return ReportReceipt(key, "unchanged", last["id"], last["name"])
+        return _write_page(
+            api, path, index, key, REPORT_FOLDER, blocks, lambda copy: numbered_name(name, copy)
+        )
+
+    return _locked(work)

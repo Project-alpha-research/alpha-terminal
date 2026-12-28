@@ -173,6 +173,7 @@ def test_a_kind_without_a_code_gets_its_own_column(api: TerminalApi) -> None:
 def test_a_kind_is_read_as_words_with_or_without_an_entry() -> None:
     kinds = ("made_up_kind", "panel", "stress")
     assert [kind_words(kind) for kind in kinds] == ["Made up kind", "Panel", "Harder look"]
+    assert [kind_words(kind) for kind in ("lookalike", "unusual")] == ["Lookalike", "Unusual now"]
     assert run_line(literal(3, kind="panel"), "Last run").startswith("Last run: run 3, Panel, ")
 
 

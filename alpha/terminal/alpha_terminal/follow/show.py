@@ -16,7 +16,14 @@ from alpha_terminal.engine.montecarlo import mean_block
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.walkforward import sharpe
-from alpha_terminal.follow.book import active, cost_words, journal, newest_seen, paper_returns
+from alpha_terminal.follow.book import (
+    active,
+    challenger_of,
+    cost_words,
+    journal,
+    newest_seen,
+    paper_returns,
+)
 from alpha_terminal.journal import JournalError
 from alpha_validation.bootstrap import stationary_bootstrap_indices
 
@@ -105,6 +112,8 @@ def _block(rows: Sequence[Mapping], plan: Mapping) -> str:
         lines.append(f"Last error, on {last['at'][:10]}: {last['error']}")
     if last["type"] == "end":
         lines.append(f"Ended on {last['at'][:10]}.")
+    elif beside := challenger_of(rows, plan):
+        lines.append(f"Beside it since {beside['start']}: run {beside['run']}.")
     return "\n".join(lines)
 
 
@@ -123,7 +132,8 @@ def followed() -> str:
     if not starts:
         return "\n".join([*problems, "No idea is followed yet."])
     now = {row["follow"] for row in active(rows)}
-    order = sorted(starts.values(), key=lambda plan: plan["follow"] not in now)
+    ideas = [plan for plan in starts.values() if not plan.get("beside")]
+    order = sorted(ideas, key=lambda plan: plan["follow"] not in now)
     return "\n\n".join(
         [*(["\n".join(problems)] if problems else []), *(_block(rows, p) for p in order), LAST_LINE]
     )

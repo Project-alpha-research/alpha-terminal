@@ -12,6 +12,7 @@ import hashlib
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from numbers import Integral
 from typing import Any
 
 import numpy as np
@@ -47,6 +48,18 @@ def answers(df: pd.DataFrame, rule: Rule) -> np.ndarray:
             "it must give one True or False per bar."
         )
     return mask.astype(bool)
+
+
+def too_few_bars(symbol: str, count: int, warmup: int, after: int) -> str:
+    return (
+        f"{symbol} has {count} bars, too few for a warmup of {warmup} "
+        f"and {after} bar{'' if after == 1 else 's'} after a match."
+    )
+
+
+def each_horizon(horizons: int | Sequence[int]) -> tuple[int, ...]:
+    """The horizons without repeats; one number is one horizon."""
+    return tuple(dict.fromkeys([horizons] if isinstance(horizons, Integral) else horizons))
 
 
 def forward_returns(
@@ -179,13 +192,16 @@ def record(
     look_key: str | None,
     source: str | None = None,
     readings: dict | None = None,
+    variant_sharpes: Sequence[float] = (),
+    result_sha256: str | None = None,
 ) -> None:
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
     markets, a setup trade, `when_it_works`, `compare_setup`, `event_days`, `take_apart`,
-    `eye_score` and `candle_table` send no `readings`: they cannot be saved as an idea, so no page
-    is drawn from them.
+    `eye_score`, `candle_table` and `correlations` send no `readings`: they cannot be saved as an
+    idea, so no page is drawn from them. `variant_sharpes` holds the defined Sharpe a bar of each
+    try, and `result_sha256` names the stored result of a call that keeps one.
     """
     pct = data["commission_pct"]
     row = {
@@ -205,7 +221,7 @@ def record(
         },
         "costs": {"on": pct > 0, "pct": pct, "from": data["commission_from"]},
         "variants": variants,
-        "variant_sharpes": [],
+        "variant_sharpes": list(variant_sharpes),
         # `labels` stays without a look-ahead label: `engine.trials` reads the labels, and one would
         # change later backtests.
         "labels": [] if pct > 0 else ["costs-off"],
@@ -214,6 +230,8 @@ def record(
     }
     if readings is not None:
         row["readings"] = readings
+    if result_sha256 is not None:
+        row["result_sha256"] = result_sha256
     data["run_id"], problem = write_look(row)
     if problem:
         data["notes"].insert(0, problem)
@@ -285,10 +303,7 @@ def read_one_horizon(
     if warmup < 0 or horizon < 1:
         raise SetupLabError("warmup must be 0 or more and horizon 1 or more.")
     if len(df) <= warmup + horizon:
-        return (
-            f"{symbol} has {len(df)} bars, too few for a warmup of {warmup} "
-            f"and {horizon} bars after a match."
-        )
+        return too_few_bars(symbol, len(df), warmup, horizon)
     facts = read_matches(df, rule, symbol, warmup, warmup, commission_pct, seed)
     usable = forward_returns(df, warmup, horizon, facts["commission_pct"])
     if not facts["match_bars"]:
@@ -330,17 +345,24 @@ def setup_lab(
     symbol: str,
     warmup: int = 0,
     commission_pct: float | None = None,
-    horizons: Sequence[int] = (1, 3, 5, 10, 20),
+    horizons: int | Sequence[int] = (1, 3, 5, 10, 20),
     seed: int = 7,
 ) -> SetupLabResult:
     """Returns after the bars where `rule` is True, beside random dates on the same market.
 
     `df` is the frame of `load_bars`; `rule(df)` gives one True or False per bar from data up to
-    that bar's close. `warmup` is the longest window the rule uses.
+    that bar's close. `warmup` is the longest window the rule uses. With no bar after the warm-up
+    the answer is one sentence, and its data holds no horizon.
     """
-    horizons = tuple(dict.fromkeys(horizons))
+    horizons = each_horizon(horizons)
     if warmup < 0 or any(h < 1 for h in horizons):
         raise SetupLabError("warmup must be 0 or more and every horizon 1 or more.")
+    if len(df) <= warmup:
+        # No bar was looked at, so there is no try to record.
+        return SetupLabResult(
+            text=too_few_bars(symbol, len(df), warmup, min(horizons, default=1)),
+            data={"symbol": symbol, "match_bars": [], "horizons": {}, "run_id": 0},
+        )
     data = read_horizons(
         df,
         rule,
