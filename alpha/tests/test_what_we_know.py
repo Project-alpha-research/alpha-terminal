@@ -399,6 +399,39 @@ def test_a_run_without_costs_says_so() -> None:
     assert "Sharpe 0.42 a year, not after costs" in what_do_we_know("GLD")
 
 
+DOUBTS = {
+    "lookahead-suspected": "Look-ahead suspected in this run: the figures may use future prices.",
+    "fills-outside-bar": "Some fills of this run lie outside their bar: nobody could trade them.",
+}
+
+
+@pytest.mark.parametrize("label", DOUBTS)
+def test_a_doubt_about_a_run_stands_beside_its_figure(label: str) -> None:
+    run(sharpe=6.1, labels=[label])
+    lines = what_do_we_know("gold").split("\n")
+    figures = [line for line in lines if "Sharpe 6.10" in line]
+    assert len(figures) == 2  # the last run and the idea
+    assert all(line.endswith(DOUBTS[label]) for line in figures)
+    parts = {part.heading: part for part in market_parts_of(["GLD"])}
+    assert all(DOUBTS[label] in parts[name].items[0] for name in ("Last run", "Ideas tried"))
+    run(sharpe=0.5)  # a sound newer run of the same idea
+    assert not [said for said in DOUBTS.values() if said in what_do_we_know("gold")]
+
+
+def test_a_doubt_about_a_run_stands_beside_the_lesson_that_rests_on_it() -> None:
+    run(sharpe=6.1, labels=list(DOUBTS))
+    run(sharpe=0.5)
+    run(sharpe=5.2, labels=["lookahead-suspected"])
+    note_lesson("Gold drifts up", runs=[1, 2, 3])
+    note_lesson("Gold is quiet", runs=[2])
+    future, outside = DOUBTS.values()
+    lines = what_do_we_know("gold").split("\n")
+    drifts = next(line for line in lines if "Gold drifts up" in line)
+    assert f"Run 1 and 3: {future} Run 1: {outside} State:" in drifts
+    quiet = next(line for line in lines if "Gold is quiet" in line)
+    assert future not in quiet and outside not in quiet
+
+
 def next_step(text: str = "GLD") -> str:
     return what_do_we_know(text).split("\n")[-1]
 
@@ -474,6 +507,20 @@ def test_long_records_stay_short_and_say_what_is_left_out(state: Path) -> None:
     assert "- script-00000059: 1 run" in text and "Lesson 60," in text and "- Q59 " in text
     assert text.count("0.42") == text.count("0.10% a side")
     assert ledger_path().read_bytes() == before
+
+
+def test_the_doubts_stay_when_long_records_are_cut(state: Path) -> None:
+    for number in range(60):
+        run(script=f"{number:08d}ff", sharpe=6.1, labels=list(DOUBTS))
+        runs = list(range(max(1, number - 5), number + 2))
+        note_lesson(f"L{number} " + "word " * 300, runs=runs)
+        queue(f"Q{number} " + "name " * 40, "set aside", "why " * 200, "GLD")
+        study(state, f"study-{number}")
+    text = what_do_we_know("gold")
+    assert len(text) < 3000
+    figures = [line for line in text.split("\n") if "Sharpe 6.10" in line]
+    assert len(figures) >= 3  # the last run, an idea and a lesson
+    assert all(said in line for line in figures for said in DOUBTS.values())
 
 
 def test_a_word_noted_on_many_markets_stays_short() -> None:

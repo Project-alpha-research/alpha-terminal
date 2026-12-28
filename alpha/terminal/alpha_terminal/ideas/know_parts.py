@@ -4,7 +4,8 @@ Why it is built this way: a printed answer and a Notebook page must never say tw
 so both are drawn from this one list. A part holds every item, newest first, and whoever draws it
 says what was left out for room. Nothing is left out for being poor. The records are read once, and
 a file that cannot be read becomes one sentence, so that it hides nothing else. A figure is the
-ledger row's own and stands beside its commission; nothing is measured here.
+ledger row's own and stands beside its commission and any doubt about the run; nothing is measured
+here.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from alpha_terminal.engine.ledger import LedgerError, market_key, read_rows
+from alpha_terminal.engine.recorded import warnings_of
 from alpha_terminal.engine.trials import HUNT, earlier_looks, own_rows
 from alpha_terminal.follow.book import journal, why_not
 from alpha_terminal.ideas.card import read_cards
@@ -22,6 +24,7 @@ from alpha_terminal.ideas.memory_records import (
     Lesson,
     LessonStates,
     is_market,
+    joined,
     read_lessons,
     read_queue,
 )
@@ -227,7 +230,8 @@ def _last_run(rows: Sequence[Mapping], names: _Names) -> Part:
     row = rows[-1]
     market = " ".join(part for part in market_parts(row) if part)
     line = f"run {row['run_index']}, {_day(row)}, {kind_words(row.get('kind'))}, {market},"
-    return Part("Last run", ((line, f"{names.of(row)}:", f"{figure(row)}."),), "runs")
+    item = (line, f"{names.of(row)}:", f"{figure(row)}.", *warnings_of(row))
+    return Part("Last run", (item,), "runs")
 
 
 def _idea_item(name: str, runs: Sequence[Mapping]) -> Item:
@@ -247,6 +251,7 @@ def _idea_item(name: str, runs: Sequence[Mapping]) -> Item:
         f"newest result run {row['run_index']}:",
         f"{figure(row)},",
         bars if row.get("bars_to") else "days not on record.",
+        *warnings_of(row),
     )
 
 
@@ -280,12 +285,23 @@ def _studies(studies: Sequence[Study], topic: Topic) -> Part:
     return Part("Your own earlier studies", tuple(items), "studies", remark)
 
 
-def _lesson_item(lesson: Lesson, state: str) -> Item:
+def _lesson_doubts(lesson: Lesson, rows: Sequence[Mapping]) -> Item:
+    """Each doubt about the runs of a lesson, after the numbers of the runs it is about."""
+    runs = {run["run"] for run in lesson.runs}
+    found: dict[str, list[int]] = {}
+    for row in rows:
+        for doubt in warnings_of(row) if row["run_index"] in runs else ():
+            found.setdefault(doubt, []).append(row["run_index"])
+    return tuple(piece for doubt, of in found.items() for piece in (f"Run {joined(of)}:", doubt))
+
+
+def _lesson_item(lesson: Lesson, state: str, rows: Sequence[Mapping]) -> Item:
     about = f" ({lesson.market})" if lesson.market else ""
     return (
         f"Lesson {lesson.number}, {lesson.day}{about}:",
         " ".join(part for part in (lesson.text, lesson.scope) if part),
         *(f"[{ground}]" for ground in lesson.grounds()),
+        *_lesson_doubts(lesson, rows),
         f"State: {state.rstrip('.')}.",
     )
 
@@ -363,6 +379,7 @@ def market_parts_of(
         for one in held.lessons
         if set(one.markets) & set(topic.symbols) or topic.says(one.text, one.scope)
     ]
+    noted = [_lesson_item(one, held.states.of(one), held.rows) for one in lessons]
     entries = [
         entry
         for entry in held.queue
@@ -373,9 +390,7 @@ def market_parts_of(
         _last_run(rows, names),
         _ideas(topic.symbols, rows, held.rows, names),
         _studies(held.studies, topic),
-        Part(
-            "Lessons", tuple(_lesson_item(one, held.states.of(one)) for one in lessons), "lessons"
-        ),
+        Part("Lessons", tuple(noted), "lessons"),
         Part("Set aside or waiting for data", tuple(waiting), "notes"),
         _next_step(held, topic, entries, rows),
     ]
