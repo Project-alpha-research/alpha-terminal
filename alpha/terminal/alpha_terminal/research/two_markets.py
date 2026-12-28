@@ -124,7 +124,10 @@ def _lead_lines(found: Mapping, names: list[str], stock_beside_coin: bool) -> li
         "close, and a market that closes later can seem to lead."
     )
     if stock_beside_coin:
-        lines.append("The stock's bar ends hours before the coin's.")
+        lines.append(
+            "The coin trades to the end of the UTC day; the stock's last trade can come hours "
+            "earlier."
+        )
     return lines
 
 
