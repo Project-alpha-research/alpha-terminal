@@ -9,7 +9,7 @@ uses the same sentences (`alpha_terminal.reports.setup_page`).
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from alpha_terminal.engine.costs import SHORT_COST
 from alpha_terminal.engine.held import empty_line
@@ -33,15 +33,24 @@ def percent(value: float | None) -> str:
     return "none" if value is None else f"{value * 100:+.2f}%"
 
 
+def range_words(
+    limits: tuple[float, float] | None, form: Callable[[float | None], str] = percent
+) -> str:
+    """The range of a row that has a match, each end as `form` writes it."""
+    if limits is None:
+        return "no range: one match"
+    low, high = limits
+    return f"{form(low)} to {form(high)}"
+
+
 def row_lines(horizon: int, row: dict) -> list[str]:
     if not row["n"]:
         return [f"h={horizon} n=0 no complete matches"]
-    low, high = row["range"]
     earlier, recent = row["earlier"], row["recent"]
     return [
         f"h={horizon} n={row['n']} mean {percent(row['mean'])} median {percent(row['median'])} "
         f"random {percent(row['random_mean'])} diff {percent(row['diff'])} "
-        f"({percent(low)} to {percent(high)}) gains {row['share_gain']:.0%}",
+        f"({range_words(row['range'])}) gains {row['share_gain']:.0%}",
         f"  earlier {percent(earlier['mean'])} (n={earlier['n']}) | "
         f"recent {percent(recent['mean'])} (n={recent['n']})",
     ]
@@ -123,7 +132,9 @@ def _exit_words(exits: dict) -> str:
 def _trade_lines(row: dict, after: str) -> list[str]:
     if not row["n"]:
         return ["n=0 no complete trades"]
-    low, high = row["range"]
+    limits = range_words(row["range"], _r)
+    if row["range"] is not None:
+        limits = f"95% range {limits}"
     earlier, recent, ended = row["earlier"], row["recent"], row["ended"]
     return [
         f"Trades n={row['n']} gains {row['share_gain']:.0%} mean {_r(row['mean'])} "
@@ -133,7 +144,7 @@ def _trade_lines(row: dict, after: str) -> list[str]:
         f"  earlier {_r(earlier['mean'])} (n={earlier['n']}) | "
         f"recent {_r(recent['mean'])} (n={recent['n']})",
         f"Same exits on random dates: mean {_r(row['random_mean'])} "
-        f"diff {_r(row['diff'])} (95% range {_r(low)} to {_r(high)})",
+        f"diff {_r(row['diff'])} ({limits})",
     ]
 
 

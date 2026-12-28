@@ -63,6 +63,8 @@ def _beside(own: np.ndarray, compared: np.ndarray, left_out: int, rng: np.random
     gaps = own - compared
     gaps[np.abs(gaps) < ROUNDING] = 0.0
     drawn = rng.integers(0, n, (RANDOM_DRAWS, n))
+    # One match beside a fixed figure gives the same difference in every draw: no range.
+    same = n == 1 and np.ptp(gaps) == 0
     low, high = np.percentile(np.take_along_axis(gaps, drawn, axis=1).mean(axis=1), [2.5, 97.5])
     return {
         "n": n,
@@ -70,7 +72,7 @@ def _beside(own: np.ndarray, compared: np.ndarray, left_out: int, rng: np.random
         "setup": float(own.mean()),
         "mean": float(compared.mean()),
         "diff": float(gaps.mean()),
-        "range": (float(low), float(high)),
+        "range": None if same else (float(low), float(high)),
     }
 
 
@@ -187,7 +189,8 @@ def _facts(data: dict) -> list[str]:
     facts = horizon_facts(data) + [
         f"cannot be told apart from {NAMES[name]}" for name, row in lines.items() if holds_0(row)
     ]
-    if holds_0(lines["same_kind"]) and data["horizons"][data["horizon"]]["range"][0] > 0:
+    random_range = data["horizons"][data["horizon"]]["range"]
+    if holds_0(lines["same_kind"]) and random_range is not None and random_range[0] > 0:
         facts.append(BETTER_THAN_ANY_DATE)
     return facts
 

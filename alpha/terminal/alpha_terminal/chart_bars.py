@@ -6,6 +6,8 @@ and both need these. `ohlcv` also serves `setup_lab.trade`.
 
 from __future__ import annotations
 
+import operator
+
 import numpy as np
 import pandas as pd
 
@@ -16,6 +18,34 @@ from alpha_patterns import OHLCV
 def unreadable(title: str, error: DataError) -> ValueError:
     """Their candles route turns a `ValueError` into a 400 that carries this sentence."""
     return ValueError(f"{title} cannot draw these bars: {error}. Fix that bar's prices first.")
+
+
+def need_setting(
+    title: str,
+    name: str,
+    value: float,
+    *,
+    least: float | None = None,
+    above: float | None = None,
+    most: float | None = None,
+    below: float | None = None,
+) -> None:
+    """Refuse a setting that cannot be calculated with, by its name and in the unit the user typed.
+
+    Each indicator asks before it calculates: the carried functions name their own arguments, in
+    their own units, and their error reads as a fault in the prices. The menu's `min` and `max` are
+    no limits here, because values outside them can work.
+    """
+    limits = (
+        (least, "{} or more", operator.ge),
+        (above, "above {}", operator.gt),
+        (most, "{} or less", operator.le),
+        (below, "below {}", operator.lt),
+    )
+    asked = [(limit, words, holds) for limit, words, holds in limits if limit is not None]
+    if not all(holds(value, limit) for limit, _, holds in asked):
+        wanted = " and ".join(words.format(limit) for limit, words, _ in asked)
+        raise ValueError(f"{title}: {name} must be {wanted}, got {value}.")
 
 
 def ohlcv(df: pd.DataFrame) -> OHLCV:

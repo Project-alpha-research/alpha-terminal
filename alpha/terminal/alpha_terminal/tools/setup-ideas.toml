@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Setups that traders name"
+what = "Tests a sweep, spring, upthrust, three push low, order block, pullback or round number, each by one fixed written rule, beside random dates."
+prompt = "Test the sweep setup on Bitcoin and gold. Use run_idea from alpha_terminal.ideas.find with sweep-of-low and symbol= as a list."
+call = "alpha_terminal.ideas.find:run_idea"
+place = 336

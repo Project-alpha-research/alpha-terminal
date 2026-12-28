@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Did I keep my plans"
+what = "Puts each closed trade beside the plan you wrote before it: the stop, the target, the days and the price paid."
+prompt = "Did I keep my plans? Print plan_kept(\"paper\") from alpha_terminal.own_trades.plan."
+call = "alpha_terminal.own_trades.plan:plan_kept"
+place = 1023

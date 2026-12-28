@@ -93,6 +93,8 @@ def dividend_note(symbol: str, bars: pd.DataFrame | None, source: str = "") -> s
         return ""
     if bars is not None and "dividend" in bars.columns:
         return ""
+    if not source and bars is not None:
+        source = str(bars.attrs.get("note", "")).removeprefix("Data: ")  # from `load_bars`
     # A file of the owner can hold anything; only our own long histories are known.
     if source.startswith("My Data file") and not name.endswith("_LONG"):
         return ""

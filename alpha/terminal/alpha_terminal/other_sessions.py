@@ -8,8 +8,8 @@ from `USER.md`, and an outside session does not, so `rules()` hands it the same 
 function that writes that file. The list of calls comes from the folder `tools/`, which the panel
 shows too, so it cannot fall behind. Their `run_python` gives back only the last 20,000 characters:
 a longer text would lose its first lines, which are the rules, so the list is cut and the rules
-never are. The size is counted as JSON, because the assistant in the panel gets the answer through
-a bridge that cuts its JSON text at the same number.
+never are; the page in the Notebook holds the whole list. The size is counted as JSON, because the
+assistant in the panel gets the answer through a bridge that cuts its JSON text at the same number.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ _LEFT_OUT = (
 )
 
 
-def _question(prompt: str) -> str:
+def _question(prompt: str, module: str) -> str:
     """What the owner wants to know: the first sentence that asks, else the first one.
 
     The first alone would not do: several prompts begin with "Run my last backtest again."
@@ -51,8 +51,8 @@ def _question(prompt: str) -> str:
     found = next((s for s in sentences if s.endswith("?")), sentences[0])
     # The line ends with the import, so a call named in the sentence would stand there twice.
     found = re.sub(r": (?:use|print) .* from alpha_terminal[\w.]*$", ".", found)
-    # A sentence that goes on after the module says how to call it: only the module goes.
-    return re.sub(r" from alpha_terminal(?:\.\w+)*", "", found)
+    # Where the sentence goes on with how to call it, only the module goes: the page has a limit.
+    return re.sub(rf" from {re.escape(module)}(?!\.?\w)", "", found)
 
 
 def _size(text: str) -> int:
@@ -68,7 +68,7 @@ def calls() -> list[str]:
         module, _, function = tool.call.partition(":")
         theirs = THEIR_TOOLS.get(function)
         how = f"the tool {theirs}" if theirs else f"from {module} import {function}"
-        lines.append(f"- {_question(tool.prompt)} {how}")
+        lines.append(f"- {_question(tool.prompt, module)} {how}")
     return lines
 
 
@@ -99,8 +99,10 @@ def rules() -> str:
 
 def page(as_page: bool = False, *, api: TerminalApi | None = None) -> str:
     """How to connect another session. `as_page` also writes it as a page of the Notebook."""
-    text = _with_calls(Path(__file__).with_suffix(".md").read_text(encoding="utf-8").strip() + "\n")
-    return f"{text}\n\n{_write(text, api)}" if as_page else text
+    text = Path(__file__).with_suffix(".md").read_text(encoding="utf-8").strip() + "\n"
+    shown = _with_calls(text)
+    # The limit is that of an answer. A page of the Notebook has none, so it holds every call.
+    return f"{shown}\n\n{_write('\n'.join([text, *calls()]), api)}" if as_page else shown
 
 
 def blocks(text: str) -> list[dict]:

@@ -252,11 +252,24 @@ def test_no_answer_and_no_test_are_one_sentence(client, state: Path, stop: bool)
     none_yet = str(eye_score("pullback", stop=stop))
     assert none_yet.startswith('No pair of the eye test "pullback" is answered yet')
     assert answer(client, test_id, 1, "L").status_code == 200  # it was not ended
+    key_file(state, test_id).unlink()
     unknown = str(eye_score("breakout", stop=stop))
-    assert unknown.startswith('There is no eye test named "breakout"')
-    for text in (none_yet, unknown):
-        assert text.count(".") == 1
+    assert unknown == 'There is no eye test named "breakout"; make one with eye_test.'
+    assert none_yet.count(".") == 1
     assert read_rows() == []
+
+
+def test_a_name_is_found_in_other_capitals_and_an_unknown_one_lists_what_there_is() -> None:
+    make()
+    assert 'eye test "pullback"' in str(eye_score("PullBack"))
+    run(name="z")
+    assert str(eye_score("y")) == 'There is no eye test named "y". There are: "z", "pullback".'
+    run(name="Pullback", new=True)  # the newest name comes first, and one name counts once
+    assert str(eye_score("y")).endswith('There are: "Pullback", "z".')
+    for number in range(10):
+        run(name=f"n{number}", pairs=1)
+    names = ", ".join(f'"n{number}"' for number in reversed(range(10)))
+    assert str(eye_score("y")).endswith(f"There are: {names}.")
 
 
 def without_pairs(key: dict) -> object:

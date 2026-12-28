@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Trend ideas"
+what = "Runs one of 13 published trend and timing ideas, long or cash, beside holding; each is our version of the source, and the names exist today."
+prompt = "Run the six-speed trend forecast on SPY since 1998. Use run_idea from alpha_terminal.ideas.find with forecast-ladder and since='1998-01-01'."
+call = "alpha_terminal.ideas.find:run_idea"
+place = 336

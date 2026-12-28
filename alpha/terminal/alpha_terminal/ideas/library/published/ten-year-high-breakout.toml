@@ -1,0 +1,39 @@
+id = "ten-year-high-breakout"
+name = "Breakout to a ten-year high"
+tier = "checked"
+year_published = 2005
+market = "us-equities"
+idea = "Buy when the price closes at a high of many years, and stay until it falls far from its peak."
+mechanism_claimed = "The authors give no cause. They show that a few very large winners pay for many small losers."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "months to years"
+decay_evidence = "First published by Wilcox and Crittenden (2005, The Technical Analyst). The repeat of 2025 on US stocks to 2024 reports lower profits a trade after 2005; under 7% of the trades made the profit."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Zarattini, Pagani and Wilcox"
+year = 2025
+title = "Does trend-following still work on stocks?"
+venue = "SSRN 5084316"
+url = "https://doi.org/10.2139/ssrn.5084316"
+
+[run]
+family = "trend"
+rule = "In after a close that is the highest of the last 2,520 bars (at least 252 must be there). Out after a close at or under the trailing stop: the highest value since the entry of the close less 10 average true ranges of 42 bars."
+differs = "Our version, not the author's exact system. The authors use the highest price of all time on thousands of stocks, dead ones too. We know their stop from summaries only."
+run_with = "sweep"
+data_held = "partly"
+data_note = "The effect is one of many single stocks with a few large winners. One fund, or stocks that exist today, cannot show it well. LSE holds ten years only, so use the long files."
+markets = ["SPY", "QQQ", "GLD", "TLT"]
+code = '''
+import numpy as np
+from alpha_terminal.ideas.steps import hold_after, in_out
+close = df["close"]
+high = close.rolling(2520, min_periods=252).max()
+before = close.shift(1)
+reach = np.maximum(df["high"], before) - np.minimum(df["low"], before)
+floor = close - 10 * reach.rolling(42).mean()
+trades = in_out(hold_after(close.to_numpy(), (close >= high).to_numpy(), floor.to_numpy()))
+'''
