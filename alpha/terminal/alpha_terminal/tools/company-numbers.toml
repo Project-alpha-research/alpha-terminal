@@ -1,0 +1,5 @@
+group = "Learn"
+name = "What a company earned"
+what = "Shows a US company's sales, profit, market value and the nine parts of the F-score, today or as they were known on a day you name."
+prompt = "What did AAPL earn, and what did people know in March 2022? Use company_numbers from alpha_terminal.company.report, also with on=2022-03-01."
+call = "alpha_terminal.company.report:company_numbers"
