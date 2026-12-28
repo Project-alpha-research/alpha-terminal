@@ -278,16 +278,28 @@ def test_a_long_run_shows_six_years_and_says_how_many_are_left_out() -> None:
 
 
 @pytest.mark.parametrize(
-    ("gains", "said", "left_out"),
+    ("gains", "said", "left_out", "figures"),
     [
-        ([5, 4, 3], "Only 3 trades gained, so the best 5 are not left out.", {3}),
-        ([5], "Only 1 trade gained, so the best 3 or 5 are not left out.", set()),
-        ([], "No trade gained, so the best 3 or 5 are not left out.", set()),
-        ([6, 5, 4, 3, 2, 1], "", {3, 5}),
+        # What remains, as a yearly rate over the 399 daily returns: 0.99^7.
+        (
+            [5, 4, 3],
+            "Only 3 trades gained, so the best 5 are not left out.",
+            {3},
+            "Without the best 3: -6.24%.",
+        ),
+        ([5], "Only 1 trade gained, so the best 3 or 5 are not left out.", set(), ""),
+        ([], "No trade gained, so the best 3 or 5 are not left out.", set(), ""),
+        # 1.03 x 1.02 x 1.01 x 0.99^4, and 1.01 x 0.99^4.
+        (
+            [6, 5, 4, 3, 2, 1],
+            "",
+            {3, 5},
+            "Without the best 3: +1.76%; without the best 5: -2.73%.",
+        ),
     ],
 )
 def test_the_best_trades_left_out_are_never_losing_ones(
-    gains: list[int], said: str, left_out: set[int]
+    gains: list[int], said: str, left_out: set[int], figures: str
 ) -> None:
     moves = [*gains, *[-1] * (10 - len(gains))]
     script = f"""trades = [{{"entry_i": 5 + 9 * k, "exit_i": 7 + 9 * k, "entry": 100,
@@ -297,5 +309,6 @@ def test_the_best_trades_left_out_are_never_losing_ones(
     assert set(reading.data["without"]["trades"]["without_best"]) == left_out
     assert ("Without the best 3: " in text) == (3 in left_out)
     assert ("without the best 5" in text) == (5 in left_out)
+    assert figures in text
     assert said in text
     assert ("not left out." in text) == bool(said)
