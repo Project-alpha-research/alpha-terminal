@@ -1,0 +1,5 @@
+group = "Follow it"
+name = "Trouble with a followed idea"
+what = "Says if the data, costs, market or result of a followed idea moved away from its test, and since which day."
+prompt = "Is my followed idea still healthy? Print health(name) from alpha_terminal.follow_health with the name of the followed idea."
+call = "alpha_terminal.follow_health:health"
