@@ -1,0 +1,6 @@
+group = "System"
+name = "Add private pages"
+what = "Puts a folder of your private pages on your shelf and into your workspace folder alpha-shelf, updates those that changed on the shelf, and keeps workspace pages you changed."
+prompt = "Add private pages to my shelf: use main from alpha_terminal.cli with ['add-shelf', folder], and tell me its message. Ask me for the folder first."
+call = "alpha_terminal.cli:main"
+place = 1170

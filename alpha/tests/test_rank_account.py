@@ -18,7 +18,7 @@ import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.run_store import load_result
-from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
+from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.home.bars import CleanBars, Pacer
 from alpha_terminal.home.universe import Market
 from alpha_terminal.reports.words import FORBIDDEN_WORDS, run_line
@@ -229,8 +229,7 @@ def test_the_one_row_and_the_stored_account() -> None:
     # The printed return a year is that of the stored account.
     year = (growth ** (365.25 * 599 / 599 / 600) - 1) * 100
     assert result.data["rows"]["rule"]["year_pct"] == pytest.approx(year, rel=1e-6)
-    assert list(runs_frame([row])["kind"]) == [KIND_CODES["rank_account"]]
-    assert list(KIND_CODES.values()).count(16) == 1
+    assert list(runs_frame([row])["k_rank_account"]) == [1.0]
     assert run_line(row, "Last run") == "Last run: run 1, Rank account, PANEL:stock 1d."
 
 

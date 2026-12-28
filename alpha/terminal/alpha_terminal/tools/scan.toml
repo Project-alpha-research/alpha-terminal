@@ -1,0 +1,6 @@
+group = "System"
+name = "Daily scan"
+what = "Reads the markets and writes the Home tables, the day's page and the report pages, and adds the new days of the ideas you follow and repeats one recorded backtest to compare its figures; the Scan now button starts it."
+prompt = "When did the last scan write my Home tables, and which markets did it read? Read my tables alpha_universe and alpha_data_check."
+call = "alpha_terminal.home.scan:scan"
+place = 1130

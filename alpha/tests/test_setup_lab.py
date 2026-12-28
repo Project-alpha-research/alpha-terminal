@@ -9,6 +9,7 @@ import httpx
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.setup_lab import SetupLabError, SetupLabResult, load_bars, setup_lab, study
@@ -299,7 +300,7 @@ def test_15_a_ledger_that_fails_still_returns_the_result(monkeypatch: pytest.Mon
     def refuse(_row: dict) -> dict:
         raise LedgerError("x")
 
-    monkeypatch.setattr(study, "append_row", refuse)
+    monkeypatch.setattr(looks, "append_row", refuse)
     result = one_day(b13())
     assert result.data["notes"][0].startswith("Not recorded; not in the try count")
     assert result.data["run_id"] == 0

@@ -1,0 +1,6 @@
+group = "Test it"
+name = "When it works"
+what = "Shows when a setup worked and when not, over fixed, counted slices such as weekday, trend and fall."
+prompt = "When does this setup work, and when not: SPY after three down days in a row? Use when_it_works from alpha_terminal.setup_lab on daily bars."
+call = "alpha_terminal.setup_lab:when_it_works"
+place = 450

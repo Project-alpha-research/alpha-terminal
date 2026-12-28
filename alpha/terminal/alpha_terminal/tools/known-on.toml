@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Outside data on each day"
+what = "Puts macro, funding and futures-position numbers beside a market's bars, each only from when it was known."
+prompt = "What did the yield curve and the VIX say on each day of October 2026? Use known_on from alpha_terminal.context on all daily bars of SPY, then show October."
+call = "alpha_terminal.context:known_on"
+place = 520

@@ -1,0 +1,6 @@
+group = "Can I trust it?"
+name = "Leak check of the Machine Learning scripts"
+what = "Says for each Machine Learning script whether test data leaks into its training."
+prompt = "Which scripts of the Machine Learning tab let test data leak into their training? Use leak_table from alpha_terminal.ml_leaks."
+call = "alpha_terminal.ml_leaks:leak_table"
+place = 680

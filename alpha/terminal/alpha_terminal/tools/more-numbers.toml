@@ -1,0 +1,6 @@
+group = "Can I trust it?"
+name = "What one trade is worth"
+what = "Shows what one trade of a test is worth, its return in rising and falling months, and more, earlier beside recent."
+prompt = "What is one trade of my newest backtest worth, and how did it do in bad months? Print more_numbers(run) from alpha_terminal.reports.more_numbers with its run number."
+call = "alpha_terminal.reports.more_numbers:more_numbers"
+place = 800

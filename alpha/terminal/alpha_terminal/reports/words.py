@@ -28,6 +28,7 @@ FORBIDDEN_WORDS = (
     "pass",
     "fail",
 )
+# A kind needs an entry only when the rule of `kind_words` does not give its words.
 KIND_WORDS = {
     "run": "Backtest",
     "montecarlo": "Monte Carlo",
@@ -43,7 +44,7 @@ KIND_WORDS = {
     "event_days": "Event days",
     "take_apart": "Rule taken apart",
     "eye_test": "Eye test",
-    "rank_account": "Rank account",
+    "candle_table": "Candle table",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"
@@ -161,6 +162,11 @@ def _fills_sentence(readings: Mapping) -> str | None:
     )
 
 
+def kind_words(kind: object) -> str:
+    """A kind as the owner reads it: `rank_account` is "Rank account"."""
+    return KIND_WORDS.get(kind) or str(kind).replace("_", " ").capitalize()
+
+
 def error_line(row: Mapping) -> str | None:
     if "error" not in (row.get("labels") or []):
         return None
@@ -169,8 +175,7 @@ def error_line(row: Mapping) -> str | None:
 
 def run_line(row: Mapping, lead: str) -> str:
     market = " ".join(part for part in market_parts(row) if part)
-    kind = KIND_WORDS.get(row.get("kind"), str(row.get("kind")))
-    return f"{lead}: run {row['run_index']}, {kind}, {market}."
+    return f"{lead}: run {row['run_index']}, {kind_words(row.get('kind'))}, {market}."
 
 
 def headline_lines(row: Mapping, lead: str = "Last run") -> list[str]:

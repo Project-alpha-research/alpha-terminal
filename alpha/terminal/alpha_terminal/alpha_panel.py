@@ -1,14 +1,17 @@
-"""What the ALPHA panel in the page shows and starts: the tools, the system status, two jobs.
+"""What the ALPHA panel shows, starts and keeps: the tools, the status, two jobs, one setting.
 
 Why it is built this way: the terminal is the owner's only interface, so the list of what ALPHA can
-do is a data file that each new feature adds to, and a test proves that every entry leads to real
-code. The assistant reads the same list (`tool_lines`), so it knows what the panel knows. The jobs
-themselves belong to the program named by `ALPHA_OPS`, outside this repository: we
-only start it with one of two fixed words, never through a shell, and we read the status file it
-keeps. How a job ended is known only for one started here, and only until the terminal restarts.
+do is a folder with one small file for each tool, and a test proves that every entry leads to real
+code. One file each, because features built side by side all changed the end of one long list, and
+each clash cost a build and a review. The assistant reads the same list (`tool_lines`), so it knows
+what the panel knows. The jobs themselves belong to the program named by `ALPHA_OPS`, outside this
+repository: we only start it with one of two fixed words, never through a shell, and we read the
+status file it keeps. How a job ended is known only for one started here, and only until the
+terminal restarts.
 Who may use a route of ours that writes is decided in one place, `write_guards`, with their own rule
 for a request from the terminal's window, taken from their app and not copied, so that it changes
 when theirs does.
+The contact for the SEC goes in but never comes out: an answer says only whether one is stored.
 """
 
 from __future__ import annotations
@@ -19,15 +22,23 @@ import subprocess
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
 
-TOOLS_FILE = Path(__file__).parent / "tools.toml"
+from alpha_terminal import owner_settings
+
+TOOLS = Path(__file__).parent / "tools"
+Group = Literal[
+    "Find an idea", "Test it", "Can I trust it?", "Trade plan", "Follow it", "Learn", "System"
+]
+GROUPS = get_args(Group)
 ACTIONS = ("scan", "backup")
 PROMPT_LIMIT = 200
+SETTINGS = "/api/alpha/owner-settings"
 NOT_SET_UP = "System status is not set up here."
 _PAGE = "page:"
 _WINDOW_RULE = "own_origin_only"
@@ -41,19 +52,12 @@ class Tool(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     id: str
-    group: Literal[
-        "Find an idea",
-        "Test it",
-        "Can I trust it?",
-        "Trade plan",
-        "Follow it",
-        "Learn",
-        "System",
-    ]
+    group: Group
     name: str
     what: str
     prompt: str
     call: str
+    place: int = 100_000  # within its group; a new tool needs none and stands at the end, by id
 
     @field_validator("id", "name", "what", "call")
     @classmethod
@@ -71,18 +75,18 @@ class Tool(BaseModel):
         return self
 
 
-def load_tools(path: Path = TOOLS_FILE) -> list[Tool]:
-    """The entries in file order."""
-    try:
-        entries = tomllib.loads(path.read_text(encoding="utf-8")).get("tool", [])
-        tools = [Tool.model_validate(entry) for entry in entries]
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, ValidationError) as error:
-        raise ToolsError(f"The list of tools {path} cannot be read: {error}") from error
-    ids = [tool.id for tool in tools]
-    twice = sorted({i for i in ids if ids.count(i) > 1})
-    if twice:
-        raise ToolsError(f"The list of tools {path} names these ids twice: {', '.join(twice)}.")
-    return tools
+def load_tools(folder: Path = TOOLS) -> list[Tool]:
+    """The entries by group, then `place`, then id. The name of a file is the id of its tool."""
+    tools = []
+    for path in sorted(folder.glob("*.toml")):
+        try:
+            entry = tomllib.loads(path.read_text(encoding="utf-8"))
+            tools.append(Tool.model_validate({**entry, "id": path.stem}))
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, ValidationError) as error:
+            raise ToolsError(f"The tool {path} cannot be read: {error}") from error
+    if not tools:
+        raise ToolsError(f"There are no tools in {folder}.")
+    return sorted(tools, key=lambda tool: (GROUPS.index(tool.group), tool.place, tool.id))
 
 
 def assistant_tools() -> list[Tool]:
@@ -90,10 +94,30 @@ def assistant_tools() -> list[Tool]:
     return [t for t in load_tools() if not t.call.startswith(_PAGE) and t.group != "System"]
 
 
-def tool_lines() -> str:
-    """What the assistant can call, one line each: group, name, what it does, and the import."""
-    lines = []
+def tools_by_group() -> dict[str, list[Tool]]:
+    """What the assistant can call, under the names of the groups, in the order of the panel."""
+    groups: dict[str, list[Tool]] = {}
     for tool in assistant_tools():
+        groups.setdefault(tool.group, []).append(tool)
+    return groups
+
+
+def tool_lines(group: str = "") -> str:
+    """The names by group; with a `group`, one line for each of its tools: what it does, the import.
+
+    The whole list does not come at once: their `run_python` gives back only the last 20,000
+    characters, and a cut list would hide the first tools without a word.
+    """
+    groups = tools_by_group()
+    asked = group.strip()
+    found = next((name for name in groups if name.casefold() == asked.casefold()), None)
+    if found is None:
+        head = [f"There is no group named {asked}."] if asked else []
+        names = [f"{name}: {'; '.join(t.name for t in tools)}." for name, tools in groups.items()]
+        how = 'print(tool_lines("Test it")) says what each call of one group does and its import.'
+        return "\n".join([*head, *names, how])
+    lines = []
+    for tool in groups[found]:
         module, _, name = tool.call.partition(":")
         # A method is reached through its class.
         way = f"from {module} import {name.partition('.')[0]}"
@@ -103,7 +127,7 @@ def tool_lines() -> str:
 
 def _tools() -> list[dict]:
     try:
-        return [tool.model_dump() for tool in load_tools()]
+        return [tool.model_dump(exclude={"place"}) for tool in load_tools()]
     except ToolsError as error:
         raise HTTPException(500, str(error)) from error
 
@@ -124,6 +148,33 @@ def _system() -> dict:
     return status
 
 
+async def _json_body(request: Request) -> dict:
+    """The body as an object; anything else is empty, and each route says what it wanted."""
+    try:
+        body = json.loads(await request.body())
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def _settings() -> dict:
+    return {"sec_contact": owner_settings.has_sec_contact()}
+
+
+async def _save_settings(request: Request) -> dict:
+    text = (await _json_body(request)).get("sec_contact")
+    if not isinstance(text, str):
+        raise HTTPException(400, 'Send {"sec_contact": "<text>"}; an empty text removes it.')
+    try:
+        # Off the event loop: the save waits for a file lock.
+        await run_in_threadpool(owner_settings.save_sec_contact, text)
+    except owner_settings.OwnerSettingError as error:
+        raise HTTPException(400, str(error)) from None
+    except OSError as error:
+        raise HTTPException(500, f"The contact was not stored: {error.strerror}.") from None
+    return _settings()
+
+
 class _Runs:
     """Starts a job, one run of each at a time. It runs on the server's one event loop, with no
     wait between the look and the start, so two clicks cannot both start it."""
@@ -132,11 +183,7 @@ class _Runs:
         self._started: dict[str, subprocess.Popen] = {}
 
     async def __call__(self, request: Request) -> dict:
-        try:
-            body = json.loads(await request.body())
-        except ValueError:
-            body = None
-        action = body.get("action") if isinstance(body, dict) else None
+        action = (await _json_body(request)).get("action")
         if action not in ACTIONS:
             raise HTTPException(400, 'The action must be "scan" or "backup".')
         program = os.environ.get("ALPHA_OPS")
@@ -198,10 +245,12 @@ def write_guards(app: FastAPI) -> list:
 
 
 def front_routes(app: FastAPI) -> list[APIRoute]:
-    """The three routes of the panel, to put at the front of the router."""
-    runs = _Runs()
+    """The routes of the panel, to put at the front of the router."""
+    runs, guards = _Runs(), write_guards(app)
     return [
         APIRoute("/api/alpha/tools", _tools, methods=["GET"]),
         APIRoute("/api/alpha/system", runs.system, methods=["GET"]),
-        APIRoute("/api/alpha/system/run", runs, methods=["POST"], dependencies=write_guards(app)),
+        APIRoute("/api/alpha/system/run", runs, methods=["POST"], dependencies=guards),
+        APIRoute(SETTINGS, _settings, methods=["GET"]),
+        APIRoute(SETTINGS, _save_settings, methods=["POST"], dependencies=guards),
     ]

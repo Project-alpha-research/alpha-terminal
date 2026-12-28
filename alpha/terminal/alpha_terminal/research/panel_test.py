@@ -9,7 +9,6 @@ it finds is a sentence on the result; nothing is withheld.
 
 from __future__ import annotations
 
-import contextlib
 import copy
 import hashlib
 import inspect
@@ -20,8 +19,9 @@ from collections.abc import Callable
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, costs, state, trials
-from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
+from alpha_terminal.engine import costs, state, trials
+from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.trials import look_key, trial_readings
 from alpha_terminal.owner_code import RULE_ERRORS
@@ -339,8 +339,6 @@ def error_row(kind: str, call: dict, options: dict, paid: dict) -> dict:
     return {
         "source": "panel",
         "kind": kind,
-        "engine": ENGINE_NAME,
-        "engine_version": ENGINE_VERSION,
         "script_hash": call["script_hash"],
         "look_key": call["look_key"],
         "pin": None,
@@ -370,19 +368,16 @@ def _row(call: dict) -> dict:
 
 
 def _record_error(row: dict, sentence: str) -> None:
-    with contextlib.suppress(LedgerError):  # the caller raises the factor's own error
-        append_row({**row, "error": sentence})
+    # What it answers is left out: the caller raises the factor's own error.
+    write_look({**row, "error": sentence})
 
 
 def record_result(row: dict, notes: list[str]) -> int:
     """Write the row and return its number; 0, with a loud first note, when it cannot be."""
-    try:
-        return append_row(row)["run_index"]
-    except LedgerError as error:
-        notes.insert(
-            0, f"Not recorded; not in the try count. The run ledger could not be written: {error}"
-        )
-        return 0
+    run_id, problem = write_look(row)
+    if problem:
+        notes.insert(0, problem)
+    return run_id
 
 
 def _record(call: dict, readings: dict, own: list[float], notes: list[str]) -> int:

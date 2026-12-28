@@ -1,4 +1,4 @@
-"""The part "Tomorrow" of the daily brief: saved setups that match now, releases, and what came.
+"""The part "Tomorrow" of the daily brief: setups that match now, releases, noted news, what came.
 
 Why it is built this way: the rest of the brief looks back, and the evening question is what to
 watch next. A saved rule is the owner's own text, so it runs in the engine under its time limit, as
@@ -9,6 +9,8 @@ True on the newest completed bar. The rule never gets the added bar.
 The calendar is corrected after a release, also its consensus. The scan therefore stores each
 release it shows as a line of the chained notes file, and the day after reads what people expected
 from there and only the released figure from the calendar. Both stay the texts the feed gave.
+
+The lines on the owner's own notes come from `home/tomorrow_notes.py`.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from alpha_terminal.engine.state import call
 from alpha_terminal.follow.book import PROBLEMS, cost_words, error_words
 from alpha_terminal.follow.replay import with_flat_bar
 from alpha_terminal.home.bars import footer_line, last_completed_day
+from alpha_terminal.home.tomorrow_notes import asked_news, ending_calls, open_news
 from alpha_terminal.ideas.saved import SETUP_LAB, SavedIdeaError, load_ideas
 from alpha_terminal.journal import JournalError
 from alpha_terminal.notes.market import class_of
@@ -287,6 +290,11 @@ def _notes_rows() -> tuple[list[dict], list[str]]:
 
 def tomorrow_lines(api: TerminalApi, now: datetime, *, store: bool = False) -> list[str]:
     """The lines of the part, none when there is nothing to say; only the scan asks to store."""
+    return _lines_and_news(api, now, store=store)[0]
+
+
+def _lines_and_news(api: TerminalApi, now: datetime, *, store: bool) -> tuple[list[str], list[str]]:
+    """The lines of the part, and those among them that a short text leaves out first."""
     last_day = last_completed_day(now)
     after = _next_weekday(last_day)
     ahead = _setup_lines(api, last_day, now)
@@ -305,11 +313,20 @@ def tomorrow_lines(api: TerminalApi, now: datetime, *, store: bool = False) -> l
                 _store(shown)
             except JournalError as error:
                 problems = list(dict.fromkeys([*problems, str(error)]))
+
+    def read(symbol: str) -> pd.DataFrame:
+        return _bars(api, symbol, now)
+
+    news, more_news = open_news(rows, now, last_day, after)
+    ahead += [*ending_calls(rows, last_day, read), *news, *more_news]
+    asked = asked_news(rows, last_day, read)
     if ahead:
         ahead = [f"Tomorrow ({after:%A %Y-%m-%d}, UTC).", *ahead]
     if came:
         came = [f"What came on {last_day:%A %Y-%m-%d} (UTC).", *came]
-    return [*ahead, *came, *problems]
+    if asked:
+        asked = ["News you noted whose day has come (UTC).", *asked]
+    return [*ahead, *asked, *came, *problems], news
 
 
 def tomorrow(*, api: TerminalApi | None = None) -> str:
@@ -318,16 +335,27 @@ def tomorrow(*, api: TerminalApi | None = None) -> str:
     last_day = last_completed_day(now)
     client = api or TerminalApi()
     try:
-        lines = tomorrow_lines(client, now)
+        lines, news = _lines_and_news(client, now, store=False)
     finally:
         if api is None:
             client.close()
     if not lines:
         after = _next_weekday(last_day)
-        lines = [f"Tomorrow ({after:%A %Y-%m-%d}, UTC): no saved setup and no key US release."]
+        lines = [
+            f"Tomorrow ({after:%A %Y-%m-%d}, UTC): no saved setup and no key US release, no noted "
+            "news for these days and no call that ends with the next bar."
+        ]
 
     def left_out(count: int) -> str:
         words = "line is" if count == 1 else "lines are"
         return f"{count} more {words} not shown." if count else ""
 
-    return fit([], lines, [footer_line(last_day)], left_out=left_out)
+    # `fit` takes from the end, so the open news stands there until the lines are drawn in order.
+    ordered = sorted(enumerate(lines), key=lambda item: item[1] in news)
+    return fit(
+        [],
+        ordered,
+        [footer_line(last_day)],
+        left_out=left_out,
+        draw=lambda shown: [line for _, line in sorted(shown)],
+    )

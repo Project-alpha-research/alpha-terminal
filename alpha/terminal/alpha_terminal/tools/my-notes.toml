@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "My dated notes"
+what = "Lists your newest notes, open, ended, answered or scored, and says if a line was changed or lost."
+prompt = "Show my dated notes: print notes() from alpha_terminal.notes."
+call = "alpha_terminal.notes:notes"
+place = 1000
