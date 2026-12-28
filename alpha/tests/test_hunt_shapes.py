@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import numpy as np
@@ -10,13 +11,14 @@ import pytest
 from alpha_terminal import hunt
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.trials import earlier_looks
+from alpha_terminal.home.universe import Market
 from alpha_terminal.hunt import leaders, makers, page, shapes, summary, work
 from alpha_terminal.hunt.makers import GROUNDS, make_ideas
 from alpha_terminal.hunt.reading import part
 from alpha_terminal.hunt.signals import Scores, code_of
 from alpha_terminal.hunt.store import Store
 from alpha_terminal.hunt.tried import table_of
-from alpha_terminal.kept.store import screener_folder
+from alpha_terminal.kept.store import keep_rows, screener_folder
 from alpha_terminal.paths import state_dir
 from alpha_terminal.research.bars_store import BarsStoreError
 from hunt_world import DAYS, moves, no_skill, panel_of, put_in_place
@@ -213,6 +215,30 @@ def test_a_stock_without_a_sector_has_no_leader(monkeypatch: pytest.MonkeyPatch)
     assert cells["funds"] == "only for stocks"
     said = hunt.idea(1)
     assert "The sectors are those of today, also for past days." in said
+
+
+@pytest.mark.parametrize("empty", [None, ""])
+def test_a_day_without_sector_words_leaves_the_older_words(
+    monkeypatch: pytest.MonkeyPatch, empty: str | None
+) -> None:
+    stocks = no_skill(seed=6, markets=60)
+    with_funds(monkeypatch, stocks, no_skill(seed=7, markets=18))
+    monkeypatch.setattr(makers, "TOSSES", 0)
+    names = list(stocks.close)
+    markets = [Market(name, "stock") for name in names]
+    # The newest day has no word at all; the day before misses five names that the first day has.
+    older = dict.fromkeys(names, "Energy")
+    newer = dict.fromkeys(names[5:], "Technology")
+    for day, words in ((1, older), (2, newer), (3, dict.fromkeys(names, empty))):
+        rows = [{"symbol": name, "sector": word} for name, word in words.items()]
+        assert keep_rows({"data": rows}, markets, datetime(2026, 12, day, tzinfo=UTC)) == []
+    assert len(list(screener_folder().glob("*.parquet"))) == 3
+    assert "I have 12 ideas for stocks" in hunt.start("stocks", ["leaders"])
+    work.step()
+    assert tried() == 12 and Store().ideas()["error"].isna().all()
+    cell = page.the_map(Store().ideas()).loc["leaders", "stocks"]
+    assert cell.startswith("12 tries, last day ") and "leaves out" not in cell
+    assert leaders.values(stocks, 5)[names].iloc[5:].notna().all(axis=None)
 
 
 def leaders_of(ground: str) -> list:

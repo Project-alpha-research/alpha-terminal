@@ -6,8 +6,9 @@ return, it is the mean return of the ten names of the sector with the most money
 past 60 days, the stock itself left out. Only the sectors are used: a search over all pairs of
 stocks finds thousands of links that are only luck.
 
-The sectors are those of the newest screener copy that `kept` holds. It knows today's sector and no
-older one, and the idea says so. In the search only names of the search's half are in the ten.
+The sector of a stock is that of the newest copy in `kept` that has a word for the stock. The copies
+know the sector of now and not of each past day, and the idea says so. In the search only names of
+the search's half are in the ten.
 """
 
 from __future__ import annotations
@@ -21,8 +22,8 @@ import pandas as pd
 from alpha_terminal.hunt.reading import HOLDS
 from alpha_terminal.hunt.signals import NONE, SIDES, Scores
 from alpha_terminal.hunt.store import Idea
-from alpha_terminal.kept.store import screener_folder
 from alpha_terminal.research.bars_store import BarsStoreError
+from alpha_terminal.research.sectors import sectors
 
 MAKER = FAMILY = "leaders"
 GROUND = "stocks"
@@ -47,33 +48,22 @@ FUNDS = {
 }
 
 
-def sectors() -> dict[str, str]:
-    """The sector of each name in the newest screener copy that can be read; empty without one."""
-    for path in sorted(screener_folder().glob("*.parquet"), reverse=True):
-        try:
-            rows = pd.read_parquet(path, columns=["symbol", "sector"]).dropna()
-        except (OSError, ValueError, KeyError):
-            continue
-        rows = rows[rows["sector"].str.strip() != ""]
-        return dict(zip(rows["symbol"], rows["sector"], strict=True))
-    return {}
-
-
 def needs(ground: object) -> str:
     """What is missing before this ground can have leaders, or nothing."""
     if ground.name != GROUND:
         return "only for stocks"
-    if sectors().keys().isdisjoint(ground.symbols()):
+    if not sectors(ground.symbols())[0]:
         return "no data yet: sectors (a daily scan keeps them)"
     return ""
 
 
 def left_out(ground: object) -> str:
     """How many stocks have no leader because their sector is not known, or nothing."""
-    none = len(set(ground.symbols()) - sectors().keys())
-    return (
-        "" if needs(ground) or not none else f"This leaves out {none} stocks without a known sector"
-    )
+    if needs(ground):
+        return ""
+    names = set(ground.symbols())
+    none = len(names) - len(sectors(names)[0])
+    return f"This leaves out {none} stocks without a known sector" if none else ""
 
 
 def _code(back: int, side: str) -> str:
@@ -133,7 +123,8 @@ def _of_the_ten(moves: pd.DataFrame, money: pd.DataFrame) -> pd.DataFrame:
 
 def values(panel: object, back: int) -> pd.DataFrame:
     """The return of its sector over the last `back` days, as known at each close."""
-    known, close = sectors(), panel.close
+    close = panel.close
+    known, _ = sectors(map(str, close.columns))
     funds = _funds(close.index).pct_change(back, fill_method=None)
     moves = close.pct_change(back, fill_method=None)
     money = (close * panel.volume).rolling(MONEY_DAYS, min_periods=1).mean()
