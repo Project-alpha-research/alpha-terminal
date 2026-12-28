@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Markets that trend the most"
+what = "Puts every market of your bars library in order, from the strongest sign of a trend to the strongest sign of snapping back."
+prompt = "Which markets trend the most, and which snap back? Use character_table from alpha_terminal.research.character."
+call = "alpha_terminal.research.character:character_table"
