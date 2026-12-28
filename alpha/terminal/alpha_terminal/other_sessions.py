@@ -99,8 +99,12 @@ def rules() -> str:
 
 def page(as_page: bool = False, *, api: TerminalApi | None = None) -> str:
     """How to connect another session. `as_page` also writes it as a page of the Notebook."""
-    text = _with_calls(Path(__file__).with_suffix(".md").read_text(encoding="utf-8").strip() + "\n")
-    return f"{text}\n\n{_write(text, api)}" if as_page else text
+    head = Path(__file__).with_suffix(".md").read_text(encoding="utf-8").strip() + "\n"
+    text = _with_calls(head)
+    if not as_page:
+        return text
+    # The limit is only for what is printed, so the stored page holds every call.
+    return f"{text}\n\n{_write('\n'.join([head, *calls()]), api)}"
 
 
 def blocks(text: str) -> list[dict]:
