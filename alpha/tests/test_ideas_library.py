@@ -125,12 +125,26 @@ def test_5_an_imported_page_carries_its_attribution() -> None:
     page = library_page(find_record("osap-accruals"))
     for text in (
         "Tier: imported, not hand-checked.",
-        "ALPHA's note on data (old pipeline, before LSE):",
+        "ALPHA's note on data:",
         "CC BY 4.0",
         "Chen and Zimmermann",
         "release 2026.10",
     ):
         assert text in page
+
+
+def test_only_a_note_that_names_an_old_store_speaks_of_the_old_pipeline() -> None:
+    old = "In the old pipeline, before LSE:"
+    stores = ("Yahoo and Alpaca snapshots", "Binance", "Bybit", "the stored panel")
+    for record in load_records("all"):
+        assert "(old pipeline, before LSE)" not in library_page(record)
+        note = record.can_test_today
+        assert (old in note) == any(store in note for store in stores), record.id
+    assert find_record("short-term-reversal").can_test_today == (
+        "yes - In the old pipeline, before LSE: daily bars for US stocks are held "
+        "(Yahoo and Alpaca snapshots)."
+    )
+    assert old not in library_page(find_record("f-score"))
 
 
 def test_6_no_page_holds_old_product_words() -> None:
@@ -358,6 +372,17 @@ def test_a_page_without_a_hash_is_ours_only_word_for_word(
     assert "run_idea" in read(api)
     assert "import_long" in read(api)
     assert counts(capsys) == "0 written, 0 updated, 1 kept, 0"
+
+
+def test_an_old_page_of_a_note_on_the_old_pipeline_is_still_ours(
+    api: TerminalApi, own_library: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    new = "yes - In the old pipeline, before LSE: daily bars."
+    text = GOOD.replace("yes - daily bars.", new)
+    (own_library / "my-idea.toml").write_text(text, encoding="utf-8")
+    write(api, OLD_PAGE)
+    assert counts(capsys) == "0 written, 1 updated, 0 kept, 0"
+    assert f"ALPHA's note on data: {new}" in read(api)
 
 
 @pytest.mark.parametrize("damage", ["{", "[]", '{"alpha-library/my-idea.md": 1}'])

@@ -79,7 +79,7 @@ def test_the_depths_of_a_fall_stand_by_size(terminal: dict) -> None:
     rows = read_rows()
     assert len(rows) == 5
     assert {row["market"] for row in rows} == {"AAA|1d"}
-    assert text.index("deeper versions are parts of the shallower ones") < text.index(lines[0])
+    assert text.index("a deeper one can have more matches") < text.index(lines[0])
     assert FILTER_WORDS not in text
     assert len(text) < 3000
 
