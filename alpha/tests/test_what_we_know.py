@@ -250,6 +250,26 @@ def test_without_a_text_each_market_is_one_line(state: Path) -> None:
     ]
 
 
+def test_many_markets_without_a_text_stay_short_and_the_oldest_go_first(state: Path) -> None:
+    symbols = [f"MARKET{number}" for number in range(45)]
+    for symbol in symbols:
+        run(symbol)
+    hunt(*symbols)
+    run("LIBRARY", kind="setup_scan")
+    note_lesson("Costs eat the gain", runs=[1])
+    with notes_path("lessons").open("ab") as fh:
+        fh.write(b"{cut sh\n")
+    text = what_do_we_know()
+    assert len(text) < 3000
+    shown = re.findall(r"^- (MARKET\d+): 1 run, .*tries: 301 ", text, re.MULTILINE)
+    assert len(shown) >= 20
+    assert shown == symbols[::-1][: len(shown)]  # the newest stay
+    assert f"\n{45 - len(shown)} more markets are not shown.\n" in text
+    assert "\nTests of many markets at once: " in text
+    assert "1 line of the lessons cannot be read." in text
+    assert text.endswith('For one market, ask what_do_we_know("MARKET44").')
+
+
 # --- the parts -----------------------------------------------------------------------------------
 
 

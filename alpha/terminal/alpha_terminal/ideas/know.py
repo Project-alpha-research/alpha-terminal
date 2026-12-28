@@ -27,7 +27,7 @@ from alpha_terminal.ideas.know_parts import (
 from alpha_terminal.ideas.records import clean
 from alpha_terminal.ideas.shelf import whole_words
 from alpha_terminal.ideas.topics import WORDS, topic_of
-from alpha_terminal.text import MAX_TEXT, cut
+from alpha_terminal.text import MAX_TEXT, cut, fit
 
 __all__ = ["market_parts_of", "what_do_we_know"]
 
@@ -217,16 +217,18 @@ def _all_markets(research: Research) -> str:
     many = _many_line(research)
     if not markets:
         return "\n".join(line for line in (*many, _no_market(research), *damage) if line)
-    left = len(markets) - SHOWN_MARKETS
-    return "\n".join(
-        [
-            "Markets with research, the newest run first:",
-            *(_market_line(symbol, research) for symbol in markets[:SHOWN_MARKETS]),
-            *([f"{left} more markets are not shown."] if left > 0 else []),
-            *many,
-            *damage,
-            f'For one market, ask what_do_we_know("{markets[0]}").',
-        ]
+    lines = [_market_line(symbol, research) for symbol in markets[:SHOWN_MARKETS]]
+    beyond = len(markets) - len(lines)
+
+    def left_out(cut_off: int) -> str:
+        left = beyond + cut_off
+        return f"{left} more market{' is' if left == 1 else 's are'} not shown." if left else ""
+
+    return fit(
+        ["Markets with research, the newest run first:"],
+        lines,
+        [*many, *damage, f'For one market, ask what_do_we_know("{markets[0]}").'],
+        left_out=left_out,
     )
 
 
