@@ -37,11 +37,11 @@ from alpha_terminal.engine.recorded import (
     record_look,
     rerun,
 )
+from alpha_terminal.engine.settings_read import name_list, reads_line, recording, settings_seen
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import curve_figures
-from alpha_terminal.engine.walkforward import on_bars
+from alpha_terminal.engine.walkforward_window import on_bars
 from alpha_terminal.reports.words import NOT_DEFINED, text_table
-from alpha_terminal.stress import _SEEN, _recording
 from alpha_terminal.text import cut
 from alpha_validation.dsr import expected_max_sharpe
 
@@ -117,20 +117,13 @@ def _name(settings: Mapping[str, float], size: int = 60) -> str:
     return cut(", ".join(f"{cut(k, 20)} {v:.6g}" for k, v in settings.items()), size)
 
 
-def _names(items: Sequence[str]) -> str:
-    return ", ".join(cut(item, 24) for item in items)
-
-
 def _settings_read(rec: Recorded, params: Mapping) -> tuple[dict, str]:
     """The numeric settings the script reads with these `params`, each with the value it got."""
-    seen: dict = {}
-    token = _SEEN.set(seen)
-    try:
-        rerun(replace(rec, script=_recording(rec.script)), params=params)
-    except RecordedError as error:
-        return seen, str(error)
-    finally:
-        _SEEN.reset(token)
+    with settings_seen() as seen:
+        try:
+            rerun(replace(rec, script=recording(rec.script)), params=params)
+        except RecordedError as error:
+            return seen, str(error)
     return seen, ""
 
 
@@ -166,8 +159,9 @@ def _read_grid(rec: Recorded, asked: object) -> _Grid:
     first, _ = _settings_read(rec, {**rec.params, **{k: v[0] for k, v in values.items()}})
     read = list(dict.fromkeys([*own, *defaults, *first]))
     if unknown := [name for name in values if name not in read]:
-        reads = f"It reads: {_names(read)}." if read else "It reads no settings."
-        raise RecordedError(f"The script has no setting named {_names(unknown)}. {reads}")
+        raise RecordedError(
+            f"The script has no setting named {name_list(unknown)}. {reads_line(read)}"
+        )
     return _Grid(values, {name: own[name] for name in values if name in own})
 
 
@@ -289,7 +283,7 @@ def _count_lines(grid: _Grid, versions: Sequence[_Version], seconds: float) -> l
             f"The grid holds {grid.size:,} versions; {len(versions)} spread evenly over it were "
             "taken."
         )
-    differ = f" The versions differ only in: {_names(grid.moving)}." if grid.moving else ""
+    differ = f" The versions differ only in: {name_list(grid.moving)}." if grid.moving else ""
     lines.append(f"{len(ran)} of {len(versions)} versions ran.{differ}")
     if held := {name: v[0] for name, v in grid.values.items() if len(v) == 1}:
         lines.append(f"Held at one value: {_name(held)}.")

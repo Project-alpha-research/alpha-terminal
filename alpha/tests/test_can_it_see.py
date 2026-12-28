@@ -127,10 +127,10 @@ def test_returns_that_depend_on_the_day_before_need_more() -> None:
 
 
 def test_the_best_of_many_tries_without_skill() -> None:
-    frame = walk()
+    frame, script = walk(), HOLD + '\nk = params["k"]'  # a real setting that changes nothing
     for _ in range(2):
         AlphaEngine().walkforward(
-            HOLD, frame, {"k": ",".join(map(str, range(20)))}, folds=2, options=dict(FREE)
+            script, frame, {"k": ",".join(map(str, range(20)))}, folds=2, options=dict(FREE)
         )
     text = str(can_it_see(1))
     assert "These are the returns of its best settings, chosen on the same bars." in text

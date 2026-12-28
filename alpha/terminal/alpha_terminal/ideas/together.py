@@ -29,7 +29,7 @@ from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year
 from alpha_terminal.engine.walkforward import sharpe
-from alpha_terminal.follow.book import GONE, active, cost_words, journal, newest_seen
+from alpha_terminal.follow.book import GONE, active, cost_words, journal, newest_seen, tested_as
 from alpha_terminal.ideas.bets import STILL, correlations, separate_bets
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
 from alpha_terminal.journal import JournalError
@@ -39,7 +39,8 @@ from alpha_terminal.text import MAX_TEXT, Reading, cut, day, fit, table
 
 DAY = 86400
 FEW_DAYS = 60
-KEEP_RETURNS = (*KINDS, "rank_account", "pair_trade")  # the kinds that store one for each bar
+# The kinds that store one for each bar.
+KEEP_RETURNS = (*KINDS, "rank_account", "pair_trade", "portfolio_test")
 BEST_SETTINGS = "These are the returns of its best settings, chosen on the same bars."
 OPPOSITE = (
     "Ideas that move against each other (correlation near -1) also count as one bet, "
@@ -64,7 +65,7 @@ class _LeftOut(ValueError):
 @dataclass(frozen=True)
 class _Idea:
     name: str
-    run: int
+    run: int | None  # None for a followed idea of the edge hunt
     symbol: str
     about: str  # the run, the market, the commission and what must be said beside them
     doubts: tuple[str, ...]  # what `about` says against the figures
@@ -124,7 +125,7 @@ def _paper(rows: Sequence[Mapping], plan: Mapping) -> _Idea:
         raise _LeftOut("it has no completed day on paper yet.")
     pct = float(plan["options"]["commission_pct"])
     about = (
-        f"paper days after {plan['start']}, run {plan['run']}, {plan['symbol']} 1d, "
+        f"paper days after {plan['start']}, {tested_as(plan)}, {plan['symbol']} 1d, "
         f"{cost_words(pct)}."
     )
     days = np.array(list(seen), dtype="datetime64[D]").astype("int64")

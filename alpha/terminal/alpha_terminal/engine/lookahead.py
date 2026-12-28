@@ -276,8 +276,8 @@ def read_best(
 ) -> dict:
     """The look-ahead readings of a walk-forward: its best variant over all bars, run once more.
 
-    `spent` holds the seconds of each variant's run. A variant too slow to be checked is not run
-    again, so a call that fits the assistant's wait without the check still fits.
+    `spent` holds the seconds of each run, in grid order. A variant too slow to be checked is
+    not run again, so a call that fits the assistant's wait without the check still fits.
     """
     variants = result["alpha"]["variants"]
     ran = [i for i, variant in enumerate(variants) if not variant["error"]]
@@ -286,7 +286,7 @@ def read_best(
     kept = state.returns, state.per_bar_sharpe
     state.check_inner = True
     try:
-        if sentence := left_out(state, spent[best], made=0):
+        if sentence := left_out(state, spent[state.best_place], made=0):
             note(sentence)
             return readings(NOT_CHECKED, "")
         looked = found_in(run(dict(variants[best]["params"])).stats)

@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runs_table import runs_frame
+from alpha_terminal.engine.trials import earlier_looks
 from alpha_terminal.reports.words import FORBIDDEN_WORDS, headline_lines
 from alpha_terminal.setup_lab import SetupLabError, SetupLabResult, trade_setup
 
@@ -229,8 +230,14 @@ def test_a_price_jump_during_a_trade_is_named() -> None:
 
 
 def test_one_call_is_one_row_and_another_stop_is_another_try() -> None:
+    texts, counts = [], []
     for stop in (2.0, 2.0, 3.0):
         result = trade(market(), stop_atr=stop, target_r=2.0, max_bars=5)
+        texts.append(result.text)
+        counts.append(earlier_looks(read_rows(), "SPY|1d", "")[0])
+    assert "This call counted as one try (run 1)." in texts[0]
+    assert "The same look was made before, so it adds no try (run 2)." in texts[1]
+    assert counts == [1, 1, 2]
     rows = read_rows()
     assert len(rows) == 3
     first, same, other = rows

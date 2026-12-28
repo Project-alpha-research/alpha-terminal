@@ -1,0 +1,34 @@
+id = "defensive-sectors-in-recession"
+name = "Defensive sectors in a recession"
+tier = "checked"
+year_published = 2009
+market = "us-equities"
+idea = "Hold calm sectors such as food and power while the economy shrinks."
+mechanism_claimed = "People still buy food and power in bad times."
+data_needed = ["daily prices", "other data: recession dates, by the day they were announced"]
+direction = "long"
+holding_clock = "months to years"
+decay_evidence = "The paper itself finds little gain even for somebody who times the cycle perfectly. Molchanov and Stangl (2024, International Journal of Finance and Economics 29(4), doi 10.1002/ijfe.2882) call it a myth."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Jacobsen, Stangl and Visaltanachoti"
+year = 2009
+title = "Sector rotation across the business cycle"
+venue = "SSRN 1467457"
+url = "https://doi.org/10.2139/ssrn.1467457"
+
+[run]
+family = "calendar"
+rule = "Hold the fund while the newest announcement of the US recession committee says recession, else cash."
+differs = "Our version. The papers use the true dates, which nobody had at the time. Ours waits for the announcement, which came 4 to 12 months after the start and 15 to 20 months after the end. So most of the holding lies after the recession."
+run_with = "sweep"
+data_held = "partly"
+data_note = "A known weak case, kept as an example. Three episodes since 1998: 2001, 2008 and 2020. No reading of three episodes can tell luck from skill. Use the long files."
+markets = ["XLP", "XLU", "XLV"]
+code = '''
+from alpha_terminal.context.in_script import known
+from alpha_terminal.ideas.steps import in_out
+trades = in_out((known(df, ["recession"])["recession"] == 1).to_numpy())
+'''

@@ -9,7 +9,6 @@ a file they are made from is another one than at the last writing.
 from __future__ import annotations
 
 import hashlib
-import textwrap
 from pathlib import Path
 
 import httpx
@@ -30,7 +29,6 @@ INDEX = "learn-pages.json"
 MADE_FROM = "made_from"  # beside the pages in the index: what the lessons were made from
 CARDS_PAGE = "Reading a result"
 GUIDE_PAGE = "Guide to ALPHA"
-WRAP = 90  # characters; the height of a block follows its line breaks
 
 
 def _keep(api: TerminalApi, key: str, name: str, blocks: list[dict]) -> Action:
@@ -45,7 +43,7 @@ def card_blocks() -> list[dict]:
     for card in cards():
         said = (f"Asks: {card.asks}", f"Read it: {card.read}", f"What can fool it: {card.fools}")
         lines.append(Line(card.title, 18, bold=True))
-        lines.append(Line("\n".join(textwrap.fill(part, WRAP) for part in said)))
+        lines.append(Line("\n".join(said)))
     return layout(lines)[0]
 
 
@@ -66,8 +64,8 @@ def guide_blocks() -> list[dict]:
 
 
 def _plain(text: str) -> str:
-    said = (line.removeprefix("> ") for line in text.strip().replace("**", "").split("\n"))
-    return "\n".join(textwrap.fill(line, WRAP) for line in said)
+    lines = text.strip().replace("**", "").split("\n")
+    return "\n".join(line.removeprefix("> ") for line in lines)
 
 
 def lesson_name(one: lessons.Lesson) -> str:
