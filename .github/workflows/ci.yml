@@ -23,11 +23,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # GitHub has few free Macs, so a pull request is checked on Linux and the merge queue on both:
-        # nothing reaches main without passing on a Mac (owner's yes, 2026-12-27).
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+        # A pull request is checked on Linux, the merge queue on Linux and a Mac: nothing reaches
+        # main without passing on a Mac. GitHub gives out its Intel Macs at once and its newer ones
+        # after 10 minutes or never, so the queue takes an Intel one. The builder's own check runs
+        # on the owner's Mac, a newer one, and so does the weekly check here.
+        os: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]'
+          || github.event_name == 'merge_group' && '["ubuntu-latest", "macos-15-intel"]'
+          || '["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30 # an Intel Mac needs 14
     steps:
       - uses: actions/checkout@v6.0.3
         with:
@@ -42,7 +47,7 @@ jobs:
         run: uv sync --project alpha --locked
       - name: The one check
         env:
-          # One test worker for each core of GitHub's runner: 4 on Linux, 3 on a Mac.
+          # One test worker for each core of GitHub's runner: 4, and 3 on its newer Macs.
           ALPHA_GATE_WORKERS: ${{ matrix.os == 'macos-latest' && '3' || '4' }}
         run: uv run --project alpha python alpha/scripts/gate.py check
 
