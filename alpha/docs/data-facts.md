@@ -164,6 +164,17 @@ the end day, once the last value is too old. `recession` has no end day: it keep
 
 The data hash of a ledger row covers the bars only. The notes of the test name the outside data.
 
+## Published effects on the owner's Mac
+
+These returns come from a file on the owner's Mac, not from LSE. `published("momentum")`
+(`alpha_terminal.ideas.published_returns`) reads the newest release in `main/context/osap/portfolios`.
+
+- The monthly long-short returns of 212 published effects, 1926 to 2025, rebuilt by Chen and
+  Zimmermann (Open Source Asset Pricing). They are before costs.
+- 16 signals miss months. The call counts them and fills none.
+- They are rebuilt from today's version of the history, so they are background and never a signal
+  inside a test: `known_on` does not know them.
+
 ## Screener
 
 - `rel_volume` is `volume_today / avg_volume_20d`, a ratio (1.0 is a normal day). `volume_today` and
