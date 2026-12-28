@@ -1,0 +1,41 @@
+id = "coin-nine-breakouts"
+name = "Nine breakout lengths on a coin"
+tier = "checked"
+year_published = 2025
+market = "crypto"
+idea = "Buy a coin at a new high of 5 to 360 days, each length for itself, and hold less when the coin is wild."
+mechanism_claimed = "The authors show trend in coins and give no single cause."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days to months"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars for coins are held."
+notes = ""
+
+[source]
+authors = "Zarattini, Pagani and Barbon"
+year = 2025
+title = "Catching crypto trends: a tactical approach for Bitcoin and altcoins"
+venue = "Swiss Finance Institute Research Paper 25-80"
+url = "https://doi.org/10.2139/ssrn.5209907"
+
+[run]
+family = "trend"
+rule = "For each of 5, 10, 20, 30, 60, 90, 150, 250 and 360 bars: in after the highest close of that many bars, out after a close at or under a stop that starts at the middle between their highest and lowest close and only rises. The share of the nine that are in, times 25% over the coin's yearly volatility of the last 90 bars (at most 1), is held in steps of a tenth."
+differs = "Our version, not the author's exact system. The authors resize every day and borrow up to twice the money. Ours never borrows and moves in tenths. Their fund of 20 coins is not built here. We know the rules from summaries of the paper."
+run_with = "sweep"
+data_held = "yes"
+data_note = "Two coins that exist today, chosen with hindsight. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large and random dates cannot be worked out."
+markets = ["BTC/USD", "ETH/USD"]
+code = '''
+import numpy as np
+from alpha_terminal.ideas.steps import hold_after, step_trades
+close = df["close"]
+inside = np.zeros(len(df))
+for n in (5, 10, 20, 30, 60, 90, 150, 250, 360):
+    top, bottom = close.rolling(n).max(), close.rolling(n).min()
+    middle = ((top + bottom) / 2).to_numpy()
+    inside += hold_after(close.to_numpy(), (close >= top).to_numpy(), middle) / 9
+wild = close.pct_change().rolling(90).std() * 365**0.5
+trades = step_trades(df, inside * (0.25 / wild).clip(upper=1))
+'''

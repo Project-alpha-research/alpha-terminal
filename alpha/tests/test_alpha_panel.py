@@ -44,6 +44,7 @@ NO_ENTRY = {
     "page_card": "the page of a saved idea calls it",
     "reason_lines": "the page of a saved idea calls it",
     "runs_of": "the runs of a card as data; idea_card prints them",
+    "read_cards": "the cards as data; what_do_we_know and cards read them",
 }
 ENTRY = """group = "{group}"
 name = "Name"
@@ -109,8 +110,11 @@ def test_the_tools_are_served_by_group_then_place_then_id(
 def test_every_call_exists() -> None:
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     script = (STATIC / "app.js").read_text(encoding="utf-8")
+    ours = {route.path for route in build_app().routes}
     for tool in load_tools():
-        if tool.call.startswith("page:"):
+        if tool.call.startswith("page:/"):
+            assert tool.call.removeprefix("page:") in ours, tool.id
+        elif tool.call.startswith("page:"):
             section, _, sub = tool.call.removeprefix("page:").partition("/")
             assert f'id="rail-{section}"' in page, tool.id
             # Their page draws the second row of tabs from this list in app.js.
