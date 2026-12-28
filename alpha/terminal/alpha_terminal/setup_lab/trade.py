@@ -9,6 +9,7 @@ counts as the stop. Only the open comes first for certain, so it is looked at be
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -137,6 +138,42 @@ def _one_at_a_time(matches: list[int], held: np.ndarray, first: int) -> list[int
     return taken
 
 
+@dataclass(frozen=True)
+class SetupTrades:
+    """Every usable bar as a trade, and which matches were traded. Amounts are in price."""
+
+    positions: np.ndarray  # the usable bars; the arrays below hold one value for each
+    entry: np.ndarray
+    risk: np.ndarray
+    net: np.ndarray  # the gain after costs
+    ended: np.ndarray
+    held: np.ndarray
+    complete: list[int]  # the matches with all their bars
+    taken: list[int]  # those traded, one at a time
+
+    @property
+    def own(self) -> np.ndarray:
+        """Where the traded matches stand in the arrays."""
+        first = self.positions[0] if len(self.positions) else 0
+        return np.array(self.taken, dtype=np.int64) - first
+
+
+def setup_trades(
+    df: pd.DataFrame, matches: list[int], exits: dict, first: int, pct: float
+) -> SetupTrades:
+    """The trades of `matches`, none before bar `first`, by the exits of `exit_settings`."""
+    limit = exits["max_bars"]
+    positions, _ = forward_returns(df, first, limit, pct)
+    bars = tradable_bars(df)
+    risk = risks(bars, positions, exits)
+    gain, ended, held = outcomes(bars, positions, risk, exits)
+    entry = bars.open[positions + 1]
+    net = gain - entry * 2 * pct / 100
+    complete = [p for p in matches if p < len(df) - limit]
+    taken = _one_at_a_time(complete, held, first)
+    return SetupTrades(positions, entry, risk, net, ended, held, complete, taken)
+
+
 def _losing_run(results: np.ndarray) -> int:
     longest = run = 0
     for result in results:
@@ -187,21 +224,14 @@ def trade_setup(
         )
     data = read_matches(df, rule, symbol, warmup, first, commission_pct, seed)
     pct = data["commission_pct"]
-    positions, _ = forward_returns(df, first, limit, pct)
-    bars = tradable_bars(df)
-    risk = risks(bars, positions, exits)
-    gain, ended, held = outcomes(bars, positions, risk, exits)
-    entry = bars.open[positions + 1]
-    net = gain - entry * 2 * pct / 100
-
-    complete = [p for p in data["match_bars"] if p < len(df) - limit]
+    made = setup_trades(df, data["match_bars"], exits, first, pct)
+    entry, risk, net, ended, held = made.entry, made.risk, made.net, made.ended, made.held
+    complete, taken, own = made.complete, made.taken, made.own
     recent = data["match_bars"][len(complete) :]
-    taken = _one_at_a_time(complete, held, first)
     ts = df["ts"].to_numpy(dtype=np.int64)
     seed_text = f"{symbol}|{limit}|{seed}"
-    row = horizon_figures(ts, [*taken, *recent], (positions, net / risk), limit, seed_text)
+    row = horizon_figures(ts, [*taken, *recent], (made.positions, net / risk), limit, seed_text)
     del row["overlap"]  # one trade at a time, so none do
-    own = np.array(taken, dtype=np.int64) - first
     row |= {
         "mean_pct": float((net / entry)[own].mean()) if taken else None,
         "losing_run": _losing_run(net[own]),
