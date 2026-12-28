@@ -2,9 +2,7 @@
 
 Example prompt: "Do my saved ideas move together?"
 
-The number of separate bets is 1 divided by the average of all squared entries of the correlation
-matrix, the diagonal included: n / (sum of the squared eigenvalues / n). Equal ideas give 1, and n
-ideas that have nothing to do with each other give n.
+The number of separate bets is worked out in `bets`.
 
 Why it is built this way: only days on which every idea has data can compare them. A return of
 another day (a weekend of a coin beside a stock) is compounded into the next common day, so it is
@@ -16,6 +14,7 @@ not show, and `data` holds the rest.
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -27,14 +26,18 @@ import pandas as pd
 
 from alpha_terminal.engine.recorded import SURVIVORS, RecordedError, find_row, warnings_of
 from alpha_terminal.engine.run_store import RunStoreError, load_result
+from alpha_terminal.engine.state import call
+from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year
+from alpha_terminal.engine.walkforward import sharpe
 from alpha_terminal.follow.book import GONE, active, cost_words, journal, newest_seen
+from alpha_terminal.ideas.bets import STILL, correlations, separate_bets
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
-from alpha_terminal.ideas.together_figures import DAY, correlations, figures
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.ideas import KINDS
 from alpha_terminal.reports.words import NOT_DEFINED, kind_words, market_parts
 from alpha_terminal.text import MAX_TEXT, Reading, cut, day, fit, table
 
+DAY = 86400
 FEW_DAYS = 60
 KEEP_RETURNS = (*KINDS, "rank_account", "pair_trade")  # the kinds that store one for each bar
 BEST_SETTINGS = "These are the returns of its best settings, chosen on the same bars."
@@ -212,11 +215,26 @@ def joined_returns(
 # --- the figures ----------------------------------------------------------------------------------
 
 
+def _figures(common: np.ndarray, returns: np.ndarray) -> dict:
+    """Return a year, volatility, Sharpe and deepest fall; None for one that is not defined."""
+    stamps = common * float(DAY)
+    equity = np.cumprod(1 + returns)
+    with call("look"):  # the notes of the curve go into the call state
+        year, _, fall = curve_figures(np.c_[stamps, equity].tolist(), 1.0, float(equity[-1]))
+    root = math.sqrt(measured_bars_per_year(stamps) or 0.0)
+    spread = float(np.std(returns, ddof=1))
+    return {
+        "year_pct": year if math.isfinite(year) else None,
+        "volatility_pct": spread * root * 100,
+        "sharpe": sharpe(returns) * root if spread > STILL else None,
+        "worst_fall_pct": fall,
+    }
+
+
 def _compare(ideas: Sequence[_Idea], common: np.ndarray, returns: np.ndarray) -> dict:
-    matrix, moves = correlations(returns)
+    table, moves = correlations(returns)
     pairs = list(combinations(range(len(ideas)), 2))
-    defined = [matrix[a, b] for a, b in pairs if moves[a] and moves[b]]
-    squares = matrix[np.ix_(moves, moves)] ** 2
+    defined = [table[a, b] for a, b in pairs if moves[a] and moves[b]]
     return {
         "common_days": len(common),
         "ideas": [
@@ -224,19 +242,19 @@ def _compare(ideas: Sequence[_Idea], common: np.ndarray, returns: np.ndarray) ->
                 "name": idea.name,
                 "about": idea.about,
                 "commission_pct": idea.pct,
-                **figures(common, own),
+                **_figures(common, own),
             }
             for idea, own in zip(ideas, returns, strict=True)
         ],
-        "correlations": [[None if np.isnan(c) else float(c) for c in row] for row in matrix],
+        "correlations": [[None if np.isnan(c) else float(c) for c in row] for row in table],
         "average_correlation": float(np.mean(defined)) if defined else None,
         "both_lost": [
             (ideas[a].name, ideas[b].name, float(np.mean((returns[a] < 0) & (returns[b] < 0))))
             for a, b in pairs
         ],
-        "mix": figures(common, returns.mean(axis=0)),
+        "mix": _figures(common, returns.mean(axis=0)),
         "moving": int(moves.sum()),
-        "bets": float(1 / squares.mean()) if defined else None,
+        "bets": separate_bets(returns) if defined else None,
     }
 
 

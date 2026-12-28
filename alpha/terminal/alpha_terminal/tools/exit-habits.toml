@@ -1,0 +1,5 @@
+group = "Follow it"
+name = "How I sell"
+what = "Shows if you sell gains sooner than losses, what your exits gave beside your own holding times dealt out again, and what came after."
+prompt = "Do I sell my winners too early? Use exit_habits from alpha_terminal.own_trades.exits on my paper trades."
+call = "alpha_terminal.own_trades.exits:exit_habits"
