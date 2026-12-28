@@ -143,18 +143,18 @@ test('10m: a row that asks what a new ranking adds is named', async () => {
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Adds anything');
 });
 
-test('10n: a rank account row is named', async () => {
-  const one = tableOf([{ time: '2000-01-02', run: 1, kind: null, k_rank_account: 1, m_panel_stock: 1 }]);
-  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
-  assert.equal(error, null);
-  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Rank account');
-});
-
 test('20: a panel row is named', async () => {
   const one = tableOf([{ time: '2000-01-02', run: 1, kind: 5, m_panel_stock: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
   assert.equal(error, null);
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Panel');
+});
+
+test('20b: a rank account row is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: null, k_rank_account: 1, m_panel_stock: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Rank account');
 });
 
 test('21: a harder look is named', async () => {
