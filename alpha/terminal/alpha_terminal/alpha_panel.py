@@ -21,6 +21,7 @@ import os
 import subprocess
 import tomllib
 from collections.abc import Callable
+from html import escape
 from pathlib import Path
 from typing import Literal, get_args
 
@@ -43,9 +44,8 @@ PROMPT_LIMIT = 200
 SETTINGS = "/api/alpha/owner-settings"
 NOT_SET_UP = "System status is not set up here."
 NO_HUNT = (
-    '<!doctype html><meta charset="utf-8"><title>Edge hunt</title><p>There is no page of the edge '
-    'hunt yet. Ask the assistant: "Hunt for edges in stocks. Use alpha_terminal.hunt and quote the '
-    'answer word for word."</p>'
+    'There is no page of the edge hunt yet. Ask the assistant: "Hunt for edges in stocks. Use '
+    'alpha_terminal.hunt and quote the answer word for word."'
 )
 _PAGE = "page:"
 _WINDOW_RULE = "own_origin_only"
@@ -186,11 +186,17 @@ async def _save_settings(request: Request) -> dict:
 
 
 def _hunt_page() -> HTMLResponse:
-    """The page as the last step of the hunt wrote it; nothing is worked out or written here."""
+    """The page as the last step of the hunt wrote it, or how far the first step is."""
     try:
         return HTMLResponse((state_dir() / "hunt" / "page.html").read_bytes())
     except FileNotFoundError:
-        return HTMLResponse(NO_HUNT)
+        # Imported here: the terminal starts without the hunt.
+        from alpha_terminal.hunt.page import not_yet
+
+        said = escape(not_yet() or NO_HUNT, quote=False)
+        return HTMLResponse(
+            f'<!doctype html><meta charset="utf-8"><title>Edge hunt</title><p>{said}</p>'
+        )
     except OSError as error:
         raise HTTPException(500, f"The page of the hunt cannot be read: {error}.") from error
 

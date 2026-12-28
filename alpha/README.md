@@ -34,7 +34,7 @@ uv run --project alpha alpha-terminal scan   # read the markets, keep the day's 
 uv run --project alpha alpha-terminal runs-table   # write the Research runs table (the run ledger) for Home
 uv run --project alpha alpha-terminal report   # write one Notebook page per tested idea (--idea ID: one only)
 uv run --project alpha alpha-terminal hunt-step   # do one step, up to 10 minutes, of the edge hunt that was started (--all: go on until it has nothing to do)
-uv sync --frozen --project alpha/workers/lab   # make the lab (about 2 GB): unusual markets, forecasts and the other heavy engines
+uv sync --frozen --project alpha/workers/lab   # make the lab (about 2 GB): unusual markets, the model that ranks markets, forecasts and the other heavy engines
 ```
 
 ## The ALPHA panel
