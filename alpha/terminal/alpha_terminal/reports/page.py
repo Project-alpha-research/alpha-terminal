@@ -23,6 +23,7 @@ from alpha_terminal.engine.checks import (
     sharpe_kit,
     trade_streaks,
 )
+from alpha_terminal.engine.recorded import RERUN_KINDS
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.notebook import Line, ink_line, layout
 from alpha_terminal.reports.beside import comparison_table, random_line
@@ -253,6 +254,9 @@ def _document(
     if shown is not None:
         drawn, y, _ = _equity(shown, len(blocks) + 1, y)
         blocks += drawn
+        if shown.get("kind") in RERUN_KINDS and shown.get("result_sha256"):
+            ask = f'For pictures, ask: "Show me when run {shown["run_index"]} made its money."'
+            after = [Line(ask), *after]
         after = [*(Line(text) for text in plain_reading(shown)), *after]
     lines = [*after, *_deep(rows, shown, reasons), Line(last)]
     return blocks + layout(lines, y=y, first_id=len(blocks) + 1)[0]
