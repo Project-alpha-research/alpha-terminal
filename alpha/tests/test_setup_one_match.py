@@ -12,6 +12,7 @@ import pytest
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.reports.setup_page import setup_document
 from alpha_terminal.setup_lab import compare_setup, event_days, setup_lab, trade_setup
+from alpha_terminal.setup_lab.compare import BETTER_THAN_ANY_DATE
 from alpha_terminal.terminal_api import TerminalApi
 
 DAY = 86400
@@ -104,6 +105,20 @@ def test_compare_setup() -> None:
         assert result.data["lines"][name]["range"] is None
         assert NO_RANGE in lines[number]
     assert f"h=20: {FACT}" in result.text
+
+
+def test_compare_setup_where_dates_of_the_same_kind_have_a_range() -> None:
+    # Varied returns: only here does the "same kind" range hold 0, so the random dates are read.
+    closes = 100 * np.cumprod(1 + np.random.default_rng(1).normal(0, 0.01, 600))
+    df = market({bar: close / 100 - 1 for bar, close in enumerate(closes)}, 600)
+    df["open"] = df["close"].shift(fill_value=100.0)
+    df["high"] = df[["open", "close"]].max(axis=1) * 1.005
+    df["low"] = df[["open", "close"]].min(axis=1) * 0.995
+    result = compare_setup(df, at(400), symbol="SPY", seconds=0)
+    low, high = result.data["lines"]["same_kind"]["range"]
+    assert low <= 0 <= high
+    assert result.data["horizons"][20]["range"] is None
+    assert BETTER_THAN_ANY_DATE not in result.text
 
 
 def test_two_equal_matches_keep_their_range_in_compare_setup() -> None:
