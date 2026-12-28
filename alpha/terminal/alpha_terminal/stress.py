@@ -29,13 +29,14 @@ import pandas as pd
 from lse_terminal.backtest.contract import BacktestError, Trade
 
 from alpha_terminal.engine import ENGINE_VERSION
-from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
+from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.recorded import Recorded, RecordedError, load_run
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import call, current
 from alpha_terminal.engine.trials import look_key
-from alpha_terminal.reports.words import KIND_WORDS, NOT_DEFINED, day, market_parts, text_table
+from alpha_terminal.reports.words import NOT_DEFINED, day, kind_words, market_parts, text_table
 from alpha_terminal.text import cut
 
 COPIES = 50
@@ -155,8 +156,7 @@ def _plain_run(run: int) -> dict | str:
     row = next((r for r in rows if r["run_index"] == run), {})
     if _is_plain(row):
         return row
-    kind = KIND_WORDS.get(row.get("kind"), str(row.get("kind")))
-    what = f"Run {run} is not a plain backtest (its kind is {kind})"
+    what = f"Run {run} is not a plain backtest (its kind is {kind_words(row.get('kind'))})"
     if not row:
         what = f"There is no run {cut(run, 20)} in the ledger"
     elif row.get("error"):
@@ -323,11 +323,8 @@ def _record(row: Mapping, run: int, moves: Sequence[_Move]) -> str:
         "readings": {},
         "result_sha256": None,
     }
-    try:
-        index = append_row(values)["run_index"]
-    except LedgerError as error:
-        return f"NOT RECORDED: this look is not recorded in the try count. {cut(error, 200)}"
-    return f"Recorded as run {index}; nearby settings counted as tries: {len(ran)}."
+    index, problem = write_look(values)
+    return problem or f"Recorded as run {index}; nearby settings counted as tries: {len(ran)}."
 
 
 def _head(row: Mapping, run: int) -> list[str]:

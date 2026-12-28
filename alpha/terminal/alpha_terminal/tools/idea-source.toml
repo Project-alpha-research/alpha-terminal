@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Paper beside your version"
+what = "Puts a paper or a post beside your own version of the idea and names each difference."
+prompt = "Turn this paper into a test for my markets: use idea_source from alpha_terminal.ideas.origin."
+call = "alpha_terminal.ideas.origin:idea_source"
+place = 320
