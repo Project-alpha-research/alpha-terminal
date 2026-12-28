@@ -190,7 +190,7 @@ def _checks(newest: Mapping) -> list[Line]:
     sentences = [
         *kit_lines(kit, newest.get("bar_count") or len(returns) + 1),
         streaks_line(streaks),
-        concentration_line(concentration(pnls)),
+        concentration_line(concentration(pnls), newest.get("readings") or {}),
         break_even_line(_break_even(newest)),
     ]
     return lines + [Line(text) for text in sentences]
