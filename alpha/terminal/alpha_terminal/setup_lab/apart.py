@@ -16,7 +16,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.clean import dividend_note
+from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.setup_lab.apart_report import (
     CONDITION,
@@ -233,7 +233,7 @@ def take_apart(
     entered, held = found.positions[own], found.held[own]
     spans = zip(ts[entered + 1].tolist(), ts[entered + held].tolist(), strict=True)
     data["notes"] += data_flags(df, list(spans))[1]
-    if note := dividend_note(symbol, df):
+    if note := dividend_note(symbol, df) or contract_note(symbol, df):
         data["notes"].append(note)
     answers = [np.flatnonzero(table[name]).tolist() for name in names]
     asked = [warmup, settings["exits"], settings["horizon"], pct, seed]

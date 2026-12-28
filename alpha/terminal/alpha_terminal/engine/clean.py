@@ -15,6 +15,7 @@ bar; the other steps are rules about days.
 
 `dividend_note` is here because it too says what the bars of a stock test hold. It goes by the name
 alone and asks the terminal nothing, so it is also there on hourly bars and with no connection.
+`contract_note` does the same for the contracts of a future.
 """
 
 from __future__ import annotations
@@ -45,6 +46,10 @@ UNKNOWN_CLASS = "The market's class is not known, so its weekend bars were kept.
 STAMP_AT_MIDNIGHT = "Stamp each daily bar at 00:00 UTC of its day, then import the file again."
 NO_BAR_LEFT = "No bar is left to test: choose data with more days."
 DIVIDENDS_OUT = "Prices leave dividends out, for a strategy and for holding alike."
+CONTRACTS_JOINED = (
+    "How LSE joins one contract to the next is not known; a jump at a change of contract can be "
+    "in these returns."
+)
 
 
 def _utc_now() -> datetime:
@@ -86,6 +91,12 @@ def drop_sentence(dropped: dict[str, int]) -> str:
     )
 
 
+def _from_my_data(bars: pd.DataFrame | None, source: str) -> bool:
+    if not source and bars is not None:
+        source = str(bars.attrs.get("note", "")).removeprefix("Data: ")  # from `load_bars`
+    return source.startswith("My Data file")
+
+
 def dividend_note(symbol: str, bars: pd.DataFrame | None, source: str = "") -> str:
     """The sentence on dividends for a stock or a fund; empty for any other market."""
     name = symbol.upper()
@@ -93,12 +104,17 @@ def dividend_note(symbol: str, bars: pd.DataFrame | None, source: str = "") -> s
         return ""
     if bars is not None and "dividend" in bars.columns:
         return ""
-    if not source and bars is not None:
-        source = str(bars.attrs.get("note", "")).removeprefix("Data: ")  # from `load_bars`
     # A file of the owner can hold anything; only our own long histories are known.
-    if source.startswith("My Data file") and not name.endswith("_LONG"):
+    if _from_my_data(bars, source) and not name.endswith("_LONG"):
         return ""
     return DIVIDENDS_OUT
+
+
+def contract_note(symbol: str, bars: pd.DataFrame | None, source: str = "") -> str:
+    """The sentence on the joining of contracts for a future; empty for any other market."""
+    if not symbol.upper().endswith(".F") or _from_my_data(bars, source):
+        return ""
+    return CONTRACTS_JOINED
 
 
 def _without_unfinished(candles: pd.DataFrame | None) -> pd.DataFrame | None:
