@@ -44,7 +44,6 @@ from alpha_terminal.text import table
 
 ID = re.compile(r"[a-z0-9-]{1,80}")
 SLUG_CHARS = 60
-WRAP = 100  # characters in a line of the Notebook page
 DRAWING_NAME = "The way of the data"
 HEADERS = {
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
@@ -140,7 +139,7 @@ def _lines(item: Item) -> Line:
         return Line(table(item.rows), mono=True)
     if isinstance(item, Code):
         return Line(item.text.strip("\n"), 13, mono=True)
-    return Line(textwrap.fill(item, WRAP))
+    return Line(item)
 
 
 def story_blocks(title: str, parts: Sequence[Part], drawing: str) -> list[dict]:

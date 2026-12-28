@@ -52,7 +52,8 @@ def plain_kit(r, bpy, conf=0.95):
 
 
 def texts(blocks: list[dict]) -> list[str]:
-    return [b.get("text", "") for b in blocks]  # the equity line has no text
+    """Every line of the page; the equity line has no text."""
+    return [line for b in blocks for line in b.get("text", "").split("\n")]
 
 
 def test_1_the_kit_follows_the_papers_formula() -> None:
@@ -152,7 +153,7 @@ def test_12_returns_that_do_not_vary_show_no_range_and_say_so(f10) -> None:
     rows = list(group_ideas(read_rows()).values())[0]
     assert rows[0]["readings"]["alphaSharpeLow"] is None
     shown = texts(idea_document("idea", rows))
-    assert "Sharpe range, high end: not defined" in shown
+    assert ["Sharpe range, high end", "not defined"] in [re.split(r" {2,}", t) for t in shown]
     assert not [t for t in shown if t.startswith("Sharpe range (95% block-bootstrap interval):")]
     assert "Cannot be told apart from no edge." not in shown
     for value in stats.values():
