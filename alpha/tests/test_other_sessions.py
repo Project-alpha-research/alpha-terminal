@@ -217,6 +217,18 @@ def test_two_writings_make_one_page_and_the_owners_change_stays(
     assert stored["blocks"][0]["text"] == "My own words"
 
 
+def test_the_notebook_page_holds_every_call_also_when_the_answer_cannot(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    many = [f"- Question number {n}?" for n in range(1_000)]
+    monkeypatch.setattr(other_sessions, "calls", lambda: many)
+    api = TerminalApi(client=client)
+    assert "more calls are left out here" in page(as_page=True, api=api)
+    (stored,) = guide_pages(api)
+    said = "\n".join(block["text"] for block in stored["blocks"])
+    assert all(line in said for line in many) and "left out here" not in said
+
+
 def test_a_terminal_that_does_not_answer_is_one_sentence(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
     last = page(as_page=True).split("\n")[-1]
