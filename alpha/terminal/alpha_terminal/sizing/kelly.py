@@ -8,12 +8,12 @@ Systems for Favorable Games"). It takes the average of the past as certain, and 
 few trades is not. So the same size is worked out once more with every trade moved down by the same
 amount, until their mean is the low end of its 95% range.
 
-Why it is built this way: everything comes from the stored result, so nothing is rerun. A trade's
-profit is after commission and in percent of the money in that trade; a size s is the value of the
-position over the account, so the account changes by s times that profit. The trades are taken one
-after the other in their order. That hides a fall inside a trade, so one line gives the worst fall
-of the run day by day. This describes sizes and picks none, so a look adds no try. It reads closed
-trades only and gives no signal, so it cannot look ahead.
+Why it is built this way: everything comes from the stored result and bars, so the script is not
+rerun. A trade's profit is after commission and in percent of the money in that trade; a size s is
+the value of the position over the account, so the account changes by s times that profit. The
+trades are taken one after the other in their order. That hides a fall inside a trade, so one line
+gives the worst fall of the run day by day. This describes sizes and picks none, so a look adds no
+try. It reads closed trades only and gives no signal, so it cannot look ahead.
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ from alpha_terminal.engine.recorded import (
     record_look,
     sizes_used,
     warnings_of,
+    with_interest,
 )
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.reports.words import market_parts
@@ -128,7 +129,7 @@ def _load(run: int) -> tuple[dict, dict]:
         raise RecordedError(f"Run {run} keeps no trades. Use the number of a backtest.")
     if "error" in (row.get("labels") or []):
         raise RecordedError(f"Run {run} ended with an error, so it has no trades to read.")
-    return row, load_result(row.get("result_sha256") or "")
+    return row, with_interest(row, load_result(row.get("result_sha256") or ""))
 
 
 def _head(row: Mapping) -> list[str]:

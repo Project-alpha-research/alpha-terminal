@@ -28,7 +28,13 @@ def still_open(trades: Sequence[Mapping]) -> Iterator[list[Mapping]]:
 
 
 def _money_in(trade: Mapping) -> float | None:
-    """The money in a trade; None when its profit is exactly 0, for then the result cannot tell."""
+    """The money in a trade: its stored size at its entry price.
+
+    An older result stores no size. There it comes from the profit, and is None when that is
+    exactly 0, for then the result cannot tell.
+    """
+    if trade.get("qty") is not None and trade.get("entry_price") is not None:
+        return trade["qty"] * trade["entry_price"]
     return trade["pnl"] * 100 / trade["pnl_pct"] if trade["pnl"] and trade["pnl_pct"] else None
 
 
@@ -48,8 +54,8 @@ def held_trades(result: Mapping, side_rate: float) -> tuple[list[dict], int]:
 
     While one trade uses the whole account, the engine books a second one with nothing, or with the
     billionth of a cent that rounding leaves. Counted as a trade it would move the mean, its range
-    and the size that the run used. A trade that broke even also has a profit of 0, so a profit of
-    0 is left out only where the account was fully in use.
+    and the size that the run used. In an older result, without sizes, a trade that broke even also
+    has a profit of 0, so a profit of 0 is left out only where the account was fully in use.
     """
     closed = [trade for trade in result["trades"] if trade["pnl_pct"] is not None]
     closed.sort(key=lambda trade: (trade["entry_ts"], trade["exit_ts"]))
