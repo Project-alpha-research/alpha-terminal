@@ -1,0 +1,34 @@
+id = "forecast-ladder"
+name = "Trend forecast averaged over six speeds"
+tier = "checked"
+year_published = 2015
+market = "multi"
+idea = "Average six trend forecasts, from 2 against 8 bars to 64 against 256, and hold more the stronger the average is."
+mechanism_claimed = "Nobody knows which speed will work next, so all count the same."
+data_needed = ["daily prices"]
+direction = "long-short"
+holding_clock = "weeks to months"
+decay_evidence = "Practitioner book. Test after costs: that is what this entry is for."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Carver"
+year = 2015
+title = "Systematic Trading"
+venue = "Harriman House"
+url = "https://www.systematicmoney.org/systematic-trading"
+
+[run]
+family = "trend"
+rule = "Hold the mean of the forecasts 2/8, 4/16, 8/32, 16/64, 32/128 and 64/256 divided by 10 as a share of the account, from 0 to 1, in steps of a tenth."
+differs = "Our version, not the author's exact system. The forecast is the one of Home's trend table: the gap between two exponential averages (span n and 4n) over the price's usual daily move, scaled so that its usual size is 10, and cut at 20. The author goes short too and sizes by risk. Six speeds of one price are not six independent signals."
+run_with = "sweep"
+data_held = "yes"
+data_note = "Prices leave dividends and the interest on idle cash out, unless the test runs on the long files. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large and random dates cannot be worked out."
+markets = ["SPY", "QQQ", "GLD", "TLT"]
+code = '''
+from alpha_terminal.home.trend import combined_forecast
+from alpha_terminal.ideas.steps import step_trades
+trades = step_trades(df, combined_forecast(df["close"]) / 10)
+'''

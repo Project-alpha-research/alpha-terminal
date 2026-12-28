@@ -7,6 +7,7 @@ it is always on what known effects leave.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 
 import numpy as np
@@ -16,6 +17,7 @@ from alpha_terminal.hunt.correct import chance, corrected
 from alpha_terminal.hunt.makers import TOSS
 from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
 from alpha_terminal.hunt.signals import NONE
+from alpha_terminal.hunt.store import DONE, SEARCHING, STOPPED, WAITING
 from alpha_terminal.text import fit
 
 SIZES = (0.5, 0.8, 1.2)
@@ -78,7 +80,7 @@ def funnel(ideas: pd.DataFrame, hunts: Sequence[Mapping]) -> dict[str, int]:
     real = ideas[ideas["maker"] != TOSS]
     return {
         "ideas made": len(real),
-        "searched": int((real["state"] != "waiting").sum()),
+        "searched": int((real["state"] != WAITING).sum()),
         "groups of look-alikes": sum(int(hunt["alike"] or 0) for hunt in hunts),
         "second looks": int(real["look_p"].notna().sum()),
         "followed": int((real["state"] == "followed").sum()),
@@ -111,6 +113,34 @@ def can_find(groups: int, looks: int, years: tuple[float, float], halves: bool) 
     ]
 
 
+def hunt_line(hunt: dict, ideas: pd.DataFrame) -> str:
+    mine = ideas[(ideas["hunt"] == hunt["hunt"])]
+    done = int((mine["state"] != WAITING).sum())
+    words = {
+        SEARCHING: "It goes on by itself." if not hunt["night"] else "It works from 22:00.",
+        STOPPED: "It was stopped; start it again and it goes on.",
+        DONE: "It is at its end.",
+    }[hunt["state"]]
+    note = f" Last step: {hunt['note']}" if hunt["note"] and hunt["state"] != DONE else ""
+    if hunt["note"] and "Not recorded" in hunt["note"] and not note:
+        note = f" {hunt['note']}"
+    return (
+        f"Hunt {hunt['hunt']} on {hunt['ground']}: {done} of {len(mine)} ideas searched, coin "
+        f"tosses included. {words}{note}"
+    )
+
+
+def newest_can_find(hunts: Sequence[dict]) -> list[str]:
+    """For the newest hunt that gave out its second looks."""
+    for hunt in reversed(hunts):
+        if hunt["chosen"] is not None and hunt["facts"]:
+            facts = json.loads(hunt["facts"])
+            years = facts["search_years"], facts["look_years"]
+            looks = len(json.loads(hunt["chosen"]))
+            return can_find(hunt["alike"], looks, years, bool(hunt["split_markets"]))
+    return []
+
+
 def compared(idea: Mapping) -> str:
     if idea["against"] == "average":
         return "beside holding the whole group all the time"
@@ -130,7 +160,7 @@ def standing(idea: Mapping, ideas: int) -> str:
     place = f"Place {int(idea['place'])} of {ideas}."
     if pd.notna(idea["error"]) and idea["error"]:
         return f"{place} Its code raised an error, so there is no number: {idea['error']}"
-    if idea["state"] == "waiting":
+    if idea["state"] == WAITING:
         return f"{place} It is not searched yet."
     if pd.notna(idea["look_p"]):
         low, high = idea["look_from"], idea["look_to"]
@@ -161,11 +191,20 @@ def standing(idea: Mapping, ideas: int) -> str:
     return f"{place} No second look yet: the looks went to groups higher up."
 
 
-def whole(lines: Sequence[str], items: Sequence[str] = ()) -> str:
-    """The lines that say something, the items that fit, and the end of every text."""
+def next_words(idea: Mapping) -> str:
+    """What the owner can say next about this idea."""
+    if idea["state"] == WAITING or idea["error"]:
+        return f"Tell me about idea {idea['number']} of the edge hunt."
+    if pd.isna(idea["look_p"]):
+        return f"Give idea {idea['number']} of the edge hunt a second look."
+    return f"Tell me about idea {idea['number']} of the edge hunt."
+
+
+def whole(lines: Sequence[str], items: Sequence[str] = (), *last: str) -> str:
+    """The lines that say something, the items that fit, and the end of every text, then `last`."""
     return fit(
         [line for line in lines if line],
         items,
-        [FOOT],
+        [FOOT, *last],
         left_out=lambda count: f"{count} more did not fit in this text." if count else "",
     )
