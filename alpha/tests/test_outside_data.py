@@ -45,6 +45,36 @@ def test_the_names_are_read_from_the_code() -> None:
     assert outside.series_in("trades = []") == []
     for asked in ('["funding"], "BTC/USD"', 'names=["funding"], symbol="BTC/USD"'):
         assert outside.series_in(f"known(df, {asked})") == [("funding", "BTC/USD")]
+    for call in (
+        'known_on(df, "VIXCLS")',
+        'known_on(df, names="VIXCLS")',
+        'context.known_on(df, "VIXCLS")',
+        'alpha_terminal.context.known_on(df, ["VIXCLS"])',
+    ):
+        assert outside.series_in(call) == [("VIXCLS", None)], call
+
+
+@pytest.mark.parametrize(
+    ("call", "read"),
+    [
+        ("known_on(df, NAMES)", 0),
+        ("context.known_on(df, names=NAMES)", 0),
+        ("known_on(df, **MORE)", 0),
+        ('known_on(df, ["VIXCLS", OTHER])', 1),
+    ],
+)
+def test_a_name_that_cannot_be_read_is_said_once(fear: None, call: str, read: int) -> None:
+    """Without the sentence, bars after the end of that file would look like "no signal"."""
+    df = bars("2019-12-02", "2020-02-28")
+    one = outside.sentences(call, [(df, {"symbol": "AAA"})])
+    assert len(one) == read + 1
+    assert one[-1] == outside.UNREAD
+    two = outside.sentences(call, [(df, {"symbol": name}) for name in ("AAA", "BBB")])
+    assert two.count(outside.UNREAD) == 1
+    row = {"symbol": "AAA", "bars_from": 0, "bars_to": 1}
+    group = outside.in_group(call, {"per_market": [row]}, lambda _: df)
+    assert len(group) == read + 1
+    assert group[-1] == outside.UNREAD
 
 
 def test_every_record_that_reads_outside_data_names_a_known_series() -> None:

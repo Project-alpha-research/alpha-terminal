@@ -85,6 +85,19 @@ def write_vix(tmp_path: Path, changes: dict[str, float] | None = None) -> None:
     path.with_suffix(".json").write_text(json.dumps({"sha256": digest}))
 
 
+def make_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, record_id: str, old: str, new: str
+) -> None:
+    """An idea "made-up" on the shelf: a published one with one part of its code changed."""
+    text = (library.PUBLISHED_DIR / f"{record_id}.toml").read_text(encoding="utf-8")
+    assert old in text
+    text = text.replace(f'id = "{record_id}"', 'id = "made-up"').replace(old, new)
+    folder = tmp_path / "published"
+    folder.mkdir()
+    (folder / "made-up.toml").write_text(text, encoding="utf-8")
+    monkeypatch.setattr(library, "PUBLISHED_DIR", folder)
+
+
 def test_spikes_are_counted_with_their_years(terminal: None, tmp_path: Path) -> None:
     write_vix(tmp_path)
     text = run_idea("path-after-a-fear-spike", symbol="SPY")
@@ -104,6 +117,18 @@ def test_the_result_says_where_the_outside_file_ends(terminal: None, tmp_path: P
     assert line.endswith(
         "The newest number is of 2022-11-18; 4 later bars repeat it and the last 23 bars have none."
     )
+
+
+@pytest.mark.parametrize("name", ["VIXCLS", "VIX"])
+def test_a_name_in_plain_text_also_says_where_the_file_ends(
+    terminal: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    write_vix(tmp_path)
+    old, new = 'known_on(df, ["VIXCLS"])["VIXCLS"]', f'known_on(df, "{name}")["{name}"]'
+    make_up(tmp_path, monkeypatch, "path-after-a-fear-spike", old, new)
+    text = run_idea("made-up", symbol="SPY")
+    assert "4 separate episodes, " in text
+    assert text.count(f"{name}: VIX; on 985 of 1008 bars, 2019-01-02 to 2022-11-28.") == 1
 
 
 def test_a_later_value_changes_no_earlier_match(terminal: None, tmp_path: Path) -> None:
@@ -152,15 +177,8 @@ def test_an_idea_that_reads_no_outside_data_names_none(terminal: None) -> None:
 def test_without_the_file_a_script_passes_its_sentence_on(
     terminal: None, state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    record = find_record("defensive-sectors-in-recession")
-    text = (library.PUBLISHED_DIR / f"{record.id}.toml").read_text(encoding="utf-8")
-    text = text.replace(f'id = "{record.id}"', 'id = "made-up"').replace(
-        'known(df, ["recession"])["recession"] == 1', 'known(df, ["VIXCLS"])["VIXCLS"] > 1'
-    )
-    folder = tmp_path / "published"
-    folder.mkdir()
-    (folder / "made-up.toml").write_text(text, encoding="utf-8")
-    monkeypatch.setattr(library, "PUBLISHED_DIR", folder)
+    old, new = 'known(df, ["recession"])["recession"] == 1', 'known(df, ["VIXCLS"])["VIXCLS"] > 1'
+    make_up(tmp_path, monkeypatch, "defensive-sectors-in-recession", old, new)
     said = run_idea("made-up", symbol="XLP")
     assert "VIXCLS" in said
     assert "Traceback" not in said
