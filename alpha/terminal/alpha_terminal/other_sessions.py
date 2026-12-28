@@ -49,9 +49,8 @@ def _question(prompt: str, module: str) -> str:
     """
     sentences = re.split(r"(?<=[.?!])\s", prompt)
     found = next((s for s in sentences if s.endswith("?")), sentences[0])
-    # The line ends with the import, so a call named in the sentence would stand there twice. Words
-    # after it go too, help() says them; a fixed argument in brackets is nowhere else, so it stays.
-    found = re.sub(r": (?:use|print) .* from alpha_terminal[\w.]*[^()\[\]]*$", ".", found)
+    # The line ends with the import, so a call named in the sentence would stand there twice.
+    found = re.sub(r": (?:use|print) .* from alpha_terminal[\w.]*$", ".", found)
     # Where the sentence goes on with how to call it, only the module goes: the page has a limit.
     return re.sub(rf" from {re.escape(module)}(?!\.?\w)", "", found)
 
