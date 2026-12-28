@@ -1,8 +1,8 @@
-"""Finding an idea and running it by name, and the code of every record that has some.
+"""Finding an idea and running it by name, and the code of the first records that got some.
 
 The tools underneath are the real ones: only the terminal (a fake client), the bars panel and the
-pacer's sleep are replaced. The parametrised cases read the library itself, so a record that gets
-code later is tested without a new test.
+pacer's sleep are replaced. That every record with code answers and reads no later bar is tested in
+`test_library_entries.py`.
 """
 
 from __future__ import annotations
@@ -32,7 +32,6 @@ from alpha_terminal.terminal_api import TerminalApi
 
 FIELDS = ("open", "high", "low", "close", "volume")
 BARS = 600
-CUTS = (260, 330, 400, 470, 540, 595)
 WITH_CODE = [r for r in load_records("all") if r.run is not None]
 PRICE_ONLY = [
     "52-week-high",
@@ -47,11 +46,6 @@ PRICE_ONLY = [
     "tactical-trend-10-month",
     "time-series-momentum",
     "turn-of-the-month",
-]
-CODE_AND_VERSION = [
-    pytest.param(r, version, id=r.id if version is None else f"{r.id}-{version}")
-    for r in WITH_CODE
-    for version in (r.run.versions or [None])
 ]
 LAST_LINE = "'Not tested' means not run with run_idea. A test written by hand is not seen here."
 
@@ -121,59 +115,11 @@ def script_trades(record: Record, frame: pd.DataFrame, **params: object) -> list
     return namespace_of(record, df=frame, params=params, data={})["trades"]
 
 
-def answers(record: Record, data: object, version: object = None) -> np.ndarray | list[dict]:
+def answers(record: Record, data: object) -> np.ndarray | list[dict]:
     if record.run.run_with == "sweep":
         return script_trades(record, data)
     name = "rule" if record.run.run_with == "setup_lab" else "factor"
-    more = {} if version is None else {"version": version}
-    return np.asarray(namespace_of(record, pd=pd, np=np)[name](data, **more))
-
-
-def with_later_bars(data: object, cut: int, how: str) -> object:
-    """The bars (or the panel) with every bar from `cut` on removed, or changed out of line."""
-    frames = (
-        {None: data} if isinstance(data, pd.DataFrame) else {n: getattr(data, n) for n in FIELDS}
-    )
-    made = {}
-    for name, frame in frames.items():
-        if how == "removed":
-            made[name] = frame.iloc[:cut].copy()
-            continue
-        made[name] = frame.copy()
-        columns = [c for c in frame.columns if c != "ts"]
-        steps = np.random.default_rng(cut).uniform(0.2, 5, (len(frame) - cut, len(columns)))
-        made[name].loc[frame.index[cut:], columns] = frame[columns].iloc[cut:].to_numpy() * steps
-    return made[None] if isinstance(data, pd.DataFrame) else SimpleNamespace(**made)
-
-
-@pytest.mark.parametrize(("record", "version"), CODE_AND_VERSION)
-def test_every_record_with_code_runs_and_never_reads_a_later_bar(
-    record: Record, version: object
-) -> None:
-    way = record.run.run_with
-    data = panel() if way == "panel_test" else bars(3)
-    whole = answers(record, data, version)
-    if way == "sweep":
-        assert whole
-        assert all(0 <= t["entry_i"] < t["exit_i"] < BARS for t in whole)
-        assert any(t["exit_i"] < CUTS[0] for t in whole)
-    elif way == "setup_lab":
-        assert whole.shape == (BARS,)
-        assert whole.dtype == bool
-        assert 0 < whole[: CUTS[0]].sum() < CUTS[0]
-    else:
-        assert whole.shape == data.close.shape
-        assert np.isfinite(whole[: CUTS[0]]).any()
-        assert np.isfinite(whole[-1]).all()
-    for cut in CUTS:
-        for how in ("changed", "removed"):
-            again = answers(record, with_later_bars(data, cut, how), version)
-            if way == "sweep":
-                # Cut bars end at cut - 1, where a script closes what is still open.
-                before = [t for t in whole if t["exit_i"] < cut - 1]
-                assert [t for t in again if t["exit_i"] < cut - 1] == before
-            else:
-                np.testing.assert_array_equal(again[:cut], whole[:cut])
+    return np.asarray(namespace_of(record, pd=pd, np=np)[name](data))
 
 
 def test_the_library_has_code_for_each_way_to_run() -> None:
