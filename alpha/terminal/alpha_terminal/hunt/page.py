@@ -48,6 +48,10 @@ HOW_READ = (
     "corrected number reads only the part of the second look that four known effects do not "
     "explain, so a high sum can stand beside a high number."
 )
+FLATTERS = (
+    "Little money traded: this effect has been gone since about 2005, so a high number shows how "
+    "much today's list flatters."
+)
 LIMITS = (
     "Small edges: most of them are too small to be seen in the years we have.",
     f"Known years: {summary.KNOWN_YEARS[0].lower()}{summary.KNOWN_YEARS[1:]}",
@@ -186,10 +190,11 @@ def _checks(hunts: Sequence[dict], ideas: pd.DataFrame) -> list[str]:
         effects = json.loads(hunt["facts"] or "{}").get("effects")
         if effects:
             said = "; ".join(f"{name} {summary.percent(v)}" for name, v in effects.items())
+            # Coins had no market in 2005, and their list holds those that left.
+            flatters = "" if GROUNDS[hunt["ground"]].coins else f" {FLATTERS}"
             lines.append(
                 f"Known effects on the days of the second look ({hunt['ground']}, a year before "
-                f"costs, beside the group): {said}. Little money traded: this effect has been gone "
-                "since about 2005, so a high number shows how much today's list flatters."
+                f"costs, beside the group): {said}.{flatters}"
             )
             break
     return [*lines, *_long_check()]

@@ -1,6 +1,10 @@
-"""The 12 signals of the edge hunt: what each one measures, why it may work, who leaves it.
+"""The signals of the edge hunt: what each one measures, why it may work, who leaves it.
 
-Each is a ratio of prices, or money traded, never a price level: our prices know later splits, so a
+12 signals are made on every ground. Four more, of the family "coin trades", are made only where the
+files say who traded: the share of impatient buying over 5 and over 20 days, the size of a trade and
+the number of trades, the last two against their own 60-day mean.
+
+Each is a ratio, or money traded, never a price level: our prices know later splits, so a
 level would tell a test about days to come. A signal is read as a ranking ("rank": the markets with
 the highest or the lowest value) and as a moment ("when": the first day a market stands in the top
 or the lowest tenth of its own past year). A value at day t uses bars up to the close of t only.

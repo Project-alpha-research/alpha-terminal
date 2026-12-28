@@ -97,6 +97,8 @@ def test_120_coins_without_skill(data: Path) -> None:
     assert {row["market"] for row in read_rows()} == {"PANEL:crypto-wide|1d"}
     html = page.page_html(Store())
     assert f"Coins: {about}" in html and "survivors only" not in html
+    assert "Known effects on the days of the second look (coins" in html
+    assert "list flatters" not in html and "2005" not in html
 
 
 def test_a_planted_rise_after_impatient_buying(data: Path) -> None:
@@ -364,15 +366,17 @@ def test_a_number_on_its_own_median_turns_no_switch_on(data: Path) -> None:
 
 def test_a_corrected_number_counts_from_the_day_of_its_correction(data: Path) -> None:
     index = pd.bdate_range("2021-01-04", periods=400)
-    values = pd.Series(np.arange(400) % 10 / 10, index=index)
-    store_fred(data, "NFCI", values)
+    weekly = pd.Series(np.arange(80) % 10 / 10, index=index[1::5])  # each Tuesday
+    store_fred(data, "NFCI", weekly)
     before = outside._joined(outside.INPUTS["conditions"], index)[0]
-    day, corrected = 300, 303
-    whole = pd.concat([values, pd.Series([99.0], index=[index[day]])])
-    store_fred(data, "NFCI", whole, known=[*index, index[corrected]])
+    tuesday, thursday, next_tuesday = 301, 303, 306
+    whole = pd.concat([weekly, pd.Series([99.0], index=[index[tuesday]])])
+    store_fred(data, "NFCI", whole, known=[*weekly.index, index[thursday]])
     after = outside._joined(outside.INPUTS["conditions"], index)[0]
-    pd.testing.assert_series_equal(after.iloc[:corrected], before.iloc[:corrected])
-    assert (after == 99.0).sum() <= 1  # and only until the number of a later day is there
+    expected = before.copy()
+    expected.iloc[thursday:next_tuesday] = 99.0  # until the number of the next week is there
+    assert before.iloc[thursday - 1] == weekly[index[tuesday]]
+    pd.testing.assert_series_equal(after, expected)
 
 
 def test_the_end_of_the_month_by_hand(data: Path) -> None:
