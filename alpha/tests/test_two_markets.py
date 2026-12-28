@@ -26,7 +26,10 @@ BARS = 1500
 END = "2026-12-07"
 DAYS = pd.bdate_range(end=END, periods=BARS)
 CHANCE = "This cannot be told apart from chance."
-STOCK_FIRST = "The stock's bar ends hours before the coin's."
+STOCK_FIRST = (
+    "The coin trades to the end of the UTC day; the stock's last trade can come hours earlier."
+)
+OLD_STOCK_FIRST = "The stock's bar ends hours before the coin's."
 
 
 def frame(moves: np.ndarray, days: pd.DatetimeIndex = DAYS) -> pd.DataFrame:
@@ -88,7 +91,7 @@ def test_the_text_says_what_was_read_and_that_it_is_no_trade() -> None:
     assert "A falling day is one on which SPY stood 10% or more under its high" in text
     assert "This describes the past. It is not a trade; no cost is in it." in text
     assert "UTC" in text and "ividends" in text and "survivors only" in text
-    assert STOCK_FIRST not in text
+    assert STOCK_FIRST not in text and OLD_STOCK_FIRST not in text
     assert len(text) < 2500
     assert not set(FORBIDDEN_WORDS) & set(text.lower().replace(".", " ").split())
 
@@ -146,7 +149,7 @@ def test_a_coin_beside_a_stock_has_the_days_of_the_stock() -> None:
     for asked in (("COIN/USD", "STOCK"), ("STOCK", "COIN/USD")):
         result = two_markets(*asked)
         assert result.data["bar_count"] == BARS
-        assert STOCK_FIRST in str(result)
+        assert STOCK_FIRST in str(result) and OLD_STOCK_FIRST not in str(result)
 
 
 def test_without_spy_the_calm_and_falling_days_are_left_out_by_name() -> None:
