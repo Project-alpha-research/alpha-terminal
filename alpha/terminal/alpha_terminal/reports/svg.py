@@ -26,7 +26,7 @@ WIDTH, HEIGHT, FONT = 720, 280, 12  # a line picture
 DARK, FAINT = "#111827", "#d1d5db"
 BLUE, GREY, RED = "#2563eb", "#6b7280", "#b91c1c"
 YEAR_ROOM = 44  # the width one year mark needs
-NOTE_CHARS, NOTE_LINE, NOTE_GAP = 34, 15, 9
+NOTE_CHARS, NOTE_LINE, NOTE_GAP, NOTE_FOOT = 34, 15, 9, 4
 
 
 def one_line(text: str) -> str:
@@ -190,18 +190,21 @@ def draw_notes(notes: Sequence[Note], x: float) -> list[str]:
     """The notes under each other from `x` on, each with a thin pointer to its point.
 
     They stand beside the picture and in the order of their points from the top, so that no text
-    hides a line and few pointers cross.
+    hides a line and few pointers cross. Notes that would run out of the picture stand closer.
     """
     drawn, y = [], 40.0
-    for note in sorted(notes, key=lambda n: HEIGHT if n.at is None else n.at[1]):
-        lines = textwrap.wrap(note.text, NOTE_CHARS)
-        body = [svg_text(x, y + NOTE_LINE * i, words) for i, words in enumerate(lines)]
+    ordered = sorted(notes, key=lambda n: HEIGHT if n.at is None else n.at[1])
+    wrapped = [textwrap.wrap(note.text, NOTE_CHARS) for note in ordered]
+    room = HEIGHT - NOTE_FOOT - y - NOTE_LINE * (sum(map(len, wrapped)) - 1)
+    gap = min(NOTE_GAP, room / max(len(ordered) - 1, 1))
+    for note, lines in zip(ordered, wrapped, strict=True):
+        body = [svg_text(x, round(y + NOTE_LINE * i, 1), words) for i, words in enumerate(lines)]
         if note.at is not None:
             to_x, to_y = note.at
             body.append(
-                f'<path d="M{x - 4} {y - 4}L{to_x:.1f} {to_y:.1f}" stroke="{DARK}" '
+                f'<path d="M{x - 4} {round(y - 4, 1)}L{to_x:.1f} {to_y:.1f}" stroke="{DARK}" '
                 f'stroke-width="0.6"/><circle cx="{to_x:.1f}" cy="{to_y:.1f}" r="2.5"/>'
             )
         drawn.append(f'<g class="note">{"".join(body)}</g>')
-        y += NOTE_LINE * len(lines) + NOTE_GAP
+        y += NOTE_LINE * len(lines) + gap
     return drawn

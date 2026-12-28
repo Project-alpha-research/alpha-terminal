@@ -21,6 +21,7 @@ from alpha_terminal.files import write_whole
 from alpha_terminal.hunt import formulas, leaders, outside, summary
 from alpha_terminal.hunt.grounds import SURVIVORS
 from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground
+from alpha_terminal.hunt.paper import followed_keys
 from alpha_terminal.hunt.reading import MIN_MARKETS
 from alpha_terminal.hunt.signals import COIN_FAMILY, NEEDS
 from alpha_terminal.hunt.store import SEARCHING, WAITING, Store, StoreError, hunt_folder
@@ -56,7 +57,8 @@ MEANING = (
 HOW_READ = (
     "The search and the second look say what an idea earned beside its own group of markets. The "
     "corrected number reads only the part of the second look that four known effects do not "
-    "explain, so a high sum can stand beside a high number."
+    "explain, so a high sum can stand beside a high number. An idea that you follow counts as "
+    "known for the looks that come after it."
 )
 FLATTERS = (
     "Little money traded: this effect has been gone since about 2005, so a high number shows how "
@@ -89,12 +91,24 @@ def write_page(store: Store) -> str:
     return ""
 
 
+def refresh_page() -> str:
+    """The page once more after a follow has ended, when there is a page; what `write_page` says."""
+    if not (hunt_folder() / PAGE).exists():
+        return ""
+    try:
+        return write_page(Store())
+    except StoreError as error:
+        return f"The page of the hunt could not be written: {error}"
+
+
 def page_html(store: Store) -> str:
     ideas, hunts = store.ideas(), store.hunts()
     listed = summary.ranked(ideas)
+    followed, trouble = followed_keys()
+    so_far = _numbers(summary.funnel(ideas, hunts, followed))
     parts = [
         _part("Where the hunt stands", _lines(_standing(hunts, ideas))),
-        _part("So far", _numbers(summary.funnel(ideas, hunts))),
+        _part("So far", so_far + _lines([trouble] if trouble else [])),
         _part("What a hunt of this size can find", _lines(_can_find(hunts))),
         _part("All ideas", _ideas(listed)),
         _part("The machine checks itself", _lines(_checks(hunts, ideas)), "checks"),
@@ -194,7 +208,7 @@ def _row(idea: Mapping, ideas: int) -> list[object]:
     return [
         idea["number"],
         f"{idea['name']} ({idea['ground']})",
-        f"{idea['why']} {summary.nobody_takes(idea)}",
+        f"{idea['why']} {summary.nobody_takes(idea)} {idea['flag']}".strip(),
         _search(idea),
         _second(idea),
         corrected,

@@ -77,7 +77,7 @@ alphaRows(ui, rows, {
   ]),
 }, "No research runs yet. Run a backtest in the IDE, or ask the assistant to test an idea.");
 ui.text(
-  "Readings, not verdicts. Trial counts are a lower bound: earlier ALPHA tests are not counted yet. " +
-    "Deflated = the chance the Sharpe beats the best of that many no-skill tries.",
+  "Readings, not verdicts. Trial counts are a lower bound: only the tests recorded in this terminal " +
+    "are counted. Deflated = the chance the Sharpe beats the best of that many no-skill tries.",
   { dim: true, small: true },
 );

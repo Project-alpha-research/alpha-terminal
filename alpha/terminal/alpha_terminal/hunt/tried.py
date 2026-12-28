@@ -16,7 +16,7 @@ from scipy.stats import t as student
 
 from alpha_terminal.hunt import correct, formulas, leaders, shapes
 from alpha_terminal.hunt.makers import TOSS, toss_table
-from alpha_terminal.hunt.published import PUBLISHED, library_table
+from alpha_terminal.hunt.published import WITH_CODE, library_table
 from alpha_terminal.hunt.reading import Reading, days_a_year, match_money, rank_money, read
 from alpha_terminal.hunt.signals import KNOWN, Scores
 from alpha_terminal.hunt.store import Idea
@@ -37,7 +37,7 @@ def table_of(idea: Idea, scores: Scores) -> pd.DataFrame:
     """What the idea says of each market and day: a value, or True on the day of a match."""
     if idea.maker == TOSS:
         return toss_table(idea, scores.panel.close)
-    if idea.maker == PUBLISHED:
+    if idea.maker in WITH_CODE:
         return library_table(idea, scores.panel)
     if idea.maker in _TABLES:
         return _TABLES[idea.maker](idea, scores)

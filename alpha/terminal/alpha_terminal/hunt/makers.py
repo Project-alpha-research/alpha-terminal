@@ -21,7 +21,7 @@ from alpha_terminal.hunt import formulas, leaders, outside, shapes
 from alpha_terminal.hunt.grounds import GROUNDS as GROUNDS  # read from here by callers
 from alpha_terminal.hunt.grounds import Ground
 from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
-from alpha_terminal.hunt.published import PUBLISHED, library_ideas
+from alpha_terminal.hunt.published import PUBLISHED, WRITTEN_FAMILY, library_ideas
 from alpha_terminal.hunt.reading import HOLDS
 from alpha_terminal.hunt.signals import (
     COIN_FAMILY,
@@ -49,6 +49,7 @@ FAMILIES = (
     COIN_FAMILY,
     *outside.FAMILIES,
     PUBLISHED_FAMILY,
+    WRITTEN_FAMILY,
     *formulas.FAMILIES,
     shapes.FAMILY,
     leaders.FAMILY,

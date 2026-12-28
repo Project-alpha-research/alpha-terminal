@@ -1,0 +1,5 @@
+group = "Follow it"
+name = "Follow an idea of the hunt"
+what = "Follows an idea of the edge hunt on paper, names what it buys next, and keeps it on your private shelf."
+prompt = "Follow idea 12 of the edge hunt on paper. Use pick from alpha_terminal.hunt and quote the answer word for word."
+call = "alpha_terminal.hunt:pick"

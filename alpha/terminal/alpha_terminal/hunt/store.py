@@ -32,7 +32,8 @@ from alpha_terminal.paths import state_dir
 
 FOLDER = "hunt"
 WAITING, SEARCHED, LOOKED = "waiting", "searched", "looked at twice"
-# Of a hunt; the three above are of an idea.
+FOLLOWED = "followed"  # it was picked; the journal of the follows says if that goes on
+# Of a hunt; the four above are of an idea.
 SEARCHING, STOPPED, DONE = "searching", "stopped", "done"
 _WAIT_SECONDS = 30
 # What a hunt is made of, and what a step has done with it.
@@ -49,7 +50,8 @@ _IDEA_COLUMNS = (
     "search_group INTEGER, "
     "look_left REAL, look_t REAL, look_p REAL, look_explained REAL, look_by TEXT, "
     "look_known TEXT, look_before REAL, look_low_cost REAL, look_high_cost REAL, look_from REAL, "
-    "look_to REAL, look_trips REAL, look_days INTEGER, look_last TEXT, look_asked INTEGER"
+    "look_to REAL, look_trips REAL, look_days INTEGER, look_last TEXT, look_asked INTEGER, "
+    "flag TEXT"  # what the look-ahead check of a written idea said
 )
 
 
@@ -107,6 +109,12 @@ class Store:
             base.execute(
                 f"CREATE TABLE IF NOT EXISTS ideas (number INTEGER PRIMARY KEY, {_IDEA_COLUMNS})"
             )
+            # A store from before a column was there gets it now; its rows are empty in it.
+            for table, columns in (("hunts", _HUNT_COLUMNS), ("ideas", _IDEA_COLUMNS)):
+                held = {row["name"] for row in base.execute(f"PRAGMA table_info({table})")}
+                for column in columns.split(", "):
+                    if column.split()[0] not in held:
+                        base.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
 
     def _from_copy(self, missing: bool) -> None:
         what = "was missing" if missing else "was damaged"
@@ -211,8 +219,8 @@ class Store:
         """The ideas and their search numbers, without anything from a second look."""
         found = self.ideas()
         found = found.loc[:, [name for name in found if not name.startswith("look_")]]
-        # That a look was made is news too: only the best of the search get one.
-        return found.assign(state=found["state"].replace(LOOKED, SEARCHED))
+        # That a look was made is news too: only the best of the search get one. So is a pick.
+        return found.assign(state=found["state"].replace([LOOKED, FOLLOWED], SEARCHED))
 
     def write_search(self, rows: Sequence[Mapping[str, object]]) -> None:
         """The search numbers, or the error, of the ideas in `rows`; each row names its number."""
@@ -254,10 +262,17 @@ class Store:
         names = ", ".join(f"{name} = ?" for name in facts)
         with self._open() as base:
             done = base.execute(
-                f"UPDATE ideas SET {names}, state = ? WHERE number = ? AND look_p IS NULL",
-                (*facts.values(), LOOKED, int(number)),
+                f"UPDATE ideas SET {names}, state = CASE state WHEN ? THEN state ELSE ? END "
+                "WHERE number = ? AND look_p IS NULL",
+                (*facts.values(), FOLLOWED, LOOKED, int(number)),
             )
             return done.rowcount == 1
+
+    def set_idea(self, number: int, **facts: object) -> None:
+        """Words about an idea, such as its state; the numbers have their own calls."""
+        names = ", ".join(f"{name} = ?" for name in facts)
+        with self._open() as base:
+            base.execute(f"UPDATE ideas SET {names} WHERE number = ?", (*facts.values(), number))
 
     # --- the copy ----------------------------------------------------------------------------
 

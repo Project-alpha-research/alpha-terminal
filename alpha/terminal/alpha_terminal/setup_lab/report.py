@@ -90,15 +90,16 @@ def _head(title: str, data: dict) -> list[str]:
     return [market_line(data, title), *([data["bars_note"]] if data["bars_note"] else [])]
 
 
-def _recorded(counted: str, data: dict) -> str:
-    return (
-        f"{counted} counted as one try (run {data['run_id']})."
-        if data["run_id"]
-        else "Not recorded; not in the try count."
-    )
+def _recorded(counted: str, data: dict, again: bool) -> str:
+    if not data["run_id"]:
+        return "Not recorded; not in the try count."
+    if again:
+        return f"The same look was made before, so it adds no try (run {data['run_id']})."
+    return f"{counted} counted as one try (run {data['run_id']})."
 
 
-def render(data: dict) -> str:
+def render(data: dict, again: bool) -> str:
+    """`again` is the answer of `record`: the same look was recorded before."""
     lines = _head("Setup Lab", data)
     lines.append(
         f"{matches_line(data['match_days'], len(data['match_bars']))} "
@@ -107,7 +108,7 @@ def render(data: dict) -> str:
     for horizon, row in data["horizons"].items():
         lines += row_lines(horizon, row)
     lines += data["notes"]
-    lines.append(f"{_recorded('Each horizon', data)} {random_dates_line(data['seed'])}")
+    lines.append(f"{_recorded('Each horizon', data, again)} {random_dates_line(data['seed'])}")
     return "\n".join(lines)
 
 
@@ -146,7 +147,7 @@ def _trade_lines(row: dict, after: str) -> list[str]:
     ]
 
 
-def render_trade(data: dict) -> str:
+def render_trade(data: dict, again: bool) -> str:
     lines = _head("Setup trade", data)
     lines.append(
         f"{_exit_words(data['exits'])} "
@@ -162,7 +163,7 @@ def render_trade(data: dict) -> str:
     lines += _trade_lines(data["trades"], after)
     lines += data["notes"]
     dates = random_dates_line(data["seed"], "same market, same count, same exits")
-    lines.append(f"{_recorded('This call', data)} {dates}")
+    lines.append(f"{_recorded('This call', data, again)} {dates}")
     return "\n".join(lines)
 
 

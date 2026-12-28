@@ -25,22 +25,27 @@ from fastapi.testclient import TestClient
 
 HOLD = 'trades = [{"entry_i": 2, "exit_i": 7}]'
 SAME = "Repeat check: run 1 gave the same figures"
+LISTED = "Runs that gave other figures at their last repeat: "
 PRICES = ["open", "high", "low", "close"]
 
 
 class Served:
-    """The `lse` provider: it sends the frame a test put in it."""
+    """The `lse` provider: it sends the frame a test put in it, or the one of that market."""
 
     name = "lse"
     frame: pd.DataFrame
+
+    def __init__(self) -> None:
+        self.own: dict[str, pd.DataFrame] = {}
+        self.gone = {"GONE"}
 
     def configured(self) -> bool:
         return True
 
     def candles(self, symbol: str, timeframe: str, **_kwargs: object) -> pd.DataFrame:
-        if symbol == "GONE":
+        if symbol in self.gone:
             raise ValueError("no such market")
-        return self.frame.reset_index(drop=True)
+        return self.own.get(symbol, self.frame).reset_index(drop=True)
 
 
 @pytest.fixture
@@ -62,14 +67,30 @@ def record(frame: pd.DataFrame, script: str = HOLD, symbol: str = "AAA", **optio
     return AlphaEngine().run(script, frame, symbol, "1d", options).stats["alphaRunId"]
 
 
+def repeat_all(api: TerminalApi) -> list[str]:
+    return repeat_oldest(api, Pacer(sleep=lambda _s: None))
+
+
 def repeat(api: TerminalApi) -> str:
-    (said,) = repeat_oldest(api, Pacer(sleep=lambda _s: None))
+    """The sentence of the repeat itself; the one other sentence allowed is the list of runs."""
+    said, *more = repeat_all(api)
+    assert len(more) <= 1
+    assert all(sentence.startswith(LISTED) for sentence in more)
     return said
 
 
+def rows_of(api: TerminalApi) -> list[dict]:
+    return api.get("/api/data/alpha_repeat/rows")["rows"]
+
+
 def row_of(api: TerminalApi) -> dict:
-    (row,) = api.get("/api/data/alpha_repeat/rows")["rows"]
+    (row,) = rows_of(api)
     return row
+
+
+def corrected(frame: pd.DataFrame) -> pd.DataFrame:
+    """The same bars after the source changed one old price, the exit price of `HOLD`."""
+    return frame.assign(open=frame["open"].where(frame.index != 7, 109.0))
 
 
 def test_an_unchanged_run_gives_the_same_figures_and_adds_no_ledger_row(
@@ -265,3 +286,94 @@ def test_a_damaged_list_of_repeats_starts_again(
     record(served.frame)
     (state / "repeats.json").write_text("[")
     assert repeat(api) == SAME
+
+
+def test_a_changed_run_stays_in_sight_until_it_gives_its_stored_figures(
+    served: Served, api: TerminalApi
+) -> None:
+    record(served.frame)
+    record(served.frame, symbol="BBB")
+    served.own["AAA"] = corrected(served.frame)
+    assert repeat_all(api)[1:] == [f"{LISTED}1."]
+    first = row_of(api)
+    assert (first["run"], first["same"]) == (1, 0)
+
+    assert repeat_all(api) == ["Repeat check: run 2 gave the same figures", f"{LISTED}1."]
+    older, newest = rows_of(api)
+    assert (older["run"], older["same"], newest["run"], newest["same"]) == (1, 0, 2, 1)
+    shown = ("figure", "digits", "now", "stored", "version", "stored_version")
+    assert [older[key] for key in shown] == [first[key] for key in shown]
+    assert newest["time"] == first["time"]  # the day of today; the older row sits on a key
+
+    repeat(api)
+    assert (row_of(api)["run"], row_of(api)["same"]) == (1, 0)
+
+    del served.own["AAA"]
+    repeat(api)
+    assert repeat_all(api) == [SAME]
+    assert (row_of(api)["run"], row_of(api)["same"]) == (1, 1)
+
+
+def test_the_five_changed_runs_repeated_last_are_shown_and_the_rest_counted(
+    served: Served, api: TerminalApi
+) -> None:
+    for _ in range(7):
+        record(served.frame)
+    record(served.frame, symbol="BBB")
+    served.own["AAA"] = corrected(served.frame)
+    said = [repeat_all(api) for _ in range(8)][-1]
+    rows = rows_of(api)
+    assert [row["run"] for row in rows] == [3, 4, 5, 6, 7, 8]
+    assert [row["same"] for row in rows] == [0, 0, 0, 0, 0, 1]
+    assert {row["more"] for row in rows} == {2}
+    assert said[1:] == [f"{LISTED}1, 2, 3, 4, 5, 6, 7."]
+
+
+def test_a_repeat_that_could_not_run_changes_nothing_in_the_list(
+    served: Served, api: TerminalApi
+) -> None:
+    for _ in range(6):
+        record(served.frame)
+    served.own["AAA"] = corrected(served.frame)
+    for _ in range(6):
+        repeat(api)
+    served.gone.add("AAA")
+    said = repeat_all(api)
+    assert said[0].startswith("Repeat check: run 1 could not be repeated. ")
+    assert said[1:] == [f"{LISTED}1, 2, 3, 4, 5, 6."]
+    *older, newest = rows_of(api)
+    # Run 1 has the oldest finding, so it is still the one left out.
+    assert [row["run"] for row in older] == [2, 3, 4, 5, 6]
+    assert (newest["run"], newest["same"], newest["more"]) == (1, None, 1)
+
+
+def test_a_list_with_only_times_keeps_the_order_of_the_repeats(
+    served: Served, api: TerminalApi, state: Path
+) -> None:
+    for _ in range(3):
+        record(served.frame)
+    times = {"1": "2026-12-03T06:00:00+00:00", "2": "2026-12-01T06:00:00+00:00"}
+    times["3"] = "2026-12-02T06:00:00+00:00"
+    (state / "repeats.json").write_text(json.dumps(times))
+    said = [repeat(api) for _ in range(4)]
+    assert [sentence.split()[3] for sentence in said] == ["2", "3", "1", "2"]
+
+
+def test_a_finding_that_cannot_be_kept_is_said_and_still_shown(
+    served: Served, api: TerminalApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record(served.frame)
+    served.frame = corrected(served.frame)
+    write = repeat_module.write_whole
+
+    def full(path: Path, content: bytes) -> None:
+        if b"stored" in content:
+            raise OSError("no space left")
+        write(path, content)
+
+    monkeypatch.setattr(repeat_module, "write_whole", full)
+    said = repeat_all(api)
+    assert "run 1 gave other figures" in said[0]
+    assert said[1].startswith("Repeat check: the finding on run 1 was not kept")
+    assert "no space left" in said[1]
+    assert row_of(api)["same"] == 0

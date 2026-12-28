@@ -16,17 +16,17 @@ ROWS = (
 )
 
 
-def _show(name: str, value: float) -> str:
+def show(name: str, value: float) -> str:
     return f"{value:+.3f}" if name == "rank_corr" else f"{value * 100:+.2f}%"
 
 
 def _row(name: str, words: str, data: dict) -> str:
-    real, dealt = data["real"][name], [_show(name, v) for v in sorted(data["shuffled"][name])]
+    real, dealt = data["real"][name], [show(name, v) for v in sorted(data["shuffled"][name])]
     span = real["range"]
-    shown = "no range" if span is None else f"{_show(name, span[0])} to {_show(name, span[1])}"
+    shown = "no range" if span is None else f"{show(name, span[0])} to {show(name, span[1])}"
     return (
-        f"{words}: {_show(name, real['mean'])} ({shown}) | "
-        f"earlier {_show(name, real['earlier'])} | recent {_show(name, real['recent'])} | "
+        f"{words}: {show(name, real['mean'])} ({shown}) | "
+        f"earlier {show(name, real['earlier'])} | recent {show(name, real['recent'])} | "
         f"shuffled {dealt[0]} to {dealt[-1]}"
     )
 
@@ -63,26 +63,40 @@ def _ends(data: dict) -> str:
     )
 
 
-def _left_out(count: int) -> str:
+def left_out(count: int) -> str:
     if not count:
         return ""
     return f"{count} more note{' is' if count == 1 else 's are'} in .data['notes']."
 
 
-def render(data: dict) -> str:
-    pct, h = data["commission_pct"], data["horizon"]
+def library_line(title: str, data: dict) -> str:
+    return (
+        f"{title}: {len(data['symbols'])} markets, daily bars {day(data['bars_from'])} to "
+        f"{day(data['bars_to'])} ({data['bar_count']} days). UTC days. {UNIVERSE_NOTE}"
+    )
+
+
+def costs_line(data: dict) -> str:
+    """The days that were read, when a position begins and ends, and what it costs."""
+    pct = data["commission_pct"]
     source = "default" if data["commission_from"] == "default" else "as sent"
     costs = f"{pct:.2f}% a side ({source})" + ("" if pct > 0 else ", not after costs")
+    return (
+        f"Read on {data['read_days']} unseen days, {day(data['read_from'])} to "
+        f"{day(data['read_to'])}. Entry: next day's open; exit: the open {data['horizon']} days "
+        f"later. Costs: {costs}, on what changes hands."
+    )
+
+
+def render(data: dict) -> str:
+    h = data["horizon"]
     deals = len(data["shuffled"]["top"])
     head = [
-        f"Rank markets: {len(data['symbols'])} markets, daily bars {day(data['bars_from'])} to "
-        f"{day(data['bars_to'])} ({data['bar_count']} days). UTC days. {UNIVERSE_NOTE}",
+        library_line("Rank markets", data),
         f"Model: LightGBM on Qlib's 158 Alpha158 features. It learns which markets do better over "
         f"the {h} days after the next open. One fit a year, only on the days before that year, "
         f"with {h + 1} days left out on each side of the days that stop the fit.",
-        f"Read on {data['read_days']} unseen days, {day(data['read_from'])} to "
-        f"{day(data['read_to'])}. Entry: next day's open; exit: the open {h} days later. "
-        f"Costs: {costs}, on what changes hands.",
+        costs_line(data),
         f"Mean per {h} days (95% range of the mean) | earlier part | last third of the time | "
         f"lowest and highest of {deals} models with shuffled labels. With nothing to find, the "
         f"model still falls outside those {deals} about {2 / (deals + 1):.0%} of the time.",
@@ -92,4 +106,4 @@ def render(data: dict) -> str:
         + ".",
         _ends(data),
     ]
-    return fit(head, data["notes"], [data["recorded"]], left_out=_left_out)
+    return fit(head, data["notes"], [data["recorded"]], left_out=left_out)

@@ -18,6 +18,7 @@ import pandas as pd
 
 from alpha_terminal.hunt import outside, summary
 from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground, left_out, make_ideas
+from alpha_terminal.hunt.paper import followed_keys
 from alpha_terminal.hunt.reading import CUT, MIN_MARKETS, half
 from alpha_terminal.hunt.store import (
     DONE,
@@ -143,21 +144,43 @@ def _hunt_for(
         if h["ground"] == ground.name and h["chosen"] is not None and store.waiting(h["hunt"], 1)
     ]
     if going is None and (fresh or left):
-        going = store.new_hunt(
-            ground=ground.name,
-            families=json.dumps(families),
-            until=until,
-            cut=f"{cut:%Y-%m-%d}",
-            split_markets=int(ground.split_markets),
-            night=0,
-            made=datetime.now().isoformat(timespec="minutes"),
-            state=SEARCHING,
-        )
+        going = _new_hunt(store, ground, families, until, cut, SEARCHING)
     for old in left:
         store.hand_over(old, going)
     if fresh or left:
         return going, store.put(fresh, going)
     return (open_ones[0]["hunt"] if open_ones else None), 0
+
+
+def _new_hunt(
+    store: Store,
+    ground: Ground,
+    families: tuple[str, ...] | None,
+    until: str | None,
+    cut: pd.Timestamp,
+    state: str,
+) -> int:
+    return store.new_hunt(
+        ground=ground.name,
+        families=json.dumps(families),
+        until=until,
+        cut=f"{cut:%Y-%m-%d}",
+        split_markets=int(ground.split_markets),
+        night=0,
+        made=datetime.now().isoformat(timespec="minutes"),
+        state=state,
+    )
+
+
+def hunt_for_more(store: Store, ground: Ground, cut: pd.Timestamp) -> int:
+    """The hunt that one more idea goes into; a new one waits until `start` lets it work.
+
+    Else each of 15 ideas added one by one would be a hunt, and its best would get a second look.
+    """
+    for hunt in store.hunts():
+        if hunt["ground"] == ground.name and hunt["state"] != DONE and hunt["chosen"] is None:
+            return hunt["hunt"]
+    return _new_hunt(store, ground, None, None, cut, STOPPED)
 
 
 def _start_program() -> None:
@@ -236,11 +259,14 @@ def status() -> str:
     if not hunts:
         return f"{store.told}\n{summary.NONE_YET}".strip()
     top = [store.told, *(summary.hunt_line(hunt, ideas) for hunt in hunts[-3:])]
-    steps = [f"{count} {name}" for name, count in summary.funnel(ideas, hunts).items()]
+    followed, trouble = followed_keys()
+    numbers = summary.funnel(ideas, hunts, followed)
+    steps = [f"{count} {name}" for name, count in numbers.items()]
     lines = [
         *top,
         f"All hunts: {', '.join(steps)}.",
         summary.compared_words(hunts[-1], ideas),
+        trouble,
         *summary.newest_can_find(hunts),
         summary.tosses(ideas),
     ]

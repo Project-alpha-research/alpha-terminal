@@ -104,6 +104,30 @@ def put_in_place(monkeypatch, folder, panel, whole: bool = False, keep=()) -> No
         monkeypatch.delitem(makers.MAKERS, more, raising=False)
 
 
+class Library:
+    """A bars library that shows one more day at a time. `folder` is that of `put_in_place`."""
+
+    def __init__(self, monkeypatch, folder, panel, hidden: int) -> None:
+        from alpha_terminal.hunt import makers
+
+        put_in_place(monkeypatch, folder, panel)
+        self.panel, self.hidden = panel, hidden
+        monkeypatch.setattr(makers.Ground, "load", lambda ground: self.shown())
+        monkeypatch.setattr(makers, "TOSSES", 0)
+
+    def shown(self):
+        days = len(self.panel.close) - self.hidden
+        frames = ("open", "high", "low", "close", "volume")
+        return SimpleNamespace(**{name: getattr(self.panel, name).iloc[:days] for name in frames})
+
+    def add_days(self, count: int = 1) -> list[str]:
+        """Show more days, run the daily update, and give back what it said."""
+        from alpha_terminal.follow import update_follows
+
+        self.hidden -= count
+        return update_follows(None)
+
+
 def fear(days: int = DAYS, block: int = 50) -> pd.Series:
     """A made-up VIX, by day: `block` calm days near 12, then as many wild ones near 30."""
     index = pd.bdate_range(START, periods=days)

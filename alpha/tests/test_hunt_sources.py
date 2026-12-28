@@ -291,6 +291,33 @@ def test_a_second_look_without_the_lab_is_not_counted(
     assert len(read_rows()) == len(before) + 1
 
 
+def test_a_followed_formula_needs_the_lab_too(play, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = play(["KMID", "ROC5"])
+    put_in_place(monkeypatch, state_dir(), no_skill(seed=3, markets=60), keep=[formulas.MAKER])
+    monkeypatch.setattr(makers, "TOSSES", 0)
+    hunt.start("stocks", ["bar shape", "calm"])
+    work.step()
+    ideas = Store().ideas()
+    formula = int(ideas.loc[ideas["family"] == "bar shape", "number"].iloc[0])
+    calm = ideas[(ideas["family"] == "calm") & ideas["look_p"].isna()]
+    number, before = int(calm["number"].iloc[0]), read_rows()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(lab, "lab_python", lambda: Path("/nowhere/python"))
+        assert hunt.pick(formula).startswith("Nothing is followed. The lab is not installed")
+        said = hunt.idea(formula)
+        assert "The lab is not installed" in said and "its code raised" not in said
+    assert "is followed on paper after" in hunt.pick(formula, name="A formula")
+    # Without its table the followed idea would be a column of nothing, for ever.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(lab, "lab_python", lambda: Path("/nowhere/python"))
+        assert hunt.look(number).startswith("The lab is not installed on this computer")
+    assert read_rows() == before and pd.isna(Store().idea(number)["look_p"])
+    calls = len(asked())
+    assert "Second look (" in hunt.look(number)
+    assert f"A formula (idea {formula}, followed)" in Store().idea(number)["look_known"]
+    assert len(asked()) == calls + 1
+
+
 def test_a_ground_of_few_markets_has_no_formulas(play, monkeypatch: pytest.MonkeyPatch) -> None:
     play(["KMID"])
     put_in_place(monkeypatch, state_dir(), no_skill(days=300, markets=18), keep=[formulas.MAKER])

@@ -241,7 +241,8 @@ def test_spy_is_named_when_it_is_left_out(monkeypatch: pytest.MonkeyPatch) -> No
 
 def drawn(rows: list[dict]) -> list[str]:
     (named,) = group_ideas(rows).values()
-    return [" ".join(b["text"].split()) for b in idea_document("i", named) if b["type"] == "text"]
+    texts = [b["text"] for b in idea_document("i", named) if b["type"] == "text"]
+    return [" ".join(line.split()) for text in texts for line in text.split("\n")]
 
 
 def test_the_page_holds_the_same_lines_without_spy_and_fits_once(
