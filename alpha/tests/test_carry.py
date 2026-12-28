@@ -5,8 +5,8 @@ carry is installed and importable, so a broken lock or a missing dependency fail
 named place, and not deep inside an engine test.
 
 Four modules need `statsmodels` or `ruptures`. Our own `pyproject.toml` names these two, and `arch`,
-one by one. We do not install the extra `full` of `alpha-validation`, which holds them too: it also
-brings plotting packages that nobody approved for this environment. Every module must import.
+one by one. We do not install the extra `full` of `alpha-validation`, which holds them too: our own
+file names their exact versions. Every module must import.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from __future__ import annotations
 import importlib
 import importlib.metadata
 import pkgutil
+import re
 
 import pytest
 
@@ -46,3 +47,12 @@ def test_the_four_modules_that_need_the_stats_packages_are_all_found() -> None:
 @pytest.mark.parametrize("distribution", ["alpha-core", "alpha-validation"])
 def test_both_packages_are_installed_as_workspace_members(distribution: str) -> None:
     assert importlib.metadata.version(distribution) == "1.0.0"
+
+
+def test_the_statistics_package_offers_only_what_it_holds_and_asks_for_no_plotting() -> None:
+    missing = [name for name in alpha_validation.__all__ if not hasattr(alpha_validation, name)]
+    assert missing == []
+    needs = importlib.metadata.requires("alpha-validation") or []
+    names = {re.split(r"[^\w.-]", need, maxsplit=1)[0].lower() for need in needs}
+    assert "numpy" in names
+    assert not names & {"quantstats-lumi", "matplotlib"}
