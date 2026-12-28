@@ -1,0 +1,34 @@
+id = "volume-shock"
+name = "Unusually high volume, all stocks ranked"
+tier = "checked"
+year_published = 2001
+market = "us-equities"
+idea = "A stock that trades far more than usual for a day is said to do better over the next month."
+mechanism_claimed = "The authors say a volume jump draws attention, and more buyers follow."
+data_needed = ["daily prices for a wide stock universe", "volume"]
+direction = "long"
+holding_clock = "weeks"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - the bars library holds about 300 large US stocks for ten years."
+notes = ""
+
+[source]
+authors = "Gervais, Kaniel and Mingelgrin"
+year = 2001
+title = "The high-volume return premium"
+venue = "Journal of Finance 56(3)"
+url = "https://doi.org/10.1111/0022-1082.00349"
+
+[run]
+family = "ranking"
+rule = "The rank of today's volume within the last 50 bars of the same stock, this bar included: the largest volume of 50 bars has the highest value."
+differs = "Our version, not the authors' exact system. They hold the stocks whose volume is among the top 5 of 50 bars; ours holds the best third. The record high-volume-premium reads one market at a time."
+run_with = "panel_test"
+data_held = "yes"
+data_note = "Stocks that exist today only: names that failed are missing."
+markets = []
+horizon = 20
+code = '''
+def factor(p):
+    return p.volume.rolling(50, min_periods=45).rank(pct=True)
+'''

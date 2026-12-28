@@ -5,9 +5,11 @@ and are one file on this computer. The file does not hold the end of the paper's
 those come from the library's record of the same signal.
 
 Why it is built this way: these returns were rebuilt today from a corrected history, so they were
-known on none of the days they speak of. The answer is therefore text and a few summary figures; no
-month leaves this module, and nothing here can be joined to bars. Missing months are counted and
-never filled. The table of shares left is there to look at: no share is applied to anything.
+known on none of the days they speak of. The answer of `published` is therefore text and a few
+summary figures, without a single month. `known_factors` reads the monthly table through
+`read_newest`, only to describe a run that is finished; it is never a signal inside a test. Missing
+months are counted and never filled. The table of shares left is there to look at: no share is
+applied to anything.
 """
 
 from __future__ import annotations
@@ -57,7 +59,7 @@ SCALE = (
 # --- the file and the record -----------------------------------------------------------------
 
 
-def _read_newest() -> tuple[str, pd.DataFrame]:
+def read_newest() -> tuple[str, pd.DataFrame]:
     """The release and the table of the newest file; 2026.10 is newer than 2026.9."""
     folder = data_dir() / FOLDER
     releases = [path.stem for path in folder.glob("*.parquet")]
@@ -288,7 +290,7 @@ def published(name: str, keep: float | None = None) -> Reading:
     if keep is not None and not 0 <= keep <= 1:
         return Reading("keep is a share from 0 to 1, such as 0.6.", {})
     try:
-        release, table = _read_newest()
+        release, table = read_newest()
     except LocalDataError as error:
         return Reading(str(error), {})
     record = _find(name)

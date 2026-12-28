@@ -23,6 +23,7 @@ import pandas as pd
 from lse_terminal.backtest.contract import BacktestError, Trade, parse_run_pin
 
 from alpha_terminal.context import known_on
+from alpha_terminal.engine.accounting import Account
 from alpha_terminal.engine.benchmarks import hold
 from alpha_terminal.engine.clean import prepare
 from alpha_terminal.engine.recorded import load_run, warnings_of
@@ -172,6 +173,11 @@ def _table(rows: Mapping[str, dict], words: str) -> str:
     return table(lines)
 
 
+def _no_rate(window: pd.DataFrame) -> int:
+    """The bars on which idle cash earns nothing, because no rate was known."""
+    return int(window["cash_rate"].isna().sum()) if "cash_rate" in window else 0
+
+
 def _doubts(window: pd.DataFrame, stats: Mapping) -> list[str]:
     """What the owner must know about the run before its figures are read."""
     flagged = {
@@ -179,7 +185,7 @@ def _doubts(window: pd.DataFrame, stats: Mapping) -> list[str]:
         "fills-outside-bar": stats.get("alphaFillsOutsideBar"),
     }
     lines = warnings_of({"labels": [label for label, count in flagged.items() if count]})
-    if "cash_rate" in window and (missing := int(window["cash_rate"].isna().sum())):
+    if missing := _no_rate(window):
         lines.append(
             f"No Fed funds rate is known on {missing} of the {len(window)} bars; idle cash "
             "earns nothing there."
@@ -240,6 +246,55 @@ def _text(
     )
 
 
+def _recorded(
+    script: str | int,
+    symbol: str,
+    *,
+    params: Mapping | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    dividends: bool = True,
+    cash: bool = True,
+    commission_pct: float | None = None,
+) -> tuple[_Test, AlphaResult]:
+    """What was run, and the one run that the ledger holds."""
+    symbol = symbol.strip().upper().removesuffix("_LONG")
+    code, own_params, files = _script_of(script)
+    bars = _bars(symbol, dividends, cash)
+    income = [column for column in INCOME if column in bars]
+    options = {
+        "from": start,
+        "to": end,
+        "params": dict(own_params if params is None else params),
+        "commission_pct": commission_pct,
+        "alpha_data_source": (
+            f"{symbol}, {day(bars['ts'].iloc[0])} to {day(bars['ts'].iloc[-1])}, "
+            f"files on this computer, Yahoo Finance, {_income_words(income)}"
+        ),
+    }
+    test = _Test(_pinned_to(symbol, code), symbol, bars, options, files)
+    return test, AlphaEngine().run(test.script, bars, symbol, "1d", options, files)
+
+
+@dataclass(frozen=True)
+class LongRun:
+    """The figures of one recorded test, and holding on the same bars: a row of a table."""
+
+    result: AlphaResult
+    held: Account
+    bars_from: int  # the first bar of the window; a script may drop its first bars
+    no_rate: int  # the bars on which idle cash earns nothing, because no rate was known
+
+
+def long_run(script: str, symbol: str, *, start: str | None = None) -> LongRun:
+    """The recorded run of `long_test`, without its text and its second run on prices alone."""
+    test, result = _recorded(script, symbol, start=start)
+    window = _window(test)
+    kept = _kept(window, result)
+    held = hold(kept, result.initial_capital, result.stats["alphaCostPct"] / 100)
+    return LongRun(result, held, int(window["ts"].iloc[0]), _no_rate(kept))
+
+
 def long_test(
     script: str | int,
     symbol: str,
@@ -256,22 +311,17 @@ def long_test(
     `dividends` and `cash` switch the two incomes. `start` and `end` are days such as "2005-01-01".
     `data["rows"]` holds the figures of the table, `data["stats"]` all readings of the run.
     """
-    symbol = symbol.strip().upper().removesuffix("_LONG")
-    code, own_params, files = _script_of(script)
-    bars = _bars(symbol, dividends, cash)
-    income = [column for column in INCOME if column in bars]
-    options = {
-        "from": start,
-        "to": end,
-        "params": dict(own_params if params is None else params),
-        "commission_pct": commission_pct,
-        "alpha_data_source": (
-            f"{symbol}, {day(bars['ts'].iloc[0])} to {day(bars['ts'].iloc[-1])}, "
-            f"files on this computer, Yahoo Finance, {_income_words(income)}"
-        ),
-    }
-    test = _Test(_pinned_to(symbol, code), symbol, bars, options, files)
-    result = AlphaEngine().run(test.script, bars, symbol, "1d", options, files)
+    test, result = _recorded(
+        script,
+        symbol,
+        params=params,
+        start=start,
+        end=end,
+        dividends=dividends,
+        cash=cash,
+        commission_pct=commission_pct,
+    )
+    income = test.income
     window = _window(test)
     kind = "with" if income else "without"
     rows = {f"{who} {kind}": row for who, row in _with_rows(window, result).items()}

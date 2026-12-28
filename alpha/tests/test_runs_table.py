@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import os
 import threading
+from datetime import UTC, datetime
 from pathlib import Path
 
 import alpha_terminal.engine.runs_table as runs_table
@@ -323,3 +324,45 @@ def test_13_a_damaged_ledger_is_one_sentence_and_no_traceback(
     err = capsys.readouterr().err
     assert "is damaged at line 1" in err
     assert "Traceback" not in err
+
+
+def test_tested_ideas_gives_the_newest_runs_in_a_text_the_assistant_can_read() -> None:
+    for n in range(1, 41):
+        paid = {**NO_COSTS, "on": n != 40, "pct": 0.0 if n == 40 else 0.1}
+        row = literal(n, readings={"sharpeRatio": n / 10}, costs=paid, script_hash="88ddb99f783f")
+        append_row({k: v for k, v in row.items() if k not in ("run_index", "recorded_at")})
+    text = runs_table.tested_ideas()
+    _, *lines, last = text.splitlines()
+    assert [int(line.split(" | ")[0]) for line in lines] == list(range(40, 10, -1))
+    today = f"{datetime.now(UTC):%Y-%m-%d}"
+    assert lines[0] == (
+        f"40 | {today} | rule 88ddb99f | AAPL 1d | Backtest | Sharpe 4.00, not after costs"
+    )
+    assert lines[1].endswith("| Sharpe 3.90, 0.10% a side")
+    assert last == "10 older runs are not shown."
+    assert len(text) < 3000
+    assert runs_table.tested_ideas(newest=39).endswith(" older runs are not shown.")
+    assert runs_table.tested_ideas(newest=1).endswith("\n39 older runs are not shown.")
+
+
+def test_tested_ideas_names_what_a_run_was_and_what_is_wrong_with_it() -> None:
+    assert runs_table.tested_ideas() == (
+        "No run is recorded yet. Test an idea first, then ask again."
+    )
+    rows = [
+        literal(1, kind="setup_lab", options={"name": "Gap up " * 9}, readings={}),
+        literal(2, kind="walkforward", readings={"alphaOosSharpe": 1.2}),
+        literal(3, labels=["error"], error="broken"),
+        literal(4, readings={"sharpeRatio": 9.0}, labels=["lookahead-suspected"]),
+    ]
+    for row in rows:
+        append_row(row)
+    lines = runs_table.tested_ideas().splitlines()[:0:-1]
+    assert "| Gap up Gap up Gap..." in lines[0] and lines[0].endswith("| Setup Lab | no Sharpe")
+    assert lines[1].endswith("| Walk-forward | Sharpe 1.20, not after costs")
+    assert lines[2].endswith("| ended with an error")
+    assert lines[3].endswith("| Sharpe 9.00, not after costs, look-ahead suspected")
+    text = "x" * 500
+    for _ in range(40):
+        append_row(literal(1, options={"name": text}, market=f"{text}|1d", kind=text))
+    assert len(runs_table.tested_ideas(newest=44)) < 3000

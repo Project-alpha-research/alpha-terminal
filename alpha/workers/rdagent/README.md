@@ -17,6 +17,7 @@ print(agent.start("calm stocks that recover after a sharp fall"))  # up to 10 ru
 # or, on all coins, those that left too:
 # agent.start("coins that calm down after a crash", asset_class="crypto-wide", horizon=7)
 print(agent.status())
+print(agent.best())  # the best few, beside what luck alone gives
 print(agent.stop())
 ```
 
@@ -39,9 +40,9 @@ highest that may be paid; OpenRouter is told to use no dearer provider. Embeddin
 | `parent.py` | Ends a process when the one that started it is gone. |
 
 The other half is in `alpha/terminal/alpha_terminal/research/`: `agent.py` (start, status, stop),
-`agent_handover.py` (what a new job is told first; the owner's own notes only with `lessons=True`,
-after his yes), `agent_parts.py` (which parts of RD-Agent are used), `agent_supervisor.py`,
-`agent_judge.py`, `agent_markets.py`, `agent_report.py`, `agent_files.py`.
+`agent_best.py`, `agent_handover.py` (what a new job is told first; the owner's own notes only with
+`lessons=True`, after his yes), `agent_parts.py` (which parts of RD-Agent are used),
+`agent_supervisor.py`, `agent_judge.py`, `agent_markets.py`, `agent_report.py`, `agent_files.py`.
 
 ## Facts to keep
 

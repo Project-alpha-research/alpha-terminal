@@ -16,7 +16,7 @@ from alpha_terminal.research.agent_markets import coin_words
 from alpha_terminal.research.panel_coins import VARIANTS
 from alpha_terminal.research.panel_report import WIDE
 
-LIMIT = 2900
+LIMIT = 2830  # `agent.status` adds two sentences of its own
 
 
 def _fixed(about: list[str], tries: str) -> str:

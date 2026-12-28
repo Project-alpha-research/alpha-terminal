@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Calm or stormy days"
+what = "Tells for each daily bar if the market was calm or stormy, from earlier bars alone, so that a rule can use it."
+prompt = "Test my setup on SPY only on days that state_on from alpha_terminal.research.market_state calls calm. Ask me for the setup if you do not know it."
+call = "alpha_terminal.research.market_state:state_on"
+place = 465

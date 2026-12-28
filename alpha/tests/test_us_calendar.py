@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
+import subprocess
+import sys
+from datetime import time
+
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.intraday import hours
 from alpha_terminal.research import us_calendar as cal
 
 
@@ -35,6 +41,48 @@ def test_the_number_of_sessions_in_a_year() -> None:
 )
 def test_the_planned_days(day: str, is_open: bool) -> None:
     assert (pd.Timestamp(day) in cal.planned_sessions()) is is_open
+
+
+def _hash(days: pd.DatetimeIndex) -> str:
+    return hashlib.sha256(" ".join(days.strftime("%Y-%m-%d")).encode()).hexdigest()[:16]
+
+
+def test_no_day_up_to_2026_moves_with_a_new_version_of_the_package() -> None:
+    """The hashes come from the hand-written holiday rules that stood here before the package."""
+    planned = cal.planned_sessions()
+    planned = planned[planned < "2027"]
+    held = cal.sessions("1990-01-01", "2026-12-31")
+    every = pd.date_range("2016-01-01", "2026-12-31")
+    early = every[[hours.close_of(day.date()) == time(13) for day in every]]
+    assert (len(planned), len(held), len(early)) == (9329, 9318, 23)
+    assert _hash(planned) == "daa23a1762f522ae"
+    assert _hash(held) == "f6aa7427417cd384"
+    assert _hash(early) == "fc0a4f5ff301cb9c"
+
+
+def test_the_hours_and_the_sessions_are_the_same_days() -> None:
+    every = pd.date_range("2016-01-01", "2035-12-31")
+    told = every[[hours.is_session(day.date()) for day in every]]
+    assert told.equals(cal.sessions("2016-01-01", "2035-12-31"))
+
+
+def test_no_closure_at_short_notice_is_known_before() -> None:
+    """All that the package lists since 1990, also one that a later version adds."""
+    listed = pd.DatetimeIndex(cal._exchange().adhoc_holidays)
+    once = listed[(listed >= "1990-01-01") & (listed.day_of_week < 5)]
+    assert len(once) >= 11 and pd.Timestamp("2025-01-09") in once
+    assert once.isin(cal.planned_sessions()).all()
+    assert not once.isin(cal.sessions("1990-01-01", "2035-12-31")).any()
+    # What a rule reads on the bar before each closure: the closed day still counts as the next one.
+    for day in once.difference(pd.DatetimeIndex(["2001-09-12", "2001-09-13", "2001-09-14"])):
+        eve = cal.planned_sessions()[cal.planned_sessions() < day][[-1]]
+        assert cal.next_session(pd.DataFrame({"ts": eve.as_unit("s").asi8}))[0] == day
+
+
+def test_the_terminal_starts_without_the_package() -> None:
+    code = "import sys, alpha_terminal.launcher, alpha_terminal.intraday.hours; "
+    code += "sys.exit('exchange_calendars' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], timeout=60).returncode == 0
 
 
 def test_a_closure_at_short_notice_is_in_no_plan() -> None:
