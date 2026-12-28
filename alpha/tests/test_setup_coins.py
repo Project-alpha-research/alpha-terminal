@@ -183,10 +183,12 @@ def test_the_text_sets_the_three_side_by_side_and_says_what_the_files_hold(store
     assert len(text) < 3000
 
 
-def test_a_long_answer_on_many_coins_keeps_every_row_and_stays_short(store) -> None:
+@pytest.mark.parametrize("jump", [1.0, 2.0])
+def test_a_long_answer_on_many_coins_keeps_every_row_and_stays_short(store, jump: float) -> None:
     def walk(seed: int) -> pd.DataFrame:
         count = 1200 if seed % 2 else 1000 + seed
         close = 100 * np.exp(np.cumsum(np.random.default_rng(seed).normal(0, 0.05, count)))
+        close[500:] *= jump
         return bars(count).assign(open=np.r_[100.0, close[:-1]], close=close)
 
     store({"BTCUSDT": bars(1200), **{f"C{seed}USDT": walk(seed) for seed in range(40)}})
@@ -205,6 +207,8 @@ def test_a_long_answer_on_many_coins_keeps_every_row_and_stays_short(store) -> N
     assert "The lines by calendar year are left out" in text
     assert "So are the earlier and recent diffs of the coins that still trade" in text
     assert "Look-ahead suspected" in text
+    assert ("40 of 41 markets have a one-day move" in text) == (jump == 2.0)
+    assert ("The markets are named in .data." in text) == (jump == 2.0)
 
 
 def test_one_call_reads_the_panel_once_and_is_one_row_without_more_tries(

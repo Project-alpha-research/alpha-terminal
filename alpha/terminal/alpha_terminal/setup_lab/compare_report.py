@@ -11,6 +11,7 @@ from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.report import (
     costs_line,
     market_line,
+    matches_line,
     percent,
     random_dates_line,
     range_words,
@@ -113,6 +114,7 @@ def render_compare(data: dict) -> str:
         market_line(data),
         *data["notes"],
         *([data["bars_note"]] if data["bars_note"] else []),
+        matches_line(data["match_days"], len(data["match_bars"])),
         costs_line(data["commission_pct"], data["commission_from"]),
         *row_lines(data["horizon"], data["horizons"][data["horizon"]]),
         *_comparison_lines(data),
