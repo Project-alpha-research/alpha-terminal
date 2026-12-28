@@ -164,6 +164,38 @@ def test_the_account_stands_left_and_holding_right(monkeypatch: pytest.MonkeyPat
     )
 
 
+@pytest.mark.parametrize(
+    ("at_closes", "worth", "days_in"),
+    [
+        # In on Thursday, out on Tuesday: Saturday and Sunday count, the next weekend is cash.
+        ([0.5, 0.5, 0.5, 0.0], 100_000.0, 5),
+        # Nothing is left from Friday on, so no share is defined and none is carried forward.
+        ([0.5, np.nan, np.nan, np.nan], -20_000.0, 1),
+    ],
+)
+def test_a_stock_held_over_a_weekend_stays_in_the_market_beside_a_coin(
+    at_closes: list[float], worth: float, days_in: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    days = pd.date_range("2020-01-01", periods=20)  # a Wednesday
+    fill_library({"STOCK": 0, "COIN": 0}, days)
+    bars = bars_store._read_bars("STOCK")
+    bars_store._write_bars("STOCK", bars[bars.index.day_of_week < 5])
+
+    def lab(program: str, payload: dict, timeout: float) -> dict:
+        """Marks only the days on which the held market has a bar, as the lab program does."""
+        [trade] = payload["trades"]
+        has_bar = np.flatnonzero(np.isfinite(payload["close"][:, trade["market"]]))
+        marked = has_bar[(has_bar >= trade["entry_day"]) & (has_bar <= trade["exit_day"])]
+        equity, exposure = np.full(len(days), np.nan), np.full(len(days), np.nan)
+        equity[marked], exposure[marked] = [100_000.0, worth, worth, worth], at_closes
+        return stand_in({"equity": equity, "exposure": exposure})(program, payload, timeout)
+
+    monkeypatch.setattr(study, "run_lab", lab)
+    script = 'trades = [] if len(df) == 20 else [{"entry_i": 1, "exit_i": 4}]'
+    got = portfolio_test(script, ["STOCK", "COIN"])
+    assert got.data["mean_exposure"] == pytest.approx(0.5 * days_in / 20)
+
+
 def test_an_account_that_lost_everything_shows_no_zeros(monkeypatch: pytest.MonkeyPatch) -> None:
     """The parts after the loss have no figures. A worst fall of 0.0% there would be untrue."""
     fill_library({"A": 0})

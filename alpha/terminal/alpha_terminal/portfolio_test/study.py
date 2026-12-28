@@ -80,9 +80,13 @@ def _in_lab(
     else:  # nothing to simulate: the account is cash
         nothing = {"fills": [], "cut": [], "full": [], "empty": [], "highest_exposure": 0.0}
         answer = {"equity": np.full(days, capital), "exposure": np.zeros(days), **nothing}
-    # The lab marks the days with a position or a fill; on the others the account is cash.
+    # The lab marks a day only when a held market has a bar or a fill on it. A stock held over a
+    # weekend beside a coin is still held, so the last mark stands until the next one; the mark of
+    # the day the last trade ends is 0. An account worth nothing has no share in the market: 0.
+    marked = ~np.isnan(answer["equity"])
     worth = pd.Series(answer["equity"]).ffill().fillna(capital).to_numpy(copy=True)
-    return {**answer, "equity": worth, "exposure": np.nan_to_num(answer["exposure"])}
+    share = pd.Series(np.nan_to_num(answer["exposure"])).where(marked).ffill().fillna(0.0)
+    return {**answer, "equity": worth, "exposure": share.to_numpy(copy=True)}
 
 
 def _as_trades(answer: dict, trades: list[dict]) -> list[Trade]:
