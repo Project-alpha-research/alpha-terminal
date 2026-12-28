@@ -26,10 +26,12 @@ from typing import Literal, get_args
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import HTMLResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
 
 from alpha_terminal import owner_settings
+from alpha_terminal.paths import state_dir
 
 TOOLS = Path(__file__).parent / "tools"
 Group = Literal[
@@ -40,6 +42,11 @@ ACTIONS = ("scan", "backup")
 PROMPT_LIMIT = 200
 SETTINGS = "/api/alpha/owner-settings"
 NOT_SET_UP = "System status is not set up here."
+NO_HUNT = (
+    '<!doctype html><meta charset="utf-8"><title>Edge hunt</title><p>There is no page of the edge '
+    'hunt yet. Ask the assistant: "Hunt for edges in stocks. Use alpha_terminal.hunt and quote the '
+    'answer word for word."</p>'
+)
 _PAGE = "page:"
 _WINDOW_RULE = "own_origin_only"
 
@@ -175,6 +182,16 @@ async def _save_settings(request: Request) -> dict:
     return _settings()
 
 
+def _hunt_page() -> HTMLResponse:
+    """The page as the last step of the hunt wrote it; nothing is worked out or written here."""
+    try:
+        return HTMLResponse((state_dir() / "hunt" / "page.html").read_bytes())
+    except FileNotFoundError:
+        return HTMLResponse(NO_HUNT)
+    except OSError as error:
+        raise HTTPException(500, f"The page of the hunt cannot be read: {error}.") from error
+
+
 class _Runs:
     """Starts a job, one run of each at a time. It runs on the server's one event loop, with no
     wait between the look and the start, so two clicks cannot both start it."""
@@ -250,6 +267,7 @@ def front_routes(app: FastAPI) -> list[APIRoute]:
     return [
         APIRoute("/api/alpha/tools", _tools, methods=["GET"]),
         APIRoute("/api/alpha/system", runs.system, methods=["GET"]),
+        APIRoute("/api/alpha/hunt", _hunt_page, methods=["GET"], response_class=HTMLResponse),
         APIRoute("/api/alpha/system/run", runs, methods=["POST"], dependencies=guards),
         APIRoute(SETTINGS, _settings, methods=["GET"]),
         APIRoute(SETTINGS, _save_settings, methods=["POST"], dependencies=guards),

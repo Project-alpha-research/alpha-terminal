@@ -1,0 +1,5 @@
+group = "Follow it"
+name = "Carry on with a market"
+what = "Finds the earlier runs, ideas, studies, lessons and the next step on a market, so that a new chat can go on."
+prompt = "What do we already know about gold? Print what_do_we_know('gold') from alpha_terminal.ideas.know, then carry on with the next step."
+call = "alpha_terminal.ideas.know:what_do_we_know"

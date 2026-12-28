@@ -1,0 +1,5 @@
+group = "Learn"
+name = "Reading a result"
+what = "Writes the Notebook page that explains every reading of a report; the daily scan also does this."
+prompt = "Write the Notebook page that explains every reading of a report: use write_cards from alpha_terminal.learn with TerminalApi()."
+call = "alpha_terminal.learn:write_cards"
