@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Monthly deposits"
+what = "Shows what a monthly deposit in one of 29 US names would have become, beside cash and after inflation; survivors only."
+prompt = "What would 500 dollars a month in SPY since 1993 have become, after inflation? Use grow from alpha_terminal.grow."
+call = "alpha_terminal.grow:grow"
+place = 507

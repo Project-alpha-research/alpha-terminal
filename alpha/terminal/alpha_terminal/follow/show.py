@@ -19,6 +19,7 @@ from alpha_terminal.engine.walkforward import sharpe
 from alpha_terminal.follow.book import (
     active,
     challenger_of,
+    changed_days,
     cost_words,
     journal,
     newest_seen,
@@ -86,11 +87,17 @@ def _figures(rows: Sequence[Mapping], plan: Mapping) -> list[str]:
     paid = plan["options"]["commission_pct"] > 0
     few = ": too few days to tell" if len(returns) < FEW_DAYS else ""
     made = math.prod(1 + ret for ret in returns) - 1
+    hides = plan.get("hides_open")
+    finished = " Finished trades only, and not all of their days." if hides else ""
     lines = [
         f"{_days(len(returns))} followed{few}.",
-        f"Paper return {_pct(made)} {'after costs' if paid else '(not after costs)'}.",
+        f"Paper return {_pct(made)} {'after costs' if paid else '(not after costs)'}.{finished}",
         *_beside(plan, returns),
     ]
+    if hides:
+        # "none" would be false: the journal cannot see a trade before the script writes it.
+        late = "Position now: not known. The script writes a trade only after it ended."
+        return [*lines, late]
     day, seen = list(newest_seen(rows, plan["follow"]).items())[-1]
     lines.append(f"Position now: {seen.position} (after the close of {day}).")
     return lines
@@ -106,11 +113,11 @@ def _block(rows: Sequence[Mapping], plan: Mapping, noted: Sequence[Mapping]) -> 
     ]
     end = next((row for row in mine if row["type"] == "end"), None)
     lines += plan_from_start(noted, plan, end)
-    if changed := sorted({row["day"] for row in mine if row["type"] == "changed"}):
-        lines.append(
-            f"{_days(len(changed))} read differently later, the newest {changed[-1]}: LSE changed "
-            "its history, or the script reads later bars. The figures use what was written first."
-        )
+    lines += [
+        f"{_days(len(days))} read differently later, the newest {days[-1]}: {reason}. "
+        "The figures use what was written first."
+        for reason, days in changed_days(mine)
+    ]
     last = mine[-1]
     if last["type"] == "error":
         lines.append(f"Last error, on {last['at'][:10]}: {last['error']}")

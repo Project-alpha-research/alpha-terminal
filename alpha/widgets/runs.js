@@ -18,8 +18,10 @@ const KINDS = {
   14: "Rule taken apart", 15: "Eye test", 16: "Candle table",
 };
 // The printed text calls these kinds the same (`KIND_WORDS`); their columns alone would say
-// "Unusual" and "Mine shapes".
-const COLUMN_WORDS = { k_unusual: "Unusual now", k_mine_shapes: "Mined shapes" };
+// "Unusual", "Mine shapes" and "Grow".
+const COLUMN_WORDS = {
+  k_unusual: "Unusual now", k_mine_shapes: "Mined shapes", k_grow: "Savings plan",
+};
 const kindOf = (r) => {
   if (KINDS[r.kind]) return KINDS[r.kind];
   const column = Object.keys(r).find((k) => k.startsWith("k_") && r[k] === 1) || "";
