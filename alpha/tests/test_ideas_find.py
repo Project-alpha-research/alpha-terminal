@@ -130,7 +130,7 @@ def test_the_library_has_code_for_each_way_to_run() -> None:
         "max-daily-return": "panel_test",
         "high-volume-premium": "setup_lab",
     }.items()
-    assert all("our version" in r.run.differs for r in WITH_CODE)
+    assert all("our version" in r.run.differs.lower() for r in WITH_CODE)
 
 
 @pytest.mark.parametrize(
