@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "How good my calls were"
+what = "Shows how often your calls came true beside your chance and the market's usual one, and signals taken beside skipped."
+prompt = "How good are my calls? Print my_score() from alpha_terminal.notes."
+call = "alpha_terminal.notes:my_score"
+place = 1010

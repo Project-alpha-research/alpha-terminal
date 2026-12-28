@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Note a taken signal"
+what = "Writes down a signal you took, with your reason; no order is sent."
+prompt = "Note a signal I took: print the answer of took from alpha_terminal.notes. Ask me for the symbol, the direction and the reason."
+call = "alpha_terminal.notes:took"
+place = 980

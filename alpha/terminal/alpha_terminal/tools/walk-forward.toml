@@ -1,0 +1,6 @@
+group = "Can I trust it?"
+name = "Walk-forward"
+what = "Repeatedly chooses settings on earlier bars and reads them on later bars."
+prompt = "Run a walk-forward on the last idea I backtested, on the same bars, and explain it in plain words."
+call = "alpha_terminal.engine.runner:AlphaEngine.walkforward"
+place = 610

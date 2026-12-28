@@ -1,0 +1,6 @@
+group = "Test it"
+name = "When trades win"
+what = "Shows what differed on the bar before entry when a run's trades won or lost, each slice counted as a try."
+prompt = "Why do some trades of run 12 win and others lose? Print when_trades(12) from alpha_terminal.setup_lab, and explain it in plain words."
+call = "alpha_terminal.setup_lab:when_trades"
+place = 460

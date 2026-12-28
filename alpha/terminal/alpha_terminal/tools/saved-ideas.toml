@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "My saved ideas"
+what = "Lists your saved ideas: name, market, kind, run and day."
+prompt = "List the ideas I have saved: use saved_ideas from alpha_terminal.ideas.saved."
+call = "alpha_terminal.ideas.saved:saved_ideas"
+place = 870

@@ -40,9 +40,9 @@ uv sync --frozen --project alpha/workers/lab   # make the lab (about 2 GB): unus
 
 ## The ALPHA panel
 
-The ALPHA button in the terminal's top bar lists everything ALPHA can do. The list is
-`terminal/alpha_terminal/tools.toml`: a change that adds something the owner can use adds its entry
-there. Two environment variables, read by the terminal, feed the System part of the panel:
+The ALPHA button in the terminal's top bar lists everything ALPHA can do. Each tool is one small file
+in `terminal/alpha_terminal/tools/`, named after its id: a change that adds something the owner can
+use adds its file there. Two environment variables, read by the terminal, feed the System part of the panel:
 
 | Variable | What it names |
 |---|---|

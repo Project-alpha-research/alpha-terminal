@@ -16,7 +16,7 @@ from alpha_terminal.research.agent_files import read_json, run_id
 LIMIT = 2900
 FIXED = (
     "Panel readings, not tests of a tradable strategy: no order fills were simulated. Commission "
-    "0.10% a side. Stock lists hold survivors only. Each factor with a reading counted as one try."
+    "0.10% a side. Stock lists hold survivors only. Each recorded factor counted as one try."
 )
 
 
@@ -46,17 +46,25 @@ def _factor_line(number: int, reading: dict) -> str:
     if "readings" not in reading:
         return f"Round {number}, {reading['name']}: no reading. {reading['error'][:160]}"
     value = reading["readings"].get
-    line = (
-        f"Round {number}, {reading['name']}: rank correlation "
-        f"{value('alphaPanelIcMean', 0.0):+.3f} (earlier "
-        f"{value('alphaPanelEarlierIcMean', 0.0):+.3f}, recent "
-        f"{value('alphaPanelRecentIcMean', 0.0):+.3f}); top third minus all markets "
-        f"{value('alphaPanelTopMinusAllPerYearPct', 0.0):+.1f}% a year after costs."
-    )
+    line = f"Round {number}, {reading['name']}: "
+    if value("alphaPanelPeriods", 1):
+        # A gain too large for a number comes as None.
+        year = value("alphaPanelTopMinusAllPerYearPct", 0.0)
+        yearly = "no yearly figure" if year is None else f"{year:+.1f}% a year after costs"
+        line += (
+            f"rank correlation {value('alphaPanelIcMean', 0.0):+.3f} (earlier "
+            f"{value('alphaPanelEarlierIcMean', 0.0):+.3f}, recent "
+            f"{value('alphaPanelRecentIcMean', 0.0):+.3f}); top third minus all markets {yearly}."
+        )
+    else:
+        # Its figures are all 0.0 then, which would read like a measured zero.
+        line += "no usable days."
     if value("alphaPanelLookaheadFlags", 0):
         line += " Look-ahead suspected."
     elif reading.get("lookaheadUnsure") or value("alphaPanelLookaheadErrors", 0):
         line += " Look-ahead could not be ruled out."
+    if not reading["runId"]:
+        line += " Not recorded; not counted as a try."
     return line
 
 
