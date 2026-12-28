@@ -50,7 +50,9 @@ def _question(prompt: str) -> str:
     sentences = re.split(r"(?<=[.?!])\s", prompt)
     found = next((s for s in sentences if s.endswith("?")), sentences[0])
     # The line ends with the import, so a call named in the sentence would stand there twice.
-    return re.sub(r": (?:use|print) .* from alpha_terminal[\w.]*$", ".", found)
+    found = re.sub(r": (?:use|print) .* from alpha_terminal[\w.]*$", ".", found)
+    # A sentence that goes on after the module says how to call it: only the module goes.
+    return re.sub(r" from alpha_terminal(?:\.\w+)*", "", found)
 
 
 def _size(text: str) -> int:
