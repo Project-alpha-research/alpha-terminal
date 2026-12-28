@@ -4,15 +4,18 @@ Why it is built this way: the owner reads the project through the screen, so the
 answers "what was tested and what did the engine measure" in a few sentences, and the rest holds
 every number for the owner who wants to look closer. The page is a reading and states no verdict.
 It is built whole from the ledger on each write, so the same rows always give the same blocks;
-that is what lets the writer skip a page whose content would not change. The page of an idea the
-owner saved has the same parts, but it holds the figures of the saved run, not of the newest one,
-and what the owner wrote on the idea's card.
+that is what lets the writer skip a page whose content would not change. The deep view and the
+readings stand in columns of their own, because the wheel zooms in a Notebook and does not scroll:
+a long page cannot be read there. The page of an idea the owner saved has the same parts, but it
+holds the figures of the saved run, not of the newest one, and what the owner wrote on the idea's
+card.
 """
 
 from __future__ import annotations
 
-import textwrap
-from collections.abc import Mapping, Sequence
+import re
+from collections.abc import Iterable, Mapping, Sequence
+from itertools import groupby
 
 import numpy as np
 
@@ -45,7 +48,7 @@ from alpha_terminal.reports.words import (
     kit_lines,
     market_parts,
     plain_reading,
-    reading_lines,
+    reading_rows,
     run_line,
     split_table,
     streaks_line,
@@ -62,7 +65,7 @@ NO_EQUITY_LINE = (
 # A walk-forward's stored result is one variant's, not its out-of-sample series.
 HINDSIGHT = " (best variant over all bars, chosen with hindsight)"
 LINE_HEIGHT = 120
-WRAP = 90  # characters; the height of a block follows its line breaks
+COLUMN_GAP = 60
 ASK_LINE = "Ask the assistant: explain <any line of this page>."
 RUN_HEADER = [
     "Run",
@@ -113,8 +116,12 @@ def _run_cells(row: Mapping) -> list[str]:
 
 
 def _notes(readings: Mapping) -> str:
+    """One line for each note. The ledger joins them with "; ", and a note can hold a "; " itself;
+    each note ends with a full stop."""
     notes = readings.get("alphaNotes")
-    return "; ".join(str(n) for n in notes) if isinstance(notes, list) else str(notes or "")
+    if not isinstance(notes, list):
+        notes = re.split(r"(?<=\.); ", str(notes or ""))
+    return "\n".join(map(str, notes))
 
 
 def _whose(row: Mapping) -> str:
@@ -171,6 +178,12 @@ def _break_even(newest: Mapping) -> float | None:
     return break_even_cost(net, total, pct)
 
 
+def _together(sentences: Iterable[str]) -> list[Line]:
+    """The sentences as one block, one a line: a block for each makes the page too long to read."""
+    text = "\n".join(sentences)
+    return [Line(text)] if text else []
+
+
 def _checks(newest: Mapping) -> list[Line]:
     """The deep view's checks, computed from the stored result of the shown run."""
     lines = [Line(f"Checks{_whose(newest)}", 18, bold=True)]
@@ -195,7 +208,7 @@ def _checks(newest: Mapping) -> list[Line]:
         concentration_line(concentration(pnls), newest.get("readings") or {}),
         break_even_line(_break_even(newest)),
     ]
-    return lines + [Line(text) for text in sentences]
+    return lines + _together(sentences)
 
 
 def _more(newest: Mapping) -> list[Line]:
@@ -203,7 +216,7 @@ def _more(newest: Mapping) -> list[Line]:
     found = table_of(newest)
     table = [Line(found.table, mono=True)] if found.table else []
     head = Line("More numbers", 18, bold=True)
-    return [head, *table, *(Line(text) for text in found.remarks)]
+    return [head, *table, *_together(found.remarks)]
 
 
 def _source(newest: Mapping) -> list[Line]:
@@ -211,9 +224,10 @@ def _source(newest: Mapping) -> list[Line]:
     lines = [Line(f"Where the return comes from{_whose(newest)}", 18, bold=True)]
     for title, said in page_parts(newest):
         lines += [Line(title, bold=True)] if title else []
-        for text in said:
-            table = "\n" in text  # only a table has line breaks of its own
-            lines.append(Line(text if table else textwrap.fill(text, WRAP), mono=table))
+        # Only a table has line breaks of its own.
+        for is_table, group in groupby(said, key=lambda text: "\n" in text):
+            texts = list(group)
+            lines += [Line(text, mono=True) for text in texts] if is_table else _together(texts)
     return lines
 
 
@@ -221,8 +235,7 @@ def idea_lines(stated: Sequence[str]) -> list[Line]:
     """The block "The idea" with the lines of the idea's card; nothing without a card."""
     if not stated:
         return []
-    text = "\n".join(textwrap.fill(line, WRAP) for line in stated)
-    return [Line("The idea", 18, bold=True), Line(text)]
+    return [Line("The idea", 18, bold=True), Line("\n".join(stated))]
 
 
 def _runs_table(shown: Sequence[Mapping], reasons: Mapping[int, str]) -> str:
@@ -247,12 +260,23 @@ def _deep(
         lines += _checks(newest)
         lines += _more(newest)
         lines += _source(newest)
-        lines.append(Line(f"All readings of run {newest.get('run_index')}", 18, bold=True))
-        lines += [Line(text) for text in reading_lines(newest.get("readings") or {})]
-        notes = _notes(newest.get("readings") or {})
-        if notes:
-            lines.append(Line(f"Notes: {notes}"))
     return lines
+
+
+def _all_readings(newest: Mapping) -> list[Line]:
+    readings = newest.get("readings") or {}
+    lines = [Line(f"All readings of run {newest.get('run_index')}", 18, bold=True)]
+    if rows := reading_rows(readings):
+        lines.append(Line(text_table(rows), mono=True))
+    if notes := _notes(readings):
+        lines.append(Line(f"Notes: {notes}"))
+    return lines
+
+
+def _beside(blocks: list[dict], lines: Sequence[Line]) -> list[dict]:
+    """The lines as a new column, to the right of every block so far."""
+    x = max(block["x"] + block["w"] for block in blocks) + COLUMN_GAP
+    return layout(lines, x=x, first_id=len(blocks) + 1)[0]
 
 
 def _document(
@@ -272,8 +296,13 @@ def _document(
             ask = f'For pictures, ask: "Show me when run {shown["run_index"]} made its money."'
             after = [Line(ask), *after]
         after = [*(Line(text) for text in plain_reading(shown)), *after]
-    lines = [*after, *_deep(rows, shown, reasons), Line(ASK_LINE), Line(last)]
-    return blocks + layout(lines, y=y, first_id=len(blocks) + 1)[0]
+    said, y = layout(after, y=y, first_id=len(blocks) + 1)
+    blocks += said
+    blocks += _beside(blocks, _deep(rows, shown, reasons))
+    if shown is not None:
+        blocks += _beside(blocks, _all_readings(shown))
+    # They end the first column, and stay the last blocks of the page.
+    return blocks + layout([Line(ASK_LINE), Line(last)], y=y, first_id=len(blocks) + 1)[0]
 
 
 def _errors(rows: Sequence[Mapping]) -> str:
