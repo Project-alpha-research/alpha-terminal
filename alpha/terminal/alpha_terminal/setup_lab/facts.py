@@ -8,12 +8,14 @@ from __future__ import annotations
 
 
 def plain_facts(row: dict, commission_pct: float) -> list[str]:
-    """The two plain facts about the figures of one horizon, where they hold."""
+    """The plain facts about the figures of one horizon, where they hold."""
     facts = []
     if row["mean"] is not None and row["mean"] < 0:
         facts.append(
             "lost money, not after costs" if commission_pct == 0 else "lost money after costs"
         )
+    if row["n"] == 1:
+        facts.append("one match says nothing about random dates")
     if row["range"] is not None and row["range"][0] <= 0 <= row["range"][1]:
         facts.append("cannot be told apart from random dates")
     return facts

@@ -1,0 +1,37 @@
+id = "option-expiry-week"
+name = "The week of option expiry"
+tier = "checked"
+year_published = 2013
+market = "us-equities"
+idea = "Large US stocks were said to do better in the week in which the monthly options end."
+mechanism_claimed = "The authors say that dealers buy back stock they had sold short against options."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Stivers and Sun"
+year = 2013
+title = "Returns and option activity over the option-expiration week for S&P 100 stocks"
+venue = "Journal of Banking and Finance 37(11)"
+url = "https://doi.org/10.1016/j.jbankfin.2013.07.030"
+
+[run]
+family = "calendar"
+rule = "Hold from the open of the first session of the week that holds the third Friday of a month to the open of the first session of the next week."
+differs = "This is our version. The paper's weeks run from Friday's close to Friday's close. Ours leaves the first weekend out and has the second one in it."
+run_with = "sweep"
+data_held = "yes"
+data_note = "Twelve episodes a year. Sessions come from a fixed calendar of the US exchanges, not from later bars. LSE holds a thin bar on about two closed days a year; the long files do not."
+markets = ["SPY"]
+code = '''
+import pandas as pd
+from alpha_terminal.ideas.steps import in_out
+from alpha_terminal.research.us_calendar import next_session
+day = next_session(df)
+friday = day + pd.to_timedelta(4 - day.day_of_week, unit="D")
+trades = in_out((friday.day >= 15) & (friday.day <= 21))
+'''

@@ -56,5 +56,8 @@ def import_long(symbol: str = "", api: TerminalApi | None = None) -> str:
             f"The terminal kept {_held(*kept)}, but {_held(*sent)} were sent: "
             f"{dataset} is not the whole history."
         )
-    lines.append(f"Use {dataset} in a backtest. Dividends are left out there.")
+    lines.append(
+        f"Use {dataset} in a backtest. Dividends are left out there. "
+        "The names here still trade today, so names that failed are missing (survivors only)."
+    )
     return "\n".join(lines)

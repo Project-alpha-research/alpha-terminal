@@ -15,7 +15,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 
-import httpx
 import pandas as pd
 
 from alpha_terminal.notes.market import first_and_last
@@ -43,7 +42,7 @@ def _bars_until(last_day: pd.Timestamp, symbol: str, read: ReadBars) -> pd.DataF
     """The bars up to `last_day`, or None when there are none to read."""
     try:
         bars = read(symbol)
-    except (SetupLabError, TerminalApiError, httpx.HTTPError, OSError):
+    except (SetupLabError, TerminalApiError, OSError):
         return None
     bars = bars[bars["ts"] <= last_day.timestamp()]
     return None if bars.empty else bars

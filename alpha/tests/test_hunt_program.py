@@ -81,13 +81,19 @@ def test_the_program_that_start_starts_ends_its_work_alone(
     done = subprocess.run(
         [sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=60
     )
-    assert "I have 36 ideas for funds" in done.stdout, done.stderr
+    ideas = Store().ideas()
+    signals = ideas[ideas["maker"] == "signals"]
+    # No VIX file is here, so of the four switches only the two on the group are left.
+    assert len(signals) == 3 * 36, done.stderr
+    assert "Left out: the two switches on the VIX." in done.stdout
     assert "split by years only" in done.stdout
-    for _ in range(300):
-        if Store().hunts()[0]["state"] == "done":
+    for _ in range(900):  # it ends at once when it is done; a busy computer needs longer
+        # The page is written last.
+        if Store().hunts()[0]["state"] == "done" and (hunt_folder() / "page.html").exists():
             break
         time.sleep(0.2)
     log = (hunt_folder() / "step.log").read_text()
     assert Store().hunts()[0]["state"] == "done", log
-    assert tried("etf") == 36, log
-    assert "Hunt 1 on funds: 136 of 136 ideas searched" in ask.status()
+    assert (tried("etf"), len(ideas)) == (3 * 36, 3 * 36 + 100), log
+    assert "Hunt 1 on funds: 208 of 208 ideas searched" in ask.status()
+    assert (hunt_folder() / "page.html").exists()

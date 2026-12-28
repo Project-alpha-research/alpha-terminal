@@ -5,7 +5,7 @@ a report has new figures. A page that only explains something has none, so a sec
 clutter. The page is therefore written once, brought up to date while it stands as we wrote it, and
 left alone when the owner changed or deleted it. The index holds the page's id and the hash of what
 we wrote. The page is looked at also when our text is the old one, because the answer to the owner
-must not say that a page stands there which he deleted.
+must not say that a deleted page still stands there.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def keep_page(
     Raises `ReportError` with a plain sentence when the index file cannot be used.
     """
     try:
-        # Two sessions may ask at once; each would make the first page.
+        # Two sessions, or a scan and a call, may run at once; each would make the first page.
         with locked(index, ReportError, LOCK_TIMEOUT):
             return _keep(api, index, key, name, folder, blocks)
     except OSError as error:
