@@ -20,7 +20,7 @@ from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.how_bad import how_bad
 from alpha_terminal.reports.known_falls import falls_inside, shades
 from alpha_terminal.reports.pictures import show_result
-from alpha_terminal.reports.svg import Axes
+from alpha_terminal.reports.svg import BLUE, RED, Axes
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.terminal_api import TerminalApi
 
@@ -100,6 +100,56 @@ def test_the_marks_are_the_stored_trades(shown_run) -> None:
     assert f"Largest loss: {worst['pnl_pct']:+.1f}% after costs" in str(shown.said)
 
 
+def parts(mark: ElementTree.Element, tag: str) -> list[ElementTree.Element]:
+    return [part for part in mark.iter() if part.tag.endswith(f"}}{tag}")]
+
+
+def test_a_mark_shows_its_way_and_whether_it_gained(shown_run) -> None:
+    run = backtest(walk(60), every(5), commission_pct=0.1)
+    trades = load_run(run).result["trades"]
+    colours = [BLUE if trade["pnl"] > 0 else RED for trade in trades]
+    assert set(colours) == {BLUE, RED}
+    shown = shown_run(run)
+    marks = shown.marks(PRICE, "trade")
+    for mark, trade, colour in zip(marks, trades, colours, strict=True):
+        (triangle,), (leave,) = parts(mark, "polygon"), parts(mark, "circle")
+        assert triangle.get("fill") == leave.get("fill") == colour
+        corners = triangle.get("points").split()
+        tip, *base = (float(corner.split(",")[1]) for corner in corners)
+        # The y of a picture grows downwards, so a tip that points up has the smaller one.
+        assert base[0] == base[1]
+        assert (tip < base[0]) == (trade["direction"] == "long")
+    dots = shown.marks(DOTS, "dot")
+    assert [parts(dot, "circle")[0].get("fill") for dot in dots] == colours
+
+
+def test_a_ring_with_its_day_stands_on_the_largest_loss(shown_run) -> None:
+    run = backtest(walk(60), every(5), commission_pct=0.1)
+    worst = day(min(load_run(run).result["trades"], key=lambda t: t["pnl_pct"])["entry_ts"])
+    shown = shown_run(run)
+    at = [title.startswith(f"In {worst}, ") for title in shown.titles(DOTS, "dot")].index(True)
+    (dot,) = parts(shown.marks(DOTS, "dot")[at], "circle")
+    (ring,) = [c for c in parts(shown.pictures[DOTS], "circle") if c.get("class") == "ring"]
+    assert (ring.get("cx"), ring.get("cy")) == (dot.get("cx"), dot.get("cy"))
+    (label,) = [text for text in parts(shown.pictures[DOTS], "text") if text.text == worst]
+    assert abs(float(label.get("x")) - float(ring.get("cx"))) < 10
+    assert abs(float(label.get("y")) - float(ring.get("cy"))) < 5
+
+
+def test_an_older_trade_still_open_is_no_time_without_a_trade(shown_run) -> None:
+    """It began before the newest 40 and stays open over a gap of 53 bars between them."""
+    script = (
+        'trades = [{"entry_i": 1, "exit_i": 500, "qty": 1}]\n'
+        "for i in range(2, 591, 7):\n"
+        "    if not 400 <= i < 450:\n"
+        '        trades.append({"entry_i": i, "exit_i": i + 3, "qty": 1})'
+    )
+    shown = shown_run(backtest(walk(595), script))
+    for name in ("Every entry on the price", "The newest 40 trades on the price"):
+        (idle,) = [note for note in shown.notes(name) if "without a trade" in note]
+        assert idle.startswith("Longest time without a trade: 4 days, "), name
+
+
 def test_each_new_picture_is_drawn_plain_and_with_notes(shown_run) -> None:
     run = backtest(walk(900), every(20, 9), commission_pct=0.1)
     shown = shown_run(run)
@@ -113,16 +163,17 @@ def test_each_new_picture_is_drawn_plain_and_with_notes(shown_run) -> None:
     assert read_rows()[-1]["run_index"] == run
 
 
-def test_five_hundred_trades_keep_the_largest_loss(shown_run) -> None:
+def test_five_hundred_trades_keep_the_largest_loss_and_gain(shown_run) -> None:
     run = backtest(walk(2500), every(4, 2), commission_pct=0.1)
     trades = load_run(run).result["trades"]
     assert len(trades) > 500
-    worst = min(trades, key=lambda t: t["pnl_pct"])
+    worst, best = (pick(trades, key=lambda t: t["pnl_pct"]) for pick in (min, max))
     shown = shown_run(run)
     entries, newest = "Every entry on the price", "The newest 40 trades on the price"
     drawn = shown.titles(entries, "trade")
     assert len(drawn) == 2
-    assert any(f"in {day(worst['entry_ts'])} at" in title for title in drawn)
+    for trade in (worst, best):
+        assert any(f"in {day(trade['entry_ts'])} at" in title for title in drawn)
     assert len(shown.titles(newest, "trade")) == 40
     assert len(shown.titles(entries, "entries")) == 1
     assert any("Each small mark under the line is an entry" in text for text in shown.prose)

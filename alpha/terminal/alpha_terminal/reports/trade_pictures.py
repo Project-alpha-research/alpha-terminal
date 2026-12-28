@@ -175,8 +175,11 @@ def _price(run: Drawn, noted: bool, *, newest: bool = False) -> str:
 
 def _idle(run: Drawn, trades: Sequence[dict]) -> tuple[int, int]:
     """The longest time without a trade: from the start, between trades, or to the end."""
-    whole = len(trades) == len(run.trades)
-    free = int(run.bar_ts[0]) if whole else trades[0]["entry_ts"]
+    older = run.trades[: -len(trades)]
+    whole = not older
+    # A trade that is not among the newest can still be open during them.
+    since = [trades[0]["entry_ts"], *(trade["exit_ts"] for trade in older)]
+    free = int(run.bar_ts[0]) if whole else max(since)
     spans = []
     for trade in trades:
         spans.append((free, trade["entry_ts"]))
