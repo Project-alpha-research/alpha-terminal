@@ -390,6 +390,157 @@ def test_a_trade_that_held_nothing_is_left_out(shown_run) -> None:
     assert any("1 more trade started while all the money was in use" in t for t in shown.prose)
 
 
+ENTRIES = "Every entry on the price"
+
+
+def followed(results: list[float], sizes: list[int] | None) -> int:
+    """Trades that follow one another, each in at 100 and out a bar later, on 10,000 of capital."""
+    bars = walk(3 * len(results) + 3).assign(open=100.0, high=100.0, low=100.0, close=100.0)
+    leave = [100.0 + made for made in results]
+    out = 3 * np.arange(len(results)) + 2
+    bars.loc[out, "open"] = leave
+    bars.loc[out, "high"] = np.maximum(leave, 100.0)
+    bars.loc[out, "low"] = np.minimum(leave, 100.0)
+    spans = [{"entry_i": int(i) - 1, "exit_i": int(i)} for i in out]
+    if sizes:
+        spans = [{**span, "qty": size} for span, size in zip(spans, sizes, strict=True)]
+    return backtest(bars, f"trades = {spans}", capital=10_000)
+
+
+def one_small_one_large(count: int, step: float = 1.0) -> tuple[list[float], list[int]]:
+    """Trade 20 loses 10 with 1 share and trade 40 loses 270 with 90; the others gain and lose
+    `step` in turn with 1 share, and from the 411th of them on they gain and lose 1."""
+    others = [(step if k < 410 else 1.0) * (-1) ** k for k in range(count - 2)]
+    results = [*others[:19], -10.0, *others[19:38], -3.0, *others[38:]]
+    return results, [90 if k == 39 else 1 for k in range(count)]
+
+
+def days_of(run: int, number: int) -> tuple[str, str]:
+    trade = load_run(run).result["trades"][number - 1]
+    return day(trade["entry_ts"]), day(trade["exit_ts"])
+
+
+def test_the_trade_that_cost_the_account_most_is_drawn_and_named(shown_run) -> None:
+    run = followed(*one_small_one_large(62))
+    small, large = (" to ".join(days_of(run, number)) for number in (20, 40))
+    shown = shown_run(run)
+    # 270 of the 9,990 that stood in the account before trade 40.
+    loss = f"Largest loss: -10.0% of the trade not after costs, {small}."
+    cost = f"Cost the account most: -2.7% of the account, {large}."
+    assert f"{loss}\n{cost}" in str(shown.said)
+    assert {loss, cost} <= set(shown.notes(ENTRIES))
+    drawn = shown.titles(ENTRIES, "trade")
+    assert len(drawn) == 3
+    for number in (20, 40):
+        assert sum(f"in {days_of(run, number)[0]} at" in title for title in drawn) == 1
+    assert any("the one that cost the account most are drawn here" in t for t in shown.prose)
+    # Trade 40 is among the newest 40 trades, 23 to 62, and trade 20 is not.
+    newest = shown.notes("The newest 40 trades on the price")
+    assert cost in newest and loss not in newest
+    notes = shown.notes(DOTS)
+    assert f"Largest loss: -10.00%, in on {days_of(run, 20)[0]}." in notes
+    assert cost in notes
+
+
+def test_every_note_stands_inside_the_picture(shown_run) -> None:
+    shown = shown_run(followed(*one_small_one_large(62)))
+    for name in (ENTRIES, "The newest 40 trades on the price", DOTS):
+        picture = shown.pictures[f"{name}, with notes"]
+        height = float(picture.get("viewBox").split()[3])
+        lines = [text for note in shown.marks(f"{name}, with notes", "note")
+                 for text in parts(note, "text")]  # fmt: skip
+        assert max(float(text.get("y")) for text in lines) < height, name
+
+
+def test_both_trades_keep_their_dot_and_their_ring_among_430(shown_run) -> None:
+    results, sizes = one_small_one_large(430, 4.0)
+    assert sum(abs(made) > 3 for made in results) == 411  # 410 small trades and trade 20
+    run = followed(results, sizes)
+    shown = shown_run(run)
+    titles, dots = shown.titles(DOTS, "dot"), shown.marks(DOTS, "dot")
+    assert len(titles) == 400
+    centres = []
+    for number in (20, 40):
+        first = days_of(run, number)[0]
+        (at,) = [k for k, title in enumerate(titles) if title.startswith(f"In {first}, ")]
+        (dot,) = parts(dots[at], "circle")
+        centres.append((dot.get("cx"), dot.get("cy")))
+        assert [t for t in parts(shown.pictures[DOTS], "text") if t.text == first]
+    rings = [c for c in parts(shown.pictures[DOTS], "circle") if c.get("class") == "ring"]
+    assert [(ring.get("cx"), ring.get("cy")) for ring in rings] == centres
+    assert any("cost the account most is always among them" in text for text in shown.prose)
+
+
+def test_a_script_without_sizes_names_one_trade(shown_run) -> None:
+    run = followed(one_small_one_large(62)[0], None)
+    shown = shown_run(run)
+    said = f"Largest loss: -10.0% not after costs, {' to '.join(days_of(run, 20))}."
+    assert said in str(shown.said) and said in shown.notes(ENTRIES)
+    everything = [str(shown.said), *shown.prose, *shown.notes(ENTRIES), *shown.notes(DOTS)]
+    assert not [text for text in everything if "the account most" in text]
+    assert any("only the largest loss and the largest gain are drawn" in t for t in shown.prose)
+    assert len(shown.titles(ENTRIES, "trade")) == 2
+
+
+def test_a_whole_account_that_goes_from_trade_to_trade_names_one(shown_run) -> None:
+    """The last trade starts at an open 11% above the last close, on the bar the third one ends.
+
+    It loses 9.5% of the whole account, which is 10.6% of the account at that lower close.
+    """
+    bars = walk(12).assign(open=100.0, close=100.0)
+    bars.loc[3:, ["open", "close"]] = 90.0
+    bars.loc[6, "close"] = 81.0
+    bars.loc[9:, ["open", "close"]] = 81.45
+    bars["high"], bars["low"] = bars[["open", "close"]].max(axis=1), bars[["open", "close"]].min(1)
+    spans = [{"entry_i": i, "exit_i": o} for i, o in ((1, 3), (5, 7), (7, 9))]
+    said = str(shown_run(backtest(bars, f"trades = {spans}")).said)
+    assert "Largest loss: -10.0% not after costs" in said
+    assert "the account most" not in said
+
+
+BEYOND = (
+    "The test does not sell at a planned stop by itself; the script decides each exit. "
+    "{} beyond {} stop."
+)
+
+
+@pytest.mark.parametrize(
+    ("side", "stop", "exits", "expected"),
+    [
+        ("long", 95, (90, 95), BEYOND.format("1 trade left", "its")),
+        ("short", 105, (110, 105), BEYOND.format("1 trade left", "its")),
+        ("long", 95, (90, 94), BEYOND.format("2 trades left", "their")),
+        ("long", 95, (95, 110), None),
+        ("short", 105, (105, 90), None),
+    ],
+)
+def test_a_planned_stop_does_not_sell_by_itself(shown_run, side, stop, exits, expected) -> None:
+    bars = walk(12).assign(open=100.0, high=110.0, low=90.0, close=100.0)
+    spans = [
+        {"entry_i": i, "exit_i": i + 2, "exit": out, "stop": stop, "dir": side}
+        for i, out in zip((1, 5), exits, strict=True)
+    ]
+    prose = shown_run(backtest(bars, f"trades = {spans}")).prose
+    (said,) = [text for text in prose if "its planned stop." in text]
+    if expected is None:
+        assert said.endswith("its planned stop.")
+    else:
+        assert said.endswith(f"its planned stop. {expected}")
+
+
+@pytest.mark.parametrize(
+    ("lows", "level"),
+    [((99, 98, 97, 94.2), "-0.58 R"), (tuple(range(99, 89, -1)), "-0.90 R")],
+)
+def test_nine_in_ten_is_the_level_of_a_real_trade(shown_run, lows, level: str) -> None:
+    bars = walk(4 * len(lows) + 3).assign(open=100.0, high=101.0, low=100.0, close=100.0)
+    entries = 4 * np.arange(len(lows)) + 1
+    bars.loc[entries + 1, "low"] = lows
+    spans = [{"entry_i": int(i), "exit_i": int(i) + 2, "exit": 101, "stop": 90} for i in entries]
+    notes = shown_run(backtest(bars, f"trades = {spans}")).notes(DOTS)
+    assert f"9 in 10 of the trades that gained never fell below {level}." in notes
+
+
 def test_the_call_has_an_entry() -> None:
     tool = next(t for t in load_tools() if t.id == "trade-pictures")
     assert pkgutil.resolve_name(tool.call) is show_result
