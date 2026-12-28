@@ -1,0 +1,36 @@
+id = "upthrust"
+name = "Upthrust: a false break over a flat range"
+tier = "checked"
+year_published = 2003
+market = "multi"
+idea = "A flat range breaks up for a moment and closes back inside."
+mechanism_claimed = "Large sellers are said to use the buy orders above the range."
+data_needed = ["daily prices"]
+direction = "short"
+holding_clock = "days to weeks"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars are held."
+notes = ""
+
+[source]
+authors = "Osler"
+year = 2003
+title = "Currency orders and exchange rate dynamics: an explanation for the predictive success of technical analysis"
+venue = "Journal of Finance 58(5)"
+url = "https://doi.org/10.1111/1540-6261.00588"
+
+[run]
+family = "setups"
+rule = "The 40 bars before this one form a range that is at most 8 average true ranges high. The high goes over it and the close is back inside."
+differs = "This is our version, the mirror of spring. The rule has many readings; a result belongs to these words alone."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "LSE's daily bars are UTC days with the hours before and after the market; the shape of a bar differs from a chart of regular hours. The figures are for a buyer. A trader who sells here hopes for a mean below the random dates; a short also pays costs and a borrow fee."
+markets = ["SPY", "GLD"]
+warmup = 55
+code = '''
+from alpha_terminal.ideas.shapes import range_break
+
+def rule(df):
+    return range_break(df, "over")
+'''

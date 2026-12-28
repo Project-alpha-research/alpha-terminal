@@ -1,0 +1,36 @@
+id = "forecast-one-speed"
+name = "Trend forecast at one speed (16 against 64 bars)"
+tier = "checked"
+year_published = 2015
+market = "multi"
+idea = "Hold more of a market the stronger its trend is, and nothing in a falling one."
+mechanism_claimed = "News is taken in slowly, and trend funds add to the move, it is said."
+data_needed = ["daily prices"]
+direction = "long-short"
+holding_clock = "weeks to months"
+decay_evidence = "Practitioner book. Test after costs: that is what this entry is for."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Carver"
+year = 2015
+title = "Systematic Trading"
+venue = "Harriman House"
+url = "https://www.systematicmoney.org/systematic-trading"
+
+[run]
+family = "trend"
+rule = "Hold the forecast of the speed 16/64 divided by 10 as a share of the account, from 0 to 1, in steps of a tenth."
+differs = "Our version, not the author's exact system. The forecast is the one of Home's trend table: the gap between two exponential averages (span n and 4n) over the price's usual daily move, scaled so that its usual size is 10, and cut at 20. The author goes short too and sizes by risk. Compare with forecast-ladder, which averages six speeds."
+run_with = "sweep"
+data_held = "yes"
+data_note = "Prices leave dividends and the interest on idle cash out, unless the test runs on the long files. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large and random dates cannot be worked out."
+markets = ["SPY", "QQQ", "GLD", "TLT"]
+code = '''
+from alpha_terminal.home.trend import ewmac_forecast
+from alpha_terminal.ideas.steps import step_trades
+forecast = ewmac_forecast(df["close"], 16, 64)
+forecast.iloc[:255] = float("nan")
+trades = step_trades(df, forecast / 10)
+'''

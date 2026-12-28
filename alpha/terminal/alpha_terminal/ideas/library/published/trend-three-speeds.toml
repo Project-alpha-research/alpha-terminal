@@ -1,0 +1,36 @@
+id = "trend-three-speeds"
+name = "Own trend over 1, 3 and 12 months, averaged"
+tier = "checked"
+year_published = 2017
+market = "multi"
+idea = "Go with the direction of a market's own last month, three months and year, a third of the money for each."
+mechanism_claimed = "The authors point to slow reaction to news at first, and to herding later."
+data_needed = ["daily prices"]
+direction = "long-short"
+holding_clock = "weeks to months"
+decay_evidence = "Huang, Li, Wang and Zhou (2020, Journal of Financial Economics 135(3), doi 10.1016/j.jfineco.2019.08.004) find the statistical evidence for trend in single markets weaker than first reported."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Hurst, Ooi and Pedersen"
+year = 2017
+title = "A century of evidence on trend-following investing"
+venue = "Journal of Portfolio Management 44(1)"
+url = "https://doi.org/10.3905/jpm.2017.44.1.015"
+
+[run]
+family = "trend"
+rule = "A third of the account for each of three looks back, 21, 63 and 252 bars: in while the close is above the close that many bars ago, else cash."
+differs = "Our version, not the author's exact system. The paper goes long and short in 67 markets and sizes each by its risk. Ours is long or cash in one market."
+run_with = "sweep"
+data_held = "yes"
+data_note = "Prices leave dividends and the interest on idle cash out, unless the test runs on the long files. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large and random dates cannot be worked out."
+markets = ["SPY", "QQQ", "GLD", "TLT"]
+code = '''
+from alpha_terminal.ideas.steps import step_trades
+close = df["close"]
+known = close.shift(252).notna()
+share = sum((close > close.shift(n)).astype(float) for n in (21, 63, 252)) / 3
+trades = step_trades(df, share.where(known), steps=3)
+'''

@@ -34,6 +34,7 @@ from alpha_terminal.research.panel_report import (
     counted_line,
     list_sentences,
 )
+from alpha_terminal.research.panel_rows import ledger_rows
 from alpha_terminal.research.panel_test import (
     COMMISSION_PCT,
     PanelTestError,
@@ -42,7 +43,6 @@ from alpha_terminal.research.panel_test import (
     check_arguments,
     check_lookahead,
     first_run,
-    ledger_rows,
     read_panel,
 )
 from alpha_terminal.text import Reading, cut, table
@@ -92,7 +92,7 @@ def adds_anything(
         f'The old ranking "{cut(old_name, _MOST_NAME)}": ',
     ]
     factors = list(zip((new, old), whose, strict=True))
-    runs = [first_run(factor, panel, call, said) for factor, said in factors]
+    runs = [first_run(factor, panel, blank_row(call), said) for factor, said in factors]
     values = [made for made, _ in runs]
     found = _read(*values, panel, call)
 

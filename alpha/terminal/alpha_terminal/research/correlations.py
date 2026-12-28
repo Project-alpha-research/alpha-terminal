@@ -17,7 +17,6 @@ import math
 from collections.abc import Mapping, Sequence
 from itertools import combinations
 
-import httpx
 import numpy as np
 import pandas as pd
 
@@ -55,7 +54,7 @@ def read_closes(symbols: Sequence[str]) -> tuple[dict[str, pd.Series], dict[str,
     for symbol in symbols:
         try:
             bars = stored_bars(symbol) if symbol in held else load_bars(symbol)
-        except (BarsStoreError, SetupLabError, TerminalApiError, httpx.HTTPError, OSError) as error:
+        except (BarsStoreError, SetupLabError, TerminalApiError, OSError) as error:
             unread[symbol] = str(error)
             continue
         if UNKNOWN_CLASS in bars.attrs.get("note", ""):

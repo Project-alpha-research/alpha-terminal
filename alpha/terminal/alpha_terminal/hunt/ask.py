@@ -18,15 +18,26 @@ import pandas as pd
 
 from alpha_terminal.hunt import summary
 from alpha_terminal.hunt.makers import GROUNDS, MORE, TOSS, Ground, make_ideas
+from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
 from alpha_terminal.hunt.reading import CUT, MIN_MARKETS, half
-from alpha_terminal.hunt.signals import FAMILIES
-from alpha_terminal.hunt.store import WAITING, Store, StoreError, hunt_folder
-from alpha_terminal.hunt.work import DONE, SEARCHING, STOPPED
+from alpha_terminal.hunt.signals import FAMILIES as SIGNAL_FAMILIES
+from alpha_terminal.hunt.store import (
+    DONE,
+    SEARCHING,
+    STOPPED,
+    WAITING,
+    Store,
+    StoreError,
+    hunt_folder,
+)
+from alpha_terminal.hunt.switches import usable
 from alpha_terminal.research import bars_store
 from alpha_terminal.research.bars_store import BarsStoreError
 
 AT_ONCE_MINUTES = 30
 SHOWN = 10
+FAMILIES = (*SIGNAL_FAMILIES, PUBLISHED_FAMILY)
+PAGE_LINE = "The page: ALPHA panel, Edge hunt."
 # Seconds for one idea on one market and day, with its share of the second looks; and to begin.
 _SECONDS_A_CELL, _SECONDS_TO_BEGIN = 3e-7, 20.0
 _PROGRAM = "from alpha_terminal.cli import main; raise SystemExit(main(['hunt-step', '--all']))"
@@ -83,9 +94,8 @@ def _start(
     store.set_hunt(hunt, state=SEARCHING, night=int(not at_once), until=until)
     if at_once:
         _start_program()
-    return summary.whole(
-        [store.told, *_start_words(store, place, hunt, parts, cut, minutes, at_once, new)]
-    )
+    said = _start_words(store, place, hunt, parts, cut, minutes, at_once, new)
+    return summary.whole([store.told, *said], (), PAGE_LINE)
 
 
 def _families(asked: Sequence[str] | None) -> tuple[str, ...] | str | None:
@@ -196,6 +206,7 @@ def _start_words(
         f"Costs: {ground.cost:.2f}% a side. Every idea counts as a try in the run ledger, and all "
         "of them stay in the list. A coin toss is no try: it can never be chosen.",
         "This is no reserved period: a normal test goes on using all years up to today.",
+        usable()[1],
         'Ask: "How is the edge hunt going?"',
     ]
     return lines
@@ -207,7 +218,9 @@ def _all_searched(store: Store, ground: Ground) -> str:
             store.told,
             f"All ideas I can make for {ground.name} are searched. More would come from: {MORE}.",
             'Ask: "How is the edge hunt going?"',
-        ]
+        ],
+        (),
+        PAGE_LINE,
     )
 
 
@@ -223,43 +236,20 @@ def status() -> str:
         return str(error)
     if not hunts:
         return f"{store.told}\n{summary.NONE_YET}".strip()
-    top = [store.told, *(_hunt_line(hunt, ideas) for hunt in hunts[-3:])]
+    top = [store.told, *(summary.hunt_line(hunt, ideas) for hunt in hunts[-3:])]
     steps = [f"{count} {name}" for name, count in summary.funnel(ideas, hunts).items()]
-    lines = [*top, f"All hunts: {', '.join(steps)}.", *_can_find(hunts), summary.tosses(ideas)]
+    lines = [
+        *top,
+        f"All hunts: {', '.join(steps)}.",
+        *summary.newest_can_find(hunts),
+        summary.tosses(ideas),
+    ]
     listed = summary.ranked(ideas)
     searched = listed[listed["state"] != WAITING]
     if len(searched):
         lines.append(f"The first {min(SHOWN, len(searched))} of {len(listed)} ideas:")
     first = [_row_line(row) for row in searched.head(SHOWN).to_dict("records")]
-    return summary.whole(lines, first)
-
-
-def _hunt_line(hunt: dict, ideas: pd.DataFrame) -> str:
-    mine = ideas[(ideas["hunt"] == hunt["hunt"])]
-    done = int((mine["state"] != WAITING).sum())
-    words = {
-        SEARCHING: "It goes on by itself." if not hunt["night"] else "It works from 22:00.",
-        STOPPED: "It was stopped; start it again and it goes on.",
-        DONE: "It is at its end.",
-    }[hunt["state"]]
-    note = f" Last step: {hunt['note']}" if hunt["note"] and hunt["state"] != DONE else ""
-    if hunt["note"] and "Not recorded" in hunt["note"] and not note:
-        note = f" {hunt['note']}"
-    return (
-        f"Hunt {hunt['hunt']} on {hunt['ground']}: {done} of {len(mine)} ideas searched, coin "
-        f"tosses included. {words}{note}"
-    )
-
-
-def _can_find(hunts: Sequence[dict]) -> list[str]:
-    """For the newest hunt that gave out its second looks."""
-    for hunt in reversed(hunts):
-        if hunt["chosen"] is not None and hunt["facts"]:
-            facts = json.loads(hunt["facts"])
-            years = facts["search_years"], facts["look_years"]
-            looks = len(json.loads(hunt["chosen"]))
-            return summary.can_find(hunt["alike"], looks, years, bool(hunt["split_markets"]))
-    return []
+    return summary.whole(lines, first, PAGE_LINE)
 
 
 def _row_line(row: dict) -> str:

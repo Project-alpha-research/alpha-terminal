@@ -1,0 +1,36 @@
+id = "momentum-for-its-risk"
+name = "Momentum divided by its risk"
+tier = "checked"
+year_published = 2007
+market = "us-equities"
+idea = "Prefer stocks that rose steadily for their size of move, not only those that rose most."
+mechanism_claimed = "The authors say the most volatile winners carry the crash risk of momentum."
+data_needed = ["daily prices for a wide stock universe"]
+direction = "long-short"
+holding_clock = "months"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - the bars library holds about 300 large US stocks for ten years."
+notes = ""
+
+[source]
+authors = "Rachev, Jasic, Stoyanov and Fabozzi"
+year = 2007
+title = "Momentum strategies based on reward-risk stock selection criteria"
+venue = "Journal of Banking and Finance 31(8)"
+url = "https://doi.org/10.1016/j.jbankfin.2007.02.006"
+
+[run]
+family = "ranking"
+rule = "The return of months t-12 to t-2 divided by the standard deviation of those 11 monthly returns, for holding in month t."
+differs = "Instead of at each month's end, our version ranks every 21 bars, holds the best third equally, and never sells short. The paper compares several ratios on daily returns; this one is the plainest."
+run_with = "panel_test"
+data_held = "yes"
+data_note = "Stocks that exist today only: names that failed are missing."
+markets = []
+horizon = 21
+code = '''
+from alpha_terminal.ideas.ranks import month_spread, past_return
+
+def factor(p):
+    return past_return(p, 12, 2) / month_spread(p, 12, 2)
+'''

@@ -15,7 +15,8 @@ from collections.abc import Sequence
 import numpy as np
 from scipy.stats import binomtest
 
-from alpha_terminal.setup_lab.eye import answered, changing, tests_named
+from alpha_terminal.setup_lab.eye import all_tests, answered, changing, tests_named
+from alpha_terminal.setup_lab.eye_check import lookahead_line
 from alpha_terminal.setup_lab.report import percent
 from alpha_terminal.setup_lab.study import part, record
 from alpha_terminal.text import Reading, cut, day, table
@@ -28,6 +29,7 @@ RULE_WORDS = {
     "volatility_20": "higher volatility over 20 bars",
     "range_1": "wider last bar",
 }
+SHOWN_NAMES = 10
 _SIDES = {"L": ("left", "right"), "R": ("right", "left")}
 
 
@@ -157,6 +159,7 @@ def _text(key: dict, data: dict, notes: list[str]) -> str:
         f'Eye test "{cut(key["name"], 80)}" ({key["group"]}): {n} of {data["pairs"]} pairs '
         f"answered; returns over {key['horizon']} bars after the match.",
         *notes,
+        *lookahead_line(key),
         f"You picked the chart with the higher return {data['right']} times out of {n}: "
         f"{data['share']:.1%} (95% range {low:.1%} to {high:.1%}).",
         own_coin,
@@ -177,24 +180,38 @@ def _text(key: dict, data: dict, notes: list[str]) -> str:
     return "\n".join(lines)
 
 
+def _unknown(name: str) -> str:
+    said = f'There is no eye test named "{cut(name, 80)}"'
+    # One name counts once, as its newest test writes it.
+    names: dict[str, str] = {}
+    for _, key in reversed(all_tests()):
+        names.setdefault(key["name"].casefold(), key["name"])
+    if not names:
+        return f"{said}; make one with eye_test."
+    listed = ", ".join(f'"{cut(one, 80)}"' for one in list(names.values())[:SHOWN_NAMES])
+    return f"{said}. There are: {listed}."
+
+
 def eye_score(name: str, *, stop: bool = False) -> Reading:
     """How the owner's picks did in the newest eye test with this name.
 
     For the request "How did my eye do on the pullback charts?":
     `from alpha_terminal.setup_lab import eye_score; print(eye_score("pullback"))`. The score comes
-    after the last answer; `stop=True` ends the test now and scores the pairs answered so far.
+    after the last answer; capitals in the name do not count. `stop=True` ends the
+    test now and scores the pairs answered so far.
     """
     name = " ".join(name.split())
     tests = tests_named(name)
     if not tests:
-        return Reading(f'There is no eye test named "{cut(name, 80)}"; make one with eye_test.', {})
+        return Reading(_unknown(name), {})
     test_id = tests[-1][0]
     # Held to the end, so that no answer comes in between and two calls write one row.
     with changing(test_id) as key:
         done, count = answered(key), len(key["pairs"])
         progress = {"answered": done, "pairs": count}
         if not done:
-            said = f'No pair of the eye test "{cut(name, 80)}" is answered yet; pick on its page.'
+            made = cut(key["name"], 80)
+            said = f'No pair of the eye test "{made}" is answered yet; pick on its page.'
             return Reading(said, progress)
         if done < count and not (stop or key.get("stopped")):
             return Reading(

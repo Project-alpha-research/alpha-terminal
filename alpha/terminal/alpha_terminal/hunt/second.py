@@ -21,12 +21,20 @@ import pandas as pd
 from alpha_terminal.files import locked, write_whole
 from alpha_terminal.hunt import correct
 from alpha_terminal.hunt.makers import TOSS, Ground
-from alpha_terminal.hunt.reading import part
+from alpha_terminal.hunt.reading import days_a_year, part
 from alpha_terminal.hunt.signals import Scores
 from alpha_terminal.hunt.store import Store, StoreError, hunt_folder
 from alpha_terminal.hunt.tried import Tried, beside, idea_of, known_columns, try_idea
 
 SHARE, AT_LEAST = 0.04, 4
+# The end of each known effect that is said to pay, and the words for it.
+EFFECT_HOLD = 20
+EFFECTS = {
+    "12-month momentum, top third": "12-month momentum",
+    "one-month move, bottom third": "what fell most in a month",
+    "60-day swings, bottom third": "calm markets",
+    "money traded, bottom third": "little money traded",
+}
 _LOOKS = "looks.parquet"
 
 
@@ -93,6 +101,15 @@ class Looker:
         if hold not in self._known:
             self._known[hold] = known_columns(self.scores, hold)
         return self._known[hold]
+
+    def effects(self) -> dict[str, float]:
+        """What the known effects earned a year on the days since the cut, before costs."""
+        found = self._known_at(EFFECT_HOLD)
+        found = found[found.index > self.cut]
+        if found.empty:
+            return {}
+        year = days_a_year(found.index)
+        return {words: float(found[name].mean()) * year for name, words in EFFECTS.items()}
 
     def toss(self, row: dict) -> None:
         """Before costs and against luck only: a toss costs money, and that is no news."""
