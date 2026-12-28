@@ -198,11 +198,12 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
     r = {key.removeprefix("alphaPanel"): value for key, value in readings.items()}
     first, last, split, h = call["first"], call["last"], r["SplitDate"], call["horizon"]
     skipped = f" {r['DaysSkipped']} days skipped." if r["DaysSkipped"] else ""
+    every = "bar" if h == 1 else f"{h} bars"
     head = [
         f"Panel test: {call['name']}. {call['markets']} {call['asset_class']} markets, "
         f"{call['days']} UTC days " + " ".join([f"({first} to {last}).", *class_sentences(call)]),
         f"Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
-        f"{h} days later. Every {h}th day, so periods do not overlap. "
+        f"{h} days later. Every {every}, so periods do not overlap. "
         f"Commission {COMMISSION_PCT:.2f}% a side.",
     ]
     counted = counted_line(call, readings["alphaRunId"], readings["alphaTrialCount"])

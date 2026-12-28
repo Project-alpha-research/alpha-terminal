@@ -1,0 +1,36 @@
+id = "step-up-by-usual-range"
+name = "A rise of two usual ranges, whenever it comes"
+tier = "checked"
+year_published = 2015
+market = "multi"
+idea = "Read the market each time it has moved a set distance, and not on fixed dates."
+mechanism_claimed = "News comes in bursts. A clock that counts moves is said to catch them better than the calendar."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days to weeks"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars are held."
+notes = ""
+
+[source]
+authors = "Carver"
+year = 2015
+title = "Systematic Trading"
+venue = "Harriman House"
+url = "https://www.systematicmoney.org/systematic-trading"
+
+[run]
+family = "setups"
+rule = "The close is at least 2 average true ranges above the last mark. The mark starts at the first close and moves to the close whenever the price is 2 ranges away from it, up or down; a match is an upward one."
+differs = "Our version; the source gives the use of the usual range as a yardstick, not this rule. The fixed dates to compare with are the random dates that Setup Lab prints beside it."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "LSE's daily bars are UTC days with the hours before and after the market; the shape of a bar differs from a chart of regular hours."
+markets = ["SPY", "BTC/USD"]
+warmup = 14
+code = '''
+from alpha_terminal.ideas.shapes import steps_up
+
+def rule(df):
+    return steps_up(df)
+'''

@@ -32,6 +32,8 @@ code = '''
 def rule(df):
     close = df["close"]
     step = 10.0 ** np.floor(np.log10(close)) / 2
-    level = np.floor(close / step) * step
-    return close.shift(1) < level
+    # Rounded first: 0.30 / 0.05 is a little under 6 in the computer.
+    now = np.floor((close / step).round(9))
+    before = np.floor((close.shift(1) / step).round(9))
+    return before < now
 '''
