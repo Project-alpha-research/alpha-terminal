@@ -157,6 +157,10 @@ def test_no_two_calls_are_listed_under_the_same_question() -> None:
     ) in other_sessions.calls()
 
 
+def test_no_line_names_its_module_twice() -> None:
+    assert [line for line in other_sessions.calls() if line.count("from alpha_terminal") > 1] == []
+
+
 def test_the_panel_shows_the_whole_text_too(monkeypatch: pytest.MonkeyPatch) -> None:
     many = [f"- Question number {n}?" for n in range(1_000)]
     for lines in (other_sessions.calls(), many):
