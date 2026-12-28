@@ -145,6 +145,44 @@ def test_later_bars_change_no_centre_and_no_training_figure() -> None:
     assert before.data["look_key"] != after.data["look_key"]
 
 
+def same_training(before, after) -> None:
+    np.testing.assert_array_equal(before.data["centers"], after.data["centers"])
+    parts = [{r["group"]: r["training"] for r in found.data["rows"]} for found in (before, after)]
+    assert parts[0] == parts[1]
+
+
+def test_a_market_that_goes_flat_after_the_split_stays_in_the_training() -> None:
+    fill(eight())
+    before = mine_shapes("crypto", unseen_from=UNSEEN)
+    longer = eight(pd.date_range(DAYS[0], periods=1100))
+    longer["C3/USD"].loc["2023-08-01":, ["open", "high", "low", "close"]] = 100.0
+    fill(longer)
+    after = mine_shapes("crypto", unseen_from=UNSEEN)
+    same_training(before, after)
+    assert "8 markets read, none left out, 1 read in one part only: C3/USD (not in " in str(after)
+    assert "not in the unseen part: pip window ending at bar" in str(after)
+
+
+def test_a_young_market_joins_no_training_when_it_grows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    young = pd.date_range(end=pd.Timestamp(UNSEEN) - pd.Timedelta(days=1), periods=45)[0]
+    found = []
+    for bars in (55, 145):
+        # A library of its own: a second refresh on the same day adds no bars.
+        monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / f"state-{bars}"))
+        fill({**eight(), "NEW/USD": walk(9, pd.date_range(young, periods=bars))})
+        found.append(mine_shapes("crypto", unseen_from=UNSEEN))
+    same_training(*found)
+    assert "8 markets read, 1 left out: NEW/USD (too few bars)." in str(found[0])
+    assert (
+        "9 markets read, none left out, 1 read in one part only: NEW/USD (not in the training "
+        "part: too few bars before the unseen part)." in str(found[1])
+    )
+    totals = [sum(row["unseen"]["matches"] for row in one.data["rows"]) for one in found]
+    assert totals[1] > totals[0]
+
+
 @pytest.mark.parametrize("pct", [0, 0.10])
 def test_the_commission_is_on_both_sides_of_a_difference(pct: float) -> None:
     fill(eight())

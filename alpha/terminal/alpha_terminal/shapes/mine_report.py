@@ -55,6 +55,7 @@ def answer_data(mined: Mined, facts: Mapping) -> dict:
         "unseen_from": day(mined.split),
         "markets": mined.markets,
         "left_out": mined.left_out,
+        "one_part": mined.one_part,
         "windows": mined.windows,
     }
 
@@ -107,13 +108,13 @@ def _facts(rows: Sequence[Mapping]) -> list[str]:
     return lines
 
 
-def _left_out(data: Mapping) -> str:
-    named = list(data["left_out"].items())
-    if not named:
-        return "none left out"
-    symbol, why = named[0]
-    more = f" and {len(named) - 1} more" if len(named) > 1 else ""
-    return f"{len(named)} left out: {symbol} ({why.rstrip('.')}){more}"
+def _with_reason(markets: Mapping[str, str], what: str) -> str:
+    """How many markets, and the first of them with its reason."""
+    if not markets:
+        return f"none {what}"
+    symbol, why = next(iter(markets.items()))
+    more = f" and {len(markets) - 1} more" if len(markets) > 1 else ""
+    return f"{len(markets)} {what}: {symbol} ({why.rstrip('.')}){more}"
 
 
 def _markets_line(data: Mapping) -> str:
@@ -124,7 +125,10 @@ def _markets_line(data: Mapping) -> str:
         )
     else:
         about = "stock lists hold survivors only"
-    return f"{data['markets']} markets read, {_left_out(data)}. UTC days; {about}."
+    said = [f"{data['markets']} markets read", _with_reason(data["left_out"], "left out")]
+    if data["one_part"]:
+        said.append(_with_reason(data["one_part"], "read in one part only"))
+    return f"{', '.join(said)}. UTC days; {about}."
 
 
 def _cost_line(data: Mapping) -> str:
