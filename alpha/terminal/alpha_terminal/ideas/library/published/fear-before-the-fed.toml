@@ -1,0 +1,39 @@
+id = "fear-before-the-fed"
+name = "VIX rise before a Fed decision"
+tier = "checked"
+year_published = 2022
+market = "us-equities"
+idea = "When fear has built up before a planned Fed decision, stocks are said to rise into it."
+mechanism_claimed = "Holders ask to be paid for the wait; the pay comes when the wait ends."
+data_needed = ["daily prices", "other data: the VIX, by the day it was known"]
+direction = "long"
+holding_clock = "days"
+decay_evidence = "Kurov, Wolfe and Gilbert (2021, Finance Research Letters 40, doi 10.1016/j.frl.2020.101781) find that the rise before Fed decisions is gone after 2015."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Hu, Pan, Wang and Zhu"
+year = 2022
+title = "Premium for heightened uncertainty: explaining pre-announcement market returns"
+venue = "Journal of Financial Economics 145(3)"
+url = "https://doi.org/10.1016/j.jfineco.2021.09.015"
+
+[run]
+family = "calendar"
+rule = "Two sessions before a planned decision the newest VIX known is above the one known five bars earlier. Buy at the next open and sell at the close of the decision day."
+differs = "Our version. The paper holds from the close before to minutes before the decision; ours holds the decision too. The VIX we know at a close is that of the day before."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "Eight decisions a year, near half of them after a rise. Only decisions planned ahead count, from 1994 on; the dates are the Fed's own. The VIX file ends in November 2026."
+markets = ["SPY"]
+warmup = 6
+horizon = 2
+code = '''
+from alpha_terminal.context import known_on
+from alpha_terminal.research.us_calendar import fed_days, next_session
+
+def rule(df):
+    fear = known_on(df, ["VIXCLS"])["VIXCLS"]
+    return pd.Series(next_session(df, 2).isin(fed_days()), index=df.index) & (fear > fear.shift(5))
+'''

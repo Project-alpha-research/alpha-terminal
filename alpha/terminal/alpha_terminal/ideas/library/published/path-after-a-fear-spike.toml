@@ -1,0 +1,37 @@
+id = "path-after-a-fear-spike"
+name = "The path after a fear spike"
+tier = "checked"
+year_published = 2022
+market = "us-equities"
+idea = "After a sudden jump of the VIX stocks are said to earn more in the days after."
+mechanism_claimed = "People ask for a high pay for holding stocks while fear is high."
+data_needed = ["daily prices", "other data: the VIX, by the day it was known"]
+direction = "long"
+holding_clock = "days to weeks"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Hu, Pan, Wang and Zhu"
+year = 2022
+title = "Premium for heightened uncertainty: explaining pre-announcement market returns"
+venue = "Journal of Financial Economics 145(3)"
+url = "https://doi.org/10.1016/j.jfineco.2021.09.015"
+
+[run]
+family = "calendar"
+rule = "The newest VIX known is at least 3 points above the one known a bar earlier. Read the next 1, 3, 5, 10 and 20 bars."
+differs = "Our version. 3 points is the paper's cut-off with 7.7 such days a year (1994 to 2018). The paper reads the very next day. We know a day's VIX only at the close of the day after, so ours starts one day later and misses that day."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "Spikes come in clusters: 2008, 2011, 2020 and 2025 hold many of them, so the separate episodes are few. The VIX file ends in November 2026."
+markets = ["SPY"]
+warmup = 1
+code = '''
+from alpha_terminal.context import known_on
+
+def rule(df):
+    fear = known_on(df, ["VIXCLS"])["VIXCLS"]
+    return fear.diff() >= 3
+'''
