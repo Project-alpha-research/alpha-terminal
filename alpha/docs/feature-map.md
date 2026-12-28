@@ -18,7 +18,6 @@ Retired:
 
 Still open:
 
-- Prop-firm challenge check: `alpha_validation.propfirm` is carried, but no call uses it; add a call or retire it.
 - Overlap weights, factor importance and fractional differencing: no code is here; add them as Machine Learning scripts or retire them.
 - A second opinion on PSR, DSR and PBO from outside libraries: the tests already compare them with our own second version; decide whether that is enough.
 - Qlib refit evidence, and version 2 or 3 of the Alpha158 features: the lab installs Qlib, but no program uses it yet.
