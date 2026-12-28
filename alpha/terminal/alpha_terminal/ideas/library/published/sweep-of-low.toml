@@ -1,0 +1,35 @@
+id = "sweep-of-low"
+name = "Sweep of a 20-day low"
+tier = "checked"
+year_published = 2003
+market = "multi"
+idea = "The price breaks an old low, fills the stops there, and closes back above it on the same day."
+mechanism_claimed = "Stop orders sit under old lows. When they are filled the selling ends."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days to weeks"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars are held."
+notes = ""
+
+[source]
+authors = "Osler"
+year = 2003
+title = "Currency orders and exchange rate dynamics: an explanation for the predictive success of technical analysis"
+venue = "Journal of Finance 58(5)"
+url = "https://doi.org/10.1111/1540-6261.00588"
+
+[run]
+family = "setups"
+rule = "A sweep: the bar goes under the lowest low of the 20 bars before it and still closes above that level."
+differs = "This is our version. The source shows where stop orders sit in currencies; it does not test this rule. The rule has many readings; a result belongs to these words alone."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "LSE's daily bars are UTC days with the hours before and after the market; the shape of a bar differs from a chart of regular hours."
+markets = ["BTC/USD", "GLD"]
+warmup = 21
+code = '''
+def rule(df):
+    old = df["low"].rolling(20).min().shift(1)
+    return (df["low"] < old) & (df["close"] > old)
+'''

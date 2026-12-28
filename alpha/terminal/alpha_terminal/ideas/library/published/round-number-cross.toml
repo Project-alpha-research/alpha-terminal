@@ -1,0 +1,37 @@
+id = "round-number-cross"
+name = "Close above a round number"
+tier = "checked"
+year_published = 2003
+market = "multi"
+idea = "A close above a round number is said to go on, because buy stops sit just above it."
+mechanism_claimed = "The author finds that stop orders gather just beyond round numbers and take-profit orders on them."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days to weeks"
+decay_evidence = "Donaldson and Kim (1993, Journal of Financial and Quantitative Analysis 28(3), doi 10.2307/2331416) find round hundreds in the Dow Jones average act as barriers."
+can_test_today = "yes - daily bars are held."
+notes = ""
+
+[source]
+authors = "Osler"
+year = 2003
+title = "Currency orders and exchange rate dynamics: an explanation for the predictive success of technical analysis"
+venue = "Journal of Finance 58(5)"
+url = "https://doi.org/10.1111/1540-6261.00588"
+
+[run]
+family = "setups"
+rule = "The close is at or above a round number and the close before was under it. Round numbers have a step of half the power of ten of the price: 5,000 between 10,000 and 100,000, and 50 between 100 and 1,000."
+differs = "This is our version. The source studies currencies within the day. The rule has many readings; a result belongs to these words alone."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "Use it on markets without splits. The prices of a stock that split were never on the chart at these numbers."
+markets = ["BTC/USD", "GLD"]
+warmup = 1
+code = '''
+def rule(df):
+    close = df["close"]
+    step = 10.0 ** np.floor(np.log10(close)) / 2
+    level = np.floor(close / step) * step
+    return close.shift(1) < level
+'''

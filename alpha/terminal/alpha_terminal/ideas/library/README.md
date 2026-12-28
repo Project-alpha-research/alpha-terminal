@@ -4,7 +4,7 @@ This folder holds ALPHA's starting map of published ideas, as data that ships wi
 tests nothing by itself and writes no ledger row. `alpha-terminal seed-library` writes each record as a short page into
 the strategy workspace, folder `alpha-library/`, where the IDE's file tree shows it and the assistant reads it.
 
-`published/` holds the hand-checked records (`tier = "checked"`). Each names a paper, states its idea and its
+`published/` holds the hand-checked records (`tier = "checked"`). Each names a paper or a book, states its idea and its
 claimed mechanism in our own words, lists the data it needs and its holding clock, says what later work found,
 and says whether we can test it today.
 
