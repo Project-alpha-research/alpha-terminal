@@ -13,7 +13,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from alpha_terminal.engine.ledger import LedgerError, market_key, read_rows
-from alpha_terminal.engine.trials import earlier_looks, own_rows
+from alpha_terminal.engine.trials import HUNT, earlier_looks, own_rows
 from alpha_terminal.follow.book import journal, why_not
 from alpha_terminal.ideas.card import read_cards
 from alpha_terminal.ideas.memory import today
@@ -46,7 +46,7 @@ class Part:
     heading: str
     items: tuple[Item, ...]
     what: str  # what the items are, for the sentence on those that are not shown
-    remarks: tuple[str, ...] = ()  # sentences on the part, shown with its items
+    remarks: tuple[str, ...] = ()  # sentences on the part, shown also when it has no items
 
 
 def symbol_of(row: Mapping) -> str:
@@ -102,6 +102,11 @@ class Research:
         noted += [entry.market for entry in self.queue if entry.market]
         found = [*(symbol_of(row) for row in reversed(self.tests)), *noted]
         return list(dict.fromkeys(found))
+
+    def hunted(self) -> list[str]:
+        """Each market an edge hunt read; it may have no run of its own."""
+        read = (s for row in self.rows if row.get("kind") == HUNT for s in row.get("symbols") or [])
+        return list(dict.fromkeys(market_key(symbol, "").partition("|")[0] for symbol in read))
 
 
 def _read_cards() -> tuple[list, int]:
@@ -178,6 +183,18 @@ def tries_words(rows: list[dict], markets: Iterable[str]) -> str:
     return f"{every}" if own == every else f"{every} ({own} your own, the others by the edge hunt)"
 
 
+def tried_markets(symbols: Iterable[str], rows: Iterable[Mapping], ledger: list[dict]) -> list[str]:
+    """The market and bar size pairs to count tries on, the daily bars first.
+
+    Each pair with a run, and the daily bars of each symbol when they have a try: the edge hunt
+    tries daily bars also where the owner has no daily run.
+    """
+    daily = {market_key(symbol, "1d") for symbol in symbols}
+    found = {market_key(*market_parts(row)) for row in rows}
+    found |= {market for market in daily - found if earlier_looks(ledger, market, "")[0]}
+    return sorted(found, key=lambda market: (not market.endswith("|1d"), market))
+
+
 class _Names:
     """The name of the idea a run belongs to: the owner's own first."""
 
@@ -233,21 +250,17 @@ def _idea_item(name: str, runs: Sequence[Mapping]) -> Item:
     )
 
 
-def _not_daily(market: str) -> tuple[bool, str]:
-    return not market.endswith("|1d"), market
-
-
-def _ideas(rows: Sequence[Mapping], ledger: list[dict], names: _Names) -> Part:
+def _ideas(
+    symbols: Sequence[str], rows: Sequence[Mapping], ledger: list[dict], names: _Names
+) -> Part:
     groups: dict[str, list[Mapping]] = {}
     for row in rows:
         name = names.of(row)
         groups[name] = [*groups.pop(name, []), row]  # the last tried at the end
     items = [_idea_item(name, runs) for name, runs in reversed(groups.items())]
-    # The daily bars first, where most tests are.
-    markets = sorted({market_key(*market_parts(row)) for row in rows}, key=_not_daily)
     tries = [
         f"Tries on {market.replace('|', ' ')}: {tries_words(ledger, [market])}."
-        for market in markets
+        for market in tried_markets(symbols, rows, ledger)
     ]
     return Part("Ideas tried", tuple(items), "ideas", tuple(tries))
 
@@ -358,7 +371,7 @@ def market_parts_of(
     waiting = [_entry_item(entry) for entry in entries if entry.state in WAITING]
     return [
         _last_run(rows, names),
-        _ideas(rows, held.rows, names),
+        _ideas(topic.symbols, rows, held.rows, names),
         _studies(held.studies, topic),
         Part(
             "Lessons", tuple(_lesson_item(one, held.states.of(one)) for one in lessons), "lessons"

@@ -258,6 +258,21 @@ def test_nothing_at_all_is_one_sentence() -> None:
     assert what_do_we_know() == "No research is on record yet. Test an idea first."
 
 
+@pytest.mark.parametrize("what", ["1 study", "1 card"])
+def test_a_study_or_a_card_alone_is_research(state: Path, what: str) -> None:
+    if what == "1 study":
+        study(state)
+    else:
+        idea_card("Gold in January", claim="Gold rises in January")
+    held = f"No market has a run of its own yet. On record: {what}. Ask with a word from its text."
+    assert what_do_we_know() == held
+    assert what_do_we_know("platinum") == f'Nothing on record is about "platinum". {held}'
+    assert "January" in what_do_we_know("gold")
+    run("LIBRARY", kind="setup_scan")
+    assert what_do_we_know().startswith("Tests of many markets at once: 1")
+    assert what_do_we_know().endswith(held)
+
+
 def test_setup_lab_runs_are_listed_each_by_its_number(
     api: TerminalApi, walk400: pd.DataFrame
 ) -> None:
@@ -294,17 +309,61 @@ def test_a_look_is_no_idea_and_not_the_last_run() -> None:
 
 def test_the_tries_of_the_edge_hunt_stand_apart_from_your_own() -> None:
     run()
-    run(
-        kind="hunt",
-        source="hunt",
-        market="PANEL:etf|1d",
-        symbols=["GLD", "SPY"],
-        look_key="hunt-1",
-        variants=300,
-    )
+    hunt("GLD", "SPY")
     said = "301 (1 your own, the others by the edge hunt)"
     assert f"Tries on GLD 1d: {said}." in what_do_we_know("gold")
     assert "- GLD: 1 run, " in what_do_we_know() and f"tries: {said}" in what_do_we_know()
+
+
+def hunt(*symbols: str) -> int:
+    """One made-up edge hunt of 300 ideas on a group of markets."""
+    return run(
+        kind="hunt",
+        source="hunt",
+        market="PANEL:etf|1d",
+        symbols=list(symbols),
+        look_key="hunt-1",
+        variants=300,
+    )
+
+
+def test_the_tries_on_every_market_are_shown_or_counted() -> None:
+    five = ("GLD", "XAU/USD", "GOLD", "SLV", "XAG/USD")
+    for symbol in five:
+        run(symbol)
+    text = what_do_we_know("gold and silver")
+    assert all(f"Tries on {symbol} 1d: 1." in text for symbol in five)
+    assert "more market" not in text
+    for size in ("1h", "4h", "30m"):
+        run(market=f"GLD|{size}", look_key=size)
+    text = what_do_we_know("gold and silver")
+    assert text.count("Tries on ") == 7
+    assert "Tries on 2 more pairs of market and bar size are not shown." in text
+
+
+def test_the_daily_tries_are_counted_without_a_daily_run() -> None:
+    run(market="GLD|1h")
+    assert "GLD 1d" not in what_do_we_know("gold")  # no try, so no line
+    hunt("GLD", "SPY")
+    text = what_do_we_know("gold")
+    assert "Tries on GLD 1h: 1." in text
+    assert "Tries on GLD 1d: 300 (0 your own, the others by the edge hunt)." in text
+    assert "tries: 301 (1 your own, the others by the edge hunt)" in what_do_we_know()
+
+
+@pytest.mark.parametrize("noted", [True, False])
+def test_the_tries_of_a_hunt_are_shown_without_a_run_on_the_market(noted: bool) -> None:
+    hunt("GLD", "NVDA")
+    if noted:
+        note_lesson("Costs eat the gain", market="GLD")
+        assert "- GLD: no run, notes only, tries: 300 (0 your own" in what_do_we_know()
+    said = "1d: 300 (0 your own, the others by the edge hunt)."
+    text = what_do_we_know("gold")
+    assert f"Ideas tried: none on record.\nTries on GLD {said}" in text
+    assert ("Costs eat the gain" in text) is noted
+    for asked in ("nvda", "carry on with the nvda research"):
+        assert f"Tries on NVDA {said}" in what_do_we_know(asked)
+    assert what_do_we_know("silver").startswith("Nothing on record") is noted
 
 
 def test_the_long_history_is_the_same_market() -> None:
@@ -395,6 +454,18 @@ def test_long_records_stay_short_and_say_what_is_left_out(state: Path) -> None:
     assert "- script-00000059: 1 run" in text and "Lesson 60," in text and "- Q59 " in text
     assert text.count("0.42") == text.count("0.10% a side")
     assert ledger_path().read_bytes() == before
+
+
+def test_a_word_noted_on_many_markets_stays_short() -> None:
+    symbols = [f"MARKET{number}" for number in range(100)]
+    for symbol in symbols:
+        run(symbol)
+        note_lesson("Breakouts fade " + "word " * 100, market=symbol)
+        queue(f"{symbol} breakouts", "set aside", "why " * 100, symbol)
+    hunt(*symbols)
+    text = what_do_we_know("breakouts")
+    assert len(text) < 3000
+    assert "Tries on 94 more pairs of market and bar size are not shown." in text
 
 
 # --- damage --------------------------------------------------------------------------------------

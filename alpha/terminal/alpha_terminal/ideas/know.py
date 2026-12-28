@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from alpha_terminal.engine.ledger import market_key
 from alpha_terminal.ideas.know_parts import (
     Item,
     Part,
@@ -22,12 +21,12 @@ from alpha_terminal.ideas.know_parts import (
     market_parts_of,
     read_research,
     symbol_of,
+    tried_markets,
     tries_words,
 )
 from alpha_terminal.ideas.records import clean
 from alpha_terminal.ideas.shelf import whole_words
 from alpha_terminal.ideas.topics import WORDS, topic_of
-from alpha_terminal.reports.words import market_parts
 from alpha_terminal.text import MAX_TEXT, cut
 
 __all__ = ["market_parts_of", "what_do_we_know"]
@@ -42,6 +41,8 @@ ONE_OR_MANY = {
 }
 PIECE_LIMITS = (220, 120, 70)  # each piece of a line is cut to the first of these that fits
 SHOWN_PROBLEMS = 2
+SHOWN_REMARKS = 6
+SHOWN_NAMES = 12  # markets named in the first line
 SHOWN_MARKETS = 40
 
 
@@ -49,10 +50,10 @@ SHOWN_MARKETS = 40
 
 
 def _symbols(research: Research) -> list[str]:
-    """Every market the records or the short list name."""
+    """Every market the records, an edge hunt or the short list name."""
     saved = [idea["symbol"].upper() for idea in research.ideas]
     listed = [symbol for symbols in WORDS.values() for symbol in symbols]
-    return list(dict.fromkeys([*research.markets(), *saved, *listed]))
+    return list(dict.fromkeys([*research.markets(), *saved, *research.hunted(), *listed]))
 
 
 def _plain_words(text: str) -> list[str]:
@@ -112,9 +113,17 @@ def _line(item: Item, limit: int) -> str:
     return " ".join(cut(piece, limit) for piece in item)
 
 
+def _remark_lines(part: Part) -> list[str]:
+    """The sentences on a part. Only the tries have more than one: a sentence for each market."""
+    left = len(part.remarks) - SHOWN_REMARKS
+    pairs = "pair of market and bar size is" if left == 1 else "pairs of market and bar size are"
+    more = [f"Tries on {left} more {pairs} not shown."] if left > 0 else []
+    return [*part.remarks[:SHOWN_REMARKS], *more]
+
+
 def _part_lines(part: Part, count: int, limit: int) -> list[str]:
     if not part.items:
-        return [f"{part.heading}: none on record."]
+        return [f"{part.heading}: none on record.", *_remark_lines(part)]
     if part.what not in SHOWN:
         return [f"{part.heading}: {_line(part.items[0], limit)}"]
     left = len(part.items) - count
@@ -123,7 +132,7 @@ def _part_lines(part: Part, count: int, limit: int) -> list[str]:
         f"{part.heading}:",
         *(f"- {_line(item, limit)}" for item in part.items[:count]),
         *([f"{left} {one if left == 1 else many} not shown."] if left else []),
-        *(part.remarks[:3]),
+        *_remark_lines(part),
     ]
 
 
@@ -154,16 +163,17 @@ def _text(first: str, parts: Sequence[Part], problems: Sequence[str]) -> str:
 
 def _market_line(symbol: str, research: Research) -> str:
     rows = [row for row in research.tests if symbol_of(row) == symbol]
+    markets = tried_markets([symbol], rows, research.rows)
+    tries = f"tries: {tries_words(research.rows, markets)}"
     if not rows:
-        return f"- {symbol}: no run, notes only"
+        return f"- {symbol}: no run, notes only{f', {tries}' if markets else ''}"
     wrong = sum(failed(row) for row in rows)
     count = f"{len(rows)} run{'' if len(rows) == 1 else 's'}"
     count += f" ({wrong} with an error)" if wrong else ""
-    tries = tries_words(research.rows, {market_key(*market_parts(row)) for row in rows})
     newest = rows[-1]
     return (
         f"- {symbol}: {count}, the newest is run {newest['run_index']} on "
-        f"{str(newest.get('recorded_at'))[:10]}, tries: {tries}"
+        f"{str(newest.get('recorded_at'))[:10]}, {tries}"
     )
 
 
@@ -179,11 +189,34 @@ def _many_line(research: Research) -> list[str]:
     ]
 
 
+def _no_market(research: Research) -> str:
+    """The sentence when no market has a run or a note: what else is on record, if anything."""
+    held = (
+        ("saved idea", research.ideas),
+        ("card", research.cards),
+        ("study", research.studies),
+        ("lesson", research.lessons),
+        ("note", research.queue),
+    )
+    many = {"study": "studies"}
+    counts = [
+        f"{len(found)} {name if len(found) == 1 else many.get(name, f'{name}s')}"
+        for name, found in held
+        if found
+    ]
+    if not counts:
+        return "" if research.many else NOTHING
+    return (
+        f"No market has a run of its own yet. On record: {', '.join(counts)}. "
+        "Ask with a word from its text."
+    )
+
+
 def _all_markets(research: Research) -> str:
     markets, damage = research.markets(), _problem_lines(research.problems)
     many = _many_line(research)
     if not markets:
-        return "\n".join([*(many or [NOTHING]), *damage])
+        return "\n".join(line for line in (*many, _no_market(research), *damage) if line)
     left = len(markets) - SHOWN_MARKETS
     return "\n".join(
         [
@@ -202,9 +235,13 @@ def _nothing_on(text: str, research: Research) -> str:
     named = ", ".join(markets[:SHOWN_MARKETS])
     more = len(markets) - SHOWN_MARKETS
     named += f" and {more} more" if more > 0 else ""
-    if not markets:
-        return "\n".join(_many_line(research) or [NOTHING])
-    return f'Nothing on record is about "{cut(text, 80)}". Markets with research: {named}.'
+    says = f'Nothing on record is about "{cut(text, 80)}".'
+    if markets:
+        return f"{says} Markets with research: {named}."
+    held = _no_market(research)
+    if held == NOTHING:
+        return held
+    return "\n".join([*_many_line(research), f"{says} {held}".strip()])
 
 
 def _on_markets(symbols: Sequence[str], research: Research) -> tuple[str, list[Part]]:
@@ -213,14 +250,15 @@ def _on_markets(symbols: Sequence[str], research: Research) -> tuple[str, list[P
 
 def _on_notes(asked: str, research: Research) -> tuple[str, list[Part]]:
     symbols = _noted_markets(asked, research)
-    listed = ", ".join(symbols)
+    left = len(symbols) - SHOWN_NAMES
+    listed = ", ".join([*symbols[:SHOWN_NAMES], *([f"{left} more"] if left > 0 else [])])
     where = f"stands in the notes on {listed}. Shown: {listed} and" if symbols else "is read as"
     first = f'"{cut(asked, 80)}" {where} every note that says it.'
     return first, market_parts_of(symbols, [asked], research=research)
 
 
 def _found(parts: Sequence[Part]) -> bool:
-    return any(part.items for part in parts)
+    return any(part.items or part.remarks for part in parts)
 
 
 def what_do_we_know(text: str = "") -> str:
