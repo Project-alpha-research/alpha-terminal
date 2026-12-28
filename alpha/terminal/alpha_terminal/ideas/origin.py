@@ -36,6 +36,7 @@ from alpha_terminal.ideas.source import (
     NOTES,
     RESULTS,
     ROWS,
+    WHOLE_LINK,
     Source,
     bare_link,
     is_stated,
@@ -199,7 +200,8 @@ def _carry_withdrawal(key: str, old: Source, api: TerminalApi | None) -> list[st
     only_a_link = not bare_link(old.link) and key_of(new.source) == key_of(old.source)
     if old.withdrawal and only_a_link and new.withdrawal is None:
         day, why = old.withdrawal
-        append_note(NOTES, {"type": "withdrawn", "origin": new.origin, "day": day, "why": why})
+        mark = {"type": "withdrawn", "origin": new.origin, "day": day, "why": why}
+        append_note(NOTES, mark | WHOLE_LINK)
         new = read_sources()[0][key]
     return _write_page(key, api) if new.withdrawal != old.withdrawal else []
 
@@ -238,7 +240,7 @@ def withdraw_source(link_or_name: str, why: str, *, api: TerminalApi | None = No
             if one.withdrawal is None or one.withdrawal[1] != why
         }
         for origin in sorted(changed):
-            append_note(NOTES, {"type": "withdrawn", "origin": origin, "why": why})
+            append_note(NOTES, {"type": "withdrawn", "origin": origin, "why": why} | WHOLE_LINK)
         said = [
             line
             for key, card in marked.items()

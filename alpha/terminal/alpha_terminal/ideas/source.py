@@ -25,6 +25,8 @@ NEEDS_RUN = (REPEATED, CHANGED)
 TEXTS = ("name", "source", "link", "passage", "asked", "result", "reason", "facts")
 # What a link carries to follow a visitor; it names no page.
 TRACKERS = {"fbclid", "gclid", "mc_cid", "mc_eid"}
+# On each new `withdrawn` line: its origin holds the ? part of the link. Older lines lack it.
+WHOLE_LINK = {"whole_link": True}
 NO_PASSAGE = "No passage is kept, so this rests on memory and not on the text."
 
 
@@ -49,7 +51,15 @@ class Source:
     @property
     def origin(self) -> str:
         """What two cards on the same paper have in common."""
-        link = bare_link(self.link)
+        return self._known_by(bare_link(self.link))
+
+    @property
+    def first_origin(self) -> str:
+        """The origin as older `withdrawn` lines hold it: the link was cut at its ? part."""
+        page = re.split(r"[?#]", self.link.casefold(), maxsplit=1)[0]
+        return self._known_by(re.sub(r"^([a-z][a-z0-9+.-]*://)?(www\.)?", "", page).rstrip("/"))
+
+    def _known_by(self, link: str) -> str:
         return f"link {link}" if link else f"name {key_of(self.source)}"
 
     def differing(self) -> list[str]:
@@ -137,7 +147,11 @@ def bare_link(link: str) -> str:
     of it, and the rest is sorted.
     """
     # The start goes first: without it, urlsplit reads a text that is no address too.
-    parts = urlsplit(re.sub(r"^(([a-z][a-z0-9+.-]*:)?//+)?(www\.)?", "", link.casefold()))
+    text = re.sub(r"^(([a-z][a-z0-9+.-]*:)?//+)?(www\.)?", "", link.casefold())
+    try:
+        parts = urlsplit(text)
+    except ValueError:  # no address, and one such note must not stop the reading of the others
+        return text
     page = parts._replace(query="", fragment="").geturl().rstrip("/")
     named = sorted(
         (name, value)
@@ -198,7 +212,15 @@ def read_sources() -> tuple[dict[str, Source], int]:
             damaged += row.get("type") in ("source", "withdrawn")
         elif row["type"] == "withdrawn":
             # A mark carried to a new link has the day of the withdrawal, not of the carrying.
-            withdrawals[row["origin"]] = (row.get("day", row["at"])[:10], row["why"])
+            mark = (row.get("day", row["at"])[:10], row["why"])
+            if row.get("whole_link"):
+                withdrawals[row["origin"]] = mark
+            else:
+                # An older line does not say which paper of the page it meant, so it marks those
+                # that had a card by then, as it did when it was written.
+                withdrawals |= {
+                    one.origin: mark for one in found.values() if one.first_origin == row["origin"]
+                }
         else:
             found[row["key"]] = with_line(found.pop(row["key"], Source()), row)
     return (

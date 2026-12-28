@@ -345,6 +345,8 @@ def test_the_part_of_a_link_that_names_the_page_counts(one: str, two: str, origi
 def test_a_link_that_is_no_address_is_still_kept() -> None:
     assert "Link: https://[x" in idea_source("One", SOURCE, "https://[x")
     assert "Marked: One." in withdraw_source("https://[x", "deleted")
+    assert "Link: http://http://[x" in idea_source("Two", SOURCE, "http://http://[x")
+    assert sources().split("\n")[-1].startswith("2 cards rest on 2 origins")
 
 
 # --- a withdrawn source --------------------------------------------------------------------------
@@ -422,6 +424,35 @@ def test_a_link_added_later_does_not_lose_the_withdrawal() -> None:
     assert idea_source("One", link=LINK).split("\n")[0] == line
     # Another paper on the same card is another origin.
     assert "withdrawn" not in idea_source("One", "Somebody else, 2021", "https://example.org/r")
+
+
+def test_a_withdrawal_saved_before_the_query_counted_still_marks_its_cards() -> None:
+    page = "https://papers.example.org/abstract.cfm"
+    idea_source("One", SOURCE, f"{page}?id=1111")
+    idea_source("Other", SOURCE, "https://example.org/q?id=1111")
+    note = {"type": "withdrawn", "origin": "link papers.example.org/abstract.cfm", "why": "deleted"}
+    append_note("cards", note, now=datetime(2020, 3, 1, tzinfo=UTC))
+    line = "The source was withdrawn on 2020-03-01: deleted."
+    assert idea_source("One").split("\n")[0] == line
+    assert idea_card("One").split("\n")[0] == line
+    assert "withdrawn" not in idea_source("Other")
+    # A card that joins the paper later has the mark; another paper or the bare page has not.
+    assert idea_source("Two", SOURCE, f"{page}?id=1111").split("\n")[0] == line
+    assert "withdrawn" not in idea_source("Three", SOURCE, f"{page}?id=2222")
+    assert "withdrawn" not in idea_source("Four", SOURCE, page)
+
+
+def test_a_new_withdrawal_of_a_page_does_not_spread_to_its_papers() -> None:
+    idea_source("Paper", "Another, Paper, 2020", f"{LINK}?id=1")
+    idea_source("Page", SOURCE, LINK)
+    assert "Marked: Page." in withdraw_source(LINK, "deleted")
+    assert "withdrawn" not in idea_source("Paper")
+    # The same for a mark that is carried to a link.
+    idea_source("Named", "By name, 2021")
+    idea_source("Q paper", "Another, Paper, 2020", "https://example.org/q?id=1")
+    withdraw_source("By name, 2021", "deleted")
+    assert "withdrawn" in idea_source("Named", link="https://example.org/q")
+    assert "withdrawn" not in idea_source("Q paper")
 
 
 def test_the_saved_page_shows_the_withdrawal_and_an_edited_page_stays(api: TerminalApi) -> None:
