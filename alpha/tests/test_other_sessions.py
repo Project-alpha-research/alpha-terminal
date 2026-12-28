@@ -252,6 +252,18 @@ def test_two_writings_make_one_page_and_the_owners_change_stays(
     assert stored["blocks"][0]["text"] == "My own words"
 
 
+def test_the_sentence_on_where_the_page_stands_counts_in_the_limit(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(other_sessions, "calls", lambda: [f"- Number {n}?" for n in range(2_000)])
+    printed = page(as_page=True, api=TerminalApi(client=client))
+    assert "more calls are left out here." in printed
+    assert printed.endswith(f"as {NAME}.")
+    assert len(json.dumps(printed)) <= other_sessions.LIMIT
+    answer = {"exit_code": 0, "stdout": printed + "\n", "stderr": "", "note": ""}
+    assert len(json.dumps(answer)) < 20_000
+
+
 def test_a_terminal_that_does_not_answer_is_one_sentence(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
     last = page(as_page=True).split("\n")[-1]
