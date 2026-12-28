@@ -346,7 +346,7 @@ def _volume_line(volume: dict | None) -> str:
     )
 
 
-def _rate_lines(rates: dict, terms: Terms) -> list[str]:
+def _rate_lines(before: float, rates: dict, terms: Terms) -> list[str]:
     lines = []
     if terms.financing_pct is not None:
         lines.append(
@@ -363,6 +363,12 @@ def _rate_lines(rates: dict, terms: Terms) -> list[str]:
             f"years carried on: {rates['tax']:,.2f}. Tax is taken off at the end, not year by "
             "year. This is arithmetic, not tax advice."
         )
+    # A cost also leaves less money for the next trades, so the costs alone do not add up.
+    smaller = before - rates["interest"] - rates["currency"] - rates["tax"] - rates["final"]
+    lines.append(
+        "Profit lost or saved because the account was smaller: "
+        f"{round(smaller, 2) + 0.0:,.2f}."  # + 0.0: never "-0.00"
+    )
     end = (
         f"Final amount after these rates: {rates['final']:,.2f} ({rates['year_pct']:.2f}% a year)."
     )
@@ -390,4 +396,4 @@ def section(found: dict, terms: Terms, pct: float, filled: str) -> list[str]:
     ]
     if found["income_left_out"]:
         lines.append("Dividends and interest on cash are left out of this section.")
-    return lines + (_rate_lines(found["rates"], terms) if found["rates"] else [])
+    return lines + (_rate_lines(found["final"], found["rates"], terms) if found["rates"] else [])

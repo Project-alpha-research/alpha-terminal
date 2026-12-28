@@ -1,7 +1,7 @@
 """Which markets of the library's newest list show a setup now, each beside its own past.
 
 It reads the stored bars and never the terminal, so a scan of the whole list takes seconds. The
-past is worked out by the functions of `study.py`, and only for the markets the text can show. A
+past and the look-ahead check are those of `study.py`, and only for the markets the text can show. A
 market that cannot be read is counted and never stops the others. The whole call is one ledger row
 that counts each market as one try.
 """
@@ -22,12 +22,14 @@ from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research.bars_store import BarsStoreError, listed, stored_bars
 from alpha_terminal.setup_lab.controls import separate_matches
+from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import MAX_MARKETS, render_scan
 from alpha_terminal.setup_lab.study import (
     Rule,
     SetupLabResult,
     answers,
+    check_lookahead,
     forward_returns,
     horizon_figures,
     record,
@@ -78,9 +80,8 @@ def _match(read: MarketRead, within: int) -> list:
     ]
 
 
-def _past(match: dict, warmup: int) -> dict | str:
+def _past(match: dict, df: pd.DataFrame, warmup: int) -> dict | str:
     """The figures after the earlier matches, or the sentence that says why there are none."""
-    df = stored_bars(match["symbol"])
     try:
         eligible = forward_returns(df, warmup, HORIZON, DEFAULT_COMMISSION_PCT)
     except SetupLabError as error:
@@ -88,6 +89,28 @@ def _past(match: dict, warmup: int) -> dict | str:
     ts = df["ts"].to_numpy(dtype=np.int64)
     seed_text = f"{match['symbol']}|{HORIZON}|{SEED}"
     return horizon_figures(ts, match["earlier"], eligible, HORIZON, seed_text)
+
+
+def _lookahead_notes(checks: dict[str, dict]) -> list[str]:
+    """What the check saw on the markets shown: every sentence of one market, or the first of many.
+
+    A rule that reads later bars does it on every market, and 25 markets would fill the whole text.
+    """
+    notes = []
+    for leave_out in ({"errors": 0}, {"flags": []}):
+        said = {
+            s: facts for s, check in checks.items() if (facts := lookahead_facts(check | leave_out))
+        }
+        if len(said) == 1:
+            notes += [f"{symbol}: {fact}" for symbol, facts in said.items() for fact in facts]
+        elif said:
+            first = next(iter(said))
+            notes += [
+                f"{first}: {said[first][0]}",
+                f"This was found on {len(said)} of the {len(checks)} markets checked; "
+                f"{first} is the first.",
+            ]
+    return notes
 
 
 def read_library(
@@ -162,7 +185,14 @@ def scan_setup(
     if not held:
         return SetupLabResult(text=EMPTY, data={"markets": 0, "matches": []})
     matches: list[dict] = []
-    data = read_library(held, rule, warmup, lambda read: matches.extend(_match(read, within)))
+    reads: dict[str, MarketRead] = {}
+
+    def use(read: MarketRead) -> None:
+        if found := _match(read, within):
+            matches.extend(found)
+            reads[read.symbol] = read
+
+    data = read_library(held, rule, warmup, use)
     key = library_look_key("setup_scan", [within, warmup], data.pop("looks"))
     data |= {
         "matches": matches,
@@ -178,8 +208,12 @@ def scan_setup(
         "notes": [],
     }
     data["matches"].sort(key=lambda m: (-m["ts"], -m["dollar_volume"], m["symbol"]))
+    checks = {}
     for match in data["matches"][:MAX_MARKETS]:
-        match["past"] = _past(match, warmup)
+        read = reads[match["symbol"]]
+        match["past"] = _past(match, read.df, warmup)
+        checks[read.symbol] = check_lookahead(read.df, rule, read.mask, read.matches)
+    data["notes"] += _lookahead_notes(checks)
     options = {"name": name, "within": within, "horizons": [HORIZON]}
     record("setup_scan", data, data["markets"], options, key)
     return SetupLabResult(text=render_scan(data), data=data)

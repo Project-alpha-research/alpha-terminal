@@ -8,16 +8,15 @@ ledger row; this module only picks the matches and draws them.
 
 from __future__ import annotations
 
-import base64
 import textwrap
-from html import escape
 
 import httpx
 import numpy as np
 import pandas as pd
 
 from alpha_terminal.notebook import REPORT_FOLDER, Line, layout
-from alpha_terminal.reports.write import ReportError, numbered_name, write_page
+from alpha_terminal.reports.svg import image_block, one_line, svg_document, svg_text
+from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import day_text, percent
 from alpha_terminal.setup_lab.study import Rule, complete_returns, forward_returns, setup_lab
@@ -36,10 +35,6 @@ LEGEND = (
     "dashed line is the entry at the next bar's open, and the bars on the light blue background "
     "came after the match."
 )
-
-
-def svg_text(x: float, y: float, words: str, look: str = "") -> str:
-    return f'<text x="{x}" y="{y}" {look}>{escape(words)}</text>'
 
 
 def _band(kind: str, x: float, width: float, colour: str) -> str:
@@ -112,11 +107,7 @@ def chart_svg(
         *_plot(df, match, before, after),
         *under,
     ]
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" '
-        f'viewBox="0 0 {WIDTH} {HEIGHT}" font-family="sans-serif" font-size="11">'
-        f'<rect width="{WIDTH}" height="{HEIGHT}" fill="#fff"/>{"".join(body)}</svg>'
-    )
+    return svg_document(WIDTH, HEIGHT, 11, body)
 
 
 def _under(
@@ -148,18 +139,9 @@ def place_charts(
     placed, y = layout([Line(heading, 18, bold=True)], y=y, w=PAGE_WIDTH, first_id=len(blocks) + 1)
     for place, (name, svg) in enumerate(charts):
         row, column = divmod(place, COLUMNS)
-        placed.append(
-            {
-                "id": f"b{len(blocks) + len(placed) + 1}",
-                "type": "image",
-                "x": MARGIN + column * (WIDTH + GAP),
-                "y": y + row * (HEIGHT + GAP),
-                "w": WIDTH,
-                "h": HEIGHT,
-                "name": name,
-                "src": "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode(),
-            }
-        )
+        x, top = MARGIN + column * (WIDTH + GAP), y + row * (HEIGHT + GAP)
+        number = len(blocks) + len(placed) + 1
+        placed.append(image_block(number, x, top, WIDTH, HEIGHT, name, svg))
     return placed, y + -(-len(charts) // COLUMNS) * (HEIGHT + GAP)
 
 
@@ -207,24 +189,6 @@ def _document(
     return blocks, drawn
 
 
-def one_line(text: str) -> str:
-    """A control character would make the SVG unreadable, so it becomes a space."""
-    return " ".join("".join(c if c.isprintable() else " " for c in text).split())
-
-
-def write_charts(name: str, blocks: list[dict], api: TerminalApi | None) -> str:
-    """Write the page and return the name it has in the Notebook."""
-    client = api or TerminalApi()
-    try:
-        receipt = write_page(
-            client, name, REPORT_FOLDER, blocks, lambda copy: numbered_name(name, copy)
-        )
-    finally:
-        if api is None:
-            client.close()
-    return receipt.name
-
-
 def show_setup(
     df: pd.DataFrame,
     rule: Rule,
@@ -244,13 +208,16 @@ def show_setup(
     if not name:
         raise SetupLabError("Give the setup a name: its page is found by it.")
     result = setup_lab(df, rule, symbol=symbol, warmup=warmup, commission_pct=commission_pct)
+    if not result.data["horizons"]:
+        return result.text  # too few bars
     if not result.data["match_bars"]:
         said = f"The rule matched no bar of {shown}, so there is nothing to draw and no page."
         # The first note says that the ledger could not be written.
         return said if result.data["run_id"] else f"{said} {result.data['notes'][0]}"
     blocks, drawn = _document(df, result.text, f"{shown}: {name}", shown, result.data)
     try:
-        page = write_charts(f"Setup: {name} on {shown}", blocks, api)
+        title = f"Setup: {name} on {shown}"
+        page = write_named_page(title, title, blocks, api).name
     except (ReportError, TerminalApiError, httpx.HTTPError, OSError) as error:
         return f"The page was not written. {error}\n{result.text}"
     return (

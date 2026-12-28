@@ -1,0 +1,6 @@
+group = "Test it"
+name = "A library setup on all stocks"
+what = "Asks one library setup of all stocks, ETFs or coins at once, beside random dates; stocks are survivors only."
+prompt = "Does the setup high-volume-premium work over all stocks? Use run_idea from alpha_terminal.ideas.find with group='stocks' and a run_python timeout of 600."
+call = "alpha_terminal.ideas.find:run_idea"
+place = 334

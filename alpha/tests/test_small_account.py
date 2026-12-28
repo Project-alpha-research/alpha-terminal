@@ -14,7 +14,7 @@ import pytest
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.engine.small_account import tax_due
+from alpha_terminal.engine.small_account import Terms, section, tax_due
 from alpha_terminal.real_costs import real_costs
 from alpha_terminal.sizing.fees import order_fee
 
@@ -404,3 +404,28 @@ def test_a_borrowed_size_that_the_cash_can_pay_is_not_called_smaller() -> None:
     both = [{"entry_i": 1, "exit_i": 8, "qty": 15}, {"entry_i": 5, "exit_i": 8, "qty": 800}]
     found = account_of(backtest(frame, both))
     assert (found["made"][0]["shares"], found["none_fits"], found["smaller"]) == (40, 1, 0)
+
+
+def test_the_amounts_from_before_the_rates_to_after_them_add_up() -> None:
+    terms = Terms(account=5000, fx_pct=0.25)
+    found = account_of(backtest(steps((5, 100.0), (5, 110.0)), ONE), fx_pct=0.25)
+    found["final"] = 8564.15
+    found["rates"] |= {"currency": 2140.25, "final": 5158.35}
+    said = "Profit lost or saved because the account was smaller: 1,265.55."
+    assert said in section(found, terms, 0.0, "as tested")
+
+
+def test_a_smaller_account_is_said_on_a_run_with_every_rate() -> None:
+    frame = steps((5, 100.0), (5, 200.0), (5, 300.0))
+    trades = [{"entry_i": 2, "exit_i": 6}, {"entry_i": 6, "exit_i": 11}]
+    run = backtest(frame, trades)
+    # 50 shares become 10,000 and 50 again 15,000. With 1% on each order 49 fit first, then
+    # 4,900 + 4,753 in cash buy 48 at 200: 100 less for the first trade, 200 less for the second.
+    rates = account_of(run, fx_pct=1)["rates"]
+    assert rates["currency"] == pytest.approx(49 + 98 + 96 + 144)
+    assert rates["final"] == pytest.approx(15000 - 387 - 300)
+    said = "Profit lost or saved because the account was smaller: 300.00."
+    assert said in str(real_costs(run, account=5000, fx_pct=1))
+    flat = backtest(steps((10, 100.0)), "trades = [{'entry_i': 2, 'exit_i': 7, 'qty': 200}]")
+    said = "Profit lost or saved because the account was smaller: 0.00."
+    assert said in str(real_costs(flat, account=5000, fx_pct=0.25))

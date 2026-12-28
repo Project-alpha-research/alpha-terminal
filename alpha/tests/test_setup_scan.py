@@ -229,3 +229,54 @@ def test_an_empty_library_is_one_sentence_that_says_how_to_fill_it() -> None:
 def test_an_impossible_window_is_named(options: dict) -> None:
     with pytest.raises(SetupLabError, match="warmup and within must be 0 or more"):
         scan_setup(rule, **options)
+
+
+def wavy(phase: float) -> pd.DataFrame:
+    frame = market(days=pd.date_range(end="2026-12-07", periods=120))
+    return frame.assign(close=100 + np.sin(np.arange(120) * 0.7 + phase))
+
+
+def reads_ahead(df: pd.DataFrame) -> pd.Series:
+    return df.close.shift(-4) > df.close
+
+
+def three_lower_closes(df: pd.DataFrame) -> pd.Series:
+    falls = df.close.diff() < 0
+    return falls & falls.shift(1, fill_value=False) & falls.shift(2, fill_value=False)
+
+
+def test_a_rule_that_reads_four_bars_ahead_is_flagged_with_the_market() -> None:
+    fill({"WAVE": wavy(0.0)})
+    result = scan_setup(reads_ahead, within=20)
+    assert "\nWAVE: Look-ahead suspected at bar " in str(result)
+    assert any(note.startswith("WAVE: Look-ahead suspected") for note in result.data["notes"])
+    assert "markets checked" not in str(result)
+
+
+def test_several_flagged_markets_give_the_first_and_the_count() -> None:
+    fill({f"M{n:02}": wavy(n / 10) for n in range(12)} | {"QUIET": market()})
+    result = scan_setup(reads_ahead, within=20)
+    text, first = str(result), result.data["matches"][0]["symbol"]
+    assert text.count("Look-ahead suspected at bar ") == 1
+    assert f"\n{first}: Look-ahead suspected at bar " in text
+    assert f"This was found on 12 of the 12 markets checked; {first} is the first." in text
+    assert len(text) < 3000
+
+
+def test_three_lower_closes_are_not_flagged() -> None:
+    fill({f"M{n:02}": wavy(n / 10) for n in range(12)})
+    result = scan_setup(three_lower_closes, within=20)
+    assert result.data["matches"]
+    assert "ook-ahead" not in str(result)
+
+
+def test_a_rule_that_fails_on_the_cut_bars_was_not_checked_and_says_so() -> None:
+    def needs_all(df: pd.DataFrame) -> pd.Series:
+        if len(df) < 40:
+            raise ValueError("too short")
+        return rule(df)
+
+    fill({"A": market(5, 20, 39), "B": market(5, 39)})
+    text = str(scan_setup(needs_all))
+    assert "\nB: Look-ahead check: the rule raised an error on 1 of 2 cut copies" in text
+    assert "This was found on 2 of the 2 markets checked; B is the first." in text

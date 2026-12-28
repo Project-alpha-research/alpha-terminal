@@ -20,6 +20,7 @@ from alpha_terminal.research import panel_stats
 from alpha_terminal.research.small_stocks import group_sentence
 
 NO_FILLS = "A panel reading: no order fills were simulated."
+NO_READING = "No day had enough markets, so no reading was made."
 _SURVIVORS = "{} lists hold survivors only: delisted names are absent."
 _NO_DIVIDENDS = "Prices leave dividends out."
 WIDE = "crypto-wide"  # the coins with those that left
@@ -104,7 +105,7 @@ def notes_of(
             "across markets."
         )
     if not periods:
-        notes.append("No day had enough markets, so no reading was made.")
+        notes.append(NO_READING)
     elif periods < MIN_BARS:
         notes.append(f"Only {periods} periods: its numbers say little.")
     return notes + look_notes
@@ -195,6 +196,17 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
     r = {key.removeprefix("alphaPanel"): value for key, value in readings.items()}
     first, last, split, h = call["first"], call["last"], r["SplitDate"], call["horizon"]
     skipped = f" {r['DaysSkipped']} days skipped." if r["DaysSkipped"] else ""
+    head = [
+        f"Panel test: {call['name']}. {call['markets']} {call['asset_class']} markets, "
+        f"{call['days']} UTC days " + " ".join([f"({first} to {last}).", *class_sentences(call)]),
+        f"Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
+        f"{h} days later. Every {h}th day, so periods do not overlap. "
+        f"Commission {COMMISSION_PCT:.2f}% a side.",
+    ]
+    counted = counted_line(call, readings["alphaRunId"], readings["alphaTrialCount"])
+    end = f"{NO_FILLS} {counted}"
+    if not r["Periods"]:
+        return "\n".join([*head, NO_READING, end])  # its readings are 0, and 0 is not a result
     if split:
         parts = (
             f"Earlier part ({first} to {split}): {_side(readings, 'Earlier')}. "
@@ -202,14 +214,9 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         )
     else:
         parts = f"Earlier part only: {_side(readings, 'Earlier')}."
-    counted = counted_line(call, readings["alphaRunId"], readings["alphaTrialCount"])
     fixed = _fixed_notes(call)
     lines = [
-        f"Panel test: {call['name']}. {call['markets']} {call['asset_class']} markets, "
-        f"{call['days']} UTC days " + " ".join([f"({first} to {last}).", *class_sentences(call)]),
-        f"Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
-        f"{h} days later. Every {h}th day, so periods do not overlap. "
-        f"Commission {COMMISSION_PCT:.2f}% a side.",
+        *head,
         f"Rank correlation of factor with the next return: mean {r['IcMean']:.3f}, "
         f"spread {r['IcStd']:.3f}, above 0 on {r['IcPositiveShare']:.0%} of {r['IcDays']} days."
         f"{skipped}",
@@ -224,6 +231,6 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         parts,
         *more,
         *(note for note in notes if note not in fixed),
-        f"{NO_FILLS} {counted}",
+        end,
     ]
     return "\n".join(lines)

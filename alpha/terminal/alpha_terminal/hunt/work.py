@@ -1,0 +1,222 @@
+"""One step of a hunt: read waiting ideas, count them, give the second looks, then end.
+
+Why in steps: a hunt can take hours on a computer that its owner uses. So a step works for some
+minutes, saves after each batch, and the next one goes on from what is stored, also after a kill.
+One lock file keeps two steps apart, and little free memory ends a step.
+
+The order of the writes makes a kill harmless. The daily series are saved first, then the numbers of
+the ideas, then the row in the run ledger, then the mark that they are counted. A step begins with
+the ideas that are not counted yet; its row carries the hash of their keys, so work done twice is
+one look in the count of tries.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import os
+import re
+import subprocess
+import time
+from collections.abc import Iterator
+from datetime import datetime
+from datetime import time as clock
+
+import filelock
+import pandas as pd
+
+from alpha_terminal.hunt.makers import GROUNDS, TOSS
+from alpha_terminal.hunt.reading import part
+from alpha_terminal.hunt.second import Looker, add_series, choose, read_series
+from alpha_terminal.hunt.signals import Scores
+from alpha_terminal.hunt.store import Store, hunt_folder
+from alpha_terminal.hunt.tried import FAILURES, idea_of, try_idea
+from alpha_terminal.hunt.tries import count, count_again, count_looks, facts_of
+from alpha_terminal.research.bars_store import BarsStoreError
+from alpha_terminal.text import cut
+
+BATCH = 200
+NICE = 10
+START_ABOVE, STOP_BELOW = 40, 25  # percent of the memory that is free
+NIGHT = (clock(22, 0), clock(6, 30))
+SEARCHING, STOPPED, DONE = "searching", "stopped", "done"
+BUSY = "Another step of the edge hunt is working."
+GOES_ON = "The rest comes in the next step."
+AT_ITS_END = "The hunt is at its end."
+NOTHING = "The edge hunt has nothing to do."
+
+
+def free_memory() -> int | None:
+    """Percent of the memory that is free, or None on a computer without this program."""
+    try:
+        said = subprocess.run(["memory_pressure", "-Q"], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    found = re.search(r"free percentage: (\d+)%", said.stdout)
+    return int(found[1]) if found else None
+
+
+def is_night(now: datetime | None = None) -> bool:
+    at = (now or datetime.now()).time()
+    return at >= NIGHT[0] or at < NIGHT[1]
+
+
+def step(seconds: float = 600) -> str:
+    """Work on the oldest open hunt for at most `seconds` and say in a sentence what was done."""
+    folder = hunt_folder()
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        with filelock.FileLock(str(folder / "step.lock"), timeout=0):
+            return _step(time.monotonic() + seconds)
+    except filelock.Timeout:
+        return BUSY
+
+
+def steps() -> Iterator[str]:
+    """Step after step, until one of them can do nothing more now."""
+    while True:
+        said = step()
+        yield said
+        if GOES_ON not in said and AT_ITS_END not in said:
+            return
+
+
+def _step(deadline: float) -> str:
+    store = Store()
+    told = f"{store.told} {count_again(store)}".strip()  # what a step before a kill had read
+    open_ones = [hunt for hunt in store.hunts() if hunt["state"] == SEARCHING]
+    ready = [hunt for hunt in open_ones if not hunt["night"] or is_night()]
+    if not ready:
+        said = "The edge hunt goes on from 22:00." if open_ones else NOTHING
+        return f"{told} {said}".strip()
+    free = free_memory()
+    if free is not None and free <= START_ABOVE:
+        said = (
+            f"The edge hunt waits: {free}% of the memory is free and it starts above "
+            f"{START_ABOVE}%. Close some programs, or ask for the hunt again later."
+        )
+        said = f"{told} {said}".strip()
+        store.set_hunt(ready[0]["hunt"], note=said)
+        return said
+    # The owner's own programs come first. A system that refuses this must not stop the hunt.
+    with contextlib.suppress(PermissionError):
+        os.nice(max(0, NICE - os.nice(0)))
+    work = _Work(store, ready[0], deadline)
+    try:
+        said = work.run()
+    except BarsStoreError as error:
+        said = str(error)
+    said = f"{store.told} {said}".strip()
+    now = datetime.now().isoformat(timespec="minutes")
+    store.set_hunt(ready[0]["hunt"], last_step=now, note=said)
+    store.safe_copy()
+    return said
+
+
+class _Work:
+    def __init__(self, store: Store, hunt: dict, deadline: float) -> None:
+        self.store, self.hunt, self.number = store, hunt, hunt["hunt"]
+        self.deadline = deadline
+        self.ground = GROUNDS[hunt["ground"]]
+        self.cut = pd.Timestamp(hunt["cut"])
+        self.file = f"search-{self.number}.parquet"
+
+    def run(self) -> str:
+        # A missing package must end the step here, not stand as an error on every idea.
+        import statsmodels.api  # noqa: F401
+
+        panel = self.ground.load()
+        search = part(panel, "search", self.ground.split_markets, self.cut)
+        look = part(panel, "look", self.ground.split_markets, self.cut)
+        facts = facts_of(search, look, self.cut)
+        self.store.set_hunt(self.number, facts=json.dumps(facts))
+        done, stop = self._search(search)
+        said = [f"{done} ideas read."] if done else []
+        said.append(count(self.store, self.store.hunt(self.number)))
+        if not stop:
+            looker = Looker(self.store, panel, self.ground, self.cut)
+            looks, stop, trouble = self._looks(looker)
+            said += [f"{looks} second looks."] if looks else []
+            said.append(trouble if trouble not in said else "")
+        if not stop:
+            for name in (self.file, f"{self.file}.lock"):
+                (hunt_folder() / name).unlink(missing_ok=True)
+            self.store.set_hunt(self.number, state=DONE)
+            stop = AT_ITS_END
+        return " ".join(filter(None, [*said, stop]))
+
+    def _why_stop(self) -> str:
+        """The reason to end this step now, or nothing."""
+        if self.store.hunt(self.number)["state"] != SEARCHING:
+            return "The hunt was stopped."
+        if time.monotonic() >= self.deadline:
+            return GOES_ON
+        free = free_memory()
+        if free is not None and free < STOP_BELOW:
+            return f"Only {free}% of the memory is free; the rest comes in the next step."
+        return ""
+
+    def _search(self, search: object) -> tuple[int, str]:
+        scores, done = Scores(search), 0
+        while not self._last_day_is_over():
+            rows = self.store.waiting(self.number, BATCH)
+            if not rows:
+                break
+            if stop := self._why_stop():
+                return done, stop
+            self._batch(rows, scores)
+            done += len(rows)
+        return done, ""
+
+    def _last_day_is_over(self) -> bool:
+        until = self.hunt["until"]
+        return bool(until) and datetime.now().date().isoformat() > until
+
+    def _batch(self, rows: list[dict], scores: Scores) -> None:
+        series, found = {}, []
+        for row in rows:
+            try:
+                tried = try_idea(idea_of(row), scores)
+            except FAILURES as error:
+                found.append(
+                    {"number": row["number"], "error": cut(f"{type(error).__name__}: {error}", 300)}
+                )
+                continue
+            series[row["number"]] = tried.reading.net
+            numbers = {
+                "search_sharpe": tried.sharpe,
+                "search_t": tried.line.t,
+                "search_p": tried.line.p,
+            }
+            found.append({"number": row["number"], **numbers, **tried.numbers("search")})
+        if series:
+            add_series(self.file, series)
+        self.store.write_search(found)
+
+    def _looks(self, looker: Looker) -> tuple[int, str, str]:
+        chosen = self._chosen()
+        trouble = count_looks(self.store, self.store.hunt(self.number))
+        done = 0
+        rows = [self.store.idea(number) for number in chosen]
+        rows += [
+            row
+            for row in self.store.ideas(self.number).to_dict("records")
+            if row["maker"] == TOSS and pd.notna(row["search_days"])
+        ]
+        for row in rows:
+            if pd.notna(row["look_p"]):
+                continue
+            if stop := self._why_stop():
+                return done, stop, trouble
+            looker.toss(row) if row["maker"] == TOSS else looker.look(row)
+            done += 1
+        return done, "", trouble
+
+    def _chosen(self) -> list[int]:
+        """Chosen once: after a kill the same ideas get their look, whatever was looked at since."""
+        kept = self.store.hunt(self.number)["chosen"]
+        if kept is not None:
+            return json.loads(kept)
+        groups, chosen = choose(self.store, self.number, self.ground.name, read_series(self.file))
+        self.store.set_hunt(self.number, alike=groups, chosen=json.dumps(chosen))
+        return chosen

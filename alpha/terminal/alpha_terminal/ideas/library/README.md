@@ -27,4 +27,7 @@ lists the ideas that fit, those of the shelf too, and which were tried, and `run
 runs it writes the ledger row. Two fields of the table are optional. `family` is `trend`, `ranking`, `setups` or
 `calendar`. `versions`, for `setup_lab` only, lists numbers or texts, the default first; the rule is then
 called as `rule(df, version=...)`. `run_idea` prints one line for each version, and for each market when `symbol` is a
-list; with one `version` and one market it prints the full text. `alpha/tests/test_ideas_find.py` runs the code of every record that has some.
+list; with one `version` and one market it prints the full text. With `since="1993-01-01"` it uses the long files of this computer, and with
+`group="stocks"` it asks one setup of all stocks at once. `alpha/tests/test_library_entries.py` runs the code of every
+record that has some. What the scripts share is in `alpha_terminal.ideas.steps`; a script imports it, and any other name
+beside `pd` and `np`, itself.
