@@ -1,6 +1,6 @@
 group = "Test it"
 name = "Setup trade"
-what = "Trades each match of a setup with a stop, target and time limit, beside the same exits on random dates."
+what = "Trades each match of a setup with a stop, a target and a time limit, beside the same exits on random dates."
 prompt = "Trade SPY after three down days in a row with a stop, a target of 2R and 10 bars at most. Use trade_setup from alpha_terminal.setup_lab."
 call = "alpha_terminal.setup_lab:trade_setup"
 place = 400

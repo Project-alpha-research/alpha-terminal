@@ -1,6 +1,6 @@
 group = "Follow it"
 name = "Tomorrow"
-what = "Names saved setups that match on the newest bar, key US releases next and what came of the last, calls that end soon, and your noted news with the price since."
+what = "Names your saved setups that match on the newest bar, key US releases next and what came of the last, calls that end soon, and your noted news with the price since."
 prompt = "What should I watch tomorrow, and what became of the news I noted? Print tomorrow() from alpha_terminal.home.tomorrow."
 call = "alpha_terminal.home.tomorrow:tomorrow"
 place = 1060

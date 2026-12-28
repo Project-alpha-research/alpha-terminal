@@ -1,6 +1,6 @@
 group = "Learn"
 name = "What ALPHA can do"
-what = "Lists the ALPHA tools for ideas, tests, trade plans and learning, and what each does."
+what = "Lists the ALPHA tools for ideas, tests, trade plans and learning."
 prompt = "What can ALPHA do for me? Print tool_lines() from alpha_terminal.alpha_panel and explain each group in plain words."
 call = "alpha_terminal.alpha_panel:tool_lines"
 place = 1110

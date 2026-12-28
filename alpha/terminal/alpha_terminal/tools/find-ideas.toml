@@ -1,6 +1,6 @@
 group = "Find an idea"
 name = "Find an idea by its words"
-what = "Lists published and private-shelf ideas that fit your words, which have code and which you ran."
+what = "Lists the published and private-shelf ideas that fit your words, and says which have code and which you ran."
 prompt = "Which ideas about a trend need only prices? Print find_ideas('trend price only') from alpha_terminal.ideas.find."
 call = "alpha_terminal.ideas.find:find_ideas"
 place = 70

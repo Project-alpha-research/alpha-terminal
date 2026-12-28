@@ -35,6 +35,7 @@ SVG = "{http://www.w3.org/2000/svg}"
 DATA = "data:image/svg+xml;base64,"
 HOLD = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
 MANY = 'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(20, len(df) - 10, 7)]'
+LEFT = 'trades = [{"entry_i": 0, "exit_i": 516}]'  # in `two_years`, sold on 2022-06-01
 PAGE = "Pictures of run 1 (SPY 1d)"
 ASK = 'For pictures, ask: "Show me when run 1 made its money."'
 
@@ -75,6 +76,21 @@ def planted() -> pd.DataFrame:
     days = pd.date_range("2021-01-01", "2021-12-31")
     moves = np.where(days == "2021-03-10", 0.10, np.where(days == "2021-06-15", -0.20, 0.0))
     return bars(moves, "2021-01-01")
+
+
+def two_years() -> pd.DataFrame:
+    """2021 and 2022, flat but for these days; the close stands behind each."""
+    jumps = {
+        "2021-02-10": 0.10,  # 110
+        "2021-04-10": 0.20,  # 132
+        "2021-06-10": 0.30,  # 171.6
+        "2021-08-10": 0.40,  # 240.24
+        "2021-10-10": -0.50,  # 120.12
+        "2022-03-10": -0.20,  # 96.096
+        "2022-09-10": 0.25,  # 120.12, after `LEFT` has sold
+    }
+    days = pd.date_range("2021-01-01", "2022-12-31").strftime("%Y-%m-%d")
+    return bars(np.array([jumps.get(when, 0.0) for when in days]), "2021-01-01")
 
 
 def backtest(frame: pd.DataFrame, script: str = HOLD, symbol: str = "SPY", **options) -> int:
@@ -184,6 +200,58 @@ def test_a_fall_that_was_regained_names_the_day(api) -> None:
     assert "The longest time below a peak was 11 days, up to 2021-01-31." in account
     assert "Fall 1: 20.0% in 1 day to 2021-01-21, regained 10 days later." in falls
     assert "At the last bar the account stood at its peak." in falls
+
+
+def test_holding_is_its_own_line_and_pays_the_commission(api) -> None:
+    show_result(backtest(two_years(), LEFT, commission_pct=1), api=api)
+    plain, noted = pictures(pages(api)[PAGE])[:2]
+    # Both buy 1,000 at 100 and pay 1% of 100,000 = 1,000.
+    # Holding sells at 120.12 and pays 1,201.20: 120,120 - 1,000 - 1,201.20 = 117,918.80.
+    assert "Holding ended at 117,919." in notes(noted)
+    # The run sells at 96.096 and pays 960.96: 96,096 - 1,000 - 960.96 = 94,135.04.
+    assert "Run 1 ended at 94,135." in notes(noted)
+    # The axis goes from 50,000 at y 254 to 250,000 at y 32, so 200,000 is 222 high.
+    # Holding: 254 - 222 * 67,918.80 / 200,000 = 178.6.
+    # Run: 254 - 222 * 44,135.04 / 200,000 = 205.0.
+    for picture in (plain, noted):
+        ends = {curve.get("stroke"): points(curve)[-1][1] for curve in of_class(picture, "line")}
+        assert len(of_class(picture, "line")) == 2
+        assert ends == {"#6b7280": 178.6, "#2563eb": 205.0}
+
+
+def test_the_years_and_the_best_three_months_are_told(api) -> None:
+    show_result(backtest(two_years(), LEFT), api=api)
+    said = notes(pictures(pages(api)[PAGE])[5])
+    # 2021: 1.1 * 1.2 * 1.3 * 1.4 * 0.5 = 1.2012. 2022: 0.8, and the run was out for the +25%.
+    assert "Best year: 2021, +20.1%." in said
+    assert "Worst year: 2022, -20.0%." in said
+    # Four months gained 10, 20, 30 and 40%: (40 + 30 + 20) / 100.
+    assert "The best three months made 90% of the gains of all months that gained." in said
+
+
+def test_a_gain_is_blue_and_a_loss_is_red_in_the_grid(api) -> None:
+    show_result(backtest(two_years(), LEFT), api=api)
+    for picture in pictures(pages(api)[PAGE])[4:]:
+        nodes = list(picture)
+        # The tint of a cell is drawn just before its number.
+        tints = {
+            (node.get("class"), node.text): nodes[i - 1].get("fill")
+            for i, node in enumerate(nodes)
+            if node.get("class") in ("month", "year")
+        }
+        assert tints == {
+            ("month", "0.0"): "none",
+            # February, April, June, August and October 2021, and March 2022.
+            ("month", "10.0"): "#2563eb",
+            ("month", "20.0"): "#2563eb",
+            ("month", "30.0"): "#2563eb",
+            ("month", "40.0"): "#2563eb",
+            ("month", "-50.0"): "#b91c1c",
+            ("month", "-20.0"): "#b91c1c",
+            # 2021 and 2022, as in the test above.
+            ("year", "20.1"): "#2563eb",
+            ("year", "-20.0"): "#b91c1c",
+        }
 
 
 def test_the_annotated_picture_has_four_to_seven_notes_and_the_plain_one_none(api) -> None:

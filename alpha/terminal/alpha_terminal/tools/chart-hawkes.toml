@@ -1,6 +1,6 @@
 group = "Find an idea"
 name = "ALPHA Hawkes Volatility"
-what = "Adds up the bar ranges, older ones fading, to show when large moves cluster; add it from Indicators."
+what = "Adds up the bar ranges, with older ones fading, to show when large moves cluster; add it from Indicators."
 prompt = "Are large daily moves of SPY clustering now, beside its past year? Use alpha_hawkes from alpha_terminal.chart_patterns_more."
 call = "alpha_terminal.chart_patterns_more:alpha_hawkes"
 place = 280
