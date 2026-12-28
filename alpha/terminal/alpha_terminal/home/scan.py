@@ -32,15 +32,18 @@ from alpha_terminal.home.bars import (
     last_completed_day,
 )
 from alpha_terminal.home.brief import write_daily_brief
+from alpha_terminal.home.matches import read_matches
+from alpha_terminal.home.matches_table import write_matches_table
 from alpha_terminal.home.momentum import momentum_tables
 from alpha_terminal.home.repeat import repeat_oldest
 from alpha_terminal.home.seed import SeedResult, seed_home
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
 from alpha_terminal.home.things import things_tables
-from alpha_terminal.home.tomorrow import tomorrow_lines
+from alpha_terminal.home.tomorrow import Setups, tomorrow_lines
 from alpha_terminal.home.trend import trend_tables
 from alpha_terminal.home.universe import Market, build_universe, universe_table
 from alpha_terminal.home.volatility import volatility_tables
+from alpha_terminal.ideas.saved import SavedIdeaError
 from alpha_terminal.journal import JournalError
 from alpha_terminal.kept.headlines import keep_headlines
 from alpha_terminal.kept.store import keep_rows, rows_to_keep
@@ -158,14 +161,33 @@ def _follow_and_repeat(api: TerminalApi, pacer: Pacer) -> list[str]:
     return notes + repeat_oldest(api, pacer)
 
 
+def _saved_setups(
+    api: TerminalApi, day: pd.Timestamp, now: datetime
+) -> tuple[Setups | None, list[str]]:
+    """Run each saved setup's rule once, for Home and for the brief; None when none can be read."""
+    try:
+        setups = read_matches(api, day, now)
+    except SavedIdeaError as error:
+        return None, [f"Saved setups: not looked at. {error}"]
+    try:
+        write_matches_table(api, setups[0])
+    except TableError as error:
+        return setups, [f"Matches today: table not written. {error}"]
+    return setups, []
+
+
 def _write_brief(
-    api: TerminalApi, done: Mapping[str, pd.DataFrame], findings: Mapping[str, int], now: datetime
+    api: TerminalApi,
+    done: Mapping[str, pd.DataFrame],
+    findings: Mapping[str, int],
+    now: datetime,
+    setups: Setups | None,
 ) -> tuple[str | None, list[str]]:
     """The id of the day's page, and a sentence for each part that could not be written."""
     notes: list[str] = []
     ahead: list[str] = []
     try:
-        ahead = tomorrow_lines(api, now, store=True)
+        ahead = tomorrow_lines(api, now, store=True, setups=setups)
     except PROBLEMS as error:
         notes.append(f"Daily brief: written without the part Tomorrow. {error_words(error)}")
     try:
@@ -228,11 +250,13 @@ def scan(
         summary, more = _fill_library(api, universe.markets, cleaned, now, pacer)
         notes += more
         notes += score_notes(api, pacer, now)  # it reads the bars that were just stored
+    setups, more = _saved_setups(api, day, now)  # after the library, which holds the newest bars
+    notes += more
     # Written last: the page is a record of the tables above, so it never holds a half-made scan.
     findings = {m.symbol: c.findings for m, c in cleaned.items() if c.findings}
     brief_id = None
     if brief and done:
-        brief_id, more = _write_brief(api, done, findings, now)
+        brief_id, more = _write_brief(api, done, findings, now, setups)
         notes += more
     return ScanReport(
         seed=seed,

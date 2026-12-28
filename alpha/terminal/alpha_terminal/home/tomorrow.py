@@ -1,10 +1,8 @@
 """The part "Tomorrow" of the daily brief: setups that match now, releases, noted news, what came.
 
 Why it is built this way: the rest of the brief looks back, and the evening question is what to
-watch next. A saved rule is the owner's own text, so it runs in the engine under its time limit, as
-inner work: no ledger row and no new try, because nothing is tested. The engine reports trades and
-not answers, so the script makes one trade, on a flat bar added after the last one, when the rule is
-True on the newest completed bar. The rule never gets the added bar.
+watch next. `home/matches.py` runs the saved rules and gives plain data; this module only words it.
+The scan has that answer already, for Home, and hands it over, so the rules run once.
 
 The calendar is corrected after a release, also its consensus. The scan therefore stores each
 release it shows as a line of the chained notes file, and the day after reads what people expected
@@ -26,20 +24,15 @@ import pandas as pd
 
 from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import LedgerError, read_rows
-from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.engine.state import call
-from alpha_terminal.follow.book import PROBLEMS, cost_words, error_words
-from alpha_terminal.follow.replay import with_flat_bar
+from alpha_terminal.follow.book import cost_words, error_words
 from alpha_terminal.home.bars import footer_line, last_completed_day
+from alpha_terminal.home.matches import SetupToday, bars_of, read_matches
 from alpha_terminal.home.tomorrow_notes import asked_news, ending_calls, open_news
-from alpha_terminal.ideas.saved import SETUP_LAB, SavedIdeaError, load_ideas
+from alpha_terminal.ideas.saved import SavedIdeaError
 from alpha_terminal.journal import JournalError
-from alpha_terminal.notes.market import class_of
 from alpha_terminal.notes.write import RELEASE, journal
-from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
-from alpha_terminal.setup_lab.load import load_bars
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
-from alpha_terminal.text import cut, day, fit
+from alpha_terminal.text import cut, fit
 
 # The releases the week widget shows; `KEY_EVENTS` in alpha/widgets/week.js is the same filter.
 KEY_EVENTS = re.compile(
@@ -47,7 +40,6 @@ KEY_EVENTS = re.compile(
     re.IGNORECASE,
 )
 FIGURE = re.compile(r"([+-]?\d[\d,]*(?:\.\d+)?)\s*([%KMB]?)")
-MAX_IDEAS = 20
 MAX_RELEASES = 12
 MAX_DAMAGED = 5  # sentences on damaged lines; `notes()` names all of them
 HORIZON = "5"
@@ -55,28 +47,11 @@ NAME_CHARS = 60
 TITLE_CHARS = 80
 FIGURE_CHARS = 20
 ERROR_CHARS = 200
-IMPORTS = "import numpy as np\nimport pandas as pd\n"
-ONE_TRADE_IF_TRUE = """
-_seen = rule(df.iloc[:-1].copy())
-trades = [{"entry_i": len(df) - 1, "exit_i": len(df) - 1}] if bool(_seen[len(df) - 2]) else []
-"""
+# What `read_matches` gives: the setups looked at, and how many older ones are not.
+Setups = tuple[list[SetupToday], int]
 
 
 # --- setups that match now ------------------------------------------------------------------------
-
-
-def _bars(api: TerminalApi, symbol: str, now: datetime) -> pd.DataFrame:
-    try:
-        return stored_bars(symbol)
-    except BarsStoreError:
-        return load_bars(symbol, api=api, now=now)
-
-
-def _matches(idea: Mapping, bars: pd.DataFrame, asset_class: str) -> bool:
-    script = f"{IMPORTS}{idea['code']}{ONE_TRADE_IF_TRUE}"
-    with call("brief"):
-        got = AlphaEngine().run(script, with_flat_bar(bars, asset_class), idea["symbol"], "1d")
-    return bool(got.trades)
 
 
 def _figures(run: int, row: Mapping | None) -> str:
@@ -97,38 +72,29 @@ def _figures(run: int, row: Mapping | None) -> str:
     )
 
 
-def _setup_lines(api: TerminalApi, last_day: pd.Timestamp, now: datetime) -> list[str]:
-    try:
-        ideas = [idea for idea in load_ideas() if idea["kind"] == SETUP_LAB and idea.get("code")]
-    except SavedIdeaError as error:
-        return [f"Saved setups: {error}"]
-    matched: list[str] = []
+def _setup_lines(setups: Setups, last_day: pd.Timestamp) -> list[str]:
+    found, older = setups
     errors: list[str] = []
-    looked_at = 0
     try:
-        runs = {row["run_index"]: row for row in read_rows()} if ideas else {}
+        runs = {row["run_index"]: row for row in read_rows()} if found else {}
     except LedgerError as error:
         runs = None  # a match is worth saying without its figures
         errors.append(f"Saved runs: {error}")
-    ideas.sort(key=lambda idea: idea["saved_at"], reverse=True)
+    matched: list[str] = []
+    looked_at = 0
     old: dict[str, str] = {}
-    for idea in ideas[:MAX_IDEAS]:
-        name, symbol = cut(idea["name"], NAME_CHARS), idea["symbol"]
-        try:
-            bars, asset_class = _bars(api, symbol, now), class_of(symbol, api)
-            match = _matches(idea, bars, asset_class)
-        except PROBLEMS as error:
-            errors.append(cut(f"{name} on {symbol}: {error_words(error)}", ERROR_CHARS))
+    for one in found:
+        name = cut(one.name, NAME_CHARS)
+        if one.error:
+            errors.append(cut(f"{name} on {one.symbol}: {one.error}", ERROR_CHARS))
             continue
         looked_at += 1
-        newest = day(int(bars["ts"].iloc[-1]))
-        expected = last_day.day_of_week < 5 or asset_class == "crypto"
-        if expected and newest < f"{last_day:%Y-%m-%d}":
-            old[symbol] = newest
-        if match:
-            said = f"{name} matches on {symbol}. The rule would enter at the next open."
+        if one.stale:
+            old[one.symbol] = one.bar_day
+        if one.match:
+            said = f"{name} matches on {one.symbol}. The rule would enter at the next open."
             if runs is not None:
-                said += f" {_figures(idea['run'], runs.get(idea['run']))}"
+                said += f" {_figures(one.run, runs.get(one.run))}"
             matched.append(said)
     if looked_at and not matched:
         matched = [f"No saved setup matches on the newest bar ({looked_at} looked at)."]
@@ -136,9 +102,9 @@ def _setup_lines(api: TerminalApi, last_day: pd.Timestamp, now: datetime) -> lis
     if old:
         dated = ", ".join(f"{symbol} {newest}" for symbol, newest in old.items())
         lines.append(f"Newest bar older than {last_day:%Y-%m-%d}: {dated}.")
-    if (more := len(ideas) - MAX_IDEAS) > 0:
+    if older:
         lines.append(
-            f"{more} older saved {'setup is' if more == 1 else 'setups are'} not looked at."
+            f"{older} older saved {'setup is' if older == 1 else 'setups are'} not looked at."
         )
     return lines
 
@@ -288,16 +254,26 @@ def _notes_rows() -> tuple[list[dict], list[str]]:
     return rows, problems
 
 
-def tomorrow_lines(api: TerminalApi, now: datetime, *, store: bool = False) -> list[str]:
-    """The lines of the part, none when there is nothing to say; only the scan asks to store."""
-    return _lines_and_news(api, now, store=store)[0]
+def tomorrow_lines(
+    api: TerminalApi, now: datetime, *, store: bool = False, setups: Setups | None = None
+) -> list[str]:
+    """The lines of the part, none when there is nothing to say; only the scan asks to store.
+
+    `setups` is what `read_matches` gave for the same day; without it the rules run here.
+    """
+    return _lines_and_news(api, now, store=store, setups=setups)[0]
 
 
-def _lines_and_news(api: TerminalApi, now: datetime, *, store: bool) -> tuple[list[str], list[str]]:
+def _lines_and_news(
+    api: TerminalApi, now: datetime, *, store: bool, setups: Setups | None = None
+) -> tuple[list[str], list[str]]:
     """The lines of the part, and those among them that a short text leaves out first."""
     last_day = last_completed_day(now)
     after = _next_weekday(last_day)
-    ahead = _setup_lines(api, last_day, now)
+    try:
+        ahead = _setup_lines(setups or read_matches(api, last_day, now), last_day)
+    except SavedIdeaError as error:
+        ahead = [f"Saved setups: {error}"]
     rows, problems = _notes_rows()
     came: list[str] = []
     try:
@@ -315,7 +291,7 @@ def _lines_and_news(api: TerminalApi, now: datetime, *, store: bool) -> tuple[li
                 problems = list(dict.fromkeys([*problems, str(error)]))
 
     def read(symbol: str) -> pd.DataFrame:
-        return _bars(api, symbol, now)
+        return bars_of(api, symbol, now)
 
     news, more_news = open_news(rows, now, last_day, after)
     ahead += [*ending_calls(rows, last_day, read), *news, *more_news]

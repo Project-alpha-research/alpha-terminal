@@ -125,7 +125,7 @@ test('a repeat that failed says so', async () => {
 test('the tables with a line or a key date of their own are not listed', async () => {
   const entry = (name) => ({ symbol: name, name, kind: 'series', rows: 1, first_ts: 946771200,
     last_ts: 946771200, folder: 'ALPHA Home' });
-  const data = { ...answers, '/api/data': [...answers['/api/data'], entry('alpha_follows'), entry('alpha_repeat')] };
+  const data = { ...answers, '/api/data': [...answers['/api/data'], entry('alpha_follows'), entry('alpha_matches'), entry('alpha_repeat')] };
   const { draws, error } = await runWidget(loadDash(data), code);
   assert.equal(error, null);
   const [table] = draws.filter((d) => d.kind === 'table');
