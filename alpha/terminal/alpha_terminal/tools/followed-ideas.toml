@@ -1,6 +1,6 @@
 group = "Follow it"
 name = "My followed ideas"
-what = "Shows each followed idea: its days, paper return and position, beside its backtest over as many days."
+what = "Shows each followed idea: its days, paper return and position now, beside its own backtest over as many days."
 prompt = "How do my followed ideas do on new days? Print followed() from alpha_terminal.follow."
 call = "alpha_terminal.follow:followed"
 place = 900

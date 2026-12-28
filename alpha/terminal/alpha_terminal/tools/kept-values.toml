@@ -1,6 +1,6 @@
 group = "Follow it"
 name = "Kept screener values"
-what = "Shows how a stock's option prices and other screener values changed since the scan first kept them."
+what = "Shows how a stock's option prices and other screener values changed since ALPHA began to keep them."
 prompt = "How has NVDA's option price changed since we started keeping it? Print kept_since('NVDA') from alpha_terminal.kept."
 call = "alpha_terminal.kept:kept_since"
 place = 1030
