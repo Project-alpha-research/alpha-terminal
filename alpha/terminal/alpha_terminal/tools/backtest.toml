@@ -3,4 +3,5 @@ name = "Backtest"
 what = "Tests a trading rule on one market with costs, and records the test."
 prompt = "Backtest this on SPY, daily bars: buy when the close is above its 200-day average, sell when it is below."
 call = "alpha_terminal.engine.runner:AlphaEngine.run"
+way = "the tool run_backtest"
 place = 540

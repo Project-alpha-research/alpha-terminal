@@ -1,0 +1,6 @@
+group = "Can I trust it?"
+name = "Every trade on the price"
+what = "Draws the trades of a test on the price, the worst point of each against its best, the rolling Sharpe and known market falls."
+prompt = "Show me the trades on the chart, and the worst one. Print show_result(run) from alpha_terminal.reports.pictures with the run number of my newest backtest."
+call = "alpha_terminal.reports.pictures:show_result"
+place = 785

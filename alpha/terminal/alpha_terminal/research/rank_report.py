@@ -2,7 +2,8 @@
 
 Why it is built this way: `rank_account` books and records; what the result says about itself is
 kept here, so a change of wording never touches the money. The sentences on a class of markets are
-those of the panel test. Nothing here calculates a return and nothing decides anything.
+those of the panel test. A text that gets too long shortens its lists of symbols, never its
+sentences. Nothing here calculates a return and nothing decides anything.
 """
 
 from __future__ import annotations
@@ -15,7 +16,8 @@ from alpha_terminal.home.bars import DAY_DEFINITION
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research.panel_report import class_sentences
 from alpha_terminal.research.rank_book import GONE_BARS
-from alpha_terminal.text import cut, table
+from alpha_terminal.research.sectors import NO_WORDS
+from alpha_terminal.text import cut, fit, table
 
 MOST_NAMES = 20
 LISTED = 200  # characters for a list of symbols
@@ -23,6 +25,7 @@ LEAST_BARS = 2  # a market of the caller's own list needs this many
 ROW_WORDS = {
     "rule": "The rule",
     "no_band": "Without a band (hold = buy)",
+    "no_limit": "The rule without the sector limit",
     "all": "All ranked names",
     "chance": "By chance, middle",
 }
@@ -45,24 +48,27 @@ def _names(size: str, now: int) -> str:
     return f"{size} of the ranked names ({now} at the last ranking)" if "%" in size else size
 
 
-def left_out(missing: Sequence[str], short: Sequence[str]) -> list[str]:
+def left_out(missing: Sequence[str], short: Sequence[str], size: int = LISTED) -> list[str]:
     """A sentence for the symbols the library lacks, and one for those with too few bars."""
     found = {
         "Not in the bars library": missing,
         f"Too few bars (fewer than {LEAST_BARS})": short,
     }
-    return [f"{said}: {cut(', '.join(names), LISTED)}." for said, names in found.items() if names]
+    return [f"{said}: {cut(', '.join(names), size)}." for said, names in found.items() if names]
 
 
-def _first_line(data: Mapping) -> str:
+def _first_line(data: Mapping, size: int) -> str:
     s = data["settings"]
     if s["symbols"] is None:
         what = f"{data['markets']} {data['classes'][0]} markets"
     else:
-        what = f"{data['markets']} markets of your list ({cut(', '.join(s['symbols']), LISTED)})"
+        what = f"{data['markets']} markets of your list ({cut(', '.join(s['symbols']), size)})"
     apart = f", {_plural(s['sleeves'], 'sleeve')}"
     if s["no_trade"]:
         apart += f", no trade within {s['no_trade']:g}% of a seat"
+    if data["limited"]:
+        each = " in each sleeve" if s["sleeves"] > 1 else ""
+        apart += f", at most {_plural(s['max_per_sector'], 'new name')} of one sector{each}"
     pct = s["commission_pct"]
     paid = f"commission {pct:g}% a side" if pct > 0 else "commission 0, so not after costs"
     if data["commission_from"] == "default":
@@ -75,10 +81,10 @@ def _first_line(data: Mapping) -> str:
     )
 
 
-def _holds_line(data: Mapping) -> str:
+def _holds_line(data: Mapping, most: int) -> str:
     held = data["holds"]
-    more = f" and {len(held) - MOST_NAMES} more" if len(held) > MOST_NAMES else ""
-    names = ", ".join(held[:MOST_NAMES]) or "nothing"
+    more = f" and {len(held) - most} more" if len(held) > most else ""
+    names = ", ".join(held[:most]) or "nothing"
     return f"Holds now: {names}{more}; last ranked on {data['last_ranked']}."
 
 
@@ -101,6 +107,50 @@ def _table(data: Mapping) -> str:
     between = f"{_pct(chance['low_pct'])} to {_pct(chance['high_pct'])}"
     rows.append(["By chance, 5th to 95th percentile", between, "", "", "", ""])
     return table(rows)
+
+
+def _limit_said(data: Mapping) -> list[str]:
+    """What the limit did, each with its count and only when it happened."""
+    said = []
+    if data["passed_over"]:
+        times = _plural(data["passed_over"], "time")
+        said.append(f"The limit passed a stronger name over {times}.")
+    if data["stayed"]:
+        said.append(
+            "A name that has a seat is not sent away by the limit. "
+            f"{_plural(data['stayed'], 'time')} such a name stayed before a stronger one of its "
+            "sector."
+        )
+    if data["unsectored"]:
+        have = "market has" if data["unsectored"] == 1 else "markets have"
+        said.append(
+            f"{data['unsectored']} of the {data['markets']} {have} no sector word, "
+            "so the limit does not count them."
+        )
+    if data["empty_seats"]:
+        said.append(
+            f"On {data['empty_seats']:,} of the {data['rankings']:,} rankings the limit left a "
+            "seat empty; its money stayed in cash."
+        )
+    return said
+
+
+def _sector_lines(data: Mapping) -> list[str]:
+    """The account by sector, what the limit did, and always the day of the words."""
+    if data["unsectored"] == data["markets"]:
+        if data["settings"].get("max_per_sector") is None:
+            return []
+        why = "None of these markets has a sector word." if data["sector_day"] else NO_WORDS
+        return [f"{why} So the account ran without the limit."]
+    parts = ", ".join(f"{cut(word, 30)} {part:.0%}" for word, part in data["sectors_now"].items())
+    said = [f"The account by sector now: {parts or 'nothing held'}."]
+    if data["limited"]:
+        said += _limit_said(data)
+    said.append(
+        f"The sector words are those of {data['sector_day']}. A company that changed its sector "
+        "is counted under today's word in all years."
+    )
+    return [" ".join(said)]
 
 
 def _split_lines(data: Mapping) -> list[str]:
@@ -142,15 +192,29 @@ def _counted(data: Mapping) -> str:
 
 def text_of(data: Mapping, notes: Sequence[str]) -> str:
     """The whole text. `notes` are the problems of this call; they stand before the figures."""
+    return fit(
+        [],
+        range(MOST_NAMES),
+        [],
+        left_out=lambda count: "",  # each list says itself that it was cut
+        draw=lambda shown: _lines(data, notes, max(1, len(shown))),
+    )
+
+
+def _lines(data: Mapping, notes: Sequence[str], most: int) -> list[str]:
+    """The lines with at most `most` held names, and the other lists cut in the same part."""
+    size = max(LISTED * most // MOST_NAMES, 20)
     looked, many = data["lookahead"], data["accounts_by_chance"]
     lines = [
-        _first_line(data),
+        _first_line(data, size),
         *notes,
-        *left_out(data["missing"], data["short"]),
-        _holds_line(data),
+        *left_out(data["missing"], data["short"], size),
+        _holds_line(data, most),
         _table(data),
         f"The rule made more than {data['more_than']} of {many} accounts by chance, which hold as "
-        "many seats and make as many changes on the same days.",
+        "many seats and make as many changes on the same days."
+        + (" The accounts by chance keep no sector limit." if data["limited"] else ""),
+        *_sector_lines(data),
         "Commission a year is in percent of the mean account.",
         *_split_lines(data),
         f"Orders without a price, not filled: {data['no_price']:,}. Holdings sold at their last "
@@ -160,4 +224,4 @@ def text_of(data: Mapping, notes: Sequence[str]) -> str:
     ]
     if looked["checked"] and not looked["flags"]:
         lines.append(f"Look-ahead: none found on {looked['checked']} shorter panels.")
-    return "\n".join([*lines, _COMPARE, _counted(data)])
+    return [*lines, _COMPARE, _counted(data)]

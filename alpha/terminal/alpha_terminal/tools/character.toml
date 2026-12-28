@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Trend or snap back"
+what = "Shows whether a market tended to trend or to snap back, each figure beside random prices."
+prompt = "Does gold trend or snap back? Use character from alpha_terminal.research.character with GLD."
+call = "alpha_terminal.research.character:character"
