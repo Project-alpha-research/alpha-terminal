@@ -1,10 +1,13 @@
-"""The notes beside the trade pictures, against figures worked out by hand on planted bars.
+"""The notes and the places of the marks in the trade pictures, on bars planted by hand.
 
 The bars stand at 100 but for the days on which a trade is made to move, so the worst point, the
 best point and the result of each trade can be read off the plan below.
 """
 
 from __future__ import annotations
+
+from collections.abc import Sequence
+from xml.etree import ElementTree
 
 import numpy as np
 import pandas as pd
@@ -17,6 +20,8 @@ from alpha_terminal.reports.pictures import show_result
 from alpha_terminal.terminal_api import TerminalApi
 
 DAY = 86400
+PRICE = "Trades on the price"
+DOTS = "Worst point against best point"
 # In at the open of a bar at 100, out at the open of a later bar: in, out, low, high, exit price.
 PLAN = (
     (2, 6, 95, 125, 110),  # +10%, gave back 15
@@ -59,7 +64,7 @@ def test_the_notes_of_four_planned_trades(shown_run) -> None:
     for one, (_, _, low, high, _) in zip(found, PLAN, strict=True):
         assert (one.worst, one.best) == pytest.approx((low / 100 - 1, high / 100 - 1))
     shown = shown_run(run)
-    assert sorted(shown.notes("Trades on the price")) == sorted(
+    assert sorted(shown.notes(PRICE)) == sorted(
         [
             "4 trades: 2 gained, 2 lost.",
             "Largest loss: -8.0% not after costs, 2017-01-26 to 2017-01-30.",
@@ -69,7 +74,7 @@ def test_the_notes_of_four_planned_trades(shown_run) -> None:
         ]
     )
     # Of -5 and -2 a tenth lies below -4.7; of 3 and 20 a tenth lies above 18.3.
-    assert sorted(shown.notes("Worst point against best point")) == sorted(
+    assert sorted(shown.notes(DOTS)) == sorted(
         [
             "4 trades: 2 gained, 2 lost.",
             "Largest loss: -8.00%, in on 2017-01-26.",
@@ -111,3 +116,95 @@ def test_the_share_of_windows_below_zero_and_the_ends(shown_run) -> None:
     ends = {"Highest": sharpe.max(), "Lowest": sharpe.min(), "Newest": sharpe.iloc[-1]}
     for word, value in ends.items():
         assert any(note.startswith(f"{word}: {value:.2f}, the 126 bars to ") for note in notes)
+
+
+def part(mark: ElementTree.Element, tag: str) -> ElementTree.Element:
+    """The one part of this kind that a mark is drawn with."""
+    (found,) = [one for one in mark.iter() if one.tag.endswith(f"}}{tag}")]
+    return found
+
+
+def centre(mark: ElementTree.Element) -> tuple[float, float]:
+    circle = part(mark, "circle")
+    return float(circle.get("cx")), float(circle.get("cy"))
+
+
+def scale_of(values: Sequence[float], places: Sequence[float]) -> float:
+    """Pixels for one unit, after a check that every place lies on that one scale."""
+    slope, start = np.polyfit(values, places, 1)
+    assert places == pytest.approx(slope * np.array(values) + start, abs=0.2)
+    return slope
+
+
+def test_a_mark_stands_at_its_stored_prices_and_days(shown_run, f10) -> None:
+    script = (
+        'trades = [{"entry_i": 2, "exit_i": 5, "stop": 99}, '
+        '{"entry_i": 6, "exit_i": 8, "dir": "short", "stop": 109}]'
+    )
+    run = backtest(f10(), script)
+    trades = load_run(run).result["trades"]
+    shown = shown_run(run)
+    prices, heights, times, across = [], [], [], []
+    stops = shown.marks(PRICE, "stop")
+    for trade, mark, stop in zip(trades, shown.marks(PRICE, "trade"), stops, strict=True):
+        corners = part(mark, "polygon").get("points").split()
+        tip, base, _ = (tuple(map(float, corner.split(","))) for corner in corners)
+        # The point of the entry lies inside the triangle, 5 of its 8 pixels from the tip.
+        entry = (tip[0], tip[1] + (base[1] - tip[1]) * 5 / 8)
+        leave = centre(mark)
+        ends = part(stop, "path").get("d").removeprefix("M").split("L")
+        (left, level), (right, same) = (map(float, end.split()) for end in ends)
+        assert level == same
+        assert (left + right) / 2 == pytest.approx(entry[0], abs=0.1)
+        prices += [trade["entry_price"], trade["exit_price"], trade["stop"]]
+        heights += [entry[1], leave[1], level]
+        times += [trade["entry_ts"] / DAY, trade["exit_ts"] / DAY]
+        across += [entry[0], leave[0]]
+    assert prices == [102, 105, 99, 106, 108, 109]
+    # The y of a picture grows downwards.
+    assert scale_of(prices, heights) < -5
+    assert scale_of(np.array(times) - times[0], across) > 5
+
+
+def test_a_dot_stands_right_by_its_worst_and_up_by_its_best_point(shown_run) -> None:
+    spans = [{"entry_i": first, "exit_i": last} for first, last, *_ in PLAN]
+    shown = shown_run(backtest(planned(), f"trades = {spans}"))
+    across, up = zip(*map(centre, shown.marks(DOTS, "dot")), strict=True)
+    assert scale_of([100 - low for _, _, low, _, _ in PLAN], across) > 5
+    assert scale_of([high - 100 for _, _, _, high, _ in PLAN], up) < -2
+
+
+def test_one_trade_without_a_stop_puts_every_dot_in_percent(shown_run) -> None:
+    spans = [{"entry_i": first, "exit_i": last} for first, last, *_ in PLAN[:2]]
+    spans[0]["stop"] = 90
+    shown = shown_run(backtest(planned(), f"trades = {spans}"))
+    first, second = shown.titles(DOTS, "dot")
+    assert first.endswith("worst -5.00%, best +25.00%, result +10.00%")
+    assert second.endswith("worst -2.00%, best +4.00%, result +2.00%")
+    assert any("because 1 trade has no usable stop on record" in text for text in shown.prose)
+
+
+def test_a_largest_loss_smaller_than_every_gain_keeps_its_dot(shown_run) -> None:
+    """Of 410 trades 409 gain 2% and one loses 1%, so by size alone it would be left out."""
+    count, loser = 410, 300
+    bars = flat(3 * count + 3)
+    leave = 3 * np.arange(count) + 2
+    bars.loc[leave, ["open", "high"]] = 102.0
+    bars.loc[leave[loser], ["open", "high", "low"]] = [99.0, 100.0, 99.0]
+    run = backtest(
+        bars, f'trades = [{{"entry_i": 3 * k + 1, "exit_i": 3 * k + 2}} for k in range({count})]'
+    )
+    results = [trade["pnl_pct"] for trade in load_run(run).result["trades"]]
+    assert len(results) == count
+    assert [k for k, made in enumerate(results) if made < 1.5] == [loser]
+    shown = shown_run(run)
+    dots = shown.marks(DOTS, "dot")
+    assert len(dots) == 400
+    lost = [
+        dot
+        for dot, title in zip(dots, shown.titles(DOTS, "dot"), strict=True)
+        if title.endswith("result -1.00%")
+    ]
+    assert len(lost) == 1
+    rings = [one for one in shown.pictures[DOTS].iter() if one.get("class") == "ring"]
+    assert [(float(r.get("cx")), float(r.get("cy"))) for r in rings] == [centre(lost[0])]

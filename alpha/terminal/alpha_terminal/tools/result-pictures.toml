@@ -1,5 +1,5 @@
 group = "Can I trust it?"
 name = "When it made its money"
 what = "Draws a test's account, falls and months on a Notebook page."
-prompt = "Show me when it made its money. Print show_result(run) from alpha_terminal.reports.pictures with the run number of my newest backtest."
+prompt = "Show me when it made its money: print show_result(run) from alpha_terminal.reports.pictures with the run number of my newest backtest."
 call = "alpha_terminal.reports.pictures:show_result"
