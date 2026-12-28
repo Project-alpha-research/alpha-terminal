@@ -47,6 +47,11 @@ def svg_document(width: int, height: int, font: int, body: Sequence[str], fill: 
     )
 
 
+def data_address(svg: str) -> str:
+    """The picture as an address that holds it whole, for a page that loads nothing."""
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
 def image_block(number: int, x: int, y: int, w: int, h: int, name: str, svg: str) -> dict:
     """The picture as block `number` of a Notebook page."""
     return {
@@ -57,7 +62,7 @@ def image_block(number: int, x: int, y: int, w: int, h: int, name: str, svg: str
         "w": w,
         "h": h,
         "name": name,
-        "src": "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode(),
+        "src": data_address(svg),
     }
 
 
