@@ -1,0 +1,6 @@
+group = "Can I trust it?"
+name = "Check an answer"
+what = "Compares the numbers, names, days and markets of an answer with your stored runs and lists what does not fit."
+prompt = "Check that answer."
+call = "alpha_terminal.answers.check:check_answer"
+place = 715
