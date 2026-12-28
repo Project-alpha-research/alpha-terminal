@@ -29,6 +29,7 @@ from alpha_terminal.hunt.reading import prices, read, shares
 from alpha_terminal.hunt.signals import Scores, code_of
 from alpha_terminal.hunt.store import Idea
 from alpha_terminal.hunt.tried import money_of
+from alpha_terminal.journal import JournalError
 
 KIND = "hunt"
 
@@ -144,12 +145,21 @@ def names_now(idea: Idea, panel: object) -> tuple[pd.Series, pd.Series]:
     )
 
 
-def followed_now(rows: list[dict] | None = None) -> dict[int, dict]:
-    """The first line of each follow of the hunt that has not ended, by the idea's number.
+def followed_now(rows: list[dict] | None = None) -> dict[str, dict]:
+    """The first line of each follow of the hunt that has not ended, by the key of its idea.
 
+    Not by its number: a store that had to start empty counts from 1 again, and the journal stays.
     `rows` are those of the journal, for a caller that has them already.
     """
     from alpha_terminal.follow.book import active, journal
 
     found = active(journal().read()[0] if rows is None else rows)
-    return {row["number"]: dict(row) for row in found if row.get("kind") == KIND}
+    return {Idea(**row["of_hunt"]).key: dict(row) for row in found if row.get("kind") == KIND}
+
+
+def followed_keys() -> tuple[set[str] | None, str]:
+    """The keys of the ideas followed now, or None and a sentence when the journal is no help."""
+    try:
+        return set(followed_now()), ""
+    except JournalError as error:
+        return None, f"Which ideas are followed is not known now. {error}"

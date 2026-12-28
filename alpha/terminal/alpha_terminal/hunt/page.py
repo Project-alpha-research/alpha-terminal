@@ -18,11 +18,12 @@ import pandas as pd
 from alpha_terminal.files import write_whole
 from alpha_terminal.hunt import summary
 from alpha_terminal.hunt.makers import GROUNDS, MORE, NOT_YET, TOSS
+from alpha_terminal.hunt.paper import followed_keys
 from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
 from alpha_terminal.hunt.published import WRITTEN_FAMILY
 from alpha_terminal.hunt.reading import HIGH_COST, MIN_MARKETS
 from alpha_terminal.hunt.signals import FAMILIES
-from alpha_terminal.hunt.store import WAITING, Store, hunt_folder
+from alpha_terminal.hunt.store import WAITING, Store, StoreError, hunt_folder
 from alpha_terminal.research.bars_store import BarsStoreError
 
 PAGE = "page.html"
@@ -77,12 +78,24 @@ def write_page(store: Store) -> str:
     return ""
 
 
+def refresh_page() -> str:
+    """The page once more after a follow has ended, when there is a page; what `write_page` says."""
+    if not (hunt_folder() / PAGE).exists():
+        return ""
+    try:
+        return write_page(Store())
+    except StoreError as error:
+        return f"The page of the hunt could not be written: {error}"
+
+
 def page_html(store: Store) -> str:
     ideas, hunts = store.ideas(), store.hunts()
     listed = summary.ranked(ideas)
+    followed, trouble = followed_keys()
+    so_far = _numbers(summary.funnel(ideas, hunts, followed))
     parts = [
         _part("Where the hunt stands", _lines(_standing(hunts, ideas))),
-        _part("So far", _numbers(summary.funnel(ideas, hunts))),
+        _part("So far", so_far + _lines([trouble] if trouble else [])),
         _part("What a hunt of this size can find", _lines(_can_find(hunts))),
         _part("All ideas", _ideas(listed)),
         _part("The machine checks itself", _lines(_checks(hunts, ideas))),

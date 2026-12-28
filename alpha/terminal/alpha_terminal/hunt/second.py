@@ -112,31 +112,36 @@ class Looker:
         self.scores = Scores(part(panel, "look", ground.split_markets, cut))
         self.searched = Scores(part(panel, "search", ground.split_markets, cut))
         self._known: dict[int, pd.DataFrame] = {}
-        self._held = [plan for plan in followed_now().values() if plan["symbol"] == ground.name]
-        self._held_series: dict[int, pd.Series] = {}
+        self._held = {
+            key: plan for key, plan in followed_now().items() if plan["symbol"] == ground.name
+        }
+        self._held_series: dict[str, pd.Series] = {}
 
     def _known_at(self, hold: int) -> pd.DataFrame:
         if hold not in self._known:
             self._known[hold] = known_columns(self.scores, hold)
         return self._known[hold]
 
-    def _followed(self, number: int, days: pd.Index) -> dict[str, pd.Series]:
-        """The ideas held on paper, before costs, so that a new find must add something to them."""
-        for plan in self._held:
-            if plan["number"] not in self._held_series:
+    def _followed(self, own: str, days: pd.Index) -> dict[str, pd.Series]:
+        """The ideas held on paper, before costs, so that a new find must add something to them.
+
+        `own` is the key of the idea that is looked at: it is no column of itself.
+        """
+        for key, plan in self._held.items():
+            if key not in self._held_series:
                 # An idea whose code fails now is a column of nothing, and the look still counts.
                 try:
                     found = try_idea(Idea(**plan["of_hunt"]), self.scores, self.cut, cost=0.0)
                     series = found.reading.gross
                 except FAILURES:
                     series = pd.Series(dtype=float)
-                self._held_series[plan["number"]] = series
+                self._held_series[key] = series
         return {
-            f"{plan['name']} (idea {plan['number']}, followed)": self._held_series[plan["number"]]
+            f"{plan['name']} (idea {plan['number']}, followed)": self._held_series[key]
             .reindex(days)
             .fillna(0.0)
-            for plan in self._held
-            if plan["number"] != number
+            for key, plan in self._held.items()
+            if key != own
         }
 
     def effects(self) -> dict[str, float]:
@@ -159,7 +164,7 @@ class Looker:
         found = try_idea(idea, self.scores, after=self.cut)
         days = found.reading.net.index
         known = self._known_at(idea.hold).reindex(days)
-        held = pd.DataFrame(self._followed(row["number"], days), index=days)
+        held = pd.DataFrame(self._followed(row["key"], days), index=days)
         group = beside(idea, found.reading)
         if group is not None:
             known = pd.concat([known, group], axis=1)

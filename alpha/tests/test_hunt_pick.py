@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -11,11 +12,13 @@ import pytest
 from alpha_terminal import hunt
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.run_store import load_result
+from alpha_terminal.follow import unfollow
 from alpha_terminal.follow.book import journal
 from alpha_terminal.hunt import account, makers, work
+from alpha_terminal.hunt.page import page_html
 from alpha_terminal.hunt.picked import write_record
 from alpha_terminal.hunt.reading import CUT
-from alpha_terminal.hunt.store import Idea, Store
+from alpha_terminal.hunt.store import Idea, Store, hunt_folder
 from alpha_terminal.ideas.find import run_idea
 from alpha_terminal.ideas.shelf import load_shelf
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
@@ -163,3 +166,61 @@ def test_the_daily_update_writes_no_try(monkeypatch: pytest.MonkeyPatch, folder:
     rows = len(read_rows())
     assert "1 new day written" in " ".join(library.add_days())
     assert len(read_rows()) == rows
+
+
+def test_a_new_store_takes_no_idea_for_the_followed_one_with_its_number(
+    monkeypatch: pytest.MonkeyPatch, folder: Path
+) -> None:
+    """A store that starts empty counts from 1 again, and the journal keeps its old follow."""
+    put_in_place(monkeypatch, folder, no_skill(seed=7, markets=30))
+    codes = [f"def factor(p):\n    return p.close / p.close.shift({days})\n" for days in (7, 40)]
+    hunt.pick(add("old", codes[0]), name="A")
+    shutil.rmtree(hunt_folder())
+    monkeypatch.setattr(work, "choose", lambda *args: (1, []))
+    other = add("other", codes[1])
+    assert other == 1
+    assert "0 followed" in hunt.status() and "my followed ideas" not in hunt.idea(other)
+    assert f'"B" (idea {other}) is followed on paper after' in hunt.pick(other, name="B")
+    assert len(load_shelf().ideas) == 2
+    hunt.look(other)
+    known = json.loads(Store().idea(other)["look_known"])
+    assert [name for name in known if "followed" in name] == ["A (idea 1, followed)"]
+
+    # The old idea has a new number now, and it is still the one that is followed.
+    again = add("old", codes[0])
+    assert again == 2
+    assert f"Idea {again} is followed on paper since" in hunt.pick(again)
+    assert "2 followed" in hunt.status()
+    # Two held ideas with one number are two columns, each with its own days.
+    third = add("third", f"{codes[0]}# the same\n")
+    hunt.look(third)
+    assert "fully explained by A (idea 1, followed)" in hunt.idea(third)
+    known = json.loads(Store().idea(third)["look_known"])
+    assert len([name for name in known if "followed" in name]) == 2
+
+
+def test_an_ended_follow_is_no_longer_counted(
+    monkeypatch: pytest.MonkeyPatch, folder: Path
+) -> None:
+    put_in_place(monkeypatch, folder, no_skill(seed=8, days=1100, markets=20))
+    number = add("a week", "def factor(p):\n    return p.close / p.close.shift(5)")
+    hunt.pick(number, name="A")
+    page, asks = hunt_folder() / "page.html", "What do my followed ideas do?"
+    assert "1 followed" in hunt.status() and asks in hunt.idea(number)
+    assert "<b>1</b>followed" in page.read_text()
+    assert "no longer followed" in unfollow("A")
+    assert "0 followed" in hunt.status() and asks not in hunt.idea(number)
+    assert "<b>0</b>followed" in page.read_text()
+
+
+def test_a_journal_that_cannot_be_read_leaves_the_texts_readable(
+    monkeypatch: pytest.MonkeyPatch, folder: Path
+) -> None:
+    put_in_place(monkeypatch, folder, no_skill(seed=8, days=1100, markets=20))
+    number = add("a week", "def factor(p):\n    return p.close / p.close.shift(5)")
+    hunt.pick(number)
+    journal().path.unlink()
+    journal().path.mkdir()
+    for said in (hunt.status(), hunt.idea(number), page_html(Store())):
+        assert "a week" in said and "The follow journal" in said and "cannot be used" in said
+    assert " followed." not in hunt.status()

@@ -55,9 +55,9 @@ def pick(number: int, name: str = "") -> str:
         if row["state"] == WAITING or row["error"]:
             why = "Its code raised an error" if row["error"] else "The hunt has not read it yet"
             return f"Idea {row['number']} cannot be followed now. {why}: {row['name']}."
-        there = paper.followed_now().get(row["number"])
+        there = paper.followed_now().get(row["key"])
         if there:
-            return _since(there)
+            return _since(row["number"], there)
         return _pick(store, row, " ".join(name.split()) or row["name"])
     except (StoreError, BarsStoreError, JournalError, OSError) as error:
         return f"Nothing is followed. {error}"
@@ -65,10 +65,10 @@ def pick(number: int, name: str = "") -> str:
         return f"Nothing is followed. {type(error).__name__}: {error}."
 
 
-def _since(plan: Mapping) -> str:
+def _since(number: int, plan: Mapping) -> str:
+    """`number` is that of the store now; the follow can be older than the store."""
     return (
-        f"Idea {plan['number']} is followed on paper since {plan['start']} as "
-        f'"{plan["name"]}". {NO_ORDER}'
+        f'Idea {number} is followed on paper since {plan["start"]} as "{plan["name"]}". {NO_ORDER}'
     )
 
 
@@ -84,7 +84,7 @@ def _begin(row: Mapping, idea: Idea, plan: dict, panel: object) -> tuple[dict, s
 
     def first_line(rows: list[dict]) -> list[dict]:
         nonlocal kept, page
-        if there := paper.followed_now(rows).get(row["number"]):
+        if there := paper.followed_now(rows).get(row["key"]):
             kept = there
             return []
         taken = {other["name"] for other in active(rows)}
@@ -110,7 +110,7 @@ def _pick(store: Store, row: dict, name: str) -> str:
     store.set_idea(row["number"], state=FOLLOWED)
     store.safe_copy()
     if not page:
-        return _since(plan)
+        return _since(row["number"], plan)
     lines = [
         f'"{plan["name"]}" (idea {row["number"]}) is followed on paper after {plan["start"]}. '
         "Each daily scan adds the new days, beside the same money in the whole group. "

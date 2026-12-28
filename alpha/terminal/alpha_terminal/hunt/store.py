@@ -32,7 +32,7 @@ from alpha_terminal.paths import state_dir
 
 FOLDER = "hunt"
 WAITING, SEARCHED, LOOKED = "waiting", "searched", "looked at twice"
-FOLLOWED = "followed"  # on paper; it stays so when a second look comes later
+FOLLOWED = "followed"  # it was picked; the journal of the follows says if that goes on
 # Of a hunt; the four above are of an idea.
 SEARCHING, STOPPED, DONE = "searching", "stopped", "done"
 _WAIT_SECONDS = 30

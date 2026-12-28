@@ -18,6 +18,7 @@ import pandas as pd
 
 from alpha_terminal.hunt import summary
 from alpha_terminal.hunt.makers import GROUNDS, MORE, TOSS, Ground, make_ideas
+from alpha_terminal.hunt.paper import followed_keys
 from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
 from alpha_terminal.hunt.published import WRITTEN_FAMILY
 from alpha_terminal.hunt.reading import CUT, MIN_MARKETS, half
@@ -260,10 +261,13 @@ def status() -> str:
     if not hunts:
         return f"{store.told}\n{summary.NONE_YET}".strip()
     top = [store.told, *(summary.hunt_line(hunt, ideas) for hunt in hunts[-3:])]
-    steps = [f"{count} {name}" for name, count in summary.funnel(ideas, hunts).items()]
+    followed, trouble = followed_keys()
+    numbers = summary.funnel(ideas, hunts, followed)
+    steps = [f"{count} {name}" for name, count in numbers.items()]
     lines = [
         *top,
         f"All hunts: {', '.join(steps)}.",
+        trouble,
         *summary.newest_can_find(hunts),
         summary.tosses(ideas),
     ]

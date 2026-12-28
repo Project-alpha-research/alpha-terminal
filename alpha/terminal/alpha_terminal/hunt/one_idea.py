@@ -12,6 +12,7 @@ from alpha_terminal.hunt import summary
 from alpha_terminal.hunt.account import account_lines
 from alpha_terminal.hunt.makers import GROUNDS
 from alpha_terminal.hunt.page import write_page
+from alpha_terminal.hunt.paper import followed_keys
 from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
 from alpha_terminal.hunt.second import Looker
 from alpha_terminal.hunt.store import FOLLOWED, WAITING, Store, StoreError
@@ -74,8 +75,11 @@ def _idea_lines(row: dict) -> list[str]:
             f"Corrected number, on what is left: {summary.number(row['corrected'])}. "
             "Of ideas with this number or a lower one, about that share is luck.",
         ]
-    if row["state"] == FOLLOWED:
-        lines.append('It was picked to follow on paper. Ask: "What do my followed ideas do?"')
+    followed, trouble = followed_keys()
+    if followed is None and row["state"] == FOLLOWED:
+        lines.append(f"It was picked to follow on paper. {trouble}")
+    elif followed and row["key"] in followed:
+        lines.append('It is followed on paper. Ask: "What do my followed ideas do?"')
     return lines
 
 
