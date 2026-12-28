@@ -4,9 +4,9 @@ The engine we build next stands on `alpha_core` and `alpha_validation`. These ca
 carry is installed and importable, so a broken lock or a missing dependency fails here, in one
 named place, and not deep inside an engine test.
 
-Four modules need `statsmodels` or `ruptures`, which sit in `alpha-validation`'s optional extra
-`full`. We do not install it: nothing we call needs those modules, and the extra is heavy. The
-test accepts only that exact missing name, so any other import error still fails.
+Four modules need `statsmodels` or `ruptures`. Our own `pyproject.toml` names these two, and `arch`,
+one by one. We do not install the extra `full` of `alpha-validation`, which holds them too: it also
+brings plotting packages that nobody approved for this environment. Every module must import.
 """
 
 from __future__ import annotations
@@ -20,9 +20,8 @@ import pytest
 import alpha_core
 import alpha_validation
 
-# Measured 2026-12-08: these four, and no other module, import a package of the extra `full`.
-NEEDS_EXTRA_FULL = {"attribution", "factor_attribution", "regimes", "changepoints"}
-EXTRA_FULL_PACKAGES = {"statsmodels", "ruptures"}
+# Measured 2026-12-08: these four, and no other module, import `statsmodels` or `ruptures`.
+NEEDS_STATS_PACKAGES = {"attribution", "factor_attribution", "regimes", "changepoints"}
 
 
 def _modules(package: object) -> list[str]:
@@ -32,30 +31,16 @@ def _modules(package: object) -> list[str]:
     )
 
 
-def _split(names: list[str]) -> tuple[list[str], list[str]]:
-    heavy = [n for n in names if n.rsplit(".", 1)[1] in NEEDS_EXTRA_FULL]
-    return [n for n in names if n not in heavy], heavy
+MODULES = _modules(alpha_core) + _modules(alpha_validation)
 
 
-PLAIN = sum((_split(_modules(p))[0] for p in (alpha_core, alpha_validation)), [])
-HEAVY = sum((_split(_modules(p))[1] for p in (alpha_core, alpha_validation)), [])
-
-
-@pytest.mark.parametrize("name", PLAIN)
+@pytest.mark.parametrize("name", MODULES)
 def test_every_carried_module_imports(name: str) -> None:
     importlib.import_module(name)
 
 
-def test_the_four_extra_full_modules_are_all_found() -> None:
-    assert {n.rsplit(".", 1)[1] for n in HEAVY} == NEEDS_EXTRA_FULL
-
-
-@pytest.mark.parametrize("name", HEAVY)
-def test_a_module_of_the_extra_full_imports_or_misses_only_that_extra(name: str) -> None:
-    try:
-        importlib.import_module(name)
-    except ModuleNotFoundError as error:
-        assert error.name in EXTRA_FULL_PACKAGES
+def test_the_four_modules_that_need_the_stats_packages_are_all_found() -> None:
+    assert {f"alpha_validation.{name}" for name in NEEDS_STATS_PACKAGES} <= set(MODULES)
 
 
 @pytest.mark.parametrize("distribution", ["alpha-core", "alpha-validation"])

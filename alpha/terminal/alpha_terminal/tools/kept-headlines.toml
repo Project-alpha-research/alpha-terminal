@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Kept headlines"
+what = "Lists the headlines ALPHA kept on a stock, each story once, with its day and number of sites."
+prompt = "Which headlines did we keep on NVDA? Use kept_headlines from alpha_terminal.kept."
+call = "alpha_terminal.kept:kept_headlines"
+place = 130

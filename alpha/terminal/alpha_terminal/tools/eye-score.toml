@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Eye test score"
+what = "Shows your eye test picks beside a coin and four simple rules on the same pairs."
+prompt = "How did my eye do on the pullback charts? Use eye_score from alpha_terminal.setup_lab."
+call = "alpha_terminal.setup_lab:eye_score"
+place = 390

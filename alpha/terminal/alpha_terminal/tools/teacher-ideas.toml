@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Ideas of one teacher"
+what = "Lists your private shelf's ideas from one teacher, tested or not, and runs one by its id."
+prompt = "Give me five ideas from a teacher that I have not tested yet, then run the first: use find_ideas(creator=...) and run_idea from alpha_terminal.ideas.find. Ask me which teacher."
+call = "alpha_terminal.ideas.find:find_ideas"
+place = 80

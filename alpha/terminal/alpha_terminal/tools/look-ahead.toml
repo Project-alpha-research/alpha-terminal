@@ -1,0 +1,6 @@
+group = "Can I trust it?"
+name = "Look-ahead check"
+what = "Hides later bars at a few cut points and flags a script whose earlier trades then change."
+prompt = "Run my last backtest again. Did the look-ahead check find anything, and what does it not show?"
+call = "alpha_terminal.engine.lookahead:check"
+place = 650

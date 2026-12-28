@@ -42,9 +42,7 @@ NO_ENTRY = {
     "reason_lines": "the page of a saved idea calls it",
     "runs_of": "the runs of a card as data; idea_card prints them",
 }
-ENTRY = """[[tool]]
-id = "{id}"
-group = "{group}"
+ENTRY = """group = "{group}"
 name = "Name"
 what = "One sentence."
 prompt = "{prompt}"
@@ -84,12 +82,25 @@ def wait_for(ready: Callable[[], object]) -> None:
         time.sleep(0.02)
 
 
-def test_the_tools_are_served_in_file_order(client: TestClient) -> None:
+def test_the_tools_are_served_by_group_then_place_then_id(
+    client: TestClient, tmp_path: Path
+) -> None:
     res = client.get("/api/alpha/tools")
     assert res.status_code == 200
-    text = (Path(alpha_terminal.__file__).parent / "tools.toml").read_text(encoding="utf-8")
-    assert [t["id"] for t in res.json()] == re.findall(r'^id = "(.+)"$', text, re.MULTILINE)
+    files = {path.stem for path in (Path(alpha_terminal.__file__).parent / "tools").iterdir()}
+    assert sorted(t["id"] for t in res.json()) == sorted(files)
+    assert [t["id"] for t in res.json()] == [tool.id for tool in load_tools()]
     assert set(res.json()[0]) == {"id", "group", "name", "what", "prompt", "call"}
+    for name, group, place in [
+        ("d", "Learn", ""),
+        ("c", "Learn", ""),
+        ("b", "Learn", "place = 20"),
+        ("a", "Learn", "place = 30"),
+        ("z", "Test it", ""),
+    ]:
+        text = ENTRY.format(group=group, prompt="Go") + place
+        (tmp_path / f"{name}.toml").write_text(text, encoding="utf-8")
+    assert [tool.id for tool in load_tools(tmp_path)] == ["z", "b", "a", "c", "d"]
 
 
 def test_every_call_exists() -> None:
@@ -140,7 +151,7 @@ def finished_calls() -> set[tuple[str, str]]:
     """The module and the name of each finished call; classes are left out."""
     calls = {
         (package.__name__, name)
-        for package in (setup_lab, context, kept, sizing, follow, notes)
+        for package in (setup_lab, context, kept, sizing, follow, notes, find)
         for name in package.__all__
         if not inspect.isclass(getattr(package, name))
     }
@@ -188,20 +199,35 @@ def test_the_prompt_of_a_call_the_rules_do_not_name_says_where_it_is(call: str) 
 
 
 def test_tool_lines_hold_every_function_and_no_page() -> None:
-    text = tool_lines()
     tools = load_tools()
     shown = [t for t in tools if not t.call.startswith("page:") and t.group != "System"]
-    lines = text.splitlines()
+    groups = list(dict.fromkeys(tool.group for tool in shown))
+    texts = [tool_lines(group) for group in groups]
+    lines = "\n".join(texts).splitlines()
+    in_order = [tool for group in groups for tool in shown if tool.group == group]
     assert len(lines) == len(shown)
-    for tool, line in zip(shown, lines, strict=True):
+    for tool, line in zip(in_order, lines, strict=True):
         module, _, name = tool.call.partition(":")
         assert line.startswith(f"{tool.group} | {tool.name} | {tool.what} | ")
         assert line.endswith(f"from {module} import {name.partition('.')[0]}")
-    assert "Opens your Home board" not in text
-    assert "page:" not in text
-    assert "alpha_terminal.home.scan" not in text
-    # run_python answers in JSON, and their bridge cuts that answer at 20,000 characters.
-    assert len(json.dumps({"exit_code": 0, "stdout": text, "stderr": "", "note": ""})) < 20_000
+    names = tool_lines()
+    assert names.splitlines()[:-1] == [
+        f"{group}: {'; '.join(tool.name for tool in shown if tool.group == group)}."
+        for group in groups
+    ]
+    for text in (names, *texts):
+        assert "Opens your Home board" not in text
+        assert "page:" not in text
+        assert "alpha_terminal.home.scan" not in text
+        # run_python answers in JSON, and their bridge cuts that answer at 20,000 characters.
+        answer = {"exit_code": 0, "stdout": text, "stderr": "", "note": ""}
+        assert len(json.dumps(answer)) < 20_000
+
+
+def test_a_group_is_found_in_any_case_and_an_unknown_one_shows_the_names() -> None:
+    assert tool_lines(" test IT ") == tool_lines("Test it")
+    said = tool_lines("Magic")
+    assert said == f"There is no group named Magic.\n{tool_lines()}"
 
 
 def test_every_command_has_an_entry(capsys: pytest.CaptureFixture[str]) -> None:
@@ -246,19 +272,25 @@ def test_the_library_prompt_names_the_command_that_writes_the_pages() -> None:
 @pytest.mark.parametrize(
     ("text", "said"),
     [
-        (ENTRY.format(id="a", group="Magic", prompt="Go"), "group"),
-        (ENTRY.format(id="a", group="Learn", prompt=""), "prompt"),
-        (ENTRY.format(id="a", group="Learn", prompt="x" * 200), "prompt"),
-        (ENTRY.format(id="a", group="Learn", prompt="Go") * 2, "twice"),
-        ("[[tool]\n", "cannot be read"),
+        (ENTRY.format(group="Magic", prompt="Go"), "group"),
+        (ENTRY.format(group="Learn", prompt=""), "prompt"),
+        (ENTRY.format(group="Learn", prompt="x" * 200), "prompt"),
+        ("group = [", "cannot be read"),
     ],
-    ids=["unknown-group", "no-prompt", "long-prompt", "same-entry-twice", "not-toml"],
+    ids=["unknown-group", "no-prompt", "long-prompt", "not-toml"],
 )
-def test_a_wrong_list_fails_with_a_sentence(tmp_path: Path, text: str, said: str) -> None:
-    path = tmp_path / "tools.toml"
-    path.write_text(text, encoding="utf-8")
-    with pytest.raises(ToolsError, match=said):
-        load_tools(path)
+def test_a_wrong_tool_fails_with_a_sentence_that_names_its_file(
+    tmp_path: Path, text: str, said: str
+) -> None:
+    (tmp_path / "broken.toml").write_text(text, encoding="utf-8")
+    with pytest.raises(ToolsError, match=said) as error:
+        load_tools(tmp_path)
+    assert "broken.toml" in str(error.value)
+
+
+def test_an_empty_folder_is_an_error(tmp_path: Path) -> None:
+    with pytest.raises(ToolsError, match="no tools"):
+        load_tools(tmp_path)
 
 
 def test_the_status_file_is_returned_as_it_is(

@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Log a call"
+what = "Writes down a call on a market with a percent chance, dated and never edited; it counts from the next daily bar."
+prompt = "Log my call: gold up in a month, 65%. Use my_call from alpha_terminal.notes, and say which market you chose."
+call = "alpha_terminal.notes:my_call"
+place = 960

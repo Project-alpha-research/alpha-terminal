@@ -1,0 +1,5 @@
+group = "Can I trust it?"
+name = "Find a check by your words"
+what = "Finds the checks that fit a worry in your own words."
+prompt = "I think it only works in bull markets. How do I check that? Print find_check('only works in bull markets') from alpha_terminal.next_check."
+call = "alpha_terminal.next_check:find_check"
