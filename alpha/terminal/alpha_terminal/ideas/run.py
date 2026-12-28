@@ -30,6 +30,7 @@ from alpha_terminal.ideas.run_table import Table, lookahead_lines, names_of, tab
 from alpha_terminal.ideas.run_text import Answer, whole_text
 from alpha_terminal.ideas.shelf import load_shelf, studied_lines, study_line
 from alpha_terminal.ideas.tried import IdeaNotesError, note_runs
+from alpha_terminal.ideas.way_on import way_on
 from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_history import load_long
 from alpha_terminal.long_test import long_test
@@ -294,7 +295,7 @@ def _run_record(record: Record, studied: list[str], asked: Asked) -> str:
             "This idea has no code yet. Its page says what to build. "
             f"{DATA_NOTE} {record.can_test_today}"
         )
-        return "\n".join([*studied, said])
+        return "\n".join([*studied, said, *way_on(record.id)])
     answer: Answer | str = _not_possible(run, asked)
     if not answer:
         try:
