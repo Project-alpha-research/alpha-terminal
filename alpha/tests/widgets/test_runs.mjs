@@ -129,9 +129,16 @@ test('10k: an eye test row is named', async () => {
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Eye test');
 });
 
-test('10l: a lookalike row and an unusual-now row are named', async () => {
-  const two = tableOf([{ time: '2000-01-02', run: 1, kind: 16, m_spy: 1, m_home: null },
-    { time: '2000-01-03', run: 2, kind: 17, m_spy: null, m_home: 1 }]);
+test('10l: a row of a candle table is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: 16, m_spy: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Candle table');
+});
+
+test('10m: a lookalike row and an unusual-now row are named', async () => {
+  const two = tableOf([{ time: '2000-01-02', run: 1, kind: 17, m_spy: 1, m_home: null },
+    { time: '2000-01-03', run: 2, kind: 18, m_spy: null, m_home: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': two }), code);
   assert.equal(error, null);
   assert.deepEqual(plain(draws.find((d) => d.kind === 'table').args[0].map((r) => [r.kind, r.market])),

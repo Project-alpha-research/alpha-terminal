@@ -65,13 +65,13 @@ def matches_line(match_days: int, matches: int) -> str:
     )
 
 
-def _costs(pct: float, came_from: str) -> str:
+def costs_words(pct: float, came_from: str) -> str:
     source = "default" if came_from == "default" else "as sent"
     return f"{pct:.2f}% a side ({source})" + ("" if pct > 0 else ", not after costs")
 
 
 def costs_line(pct: float, came_from: str) -> str:
-    return f"Entry: next bar's open. Costs: {_costs(pct, came_from)}."
+    return f"Entry: next bar's open. Costs: {costs_words(pct, came_from)}."
 
 
 def random_dates_line(seed: int, alike: str = "same market, same count") -> str:
@@ -143,7 +143,7 @@ def render_trade(data: dict) -> str:
     lines = _head("Setup trade", data)
     lines.append(
         f"{_exit_words(data['exits'])} "
-        f"Costs: {_costs(data['commission_pct'], data['commission_from'])}."
+        f"Costs: {costs_words(data['commission_pct'], data['commission_from'])}."
     )
     lines.append(
         f"{matches_line(data['match_days'], len(data['match_bars']))} "
@@ -225,19 +225,19 @@ def _slice_name(question: str, label: str) -> str:
     return SHORT_NAMES.get(question, f"{question} ") + label
 
 
-def _bare(value: float | None) -> str:
+def bare(value: float | None) -> str:
     return percent(value).rstrip("%")
 
 
-def _parts_cell(row: dict) -> str:
+def parts_cell(row: dict) -> str:
     earlier, recent = row["earlier"], row["recent"]
-    return f"{_bare(earlier['mean'])} {earlier['n']}, {_bare(recent['mean'])} {recent['n']}"
+    return f"{bare(earlier['mean'])} {earlier['n']}, {bare(recent['mean'])} {recent['n']}"
 
 
 def _slice_line(row: dict, own: str) -> str:
     """`own` holds the cells that differ between the two tables of slices."""
     return (
-        f"{_slice_name(row['question'], row['label'])} | {own} | {_parts_cell(row)} | "
+        f"{_slice_name(row['question'], row['label'])} | {own} | {parts_cell(row)} | "
         f"{row['p']:.4f} {row['corrected_p']:.3f}"
     )
 
@@ -287,7 +287,7 @@ def render_when(data: dict) -> str:
         *([data["bars_note"]] if data["bars_note"] else []),
         "slice | n, mean %, ordinary % | earlier % n, recent % n | p, corrected p",
         *(
-            _slice_line(row, f"{row['n']} {_bare(row['mean'])} {_bare(row['ordinary'])}")
+            _slice_line(row, f"{row['n']} {bare(row['mean'])} {bare(row['ordinary'])}")
             for row in data["slices"]
         ),
         *_label_lines(data),
@@ -298,7 +298,7 @@ def render_when(data: dict) -> str:
     lines.append(
         "Ordinary: all usable bars of the slice. Recent: the last third of the time. "
         f"{DAYS_AND_SURVIVORS} "
-        f"Costs: {_costs(data['commission_pct'], data['commission_from'])}."
+        f"Costs: {costs_words(data['commission_pct'], data['commission_from'])}."
     )
     if data["run_id"]:
         lines.append("Recorded; each slice counts as one try.")
@@ -336,9 +336,9 @@ def render_when_trades(data: dict) -> str:
         *first_bar,
         "slice | trades, won, lost, won % | mean %, others % | earlier % n, recent % n | "
         "p, corrected p",
-        f"all trades | {_trade_counts(every)} | {_bare(every['mean'])} | {_parts_cell(every)}",
+        f"all trades | {_trade_counts(every)} | {bare(every['mean'])} | {parts_cell(every)}",
         *(
-            _slice_line(row, f"{_trade_counts(row)} | {_bare(row['mean'])} {_bare(row['others'])}")
+            _slice_line(row, f"{_trade_counts(row)} | {bare(row['mean'])} {bare(row['others'])}")
             for row in data["slices"]
         ),
         *_label_lines(data, "trade", "Trades"),
