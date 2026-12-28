@@ -1,0 +1,6 @@
+group = "System"
+name = "Put the Home board back"
+what = "Puts the shipped Home board on your dashboard and leaves a board you changed as it is."
+prompt = "Put my Home board back: use seed_home from alpha_terminal.home.seed with TerminalApi(), and tell me its message."
+call = "alpha_terminal.home.seed:seed_home"
+place = 1140

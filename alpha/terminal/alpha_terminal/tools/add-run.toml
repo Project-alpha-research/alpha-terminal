@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Reason for a run"
+what = "Writes down why you made a test, on the card of its idea."
+prompt = "Add my newest test to the card of its idea with the reason for it: use add_run from alpha_terminal.ideas.card. Ask me for the name and the reason."
+call = "alpha_terminal.ideas.card:add_run"
+place = 950

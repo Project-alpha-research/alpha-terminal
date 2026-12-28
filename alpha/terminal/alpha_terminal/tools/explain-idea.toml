@@ -1,0 +1,6 @@
+group = "Learn"
+name = "Explain a published idea"
+what = "Explains one idea of the library: where it comes from, how it works and what can go wrong."
+prompt = "Explain time-series momentum from alpha-library in plain words: the source, the rule, and what can go wrong."
+call = "alpha_terminal.ideas.library:find_record"
+place = 1100

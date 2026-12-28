@@ -11,7 +11,9 @@ as Setup Lab counts its horizons. The days are read off a calendar of weekdays; 
 holiday later.
 
 A note is a note: nothing is tested, so no ledger row is written, and nothing here imports code
-that could send an order. The notes are private and stay in the state folder.
+that could send an order. The notes are private: the journal stays in the state folder, and the
+daily brief copies open news, calls that end and news whose day has come into the owner's own
+Notebook page.
 
 The daily scan keeps the releases it shows in the same file, as lines of the type `release`, so that
 the consensus people had stays; `notes()` counts them and does not list them.

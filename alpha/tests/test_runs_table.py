@@ -17,7 +17,7 @@ import pandas as pd
 import pytest
 from alpha_terminal import cli
 from alpha_terminal.cli import main
-from alpha_terminal.engine.ledger import ledger_path
+from alpha_terminal.engine.ledger import append_row, ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.runs_table import (
     MAX_RUNS,
@@ -27,8 +27,10 @@ from alpha_terminal.engine.runs_table import (
     write_runs_table,
 )
 from alpha_terminal.launcher import build_app
+from alpha_terminal.reports.words import kind_words, run_line
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
+from lse_terminal.providers.lse import LseProvider
 
 S = '# run: AAPL 1d\ntrades = [{"entry_i": 2, "exit_i": 5}]'
 WALK = '# run: AAPL 1d\nk = int(params.get("k", 1))\ntrades = [{"entry_i": 0, "exit_i": k}]'
@@ -135,7 +137,43 @@ def test_a_market_with_no_name_is_unknown_and_a_zero_reading_is_kept() -> None:
     assert column(frame, "tf_minutes") == [10080]
     assert column(frame, "sharpe") == [0.0]
     assert column(frame, "lookahead") == [0]
-    assert column(runs_frame([literal(1, market="X|3h")]), "tf_minutes") == [None]
+    assert column(runs_frame([literal(1, market="X|tick")]), "tf_minutes") == [None]
+
+
+@pytest.mark.parametrize(
+    ("timeframe", "minutes"),
+    [
+        *[("1s", 1 / 60), ("30s", 0.5), ("1m", 1), ("5m", 5), ("15m", 15), ("30m", 30)],
+        *[("1h", 60), ("4h", 240), ("1d", 1440), ("1w", 10080)],
+    ],
+)
+def test_a_timeframe_of_their_list_gives_its_minutes(timeframe: str, minutes: float) -> None:
+    assert timeframe in LseProvider.timeframes
+    assert runs_frame([literal(1, market=f"X|{timeframe}")])["tf_minutes"].tolist() == [minutes]
+
+
+def test_only_tick_of_their_timeframes_gives_no_minutes() -> None:
+    frame = runs_frame(
+        [literal(n, market=f"X|{t}") for n, t in enumerate(LseProvider.timeframes, start=1)]
+    )
+    empty = frame["tf_minutes"].isna()
+    assert [t for t, none in zip(LseProvider.timeframes, empty, strict=True) if none] == ["tick"]
+
+
+def test_a_kind_without_a_code_gets_its_own_column(api: TerminalApi) -> None:
+    append_row({"kind": "made_up_kind", "market": "SPY|1d"})
+    receipt = write_runs_table(api)
+    assert "kind" not in receipt.columns
+    append_row({"kind": "run", "market": "SPY|1d"})
+    write_runs_table(api)
+    rows = api.get(f"/api/data/{TABLE}/rows")["rows"]
+    assert [(r["kind"], r["k_made_up_kind"]) for r in rows] == [(None, 1.0), (1, None)]
+
+
+def test_a_kind_is_read_as_words_with_or_without_an_entry() -> None:
+    kinds = ("made_up_kind", "panel", "stress")
+    assert [kind_words(kind) for kind in kinds] == ["Made up kind", "Panel", "Harder look"]
+    assert run_line(literal(3, kind="panel"), "Last run").startswith("Last run: run 3, Panel, ")
 
 
 def test_2_only_the_last_500_runs_are_kept() -> None:
@@ -240,6 +278,7 @@ def test_8_each_outside_call_starts_one_write_and_an_inner_run_none(
 ) -> None:
     monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
     calls: list[str] = []
+    monkeypatch.setattr(runs_table, "WAIT_SECONDS", 0)
     monkeypatch.setattr(runs_table, "write_runs_table", lambda api: calls.append("write"))
     before = set(threading.enumerate())
     engine = AlphaEngine()
