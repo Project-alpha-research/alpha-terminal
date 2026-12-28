@@ -1,7 +1,10 @@
-"""A followed idea laid out for `why_losing`: its rerun, its days since the start, its journal.
+"""A followed idea run again on the newest bars, and laid out for `why_losing`.
+
+`followed_run` is the rerun beside the lines of the journal, which `follow_health` reads too;
+`on_paper` adds the days since the start for the question why the idea loses.
 
 Why it is built this way: the journal holds the day, the position and the return, but no trades, and
-the causes of a loss need trades. So the followed script runs once more on the newest bars, the way
+both questions need trades. So the followed script runs once more on the newest bars, the way
 the daily update runs it, and the result takes the shape of a recorded run. The journal stays the
 record: where the rerun reads a day differently, the text says so and gives the journal's own loss.
 Nothing is written, neither to the journal nor to the ledger.
@@ -33,7 +36,7 @@ from alpha_terminal.follow.book import (
     newest_seen,
     paper_returns,
 )
-from alpha_terminal.follow.replay import Replay, Seen, data_files, read_bars, replay
+from alpha_terminal.follow.replay import Seen, data_files, read_bars, replay
 from alpha_terminal.follow.show import FEW_DAYS
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.journal import JournalError
@@ -43,6 +46,27 @@ from alpha_terminal.text import cut, day
 
 def _count(days: int) -> str:
     return f"{days} day{'' if days == 1 else 's'}"
+
+
+@dataclass(frozen=True)
+class PaperRun:
+    """One followed idea, run again on the newest bars, beside what the journal says of it."""
+
+    plan: Mapping  # the first line of the follow
+    rec: Recorded  # the rerun, with the added flat bar
+    latest: Mapping[str, Seen]  # each day since the start as the rerun reads it
+    rows: tuple[Mapping, ...]  # its own lines in the journal, oldest first
+    problems: tuple[str, ...]  # what is wrong with the journal
+
+    @property
+    def written(self) -> dict[str, Seen]:
+        """Each day in the journal, by its newest reading."""
+        return newest_seen(self.rows, self.plan["follow"])
+
+    @property
+    def made(self) -> float:
+        """The return of the paper account so far, as `followed()` prints it."""
+        return math.prod(1 + ret for ret in paper_returns(self.rows, self.plan["follow"])) - 1
 
 
 @dataclass(frozen=True)
@@ -117,21 +141,26 @@ class OnPaper:
         return lines, {"days": self.days, "days_differ": differ, "journal_lost": lost}
 
 
-def _plan_of(name: str, rows: list[dict], problems: list[str]) -> Mapping:
+def _find(name: str) -> tuple[Mapping, list[dict], list[str]]:
+    """The first line of the follow of `name`, every line of the journal, and what is wrong."""
+    try:
+        rows, problems = journal().read()
+    except JournalError as error:
+        raise RecordedError(str(error)) from None
     plans = active(rows)
     wanted = " ".join(name.split())
     if found := next((plan for plan in plans if plan["name"] == wanted), None):
-        return found
+        return found, rows, problems
     if plans:
         names = ", ".join(f'"{plan["name"]}"' for plan in plans)
         said = f'There is no followed idea "{cut(wanted, 80)}"; the ideas followed now: {names}.'
     else:
-        said = "No idea is followed yet, so there is no paper loss to explain."
+        said = "No idea is followed yet. Save an idea, then follow it."
     raise RecordedError(" ".join([said, *problems]))
 
 
-def _again(plan: Mapping, api: TerminalApi) -> tuple[Replay, Recorded]:
-    """The rerun, also in the shape of a recorded run."""
+def _again(plan: Mapping, rows: list[dict], problems: list[str], api: TerminalApi) -> PaperRun:
+    """The rerun in the shape of a recorded run, beside the lines of the journal."""
     row = find_row(plan["run"])
     try:
         files = data_files()
@@ -148,24 +177,28 @@ def _again(plan: Mapping, api: TerminalApi) -> tuple[Replay, Recorded]:
         "bar_count": len(ts),
         "readings": {"netProfit": seen.made},  # `equity_by_bar` reads it
     }
-    return seen, Recorded(row, plan["script"], seen.bars, files, seen.result)
+    rec = Recorded(row, plan["script"], seen.bars, files, seen.result)
+    own = tuple(line for line in rows if line["follow"] == plan["follow"])
+    return PaperRun(plan, rec, seen.days, own, tuple(problems))
+
+
+def followed_run(name: str, api: TerminalApi) -> PaperRun:
+    """The followed idea `name`, run again; it writes nothing. RecordedError when it cannot be."""
+    return _again(*_find(name), api)
 
 
 def on_paper(name: str, start: object, end: object, api: TerminalApi) -> OnPaper:
     """The followed idea `name`, run again; RecordedError when there is no loss to explain."""
-    try:
-        rows, problems = journal().read()
-    except JournalError as error:
-        raise RecordedError(str(error)) from None
-    plan = _plan_of(name, rows, problems)
+    plan, rows, problems = _find(name)
     began = midnight(plan["start"])
     if any(midnight(given) < began for given in (start, end) if given is not None):
         raise RecordedError(
             f"This idea is followed since {plan['start']}. "
             f"For earlier days ask about run {plan['run']}."
         )
-    seen, rec = _again(plan, api)
-    if not seen.days:
+    paper = _again(plan, rows, problems, api)
+    rec = paper.rec
+    if not paper.latest:
         raise RecordedError(
             f'"{plan["name"]}" is followed since {plan["start"]}, and no day is completed since.'
         )
@@ -174,10 +207,8 @@ def on_paper(name: str, start: object, end: object, api: TerminalApi) -> OnPaper
     base = max(int(ts.searchsorted(began + DAY)) - 1, 0)
     equity = whole.iloc[base : int(ts.searchsorted(rec.bars["ts"].iloc[-2], side="right"))]
     if equity.iloc[-1] > 0 and deepest_fall(equity) is None:
-        made = math.prod(1 + ret for ret in paper_returns(rows, plan["follow"])) - 1
         raise RecordedError(
             f'On the newest bars "{plan["name"]}" never closed below an earlier high since '
-            f"{plan['start']}, and its paper return so far is {made:+.2%}."
+            f"{plan['start']}, and its paper return so far is {paper.made:+.2%}."
         )
-    written = newest_seen(rows, plan["follow"])
-    return OnPaper(plan, rec, equity, seen.days, written, tuple(problems))
+    return OnPaper(plan, rec, equity, paper.latest, paper.written, paper.problems)
