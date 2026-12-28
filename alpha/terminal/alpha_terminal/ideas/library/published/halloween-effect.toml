@@ -8,7 +8,7 @@ mechanism_claimed = "The paper offers no firm cause. It looks at holidays and ot
 data_needed = ["monthly or daily index prices for many countries"]
 direction = "long"
 holding_clock = "months"
-decay_evidence = "none found."
+decay_evidence = "Andrade, Chhaochharia and Fuerst (2013, Financial Analysts Journal 69(4), doi 10.2469/faj.v69.n4.4) found it again in the same 37 countries with 14 more years of data: about 10 points more from November to April than from May to October."
 can_test_today = "yes - index and ETF daily bars are held, but the history is one sample of few years."
 notes = ""
 

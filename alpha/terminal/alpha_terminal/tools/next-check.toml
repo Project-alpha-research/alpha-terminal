@@ -1,0 +1,5 @@
+group = "Can I trust it?"
+name = "What to check next"
+what = "Names up to three checks that fit what a run shows, with their code."
+prompt = "What should I check next? Print next_check(run) from alpha_terminal.next_check with the number of my newest run, and explain it in plain words."
+call = "alpha_terminal.next_check:next_check"

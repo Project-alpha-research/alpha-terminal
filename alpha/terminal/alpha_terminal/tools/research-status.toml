@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Research status"
+what = "Shows how far RD-Agent is and what it found."
+prompt = "How far is the research agent, and what did it find? Print agent.status() from alpha_terminal.research."
+call = "alpha_terminal.research.agent:status"
