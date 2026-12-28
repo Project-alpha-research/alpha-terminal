@@ -1,0 +1,5 @@
+group = "Follow it"
+name = "Research page of a market"
+what = "One Notebook page for each market you tested: the runs, ideas, lessons and next step; the daily scan writes them."
+prompt = "Write the research pages of my markets now: print write_market_pages(TerminalApi()) from alpha_terminal.reports.market_pages."
+call = "alpha_terminal.reports.market_pages:write_market_pages"

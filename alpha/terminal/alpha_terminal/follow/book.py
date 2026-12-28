@@ -11,6 +11,9 @@ so whoever asks for the followed ideas sees the ideas alone.
 A find of the edge hunt (`alpha_terminal.hunt.pick`) has a first line of the kind `hunt`. It holds
 many markets, so its days come from `hunt/paper.py` and the bars library, not from a script on one.
 
+The first line of a follow of a script may hold `hides_open`: whether the script writes a trade only
+after it ended (`replay.hides_open_trades`). Without the field nothing was checked.
+
 An idea that ends in an error gets one line that says so, and the next idea goes on.
 """
 
@@ -38,6 +41,9 @@ PROBLEMS = (*RULE_ERRORS, BacktestError, OSError, SystemExit)
 HUNT = "hunt"  # the kind of a follow that `alpha_terminal.hunt.pick` starts
 ROUNDING = 1e-4  # a smaller difference of a day's return is no change
 GONE = Seen("no bar", 0.0)
+# Why a written day reads differently later.
+HISTORY = "LSE changed its history, or the script reads later bars"
+WROTE_LATER = "the script wrote this trade only after it ended"
 
 
 def journal() -> Journal:
@@ -98,6 +104,23 @@ def paper_returns(rows: Iterable[Mapping], follow_id: str) -> list[float]:
     """The return of each day as it was first written, which is what the paper account made."""
     mine = [row for row in rows if row["follow"] == follow_id and row["type"] == "day"]
     return [row["return"] for row in sorted(mine, key=lambda row: row["day"])]
+
+
+def changed_days(rows: Iterable[Mapping]) -> list[tuple[str, list[str]]]:
+    """The days that read differently later, under each reason, from the lines of one follow.
+
+    A day is told by its first reading beside its newest one, so it has one reason."""
+    was: dict[str, str] = {}
+    now: dict[str, str] = {}
+    for row in rows:
+        if row["type"] == "changed":
+            was.setdefault(row["day"], row["was"]["position"])
+            now[row["day"]] = row["now"]["position"]
+    found: dict[str, list[str]] = {}
+    for day in sorted(was):
+        late = was[day] == "none" and now[day] in ("long", "short")
+        found.setdefault(WROTE_LATER if late else HISTORY, []).append(day)
+    return list(found.items())
 
 
 # --- the daily update -----------------------------------------------------------------------------
@@ -175,11 +198,10 @@ def _update(api: TerminalApi, pacer: Pacer, plan: Mapping, written: Mapping[str,
     lines = journal().add(lambda rows: _new_lines(rows, plan, fresh, latest))
     added = sum(line["type"] == "day" for line in lines)
     said = [f"{who}: {added} new {'day' if added == 1 else 'days'} written."]
-    if changed := [line["day"] for line in lines if line["type"] == "changed"]:
-        said.append(
-            f"{who}: {len(changed)} written days now read differently, the first "
-            f"{changed[0]}. LSE changed its history, or the script reads later bars."
-        )
+    said += [
+        f"{who}: {len(days)} written days now read differently, the first {days[0]}: {reason}."
+        for reason, days in changed_days(lines)
+    ]
     return said
 
 

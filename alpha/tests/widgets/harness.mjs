@@ -117,8 +117,9 @@ function makeFrame(dash, rec, calls, asked) {
 
 // Runs one widget's code once; `error` is the thrown message, or null. `rec` is the record
 // their page keeps for the widget, so a test can read its call count. `now` (an ISO time) sets the
-// widget's clock: `Date.now()` and `new Date()` give it, so a test of "how old" does not age.
-export async function runWidget(dash, code, { now } = {}) {
+// widget's clock: `Date.now()` and `new Date()` give it, so a test of "how old" does not age. Without
+// it the clock stands in the week of the fixtures; else each table would be old data one day.
+export async function runWidget(dash, code, { now = '2026-12-08T14:30:00Z' } = {}) {
   for (const method of METHODS) {
     if (!Object.prototype.hasOwnProperty.call(dash.DASH_CALLS, method)) {
       throw new Error(`Their bridge has no data call named ${method}.`);
@@ -130,13 +131,11 @@ export async function runWidget(dash, code, { now } = {}) {
   const { parent, window } = makeFrame(dash, rec, calls, asked);
   dash.dash.recs.set(rec.key, rec);
   const sandbox = vm.createContext({ parent, window });
-  if (now) {
-    const fixed = Date.parse(now);
-    vm.runInContext(`Date = class extends Date {
-      constructor(...a) { if (a.length === 0) super(${fixed}); else super(...a); }
-      static now() { return ${fixed}; }
-    };`, sandbox);
-  }
+  const fixed = Date.parse(now);
+  vm.runInContext(`Date = class extends Date {
+    constructor(...a) { if (a.length === 0) super(${fixed}); else super(...a); }
+    static now() { return ${fixed}; }
+  };`, sandbox);
   const body = vm.runInContext(`(async function (lse, ui, el) {\n${code}\n})`, sandbox);
   let error = null;
   try { await body(lse, makeUi(draws), {}); }

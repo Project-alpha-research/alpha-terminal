@@ -319,6 +319,31 @@ def test_a_scan_writes_a_data_check_and_skips_a_market_lse_has_no_bars_for(
     assert report.findings == {"BBB": 1}
 
 
+def test_a_scan_counts_the_bars_of_a_market_that_has_too_few(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        universe_module, "default_markets", lambda: [Market("ANT", "stock"), Market("BEE", "stock")]
+    )
+    bars = {"ANT": weekday_rows(120), "BEE": weekday_rows(400)}
+    api, _ = terminal(http, bars)
+
+    def lines(brief_id: str | None) -> list[str]:
+        return [block["text"] for block in api.get(f"/api/notebooks/{brief_id}")["blocks"]]
+
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    (row,) = api.get("/api/data/alpha_short_history/rows")["rows"]
+    assert (row["time"][:10], row["ant"], row["needed"]) == ("2026-12-07", 120.0, 300.0)
+    assert set(row) == {"time", "ant", "needed"}
+    assert "ANT: needs 300 bars, has 120." in lines(report.brief_id)
+
+    bars["ANT"] = weekday_rows(300)
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    (row,) = api.get("/api/data/alpha_short_history/rows")["rows"]
+    assert set(row) == {"time", "needed"}
+    assert not [line for line in lines(report.brief_id) if line.startswith("ANT: needs")]
+
+
 def test_a_scan_writes_the_last_500_rows_of_a_reading_table(
     http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
