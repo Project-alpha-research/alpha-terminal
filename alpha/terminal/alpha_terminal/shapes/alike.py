@@ -5,12 +5,16 @@ may count. Taking the best of the group looks ahead: a rising stretch stays the 
 bars after it did not make a better one, so what followed it reads too low. On 6,000 random walks of
 700 bars that tilt was 0.6% to 0.8% against the shape. The carried `find_lookalikes` picks that way,
 so it is not used here. A stretch counts on the first day its likeness reaches a level, and a later
-one only when it shares no bar with it: like the rule of Setup Lab, it reads no later bar. Only the
-level comes from the whole history, and what is left of the tilt there is under 0.1%.
+one only when it shares no bar with it: like the rule of Setup Lab, it reads no later bar.
 
-The level itself is the lowest that still gives the number of stretches asked for. With the level
-set by the weakest stretch instead, that stretch is again the best of its group and a part of the
-tilt comes back. The likeness is the carried rescaling of each stretch to mean 0 and spread 1.
+The level is set in one of two ways. A fixed one, for the very alike stretches, reads nothing of the
+history. For the closest it comes from the whole history, and what is left of the tilt there is
+under 0.1%: it is the lowest that still gives the number of stretches asked for. That can be so low
+that a shape which came back counts days before it is complete, so the fixed level is read too. With
+the level set by the weakest stretch instead, that stretch is again the best of its group and a part
+of the tilt comes back.
+
+The likeness is the carried rescaling of each stretch to mean 0 and spread 1.
 """
 
 from __future__ import annotations
