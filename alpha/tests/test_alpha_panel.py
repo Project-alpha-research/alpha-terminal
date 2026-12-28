@@ -188,20 +188,35 @@ def test_the_prompt_of_a_call_the_rules_do_not_name_says_where_it_is(call: str) 
 
 
 def test_tool_lines_hold_every_function_and_no_page() -> None:
-    text = tool_lines()
     tools = load_tools()
     shown = [t for t in tools if not t.call.startswith("page:") and t.group != "System"]
-    lines = text.splitlines()
+    groups = list(dict.fromkeys(tool.group for tool in shown))
+    texts = [tool_lines(group) for group in groups]
+    lines = "\n".join(texts).splitlines()
+    in_order = [tool for group in groups for tool in shown if tool.group == group]
     assert len(lines) == len(shown)
-    for tool, line in zip(shown, lines, strict=True):
+    for tool, line in zip(in_order, lines, strict=True):
         module, _, name = tool.call.partition(":")
         assert line.startswith(f"{tool.group} | {tool.name} | {tool.what} | ")
         assert line.endswith(f"from {module} import {name.partition('.')[0]}")
-    assert "Opens your Home board" not in text
-    assert "page:" not in text
-    assert "alpha_terminal.home.scan" not in text
-    # run_python answers in JSON, and their bridge cuts that answer at 20,000 characters.
-    assert len(json.dumps({"exit_code": 0, "stdout": text, "stderr": "", "note": ""})) < 20_000
+    names = tool_lines()
+    assert names.splitlines()[:-1] == [
+        f"{group}: {'; '.join(tool.name for tool in shown if tool.group == group)}."
+        for group in groups
+    ]
+    for text in (names, *texts):
+        assert "Opens your Home board" not in text
+        assert "page:" not in text
+        assert "alpha_terminal.home.scan" not in text
+        # run_python answers in JSON, and their bridge cuts that answer at 20,000 characters.
+        answer = {"exit_code": 0, "stdout": text, "stderr": "", "note": ""}
+        assert len(json.dumps(answer)) < 20_000
+
+
+def test_a_group_is_found_in_any_case_and_an_unknown_one_shows_the_names() -> None:
+    assert tool_lines(" test IT ") == tool_lines("Test it")
+    said = tool_lines("Magic")
+    assert said == f"There is no group named Magic.\n{tool_lines()}"
 
 
 def test_every_command_has_an_entry(capsys: pytest.CaptureFixture[str]) -> None:

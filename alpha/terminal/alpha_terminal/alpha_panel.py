@@ -90,10 +90,30 @@ def assistant_tools() -> list[Tool]:
     return [t for t in load_tools() if not t.call.startswith(_PAGE) and t.group != "System"]
 
 
-def tool_lines() -> str:
-    """What the assistant can call, one line each: group, name, what it does, and the import."""
-    lines = []
+def tools_by_group() -> dict[str, list[Tool]]:
+    """What the assistant can call, under the names of the groups, in the order of the panel."""
+    groups: dict[str, list[Tool]] = {}
     for tool in assistant_tools():
+        groups.setdefault(tool.group, []).append(tool)
+    return groups
+
+
+def tool_lines(group: str = "") -> str:
+    """The names by group; with a `group`, one line for each of its tools: what it does, the import.
+
+    The whole list does not come at once: their `run_python` gives back only the last 20,000
+    characters, and a cut list would hide the first tools without a word.
+    """
+    groups = tools_by_group()
+    asked = group.strip()
+    found = next((name for name in groups if name.casefold() == asked.casefold()), None)
+    if found is None:
+        head = [f"There is no group named {asked}."] if asked else []
+        names = [f"{name}: {'; '.join(t.name for t in tools)}." for name, tools in groups.items()]
+        how = 'print(tool_lines("Test it")) says what each call of one group does and its import.'
+        return "\n".join([*head, *names, how])
+    lines = []
+    for tool in groups[found]:
         module, _, name = tool.call.partition(":")
         # A method is reached through its class.
         way = f"from {module} import {name.partition('.')[0]}"
