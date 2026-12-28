@@ -154,7 +154,7 @@ def test_plain_drift_is_every_usable_bar_held_as_long() -> None:
     drift = result.data["lines"]["drift"]
     # 70 bars have 20 bars after them, and one of them ends at 110.
     assert drift["mean"] == pytest.approx(0.10 / 70 - 0.002)
-    assert drift["range"] == pytest.approx((0.098 - drift["mean"],) * 2)
+    assert (drift["diff"], drift["range"]) == (pytest.approx(0.098 - drift["mean"]), None)
 
 
 @pytest.mark.parametrize(("commission", "mean"), [(0, 0.05), (0.1, 0.048)])
@@ -341,7 +341,7 @@ def test_a_bar_whose_high_and_low_do_not_hold_its_prices_is_shuffled_too() -> No
 def test_prices_that_cannot_be_shuffled_leave_the_other_lines() -> None:
     df = one_trade()
     df.loc[10, "low"] = 0.0
-    result = compare_setup(df, at(30), symbol="SPY")
+    result = compare_setup(df, at(30, 65), symbol="SPY")
     assert "2. The same rule on shuffled histories: no figure" in result.text
     assert "OHLC prices must be finite and positive" in result.text
     assert result.data["lines"]["mirror"]["range"] is not None

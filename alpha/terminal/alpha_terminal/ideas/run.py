@@ -165,8 +165,10 @@ def _run_table(
         return "\n".join(trouble)
     first, count = made.done[0][2], len(made.done)
     unwritten = [(symbol, v) for symbol, v, data in made.done if not data["run_id"]]
+    alone = any(row["n"] == 1 for *_, data in made.done for row in data["horizons"].values())
     long_lines = [f"{LONG_BARS}.", dividend_note(first["symbol"], None)] if asked.since else []
     under = [
+        *(["No range: one match."] if alone else []),
         *long_lines,
         costs_line(first["commission_pct"], first["commission_from"]),
         *lookahead_lines(made),

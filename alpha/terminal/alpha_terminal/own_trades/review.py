@@ -171,7 +171,7 @@ def _from_file(source: str, symbol: str) -> SourcedTrades:
     return SourcedTrades(**vars(found), notes=tuple(notes))
 
 
-def _count(number: int, one: str, more: str) -> str:
+def count(number: int, one: str, more: str) -> str:
     return f"{number:,} {one if number == 1 else more}"
 
 
@@ -186,22 +186,22 @@ def _range(values: np.ndarray) -> tuple[float, float] | None:
     return float(low), float(high)
 
 
-def _rest_lines(found: OwnTrades) -> list[str]:
+def rest_lines(found: OwnTrades) -> list[str]:
     """What is in the list and not in the results."""
     lines = []
     if n := len(found.still_open):
         names = ", ".join(_market(p.symbol) for p in found.still_open[:OPEN_SHOWN])
         more = ", ..." if n > OPEN_SHOWN else ""
-        text = _count(n, "position is", "positions are")
+        text = count(n, "position is", "positions are")
         lines.append(
             f"{text} still open ({names}{more}); what you already sold of "
             f"{'it' if n == 1 else 'them'} is not in these results."
         )
     if n := found.headless:
-        text = _count(n, "sale", "sales")
+        text = count(n, "sale", "sales")
         lines.append(f"{text} of something bought before the list begins, left out.")
     if n := found.unread:
-        lines.append(f"{_count(n, 'row', 'rows')} could not be read and {_were(n)} left out.")
+        lines.append(f"{count(n, 'row', 'rows')} could not be read and {_were(n)} left out.")
     return lines
 
 
@@ -321,7 +321,7 @@ def review_trades(
     trades = found.trades
     numbers = summary(trades)
     lines = [
-        f"{_count(len(trades), 'closed trade', 'closed trades')}. "
+        f"{count(len(trades), 'closed trade', 'closed trades')}. "
         "The fewer there are, the more one trade can change every number.",
         *found.notes,
     ]
@@ -337,7 +337,7 @@ def review_trades(
         lines += _largest_lines(trades, numbers["money"])
         lines += _money_lines(found, money, grown)
         lines.append("Money is added up as the list gives it; no currency is converted.")
-    lines += _rest_lines(found)
+    lines += rest_lines(found)
     if found.kind != PAPER:
         lines.append(PRIVATE)
     return Reading("\n".join(lines), {**numbers, "account_return_pct": grown, "found": found})

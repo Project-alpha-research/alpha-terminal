@@ -16,24 +16,15 @@ from scipy.stats import t as student
 
 from alpha_terminal.hunt import correct
 from alpha_terminal.hunt.makers import TOSS, toss_table
+from alpha_terminal.hunt.published import PUBLISHED, library_table
 from alpha_terminal.hunt.reading import Reading, days_a_year, match_money, rank_money, read
 from alpha_terminal.hunt.signals import KNOWN, Scores
 from alpha_terminal.hunt.store import Idea
+from alpha_terminal.owner_code import RULE_ERRORS
 
 GROUP = "the group"
 # What the code of an idea can raise; the idea then keeps the error and stays in the list.
-FAILURES = (
-    ArithmeticError,
-    AssertionError,
-    AttributeError,
-    ImportError,
-    LookupError,
-    NameError,
-    RuntimeError,
-    SyntaxError,
-    TypeError,
-    ValueError,
-)
+FAILURES = (*RULE_ERRORS, SyntaxError)
 
 
 def idea_of(row: Mapping[str, object]) -> Idea:
@@ -45,8 +36,11 @@ def money_of(idea: Idea, scores: Scores) -> pd.DataFrame:
     close = scores.panel.close
     if idea.maker == TOSS:
         table = toss_table(idea, close)
+    elif idea.maker == PUBLISHED:
+        table = library_table(idea, scores.panel)
     else:
-        table = scores.score(*idea.body.split("|"), idea.kind)
+        name, side, *switch = idea.body.split("|")
+        table = scores.score(name, side, idea.kind, *switch)
     if idea.kind == "rank":
         return rank_money(table, idea.hold, int(idea.key[:8], 16), close)
     return match_money(table, idea.hold, close)
