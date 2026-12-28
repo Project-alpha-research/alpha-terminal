@@ -1,0 +1,5 @@
+group = "Trade plan"
+name = "How far a market may move"
+what = "Forecasts the usual size of the next days' move, never its direction."
+prompt = "How much will SPY move in the next ten days? Print volatility_ahead('SPY', 10) from alpha_terminal.research.volatility_ahead."
+call = "alpha_terminal.research.volatility_ahead:volatility_ahead"
