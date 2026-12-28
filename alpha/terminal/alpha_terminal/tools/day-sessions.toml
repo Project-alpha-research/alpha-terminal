@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Inside the day"
+what = "Shows a market's New York sessions: open, opening range, VWAP and night move, and how wide the first half hour is beside the whole day."
+prompt = "How wide is SPY's first half hour compared with its whole day? Use day_sessions from alpha_terminal.intraday.report."
+call = "alpha_terminal.intraday.report:day_sessions"
+place = 55
