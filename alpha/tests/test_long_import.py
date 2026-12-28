@@ -23,7 +23,10 @@ from lse_terminal.providers import userdata
 DAYS = pd.bdate_range("1993-02-01", periods=60, tz="UTC")
 FIRST, LAST = 728524800, 735523200  # 1993-02-01 and 1993-04-23
 ONE_TRADE = 'trades = [{"entry_i": 2, "exit_i": 5}]'
-USE = "Use AAA_LONG in a backtest. Dividends are left out there."
+USE = (
+    "Use AAA_LONG in a backtest. Dividends are left out there. "
+    "The names here still trade today, so names that failed are missing (survivors only)."
+)
 
 
 @pytest.fixture(autouse=True)
