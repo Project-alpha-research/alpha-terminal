@@ -8,6 +8,8 @@ the widget shows that. Text becomes a code (`kind`) or a column name (`m_<market
 because a result must never wait for the screen; a failed write is logged and never changes the
 run's answer. The thread is not a daemon: a script often ends right after its look, and a daemon
 would end with it before the table is sent.
+
+`tested_ideas` gives the same runs as a text: the raw rows are more than the assistant can read.
 """
 
 from __future__ import annotations
@@ -25,10 +27,13 @@ import pandas as pd
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
+from alpha_terminal.reports.words import kind_words, market_parts
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
+from alpha_terminal.text import cut, fit
 
 TABLE = "alpha_runs"
 TITLE = "Research runs"
+NO_COSTS = "not after costs"
 # A run number is a key, not a time: run n sits on RUN_EPOCH + n days.
 RUN_EPOCH = pd.Timestamp("2000-01-01")
 MAX_RUNS = 500
@@ -76,17 +81,21 @@ def _first(readings: Mapping, *keys: str) -> float:
     return math.nan
 
 
-def _recorded(text: object) -> float:
-    """`YYYYMMDD.HHMM` of an ISO time, in UTC; NaN when there is none."""
+def _utc(text: object) -> datetime | None:
+    """An ISO time in UTC; None when there is none."""
     if not isinstance(text, str):
-        return math.nan
+        return None
     try:
         at = datetime.fromisoformat(text)
     except ValueError:
-        return math.nan
-    if at.tzinfo is not None:
-        at = at.astimezone(UTC)
-    return float(f"{at:%Y%m%d}.{at:%H%M}")
+        return None
+    return at if at.tzinfo is None else at.astimezone(UTC)
+
+
+def _recorded(text: object) -> float:
+    """`YYYYMMDD.HHMM` of an ISO time, in UTC; NaN when there is none."""
+    at = _utc(text)
+    return math.nan if at is None else float(f"{at:%Y%m%d}.{at:%H%M}")
 
 
 def _day(seconds: object) -> float:
@@ -186,6 +195,59 @@ def write_runs_table(api: TerminalApi) -> TableReceipt | None:
     if not rows:
         return None
     return write_table(api, TABLE, runs_frame(rows), title=TITLE)
+
+
+def _figure(row: Mapping) -> str:
+    """The Sharpe of a run with its commission, or why there is none."""
+    if "error" in (row.get("labels") or []):
+        return "ended with an error"
+    sharpe = _values(row)["sharpe"]
+    if math.isnan(sharpe):
+        return "no Sharpe"
+    costs = row.get("costs") or {}
+    paid = f"{costs['pct']:.2f}% a side" if costs.get("on") and costs.get("pct") else NO_COSTS
+    doubt = ", look-ahead suspected" if "lookahead-suspected" in (row.get("labels") or []) else ""
+    return f"Sharpe {sharpe:.2f}, {paid}{doubt}"
+
+
+def _tested_line(row: Mapping) -> str:
+    at, script = _utc(row.get("recorded_at")), row.get("script_hash")
+    # A plain backtest has no name; the same rule keeps the same code.
+    rule = f"rule {script[:8]}" if script else "no name"
+    name = (row.get("options") or {}).get("name") or row.get("look") or rule
+    return " | ".join(
+        [
+            str(row["run_index"]),
+            f"{at:%Y-%m-%d}" if at else "no day",
+            cut(name, 20),
+            cut(" ".join(market_parts(row)).strip(), 14),
+            kind_words(row.get("kind")),
+            _figure(row),
+        ]
+    )
+
+
+def tested_ideas(newest: int = 30) -> str:
+    """The newest runs of the ledger, one line each, short enough for the assistant to read whole.
+
+    A run too many for the text is left out from the old end, and the last line counts them.
+    """
+    try:
+        rows = read_rows()
+    except LedgerError as error:
+        return str(error)
+    if not rows:
+        return "No run is recorded yet. Test an idea first, then ask again."
+    lines = [_tested_line(row) for row in rows[::-1][: max(newest, 0)]]
+
+    def left_out(count: int) -> str:
+        older = count + len(rows) - len(lines)
+        if not older:
+            return ""
+        return f"{older} older run{' is' if older == 1 else 's are'} not shown."
+
+    head = "Run | UTC day | name or rule | market | kind | Sharpe a year and commission"
+    return fit([head], lines, [], left_out=left_out)
 
 
 def _write_quietly(url: str) -> None:

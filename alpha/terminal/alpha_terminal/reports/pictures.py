@@ -130,6 +130,7 @@ def show_result(run: int, *, api: TerminalApi | None = None) -> Reading:
         drawn = _open(run)
     except RecordedError as problem:
         return Reading(str(problem), {})
+    run = drawn.rec.run  # it may be typed as 1.0, and one run has one page
     name = f"Pictures of run {run} ({drawn.market})"
     facts, figures = _facts(drawn)
     blocks = _document(drawn, name)
