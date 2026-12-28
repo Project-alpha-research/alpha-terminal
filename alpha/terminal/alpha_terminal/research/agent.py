@@ -1,4 +1,4 @@
-"""Give RD-Agent a theme and let it look for factors by itself: start, status, stop.
+"""Give RD-Agent a theme and let it look for factors by itself: start, status, best, stop.
 
 The assistant calls these through `run_python`, which ends after minutes, and a job takes hours. So
 `start` only writes the job and starts the supervisor (`agent_supervisor`), a program of its own
@@ -7,6 +7,7 @@ that goes on when the terminal restarts. Each function returns a short text to q
     from alpha_terminal.research import agent
     print(agent.start("calm stocks that recover after a sharp fall"))
     print(agent.status())
+    print(agent.best())
     print(agent.stop())
 """
 
@@ -20,12 +21,13 @@ from pathlib import Path
 import filelock
 
 from alpha_terminal.research import agent_files as files
+from alpha_terminal.research.agent_best import CALL_BEST, best
 from alpha_terminal.research.agent_files import AgentError, read_json
 from alpha_terminal.research.agent_report import short_text, write_report
 
 MOST_RUNS = 10  # the owner's answer of 2026-12-09: up to 10 runs in a row on one theme
 
-__all__ = ["AgentError", "resume", "start", "status", "stop"]
+__all__ = ["AgentError", "best", "resume", "start", "status", "stop"]
 
 
 def start(
@@ -88,7 +90,7 @@ def status() -> str:
         return "The research agent has not run yet."
     again = resume()
     write_report(job)
-    return "\n".join(filter(None, [again, short_text(job)]))
+    return "\n".join(filter(None, [again, short_text(job), CALL_BEST]))
 
 
 def stop() -> str:

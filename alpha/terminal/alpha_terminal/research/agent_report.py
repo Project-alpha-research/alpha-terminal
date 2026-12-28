@@ -13,7 +13,7 @@ from pathlib import Path
 from alpha_terminal.research import agent_files as files
 from alpha_terminal.research.agent_files import read_json, run_id
 
-LIMIT = 2900
+LIMIT = 2830  # `agent.status` adds two sentences of its own
 FIXED = (
     "Panel readings, not tests of a tradable strategy: no order fills were simulated. Commission "
     "0.10% a side. Stock lists hold survivors only. Each recorded factor counted as one try."
