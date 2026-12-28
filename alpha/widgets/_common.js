@@ -24,6 +24,15 @@ function alphaDay(t) {
   return String(t).slice(0, 10);
 }
 
+// Says at the top of a widget how old its data is, when that is more than a long weekend. `time` is
+// the newest time of the table the widget reads. A number, because their `ui.text` has no red.
+function alphaAge(ui, time) {
+  const day = Date.parse(alphaDay(time));
+  if (!Number.isFinite(day)) return;
+  const days = Math.floor(Date.now() / 86400000) - Math.floor(day / 86400000);
+  if (days > 5) ui.number(days, { label: "days old: old data", tone: "down", decimals: 0 });
+}
+
 // The footer line for the last completed UTC day `day` ("YYYY-MM-DD"); "not known" when there is none.
 function alphaFooter(day) {
   return ALPHA_FOOTER.replace("{day}", day || "not known");

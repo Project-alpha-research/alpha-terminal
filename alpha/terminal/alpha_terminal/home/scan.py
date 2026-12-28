@@ -24,6 +24,8 @@ from alpha_terminal.follow import update_follows
 from alpha_terminal.follow.book import PROBLEMS, error_words
 from alpha_terminal.follow.table import write_follows_table
 from alpha_terminal.home.bars import (
+    MIN_BARS,
+    SHORT,
     CleanBars,
     Pacer,
     Panel,
@@ -53,6 +55,7 @@ from alpha_terminal.kept.store import keep_rows, rows_to_keep
 from alpha_terminal.lab import LabError
 from alpha_terminal.learn import write_cards
 from alpha_terminal.notes.score import score_notes
+from alpha_terminal.reports.market_pages import write_market_pages
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.research import agent_best
 from alpha_terminal.research.bars_store import RefreshSummary, library_frame, refresh
@@ -109,6 +112,27 @@ def _read_bars(
         slow = 0
         cleaned[market] = clean_daily_bars(raw, market.asset_class, now)
     return cleaned, skipped
+
+
+def _write_data_check(
+    api: TerminalApi, cleaned: Mapping[Market, CleanBars], day: pd.Timestamp
+) -> TableReceipt:
+    """One column a market; the value is the code of what was wrong with its bars."""
+    codes = {m.symbol: float(c.findings) for m, c in cleaned.items()}
+    check = pd.DataFrame([codes], index=pd.DatetimeIndex([day]))
+    return write_table(api, "alpha_data_check", check, title="Home: data check")
+
+
+def _write_short_history(
+    api: TerminalApi, short: Mapping[str, int], day: pd.Timestamp
+) -> TableReceipt:
+    """How many bars each market with too few has; `needed` alone when there is none.
+
+    Written in every scan, so a market that has its bars now does not stay on an old list.
+    """
+    counts = {**short, "needed": MIN_BARS}
+    table = pd.DataFrame([counts], index=pd.DatetimeIndex([day]))
+    return write_table(api, "alpha_short_history", table, title="Home: markets with too few bars")
 
 
 def _write_readings(
@@ -185,6 +209,7 @@ def _write_research(api: TerminalApi) -> list[str]:
             write_reports(api)
         except ReportError as error:
             notes.append(f"Report pages: not written. {error}")
+        notes += write_market_pages(api).notes
     return notes
 
 
@@ -221,6 +246,7 @@ def _write_brief(
     findings: Mapping[str, int],
     now: datetime,
     setups: Setups | None,
+    short: Mapping[str, int],
 ) -> tuple[str | None, list[str]]:
     """The id of the day's page, and a sentence for each part that could not be written."""
     notes: list[str] = []
@@ -233,7 +259,7 @@ def _write_brief(
     agent, more = agent_best.brief_part(day)
     notes += more
     try:
-        page = write_daily_brief(api, done, findings, day, [*ahead, *agent])
+        page = write_daily_brief(api, done, findings, day, [*ahead, *agent], short)
     except ReportError as error:
         return None, [*notes, f"Daily brief: not written. {error}"]
     return page, [*notes, *(agent_best.told(day) if agent else [])]
@@ -275,12 +301,9 @@ def scan(
     cleaned, skipped = _read_bars(api, universe.markets, now, pacer)
     if not cleaned:
         raise ScanError("LSE gave no daily bars for any market. Check the terminal's data key.")
-    check = pd.DataFrame(
-        [{m.symbol: float(c.findings) for m, c in cleaned.items()}],
-        index=pd.DatetimeIndex([day]),
-    )
-    receipt = write_table(api, "alpha_data_check", check, title="Home: data check")
-    tables[receipt.name] = receipt
+    tables["alpha_data_check"] = _write_data_check(api, cleaned, day)
+    short = {m.symbol: len(c.frame) for m, c in cleaned.items() if c.findings & SHORT}
+    tables["alpha_short_history"] = _write_short_history(api, short, day)
     done, written, notes = _write_readings(api, build_panel(cleaned))
     tables |= written
     notes += _write_research(api)
@@ -301,7 +324,7 @@ def scan(
     findings = {m.symbol: c.findings for m, c in cleaned.items() if c.findings}
     brief_id = None
     if brief and done:
-        brief_id, more = _write_brief(api, done, findings, now, setups)
+        brief_id, more = _write_brief(api, done, findings, now, setups, short)
         notes += more
     return ScanReport(
         seed=seed,

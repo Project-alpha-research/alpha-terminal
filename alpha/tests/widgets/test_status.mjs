@@ -122,10 +122,11 @@ test('a repeat that failed says so', async () => {
   assert.equal(line.args[0], 'Repeat check: run 12 could not be repeated. The scan prints the reason.');
 });
 
-test('the tables with a line or a key date of their own are not listed', async () => {
+test('the tables with a line, a key date or a widget of their own are not listed', async () => {
   const entry = (name) => ({ symbol: name, name, kind: 'series', rows: 1, first_ts: 946771200,
     last_ts: 946771200, folder: 'ALPHA Home' });
-  const data = { ...answers, '/api/data': [...answers['/api/data'], entry('alpha_follows'), entry('alpha_matches'), entry('alpha_repeat')] };
+  const data = { ...answers, '/api/data': [...answers['/api/data'], entry('alpha_follows'), entry('alpha_matches'),
+    entry('alpha_repeat'), entry('alpha_short_history')] };
   const { draws, error } = await runWidget(loadDash(data), code);
   assert.equal(error, null);
   const [table] = draws.filter((d) => d.kind === 'table');

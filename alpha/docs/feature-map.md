@@ -20,6 +20,6 @@ Still open:
 
 - Overlap weights, factor importance and fractional differencing: no code is here; add them as Machine Learning scripts or retire them.
 - A second opinion on PSR, DSR and PBO from outside libraries: the tests already compare them with our own second version; decide whether that is enough.
-- Qlib refit evidence, and version 2 or 3 of the Alpha158 features: the lab installs Qlib, but no program uses it yet.
+- Qlib refit evidence, and version 2 of the Alpha158 features: `alpha_terminal.rank_markets` uses version 3; decide whether the other two are still needed.
 - What updates the macro, futures-position, short-volume and crypto funding files: `alpha_terminal.context` reads them as known on each day, but nothing updates them.
 - A point-in-time store of option chains: the daily scan keeps a few option values for each stock and no chains; decide whether that is enough beside LSE's options board.

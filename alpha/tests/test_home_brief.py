@@ -60,6 +60,18 @@ def test_a_data_finding_is_a_sentence() -> None:
     )
 
 
+def test_a_market_with_too_few_bars_says_how_many_it_has() -> None:
+    findings = {"BRK.B": 16 | 32, "NVDA": 16}
+    lines = brief_lines(tables(), findings, DAY, short={"BRK.B": 120})
+    assert "BRK_B: needs 300 bars, has 120." in lines
+    assert "BRK_B: a one-day move over 50% up or 30% down." in " ".join(lines)
+    # A market without a count keeps the general sentence, as all do without the mapping.
+    assert "NVDA: fewer than 300 completed bars, so it has no readings." in lines
+    plain = brief_lines(tables(), findings, DAY)
+    assert plain == brief_lines(tables(), findings, DAY, short={})
+    assert "BRK_B: fewer than 300 completed bars, so it has no readings." in plain
+
+
 def test_a_missing_table_drops_its_line() -> None:
     done = tables()
     del done["alpha_vol_state"]
