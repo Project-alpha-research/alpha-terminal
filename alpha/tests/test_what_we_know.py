@@ -18,7 +18,8 @@ from alpha_terminal.alpha_panel import load_tools
 from alpha_terminal.engine import ENGINE_VERSION
 from alpha_terminal.engine.ledger import append_row, ledger_path
 from alpha_terminal.engine.run_store import store_script
-from alpha_terminal.follow.book import journal, unfollow
+from alpha_terminal.follow.book import journal
+from alpha_terminal.follow.start import unfollow
 from alpha_terminal.ideas.card import add_run, idea_card
 from alpha_terminal.ideas.know import market_parts_of, what_do_we_know
 from alpha_terminal.ideas.memory import note_lesson, queue
@@ -392,6 +393,28 @@ def test_the_long_history_is_the_same_market() -> None:
     first = what_do_we_know("spy")
     assert "script-ab12cd34: 2 runs" in first and "Tries on SPY 1d: 2." in first
     assert what_do_we_know("SPY_LONG") == first
+
+
+def test_a_note_on_the_long_history_is_a_note_on_the_market(api: TerminalApi) -> None:
+    save_idea("Turn of the month", run=run("SPY_LONG"), api=api)
+    note_lesson("Costs eat the gain", market="SPY_LONG")
+    note_lesson("Fridays are quiet", runs=[1])
+    queue("Old dips", "set aside", "too few", "SPY_LONG")
+    first = what_do_we_know("spy")
+    assert "Lesson 1, " in first and "Costs eat the gain" in first
+    assert "Fridays are quiet" in first
+    assert "- Old dips | set aside | SPY | too few" in first
+    assert first.split("\n")[-1].startswith('Next step: "Turn of the month" is saved')
+    assert what_do_we_know("SPY_LONG") == first
+
+    queue("Late", "revisit", "earnings are over", "SPY_LONG", until=YESTERDAY)
+    for asked in ("spy", "SPY_LONG"):
+        assert next_step(asked).startswith('Next step: "Late" is due since')
+    for noted in ("costs eat", "fridays", "old dips", "turn of"):
+        assert what_do_we_know(noted).startswith(f'"{noted}" stands in the notes on SPY. ')
+    lines = what_do_we_know().split("\n")
+    assert [line[:12] for line in lines if line.startswith("- ")] == ["- SPY: 1 run"]
+    assert lines[-1] == 'For one market, ask what_do_we_know("SPY").'
 
 
 def test_a_run_without_costs_says_so() -> None:

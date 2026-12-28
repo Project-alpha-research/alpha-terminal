@@ -11,12 +11,13 @@ here.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from alpha_terminal.engine.ledger import LedgerError, market_key, read_rows
 from alpha_terminal.engine.recorded import warnings_of
 from alpha_terminal.engine.trials import HUNT, earlier_looks, own_rows
-from alpha_terminal.follow.book import journal, why_not
+from alpha_terminal.follow.book import journal
+from alpha_terminal.follow.start import why_not
 from alpha_terminal.ideas.card import read_cards
 from alpha_terminal.ideas.memory import today
 from alpha_terminal.ideas.memory_records import (
@@ -31,13 +32,13 @@ from alpha_terminal.ideas.memory_records import (
 from alpha_terminal.ideas.records import RecordsError, damage_lines, key_of
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
 from alpha_terminal.ideas.shelf import Study, load_shelf
+from alpha_terminal.ideas.story_records import failed, is_test, market_name
 from alpha_terminal.ideas.topics import Topic, topic_of
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.ideas import idea_of
 from alpha_terminal.reports.words import kind_words, market_parts
 from alpha_terminal.text import day
 
-LOOKS = ("look", "stress")  # a closer look at a run tests nothing of its own
 NO_SCRIPT = "script-unknown"
 OUTSIDE = "These were made outside this program and are not in the count of tries."
 WAITING = ("set aside", "waiting for data")
@@ -52,13 +53,13 @@ class Part:
     remarks: tuple[str, ...] = ()  # sentences on the part, shown also when it has no items
 
 
-def symbol_of(row: Mapping) -> str:
+def one_name(symbol: str) -> str:
     """The market as the tries are counted: SPY_LONG is SPY with older bars."""
-    return market_key(*market_parts(row)).partition("|")[0]
+    return market_key(symbol, "").partition("|")[0]
 
 
-def failed(row: Mapping) -> bool:
-    return bool(row.get("error")) or "error" in (row.get("labels") or [])
+def symbol_of(row: Mapping) -> str:
+    return one_name(market_parts(row)[0])
 
 
 def _day(row: Mapping) -> str:
@@ -86,35 +87,29 @@ class Research:
     @property
     def tests(self) -> list[dict]:
         """The rows that tested one market."""
-        return [
-            row for row in self.rows if row.get("kind") not in LOOKS and is_market(symbol_of(row))
-        ]
+        return [row for row in self.rows if is_test(row) and is_market(symbol_of(row))]
 
     @property
     def many(self) -> list[dict]:
         """The rows that tested many markets at once."""
-        return [
-            row
-            for row in self.rows
-            if row.get("kind") not in LOOKS and not is_market(symbol_of(row))
-        ]
+        return [row for row in self.rows if is_test(row) and not is_market(symbol_of(row))]
 
     def markets(self) -> list[str]:
         """Each market with a run, the newest run first; then those with notes only."""
-        noted = [*(m for lesson in self.lessons for m in lesson.markets)]
-        noted += [entry.market for entry in self.queue if entry.market]
-        found = [*(symbol_of(row) for row in reversed(self.tests)), *noted]
+        found = [symbol_of(row) for row in reversed(self.tests)]
+        found += [market for lesson in self.lessons for market in lesson.markets]
+        found += [entry.market for entry in self.queue if entry.market]
         return list(dict.fromkeys(found))
 
     def hunted(self) -> list[str]:
         """Each market an edge hunt read; it may have no run of its own."""
         read = (s for row in self.rows if row.get("kind") == HUNT for s in row.get("symbols") or [])
-        return list(dict.fromkeys(market_key(symbol, "").partition("|")[0] for symbol in read))
+        return list(dict.fromkeys(one_name(symbol) for symbol in read))
 
 
-def _read_cards() -> tuple[list, int]:
-    found, damaged = read_cards()
-    return [one for one in found.values() if one.name], damaged
+def _on_one_name(lesson: Lesson) -> Lesson:
+    runs = (run | {"market": one_name(str(run.get("market") or ""))} for run in lesson.runs)
+    return replace(lesson, market=one_name(lesson.market), runs=tuple(runs))
 
 
 def read_research(*, count_new_bars: bool = True) -> Research:
@@ -129,11 +124,15 @@ def read_research(*, count_new_bars: bool = True) -> Research:
             return other
 
     found.rows = tried(read_rows, [])
-    found.ideas = tried(load_ideas, [])
-    for name, work in (("cards", _read_cards), ("lessons", read_lessons), ("queue", read_queue)):
-        values, damaged = tried(work, ([], 0))
+    found.ideas = [one | {"symbol": one_name(one["symbol"])} for one in tried(load_ideas, [])]
+    for name, work in (("cards", read_cards), ("lessons", read_lessons), ("queue", read_queue)):
+        values, damaged = tried(work, ({}, 0))
         setattr(found, name, values)
         found.problems += damage_lines(damaged, name)
+    found.cards = [one for one in found.cards.values() if one.name]
+    # One name for one market, settled here: a note on SPY_LONG is a note on SPY.
+    found.lessons = [_on_one_name(one) for one in found.lessons]
+    found.queue = [replace(one, market=one_name(one.market)) for one in found.queue]
     # Also one that ended: the owner stopped it, so it is no next step.
     lines, broken = tried(journal().read, ([], []))
     found.followed = {line["idea"] for line in lines if line["type"] == "start"}
@@ -176,9 +175,8 @@ def figure(row: Mapping) -> str:
     return f"{said}, {_paid(row)}"
 
 
-def tries_words(rows: list[dict], markets: Iterable[str]) -> str:
+def tries_words(rows: list[dict], markets: Sequence[str]) -> str:
     """The tries on these markets; those of the edge hunt would hide what your own few say."""
-    markets = list(markets)
     every, own = (
         sum(earlier_looks(some, market, "")[0] for market in markets)
         for some in (rows, own_rows(rows))
@@ -217,8 +215,8 @@ class _Names:
         script = idea_of(row)
         if script != NO_SCRIPT:
             return self._by_script.get(script, script)
-        own = self._by_run.get(row["run_index"])
-        return own or f"{kind_words(row.get('kind'))} run {row['run_index']}"
+        run = row["run_index"]
+        return self._by_run.get(run, f"{kind_words(row.get('kind'))} run {run}")
 
 
 # --- the parts -----------------------------------------------------------------------------------
@@ -228,7 +226,7 @@ def _last_run(rows: Sequence[Mapping], names: _Names) -> Part:
     if not rows:
         return Part("Last run", (), "runs")
     row = rows[-1]
-    market = " ".join(part for part in market_parts(row) if part)
+    market = market_name(row)
     line = f"run {row['run_index']}, {_day(row)}, {kind_words(row.get('kind'))}, {market},"
     item = (line, f"{names.of(row)}:", f"{figure(row)}.", *warnings_of(row))
     return Part("Last run", (item,), "runs")
@@ -327,7 +325,7 @@ def _next_step(
         (
             idea
             for idea in reversed(research.ideas)
-            if (idea["symbol"].upper() in topic.symbols or topic.says(idea["name"]))
+            if (idea["symbol"] in topic.symbols or topic.says(idea["name"]))
             and idea["id"] not in research.followed
             and _can_follow(idea, research)
         ),

@@ -1,0 +1,5 @@
+group = "System"
+name = "One step of the hunt"
+what = "Works on the edge hunt for up to 10 minutes; the hunt also does this by itself."
+prompt = "Do one step of the edge hunt now: use step from alpha_terminal.hunt.work, and tell me its message."
+call = "alpha_terminal.hunt.work:step"
