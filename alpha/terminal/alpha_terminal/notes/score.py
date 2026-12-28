@@ -31,7 +31,7 @@ from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.universe import WEEKEND_DROPPED
 from alpha_terminal.journal import JournalError
-from alpha_terminal.notes.write import journal, one_line
+from alpha_terminal.notes.write import damaged, journal, one_line
 from alpha_terminal.research.bars_store import BarsStoreError, rows_or_copy, stored_bars
 from alpha_terminal.research.market_lists import in_group
 from alpha_terminal.setup_lab.load import SetupLabError, load_bars
@@ -192,12 +192,8 @@ def my_score(symbol: str = "") -> Reading:
     call_lines, data = _calls(calls, waiting)
     signal_lines, signals = _signals([note for note in mine if note["type"] != "call"], ends)
     lines = [*call_lines, *signal_lines]
-    if problems:
-        one = len(problems) == 1
-        lines.append(
-            f"{len(problems)} {'line' if one else 'lines'} of the journal "
-            f"{'is not as it was' if one else 'are not as they were'} written; notes() says which."
-        )
+    if said := damaged(problems):
+        lines.append(said)
     return Reading("\n".join([*lines, DAYS_AND_SURVIVORS]), {**data, **signals})
 
 

@@ -220,14 +220,19 @@ def test_hourly_bars_are_not_called_days(walk400: pd.DataFrame) -> None:
 def test_holding_shows_the_fall_and_a_run_that_stood_aside_shows_none() -> None:
     bars = market("2019-01-01", "2020-12-31")
     held, aside = backtest(bars), backtest(bars, ASIDE)
-    line = "Early 2020: market -30.0%, strategy -30.0%, worst fall 30.0%, a position on 100% of"
+    dated = "Early 2020 (2020-02-19 to 2020-03-23)"
+    line = f"{dated}: market -30.0%, strategy -30.0%, worst fall 30.0%, a position on 100% of"
     assert told(held, "Early 2020").startswith(line)
     assert told(aside, "Early 2020") == (
-        "Early 2020: market -30.0%, strategy 0.0%, worst fall 0.0%, no position."
+        f"{dated}: market -30.0%, strategy 0.0%, worst fall 0.0%, no position."
     )
     for run in (held, aside):
-        assert told(run, "2008") == "2008 crisis: no bars (this run starts on 2019-01-01)."
-        assert told(run, "2022") == "2022 fall: no bars (this run ends on 2020-12-31)."
+        assert told(run, "2008") == (
+            "2008 crisis (2007-10-09 to 2009-03-09): no bars (this run starts on 2019-01-01)."
+        )
+        assert told(run, "2022") == (
+            "2022 fall (2022-01-03 to 2022-10-12): no bars (this run ends on 2020-12-31)."
+        )
         assert HINDSIGHT in str(how_bad(run))
 
 
@@ -248,14 +253,18 @@ def test_a_late_start_has_no_bars_or_only_a_part() -> None:
     assert [r.why_not[:7] for r in replay(late)[:3]] == ["no bars"] * 3
     bars = market("2020-03-02", "2020-12-31")
     line = told(backtest(bars), "Early 2020")
-    assert line.startswith("Early 2020 (in part, from 2020-03-02): market -")
+    assert line.startswith(
+        "Early 2020 (2020-02-19 to 2020-03-23; in part, from 2020-03-02): market -"
+    )
     close = bars.set_index("ts")["close"]
     moved = close[at("2020-03-23")] / close[at("2020-03-02")] - 1
     assert f"market {moved:.1%}, strategy {moved:.1%}" in line
     ends = told(backtest(market("2019-01-01", "2020-03-02")), "Early 2020")
-    assert "(in part, to 2020-03-02)" in ends
+    assert "(2020-02-19 to 2020-03-23; in part, to 2020-03-02)" in ends
     one = told(backtest(market("2020-03-23", "2020-12-31")), "Early 2020")
-    assert one == "Early 2020: one bar only, so there is no move to show."
+    assert (
+        one == "Early 2020 (2020-02-19 to 2020-03-23): one bar only, so there is no move to show."
+    )
 
 
 def test_a_day_without_a_bar_uses_the_bar_before_it() -> None:
@@ -307,7 +316,9 @@ def test_an_account_that_was_gone_before_is_not_shown_as_flat() -> None:
     bars = market("2018-01-01", "2020-12-31")
     bars.loc[100:, ["open", "high", "low", "close"]] *= 0.5
     run = backtest(bars, 'trades = [{"entry_i": 0, "exit_i": len(df) - 1, "qty": 4000}]')
-    assert told(run, "Early 2020") == "Early 2020: the account was already gone."
+    assert told(run, "Early 2020") == (
+        "Early 2020 (2020-02-19 to 2020-03-23): the account was already gone."
+    )
 
 
 def test_all_six_windows_fit_in_a_short_text_and_one_row() -> None:
@@ -318,7 +329,7 @@ def test_all_six_windows_fit_in_a_short_text_and_one_row() -> None:
     run = backtest(bars, in_and_out, "BTC/USD", commission_pct=0.25)
     found = how_bad(run, fall_pct=-1, shock_pct=-1, paths=-1)  # each adds its sentence
     text = str(found)
-    assert all(f"\n{w.name}: market " in text for w in WINDOWS)
+    assert all(f"\n{w.name} ({w.first} to {w.last}): market " in text for w in WINDOWS)
     assert len(text) < 2950
     assert not set(re.findall(r"[a-z]+", text.lower())) & {*FORBIDDEN_WORDS, "ruin", "safe"}
     look = read_rows()[-1]

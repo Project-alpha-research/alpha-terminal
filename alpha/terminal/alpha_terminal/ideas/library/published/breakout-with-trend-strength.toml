@@ -1,0 +1,41 @@
+id = "breakout-with-trend-strength"
+name = "Breakout with and without a strong trend (ADX)"
+tier = "checked"
+year_published = 1978
+market = "multi"
+idea = "A breakout is said to work better when the trend is already strong."
+mechanism_claimed = "The author made the index to tell a trend from a flat market."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days to weeks"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars are held."
+notes = ""
+
+[source]
+authors = "Wilder"
+year = 1978
+title = "New Concepts in Technical Trading Systems"
+venue = "Trend Research"
+url = "https://openlibrary.org/isbn/9780894590276"
+
+[run]
+family = "setups"
+rule = "A breakout: the close is above the highest close of the 20 bars before, and the ADX of 14 bars is above 25 (versions: above 25, 25 or less, any)."
+differs = "Our version. The author trades crossings of his two direction lines; 25 is the usual reading of his index. Read the three versions side by side: only their difference says what the filter does."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "LSE's daily bars are UTC days with the hours before and after the market; the shape of a bar differs from a chart of regular hours."
+markets = ["SPY", "BTC/USD"]
+warmup = 42
+versions = ["above 25", "25 or less", "any"]
+code = '''
+from alpha_terminal.ideas.shapes import trend_strength
+
+def rule(df, version="above 25"):
+    out = df["close"] > df["close"].rolling(20).max().shift(1)
+    strength = trend_strength(df)
+    if version == "any":
+        return out & strength.notna()
+    return out & ((strength > 25) if version == "above 25" else (strength <= 25))
+'''

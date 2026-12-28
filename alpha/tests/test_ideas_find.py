@@ -93,8 +93,8 @@ def bars(seed: int, count: int = BARS) -> pd.DataFrame:
     )
 
 
-def panel(markets: int = 32) -> SimpleNamespace:
-    made = {f"M{i:02d}": bars(i) for i in range(markets)}
+def panel(markets: int = 32, count: int = BARS) -> SimpleNamespace:
+    made = {f"M{i:02d}": bars(i, count) for i in range(markets)}
     days = pd.to_datetime(made["M00"]["ts"], unit="s")
     return SimpleNamespace(
         **{
@@ -137,7 +137,13 @@ def test_the_library_has_code_for_each_way_to_run() -> None:
     "record", [r for r in WITH_CODE if r.run.run_with == "panel_test"], ids=lambda r: r.id
 )
 def test_a_market_that_lacks_18_of_252_days_still_has_a_value(record: Record) -> None:
-    data = panel()
+    # Some records read 38 months, and some rank only the calm stocks, the winners or the most
+    # traded: the market with the gaps is all three, so a missing value can only come from the gaps.
+    data = panel(count=1300)
+    for name in ("open", "high", "low", "close"):
+        prices = getattr(data, name)
+        prices["M00"] = prices["M00"] ** 0.3 * np.exp(0.002 * np.arange(1300))
+    data.volume["M00"] *= 1000
     for name in FIELDS:
         getattr(data, name).iloc[-250:-16:13, 0] = np.nan
     assert data.close.iloc[-252:, 0].isna().sum() == 18
@@ -370,7 +376,15 @@ def test_price_only_that_holds_weeks(only_first) -> None:
         ("lottery, big jump", ["max-daily-return"]),
         ("200-bar average", ["moving-average-trend"]),
         ("stocks, holds months, funding", []),
-        ("ranking", ["52-week-high", "max-daily-return", "short-term-reversal"]),
+        (
+            "ranking",
+            [
+                "52-week-high",
+                "cross-sectional-momentum",
+                "max-daily-return",
+                "short-term-reversal",
+            ],
+        ),
         ("setups", ["high-volume-premium"]),
     ],
 )

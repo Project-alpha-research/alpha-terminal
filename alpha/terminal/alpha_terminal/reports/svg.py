@@ -24,6 +24,7 @@ from alpha_terminal.text import day
 MAX_POINTS = 400  # of one line; more cannot be seen at this width and only makes the page slow
 WIDTH, HEIGHT, FONT = 720, 280, 12  # a line picture
 DARK, FAINT = "#111827", "#d1d5db"
+BLUE, GREY, RED = "#2563eb", "#6b7280", "#b91c1c"
 YEAR_ROOM = 44  # the width one year mark needs
 NOTE_CHARS, NOTE_LINE, NOTE_GAP = 34, 15, 9
 
@@ -47,6 +48,11 @@ def svg_document(width: int, height: int, font: int, body: Sequence[str], fill: 
     )
 
 
+def data_address(svg: str) -> str:
+    """The picture as an address that holds it whole, for a page that loads nothing."""
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
 def image_block(number: int, x: int, y: int, w: int, h: int, name: str, svg: str) -> dict:
     """The picture as block `number` of a Notebook page."""
     return {
@@ -57,7 +63,7 @@ def image_block(number: int, x: int, y: int, w: int, h: int, name: str, svg: str
         "w": w,
         "h": h,
         "name": name,
-        "src": "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode(),
+        "src": data_address(svg),
     }
 
 
@@ -116,13 +122,31 @@ def _year_marks(axes: Axes) -> list[str]:
     ]
 
 
-def draw_axes(axes: Axes, ticks: Sequence[float], label: Callable[[float], str]) -> list[str]:
-    drawn = _year_marks(axes)
+def value_marks(axes: Axes, ticks: Sequence[float], label: Callable[[float], str]) -> list[str]:
+    drawn = []
     for tick in ticks:
         y = round(axes.y(tick), 1)
         drawn.append(f'<path d="M{axes.left} {y}H{axes.right}" stroke="{FAINT}"/>')
         drawn.append(svg_text(axes.left - 6, y + 4, label(tick), 'text-anchor="end"'))
     return drawn
+
+
+def draw_axes(axes: Axes, ticks: Sequence[float], label: Callable[[float], str]) -> list[str]:
+    return [*_year_marks(axes), *value_marks(axes, ticks, label)]
+
+
+def titled(kind: str, title: str, parts: Sequence[str]) -> str:
+    """A mark of one class; its title shows when the pointer stands on it."""
+    return f'<g class="{kind}"><title>{escape(title)}</title>{"".join(parts)}</g>'
+
+
+def span(axes: Axes, start: float, end: float, colour: str) -> str:
+    """A shaded time from the top to the bottom of the picture, at least 1 px wide."""
+    left, right = axes.x(start), axes.x(end)
+    return (
+        f'<rect x="{left:.1f}" y="{axes.top}" width="{max(right - left, 1):.1f}" '
+        f'height="{axes.bottom - axes.top}" fill="{colour}" fill-opacity="0.18"/>'
+    )
 
 
 def thin(values: np.ndarray, most: int = MAX_POINTS) -> np.ndarray:

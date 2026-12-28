@@ -1,0 +1,36 @@
+id = "volume-shock-quiet-price"
+name = "High volume while the price stands still"
+tier = "checked"
+year_published = 2001
+market = "us-equities"
+idea = "Many shares change hands and the price hardly moves: somebody may be buying a large amount slowly."
+mechanism_claimed = "A common reading of traders. The paper's effect is about volume; it does not claim this cause."
+data_needed = ["daily prices for a wide stock universe", "volume"]
+direction = "long"
+holding_clock = "weeks"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - the bars library holds about 300 large US stocks for ten years."
+notes = ""
+
+[source]
+authors = "Gervais, Kaniel and Mingelgrin"
+year = 2001
+title = "The high-volume return premium"
+venue = "Journal of Finance 56(3)"
+url = "https://doi.org/10.1111/0022-1082.00349"
+
+[run]
+family = "ranking"
+rule = "Among the half of the stocks whose move today is smallest against their own mean daily move of 20 bars, rank by the place of today's volume within the last 50 bars."
+differs = "Our version, a combination of our own. The paper gives the volume part only."
+run_with = "panel_test"
+data_held = "yes"
+data_note = "Stocks that exist today only: names that failed are missing."
+markets = []
+horizon = 20
+code = '''
+def factor(p):
+    move = p.close.pct_change(fill_method=None).abs()
+    quiet = (move / move.rolling(20, min_periods=15).mean()).rank(axis=1, pct=True) <= 0.5
+    return p.volume.rolling(50, min_periods=45).rank(pct=True).where(quiet)
+'''

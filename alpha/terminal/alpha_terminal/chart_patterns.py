@@ -24,7 +24,7 @@ from alpha_patterns import (
     trendline_breakout,
 )
 from alpha_terminal import chart_patterns_more  # noqa: F401  (registers its indicators)
-from alpha_terminal.chart_bars import draw_levels, empty, read_bars, unreadable
+from alpha_terminal.chart_bars import draw_levels, empty, need_setting, read_bars, unreadable
 
 _LOOKBACK = {"type": "int", "default": 5, "min": 1, "max": 50}
 
@@ -32,6 +32,7 @@ _LOOKBACK = {"type": "int", "default": 5, "min": 1, "max": 50}
 @indicator("alpha_swings", title="ALPHA Swings", params={"lookback": _LOOKBACK})
 def alpha_swings(df: pd.DataFrame, lookback: int = 5) -> pd.DataFrame:
     """The last swing high and swing low confirmed by the close of each bar."""
+    need_setting("ALPHA Swings", "lookback", lookback, least=1)
     columns = ("swing_high", "swing_low")
     bars = read_bars(df, "ALPHA Swings")
     if bars is None:
@@ -51,6 +52,7 @@ def alpha_swings(df: pd.DataFrame, lookback: int = 5) -> pd.DataFrame:
 )
 def alpha_directional_change(df: pd.DataFrame, sigma_pct: float = 5.0) -> pd.DataFrame:
     """The last top and bottom that price had retraced `sigma_pct` percent from, by each close."""
+    need_setting("ALPHA Directional Change", "sigma_pct", sigma_pct, above=0, below=100)
     columns = ("dc_high", "dc_low")
     bars = read_bars(df, "ALPHA Directional Change")
     if bars is None:
@@ -73,6 +75,7 @@ def alpha_trendlines(df: pd.DataFrame, lookback: int = 30) -> pd.DataFrame:
     The fit is in log price, as the carried breakout features do it.
     """
     title = "ALPHA Trend Lines"
+    need_setting(title, "lookback", lookback, least=3)
     columns = ("support", "resistance")
     bars = read_bars(df, title)
     if bars is None or len(df) <= lookback:
@@ -89,6 +92,7 @@ def alpha_trendlines(df: pd.DataFrame, lookback: int = 30) -> pd.DataFrame:
 @indicator("alpha_fib", title="ALPHA Fib Levels", params={"lookback": _LOOKBACK})
 def alpha_fib(df: pd.DataFrame, lookback: int = 5) -> pd.DataFrame:
     """Retracements of the leg between the last confirmed swing high and low, as of each bar."""
+    need_setting("ALPHA Fib Levels", "lookback", lookback, least=1)
     columns = tuple(str(ratio) for ratio in FIB_RATIOS)
     bars = read_bars(df, "ALPHA Fib Levels")
     if bars is None:
