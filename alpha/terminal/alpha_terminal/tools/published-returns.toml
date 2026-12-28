@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Published effects"
+what = "Shows what a published effect, such as momentum or value, earned before and after it was published, from a file on this computer."
+prompt = "Does momentum still work since it was published? Use published from alpha_terminal.ideas.published_returns."
+call = "alpha_terminal.ideas.published_returns:published"
+place = 65

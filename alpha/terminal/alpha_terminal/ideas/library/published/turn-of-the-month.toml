@@ -8,7 +8,7 @@ mechanism_claimed = "The paper reports the pattern. The paper gives no firm caus
 data_needed = ["daily index or stock prices"]
 direction = "long"
 holding_clock = "days"
-decay_evidence = "none found for this exact effect."
+decay_evidence = "McConnell and Xu (2008, Financial Analysts Journal 64(2), doi 10.2469/faj.v64.n2.11) still found it in US data from 1926 to 2005 and in 31 of 35 countries. Han, Han and Tian (2025, Finance Research Letters 71, doi 10.1016/j.frl.2024.106461) report that it disappears after 2001."
 can_test_today = "yes - daily index and stock bars are held. Holding is short, so costs matter."
 notes = ""
 
