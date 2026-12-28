@@ -13,6 +13,7 @@ import numpy as np
 
 # 90 against 100 is a fall of 10%, whatever the last digit of the division says.
 _TOLERANCE = 1e-9
+_WHOLE = "(from a high until the price is back)"
 
 
 def _followed_by_a_fall(close: np.ndarray, fall: float, within: int) -> np.ndarray:
@@ -68,22 +69,30 @@ def warning(close: np.ndarray, inside: np.ndarray, *, fall: float, within: int) 
     }
 
 
+def _times(count: int) -> str:
+    return "1 time" if count == 1 else f"{count} times"
+
+
 def warning_line(name: str, found: dict, within: int) -> str:
-    """One sentence for the state `name`."""
+    """The state `name` in words. "Such a close" is the one that the line of the base rate names; a
+    whole decline is one of `falls`. The two are counted apart, so they have two names."""
     if not found["bars"]:
         return f"{name}: no bar with {within} later bars."
     delay, count = found["delay"], found["falls"]
     if not count:
-        late = "there was no fall"
-    elif delay is None:
-        late = f"it never came in the {count} fall{'' if count == 1 else 's'}"
+        late = f"There was no whole decline {_WHOLE}"
     else:
-        bars = "1 bar" if delay == 1 else f"{delay:g} bars"
-        falls_ = "1 fall" if count == 1 else f"middle of {count} falls"
-        never = f", in {found['never']} it never came" if found["never"] else ""
-        late = f"first there {bars} after the high ({falls_}{never})"
+        late = f"In the {count} whole decline{'' if count == 1 else 's'} {_WHOLE}, "
+        bars = "" if delay is None else "1 bar" if delay == 1 else f"{delay:g} bars"
+        if delay is None:
+            late += "it never came"
+        elif count == 1:
+            late += f"it was first there {bars} after the high"
+        else:
+            late += f"the middle one had it {bars} after the high"
+            late += f"; in {found['never']} it never came" if found["never"] else ""
     return (
-        f"{name}: after {found['bars_followed'] / found['bars']:.1%} of its {found['bars']:,} "
-        f"bars; {found['false_starts']} of {found['starts']} warnings were not followed by a fall; "
-        f"{late}."
+        f"{name}: such a close came after {found['bars_followed'] / found['bars']:.1%} of its "
+        f"{found['bars']:,} bars. The group began {_times(found['starts'])}; "
+        f"{_times(found['false_starts'])} no such close followed. {late}."
     )

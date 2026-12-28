@@ -1,7 +1,7 @@
 [project]
 name = "alpha-validation"
 version = "1.0.0"
-description = "Statistical validation gauntlet + quantstats tear sheet."
+description = "Statistical checks for backtests."
 requires-python = ">=3.12"
 dependencies = [
     "alpha-core",
@@ -11,11 +11,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# ALPHA Terminal carries the sources byte for byte but installs these only on request: no module the
-# engine imports needs them (attribution, factor_attribution, regimes, changepoints and tearsheet do).
+# ALPHA Terminal installs these only on request: no module the engine imports needs them
+# (attribution, factor_attribution, regimes and changepoints do).
 full = [
-    "quantstats-lumi>=1.1.5",
-    "matplotlib>=3.9",
     "statsmodels>=0.14.4,<0.16",
     "ruptures>=1.1.9,<2",
     "arch>=8,<9",
