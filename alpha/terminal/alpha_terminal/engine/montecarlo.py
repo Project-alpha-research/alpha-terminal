@@ -10,6 +10,8 @@ the starting capital. The permutation test reruns the script on copies of the ba
 shuffled (each bar's gap and shape are kept) and ranks the real Sharpe among them. Its null
 hypothesis: the order of the bars carries nothing the script can use. A low p-value says the real
 order mattered to this script; it does not say the edge survives costs, other markets or the future.
+A slow script is ranked among fewer shuffled copies: the assistant stops waiting after 300 s, and
+the paths, which need no rerun, would be lost with the rest.
 
 Paths are drawn and compounded in chunks, because their route accepts up to 100,000 runs and a
 thousand runs of 50,000 hourly returns would need several gigabytes in one array. Everything here
@@ -29,9 +31,10 @@ from lse_terminal.backtest.contract import BacktestError, BacktestResult
 from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_core import DataError
+from alpha_terminal.engine import lookahead
 from alpha_terminal.engine.accounting import account
 from alpha_terminal.engine.script_errors import FAILURES
-from alpha_terminal.engine.state import current, note
+from alpha_terminal.engine.state import CallState, current, note
 from alpha_terminal.engine.walkforward import returns_of, sharpe
 from alpha_validation.bar_permutation import OHLC
 from alpha_validation.bootstrap import stationary_bootstrap_indices
@@ -135,6 +138,22 @@ def permutations_asked(options: Mapping) -> int:
     return clamped
 
 
+def _that_fit(state: CallState, asked: int) -> int:
+    """How many of the shuffled histories asked for end before the call has used its time."""
+    left, took = lookahead.CALL_SECONDS - state.seconds_used, state.script_seconds
+    # One run more than the histories: the test scores the real history first.
+    if (asked + 1) * took <= left:
+        return asked
+    return max(0, int(left // took) - 1) if left > 0 else 0
+
+
+def _cut_short(ran: int, asked: int, took: float) -> str:
+    why = f"because the script takes {took:.1f} s a run."
+    if not ran:
+        return f"The permutation test was not made, {why}"
+    return f"The permutation test ran {ran} of {asked} shuffled histories, {why}"
+
+
 def permutation_p(
     runner: PythonRunner,
     script: str,
@@ -149,7 +168,8 @@ def permutation_p(
 ) -> tuple[float | None, float, int, int]:
     """`(p_value, observed Sharpe, permutations run, reruns that failed)`.
 
-    The p-value is None when no permutation ran.
+    The p-value is None when no permutation ran. Fewer than `n_perms` run when the script is too
+    slow for all of them, and a note says so.
 
     The cost rate is the base run's, read from the call state; `capital` only matters to a script
     that sizes its own trades. Each rerun reads the side datasets afresh: their map hands out one
@@ -157,6 +177,10 @@ def permutation_p(
     """
     base_sharpe = sharpe(current().returns)
     if n_perms == 0:
+        return None, base_sharpe, 0, 0
+    fit, took = _that_fit(current(), n_perms), current().script_seconds
+    if fit == 0:
+        note(_cut_short(fit, n_perms, took))
         return None, base_sharpe, 0, 0
     rate = float(current().cost.get("alphaCostPct", 0.0)) / 100.0
     errors = 0
@@ -180,10 +204,12 @@ def permutation_p(
         bars = OHLC(
             *(df[name].to_numpy(dtype="float64") for name in ("open", "high", "low", "close"))
         )
-        found = permutation_test(bars, score, n_perms=n_perms, seed=stream_seed(seed))
+        found = permutation_test(bars, score, n_perms=fit, seed=stream_seed(seed))
     except DataError as error:
         note(f"The permutation test was skipped: {error}.")
         return None, base_sharpe, 0, 0
+    if fit < n_perms:
+        note(_cut_short(fit, n_perms, took))
     return found.p_value, found.observed, found.n_paths, errors
 
 

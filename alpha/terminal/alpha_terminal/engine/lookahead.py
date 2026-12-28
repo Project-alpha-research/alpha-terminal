@@ -64,6 +64,7 @@ class Lookahead:
         return min((bar for bar, _ in self.flags), default=None)
 
 
+UNCHECKED = -1  # a number, because the table for Home holds nothing else
 NOT_CHECKED = Lookahead(checked=0, reruns=0, flags=(), errors=0)
 
 
@@ -262,6 +263,21 @@ def read(
     if state.fed_datasets:
         note(SIDE_NOTE)
     return readings(found, shown)
+
+
+def suspected_cuts(readings: Mapping, without_count: int = 0) -> int | None:
+    """The flagged cut points of a recorded run; `UNCHECKED` for a run not checked, None without.
+
+    A 0 alone does not say whether anything was looked at. `without_count` is the answer for a 0
+    whose row does not say how many cut points were checked, as the row of a panel test.
+    """
+    flags = readings.get("alphaLookaheadFlags")
+    if flags is None or flags > 0:
+        return flags
+    checked = readings.get("alphaLookaheadChecked")
+    if checked is None:
+        return without_count
+    return flags if checked else UNCHECKED
 
 
 def found_in(stats: Mapping) -> dict:

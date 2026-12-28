@@ -142,6 +142,20 @@ def test_a_market_with_no_name_is_unknown_and_a_zero_reading_is_kept() -> None:
 
 
 @pytest.mark.parametrize(
+    ("readings", "value"),
+    [
+        ({"alphaLookaheadChecked": 8, "alphaLookaheadFlags": 0}, 0),
+        ({"alphaLookaheadChecked": 0, "alphaLookaheadFlags": 0}, -1),
+        ({"alphaLookaheadChecked": 8, "alphaLookaheadFlags": 3}, 3),
+        ({"alphaLookaheadFlags": 0}, 0),  # a panel test counts its checks under another key
+        ({"alphaLookaheadFlags": 2}, 2),
+    ],
+)
+def test_a_run_not_checked_for_look_ahead_is_minus_one(readings: dict, value: int) -> None:
+    assert column(runs_frame([literal(1, readings=readings)]), "lookahead") == [value]
+
+
+@pytest.mark.parametrize(
     ("timeframe", "minutes"),
     [
         *[("1s", 1 / 60), ("30s", 0.5), ("1m", 1), ("5m", 5), ("15m", 15), ("30m", 30)],

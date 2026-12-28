@@ -23,6 +23,7 @@ from alpha_terminal.engine.checks import (
     sharpe_kit,
     trade_streaks,
 )
+from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
 from alpha_terminal.engine.recorded import RERUN_KINDS
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.notebook import Line, ink_line, layout
@@ -90,6 +91,14 @@ def _cell(readings: Mapping, key: str) -> str:
     return "" if value is None else format_value(key, value)
 
 
+def _lookahead_cell(readings: Mapping) -> str:
+    # Only the engine's own kinds of run have a page, and they always count their checks.
+    cuts = suspected_cuts(readings, without_count=UNCHECKED)
+    if cuts is None:
+        return ""
+    return "not checked" if cuts == UNCHECKED else format_value("alphaLookaheadFlags", cuts)
+
+
 def _run_cells(row: Mapping) -> list[str]:
     readings, costs = row.get("readings") or {}, row.get("costs") or {}
     failed = not _finished(row)
@@ -108,7 +117,7 @@ def _run_cells(row: Mapping) -> list[str]:
         _cell(readings, "alphaDeflatedSharpe"),
         _cell(readings, "alphaTrialCount"),
         paid,
-        _cell(readings, "alphaLookaheadFlags"),
+        "" if failed else _lookahead_cell(readings),
     ]
 
 
