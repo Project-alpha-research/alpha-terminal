@@ -1,0 +1,39 @@
+id = "low-close-in-range"
+name = "Close near the low of the day"
+tier = "checked"
+year_published = 2014
+market = "us-equities"
+idea = "A fund that closes near its low is said to bounce the next day, and one that closes near its high to fall back."
+mechanism_claimed = "Sellers who must trade before the close push the price too far."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days"
+decay_evidence = "Tests by others after 2013 exist; not looked up by us in detail."
+can_test_today = "yes - daily bars are held."
+notes = ""
+
+[source]
+authors = "Pagonidis"
+year = 2014
+title = "The IBS effect: mean reversion in equity ETFs"
+venue = "NAAIM Wagner Award paper"
+url = "https://www.naaim.org"
+
+[run]
+family = "setups"
+rule = "The place of the close in the bar is (close - low) / (high - low). In after a close in the lowest fifth, out after one in the highest fifth."
+differs = "Our version. The author buys at the same close, in the lowest tenth; ours at the next open. Much of the bounce comes overnight, and ours misses that part."
+run_with = "sweep"
+data_held = "yes"
+data_note = "The effect was found on bars of regular hours. LSE's daily bars are UTC days with the hours before and after the market; the shape of a bar differs from a chart of regular hours. The long files hold regular hours. The commission decides."
+markets = ["SPY", "QQQ"]
+code = '''
+from alpha_terminal.ideas.steps import in_out
+size = (df["high"] - df["low"]).where(lambda s: s > 0)
+place = (df["close"] - df["low"]) / size
+inside, held = [], False
+for value in place:
+    held = bool(value < 0.2) if not held else not bool(value > 0.8)
+    inside.append(held)
+trades = in_out(inside)
+'''

@@ -28,6 +28,7 @@ from alpha_terminal.ideas import episodes
 from alpha_terminal.ideas.library import DATA_NOTE, LibraryError, Record, Run, find_record
 from alpha_terminal.ideas.run_table import Table, lookahead_lines, names_of, table_text
 from alpha_terminal.ideas.run_text import Answer, whole_text
+from alpha_terminal.ideas.setup_notes import few_matches, filter_lines, in_order_of_size
 from alpha_terminal.ideas.shelf import load_shelf, studied_lines, study_line
 from alpha_terminal.ideas.tried import IdeaNotesError, note_runs
 from alpha_terminal.local_data import LocalDataError
@@ -154,9 +155,14 @@ def _make_runs(
 
 
 def _run_table(
-    run: Run, markets: list[str], load: Callable[[str], pd.DataFrame], asked: Asked
+    record: Record,
+    run: Run,
+    markets: list[str],
+    load: Callable[[str], pd.DataFrame],
+    asked: Asked,
 ) -> Answer | str:
-    versions = [asked.version] if asked.version is not None else run.versions or [None]
+    named = asked.version is not None
+    versions = [asked.version] if named else in_order_of_size(run.versions) or [None]
     runs = [(market, v) for market in markets for v in versions]
     made = _make_runs(run, runs, load, asked.seconds)
     failed = [f"No result for {names_of(runs)}: {reason}" for reason, runs in made.failed.items()]
@@ -182,6 +188,8 @@ def _run_table(
     ]
     looks = [(names_of([(m, v)]), made.bars[m], data) for m, v, data in made.done]
     under += episodes.of_setup(run, looks)
+    under += filter_lines(record.id, run, made.bars, made.done)
+    under += few_matches(record, [data for *_, data in made.done])
     return Answer(table_text(made), [data["run_id"] for *_, data in made.done], under)
 
 
@@ -200,11 +208,12 @@ def _run_setup(record: Record, run: Run, asked: Asked) -> Answer | str:
     if not markets:
         return _no_market(record)
     if asked.many or (run.versions and asked.version is None):
-        return _run_table(run, markets, load, asked)
+        return _run_table(record, run, markets, load, asked)
     horizons = None if run.horizon is None else [run.horizon]
     market, bars = markets[0], load(markets[0])
     result = _setup(run, bars, market, asked.version, horizons)
     under = episodes.of_setup(run, [(market, bars, result.data)])
+    under += few_matches(record, [result.data])
     return Answer(result.text, [result.data["run_id"]], under)
 
 
