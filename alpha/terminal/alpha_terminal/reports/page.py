@@ -32,7 +32,6 @@ from alpha_terminal.reports.more_numbers import table_of
 from alpha_terminal.reports.words import (
     CHECKS_MISSING,
     CONFIRMATION_LINE,
-    KIND_WORDS,
     SAVED_RUN,
     SPLIT_NOTE,
     break_even_line,
@@ -42,6 +41,7 @@ from alpha_terminal.reports.words import (
     footer_line,
     format_value,
     headline_lines,
+    kind_words,
     kit_lines,
     market_parts,
     plain_reading,
@@ -99,7 +99,7 @@ def _run_cells(row: Mapping) -> list[str]:
     bars = f"{day(row.get('bars_from'))}..{day(row.get('bars_to'))}" if row.get("bars_to") else ""
     return [
         str(row.get("run_index", "")),
-        KIND_WORDS.get(row.get("kind"), str(row.get("kind"))),
+        kind_words(row.get("kind")),
         _market(row),
         bars,
         "error" if failed else ("" if sharpe is None else f"{sharpe:.2f}"),

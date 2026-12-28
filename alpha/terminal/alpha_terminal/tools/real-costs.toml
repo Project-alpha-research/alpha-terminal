@@ -1,0 +1,6 @@
+group = "Can I trust it?"
+name = "Real costs and late fills"
+what = "Books a run's trades again at five cost rates, filled later, and stops filled after a price gap."
+prompt = "What is left of my newest backtest if I act a day late and pay more? Print real_costs(run) from alpha_terminal.real_costs with its run number, and explain it in plain words."
+call = "alpha_terminal.real_costs:real_costs"
+place = 750

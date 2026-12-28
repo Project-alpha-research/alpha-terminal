@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Bars library"
+what = "Reads the stored daily bars of many markets at once; stocks, funds and coins are survivors only."
+prompt = "How many markets does my bars library hold, and for which days? Use load_panel from alpha_terminal.research.bars_store."
+call = "alpha_terminal.research.bars_store:load_panel"
+place = 100

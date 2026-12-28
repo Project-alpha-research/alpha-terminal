@@ -2,8 +2,9 @@
 
 Why it is built this way: the terminal's asset route refuses SVG and neither matplotlib nor Pillow
 is installed, so a picture is SVG text inside the page itself. The candle charts of a setup and the
-pictures of a run share this one copy of the block and of the escaping. It draws and does not
-calculate: the values come in finished, and only their place on the picture is worked out here.
+pictures of a run share this one copy of the block and of the escaping, and the line of a report
+page is thinned by the same rule. It draws and does not calculate: the values come in finished, and
+only their place on the picture is worked out here.
 """
 
 from __future__ import annotations
@@ -124,13 +125,13 @@ def draw_axes(axes: Axes, ticks: Sequence[float], label: Callable[[float], str])
     return drawn
 
 
-def thin(values: np.ndarray) -> np.ndarray:
-    """The places of at most 400 points: the first, the last, and the lowest and the highest of each
-    of 199 equal parts, so that no thinning hides the deepest point."""
-    if len(values) <= MAX_POINTS:
+def thin(values: np.ndarray, most: int = MAX_POINTS) -> np.ndarray:
+    """The places of at most `most` points: the first, the last, and the lowest and the highest of
+    each of `most / 2 - 1` equal parts, so that no thinning hides the deepest point."""
+    if len(values) <= most:
         return np.arange(len(values))
     kept = {0, len(values) - 1}
-    for part in np.array_split(np.arange(len(values)), MAX_POINTS // 2 - 1):
+    for part in np.array_split(np.arange(len(values)), most // 2 - 1):
         kept |= {int(part[values[part].argmin()]), int(part[values[part].argmax()])}
     return np.array(sorted(kept))
 

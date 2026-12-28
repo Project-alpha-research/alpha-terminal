@@ -24,6 +24,7 @@ from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.launcher import build_app
 from alpha_terminal.reports.page import idea_document
 from alpha_terminal.reports.pictures import show_result
+from alpha_terminal.reports.result_charts import Drawn
 from alpha_terminal.reports.svg import Axes, line, round_ticks
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.reports.write import write_reports
@@ -137,6 +138,14 @@ def test_the_months_and_the_years_are_the_result(api) -> None:
     assert first.get("y") == of_class(drawn, "year")[0].get("y")
     header = next(t for t in drawn.iter(f"{SVG}text") if t.text == "Feb")
     assert header.get("x") == first.get("x")
+
+
+def test_the_first_bar_has_no_return_so_its_month_and_year_have_no_row() -> None:
+    first = int(pd.Timestamp("2020-12-31").timestamp())
+    equity = pd.Series([100.0] + [110.0] * 40, index=first + np.arange(41) * 86400)
+    months, years = Drawn(None, equity, equity).calendar
+    assert months == pytest.approx({(2021, 1): 0.10, (2021, 2): 0.0})
+    assert years == pytest.approx({2021: 0.10})
 
 
 def test_a_planted_run_is_told_in_its_notes(api) -> None:

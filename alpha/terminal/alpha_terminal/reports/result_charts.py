@@ -11,7 +11,6 @@ from __future__ import annotations
 from calendar import month_abbr, month_name
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from functools import cached_property
 
 import numpy as np
@@ -36,7 +35,6 @@ from alpha_terminal.reports.svg import (
 )
 from alpha_terminal.text import cut, day
 from alpha_validation.metrics import DrawdownEpisode, drawdown_episodes
-from alpha_validation.native_tearsheet import build_native_tearsheet
 
 BLUE, GREY, RED = "#2563eb", "#6b7280", "#b91c1c"
 SECONDS = 86400
@@ -100,13 +98,22 @@ class Drawn:
 
     @cached_property
     def calendar(self) -> tuple[dict[tuple[int, int], float], dict[int, float]]:
-        """The return of each month and of each year."""
+        """The return of each month and of each year.
+
+        The first bar has no return: a run that begins on the last day of a month has no row for it.
+        """
         self.need_percent()
-        times = [datetime.fromtimestamp(t, UTC) for t in self.ts.tolist()]
-        per_year = max(1, round(self.rec.per_year))  # the months and the years do not use it
-        sheet = build_native_tearsheet(times, self.equity.tolist(), periods_per_year=per_year)
-        months = {(m.year, m.month): m.return_value for m in sheet.monthly}
-        return months, {y.year: y.return_value for y in sheet.yearly}
+        months, years = self._returns("M"), self._returns("Y")
+        return (
+            {(part.year, part.month): value for part, value in months.items()},
+            {part.year: value for part, value in years.items()},
+        )
+
+    def _returns(self, period: str) -> dict[pd.Period, float]:
+        """The account at the end of each period over its end before, from the second bar on."""
+        when = pd.to_datetime(self.ts[1:], unit="s").to_period(period)
+        ends = self.equity.iloc[1:].set_axis(when).groupby(level=0).last()
+        return (ends / ends.shift(fill_value=self.equity.iloc[0]) - 1).to_dict()
 
 
 def money(value: float) -> str:

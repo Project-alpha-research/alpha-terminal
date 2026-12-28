@@ -22,6 +22,7 @@ url = "https://doi.org/10.1111/j.1540-6261.1992.tb04681.x"
 [run]
 rule = "Hold the market while its close is above its 200-bar average, and stay out while it is not. Buy and sell at the next open."
 differs = "The paper tests several rules on one stock index and compares its buy days with its sell days; our version uses one length, is long or out, and reads four funds."
+family = "trend"
 run_with = "sweep"
 data_held = "yes"
 data_note = "The prices hold no dividends, so a fund that pays much, such as TLT, looks worse than it was."

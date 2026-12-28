@@ -28,7 +28,7 @@ from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.ideas import KINDS, idea_of
 from alpha_terminal.reports.page import MAX_TABLE_RUNS, saved_document
 from alpha_terminal.reports.setup_page import setup_document
-from alpha_terminal.reports.words import KIND_WORDS, error_line, market_parts
+from alpha_terminal.reports.words import error_line, kind_words, market_parts
 from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import fit, table
@@ -267,7 +267,7 @@ def saved_ideas() -> str:
         [
             idea["name"],
             f"{idea['symbol']} {idea['timeframe']}".strip(),
-            KIND_WORDS[idea["kind"]],
+            kind_words(idea["kind"]),
             str(idea["run"]),
             idea["saved_at"][:10],
         ]

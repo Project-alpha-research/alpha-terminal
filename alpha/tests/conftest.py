@@ -24,6 +24,46 @@ from lse_terminal.providers import userdata
 REAL_SEED_SAMPLES = userdata.seed_samples
 
 
+# The hand-checked ideas of 2026-12-28. New ideas join the library and none of these may leave it.
+FIRST_IDEAS = frozenset(
+    {
+        "52-week-high",
+        "accruals",
+        "asset-growth",
+        "betting-against-beta",
+        "carry",
+        "cross-sectional-momentum",
+        "crypto-momentum",
+        "crypto-size",
+        "gross-profitability",
+        "halloween-effect",
+        "high-volume-premium",
+        "idiosyncratic-volatility",
+        "industry-momentum",
+        "insider-purchases",
+        "low-volatility",
+        "max-daily-return",
+        "moving-average-trend",
+        "net-share-issuance",
+        "perpetual-funding-carry",
+        "post-earnings-announcement-drift",
+        "short-interest",
+        "short-term-reversal",
+        "size-effect",
+        "tactical-trend-10-month",
+        "time-series-momentum",
+        "turn-of-the-month",
+        "value-and-momentum-everywhere",
+        "value-book-to-market",
+    }
+)
+
+
+@pytest.fixture
+def first_ideas() -> frozenset[str]:
+    return FIRST_IDEAS
+
+
 @pytest.fixture(autouse=True)
 def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     home = tmp_path / "home"
