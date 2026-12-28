@@ -204,8 +204,11 @@ def test_all_the_data_is_used_and_no_option_changes_that() -> None:
     assert plain["alphaBarsTo"] == "2024-01-21 00:00"
     assert not any("Reserved" in key for key in plain)
     other = AlphaEngine().run(S, data, "T", "1d", options={"reserved": "include"}).stats
-    # Each call has its own ledger number; every other reading must be the same.
-    assert {**other, "alphaRunId": 0} == {**plain, "alphaRunId": 0}
+    # Each call has its own ledger number, and the second says that the test was made before; every
+    # other reading must be the same.
+    notes, repeated = other["alphaNotes"].split("; The same script, settings and market ")
+    assert repeated.startswith("were tested before: run 1 on ")
+    assert {**other, "alphaNotes": notes, "alphaRunId": 0} == {**plain, "alphaRunId": 0}
 
 
 def test_monte_carlo_reports_the_split_of_its_base_run() -> None:

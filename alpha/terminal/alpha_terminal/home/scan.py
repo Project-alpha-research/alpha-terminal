@@ -50,6 +50,7 @@ from alpha_terminal.kept.store import keep_rows, rows_to_keep
 from alpha_terminal.lab import LabError
 from alpha_terminal.learn import write_cards
 from alpha_terminal.notes.score import score_notes
+from alpha_terminal.reports.market_pages import write_market_pages
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.research.bars_store import RefreshSummary, library_frame, refresh
 from alpha_terminal.research.universe import research_markets, screener_answer
@@ -181,6 +182,7 @@ def _write_research(api: TerminalApi) -> list[str]:
             write_reports(api)
         except ReportError as error:
             notes.append(f"Report pages: not written. {error}")
+        notes += write_market_pages(api).notes
     return notes
 
 
