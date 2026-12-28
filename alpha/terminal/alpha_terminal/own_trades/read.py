@@ -9,7 +9,8 @@ never copied, and no row of it goes to the ledger.
 Two kinds of file are read. The terminal's own export of a replay: `Trade #,Type,Entry Price,Exit
 Price,Lot Size,P&L,Entry Time,Exit Time` (times on the computer's clock, the market in the file's
 name). And a plain list of fills: `time,symbol,side,qty,price` with an optional `fee`; `side` is
-buy, sell, deposit or withdrawal, and for the last two `price` is the amount.
+buy, sell, deposit or withdrawal, and for the last two `price` is the amount. A day without a clock
+time is that UTC day, because the bars and every look at the trades count in UTC days.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ import math
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -71,6 +72,7 @@ class OwnTrades:
     headless: int = 0  # sales of something opened before the list begins
     money_moves: list[tuple[pd.Timestamp, float]] = field(default_factory=list)
     kind: str = "list"  # fills; "replay" for the terminal's export; "paper" for the demo account
+    own_clock: bool = False  # a fill has a clock time without a zone
 
 
 def _number(text: object) -> float:
@@ -81,11 +83,26 @@ def _number(text: object) -> float:
     return value if math.isfinite(value) else math.nan
 
 
+def _on_own_clock(text: object) -> bool:
+    """Whether this is a clock time without a zone; a day alone has no clock time."""
+    if isinstance(text, int | float):
+        return False
+    said = str(text).strip()
+    try:
+        date.fromisoformat(said)
+    except ValueError:
+        return datetime.fromisoformat(said).tzinfo is None
+    return False
+
+
 def _utc(text: object) -> pd.Timestamp:
-    """A time without a zone is on this computer's clock."""
+    """A clock time without a zone is on this computer's clock; a day alone is that UTC day."""
     if isinstance(text, int | float):
         return pd.Timestamp(text, unit="ms", tz="UTC")
-    return pd.Timestamp(datetime.fromisoformat(str(text).strip()).astimezone()).tz_convert("UTC")
+    at = datetime.fromisoformat(str(text).strip())
+    if at.tzinfo is None and not _on_own_clock(text):
+        at = at.replace(tzinfo=UTC)
+    return pd.Timestamp(at.astimezone()).tz_convert("UTC")
 
 
 @dataclass
@@ -104,10 +121,11 @@ def match_fills(fills: Iterable[dict]) -> OwnTrades:
 
     `closing` is True when the source says that a fill closed something (the demo account does).
     """
-    rows, unread, moves = [], 0, []
+    rows, unread, moves, own_clock = [], 0, [], False
     for fill in fills:
         try:
             when = _utc(fill["time"])
+            own_clock |= _on_own_clock(fill["time"])
         except (KeyError, ValueError, TypeError):
             unread += 1
             continue
@@ -152,7 +170,7 @@ def match_fills(fills: Iterable[dict]) -> OwnTrades:
             position.paid += rest * price
             position.fees += fee * rest / qty
     still = [OpenTrade(s, p.side, p.paid / p.bought, p.opened) for s, p in sorted(held.items())]
-    return OwnTrades(trades, still, unread, headless, sorted(moves))
+    return OwnTrades(trades, still, unread, headless, sorted(moves), own_clock=own_clock)
 
 
 def _closed(symbol: str, p: _Open, when: pd.Timestamp) -> OwnTrade:

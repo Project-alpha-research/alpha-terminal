@@ -16,10 +16,11 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from alpha_terminal.hunt import summary
+from alpha_terminal.hunt import outside, summary
 from alpha_terminal.hunt.makers import GROUNDS, MORE, TOSS, Ground, make_ideas
 from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
 from alpha_terminal.hunt.reading import CUT, MIN_MARKETS, half
+from alpha_terminal.hunt.signals import COIN_FAMILY
 from alpha_terminal.hunt.signals import FAMILIES as SIGNAL_FAMILIES
 from alpha_terminal.hunt.store import (
     DONE,
@@ -31,12 +32,11 @@ from alpha_terminal.hunt.store import (
     hunt_folder,
 )
 from alpha_terminal.hunt.switches import usable
-from alpha_terminal.research import bars_store
 from alpha_terminal.research.bars_store import BarsStoreError
 
 AT_ONCE_MINUTES = 30
 SHOWN = 10
-FAMILIES = (*SIGNAL_FAMILIES, PUBLISHED_FAMILY)
+FAMILIES = (*SIGNAL_FAMILIES, COIN_FAMILY, *outside.FAMILIES, PUBLISHED_FAMILY)
 PAGE_LINE = "The page: ALPHA panel, Edge hunt."
 # Seconds for one idea on one market and day, with its share of the second looks; and to begin.
 _SECONDS_A_CELL, _SECONDS_TO_BEGIN = 3e-7, 20.0
@@ -66,25 +66,21 @@ def _start(
 ) -> str:
     place = GROUNDS.get(str(ground).lower().strip())
     if place is None:
-        return f"There is no ground named {ground}. The hunt knows two: stocks and funds."
+        return f"There is no ground named {ground}. The hunt knows: {', '.join(GROUNDS)}."
     chosen = _families(families)
     if isinstance(chosen, str):
         return chosen
     if until is not None and not _is_day(until):
         return 'Give the last day as "YYYY-MM-DD".'
     try:
-        store, symbols = Store(), place.symbols()
-        days = max(
-            (row["rows"] for row in bars_store.index() if row["symbol"] in symbols), default=0
-        )
+        store, symbols, days = Store(), place.symbols(), len(place.days())
     except (StoreError, BarsStoreError) as error:
         return str(error)
     parts = _parts(place, symbols)
     if min(parts) < MIN_MARKETS:
-        return (
-            f"The bars library holds {len(symbols)} {place.name}, too few to rank them: each part "
-            f"needs {MIN_MARKETS}. Run a scan first (ALPHA panel, System)."
-        )
+        more = "" if place.coins else " Run a scan first (ALPHA panel, System)."
+        held = place.held(len(symbols))
+        return f"{held}, too few to rank them: each part needs {MIN_MARKETS}.{more}"
     hunt, new = _hunt_for(store, place, chosen, until, cut)
     if hunt is None:
         return _all_searched(store, place)
@@ -95,7 +91,7 @@ def _start(
     if at_once:
         _start_program()
     said = _start_words(store, place, hunt, parts, cut, minutes, at_once, new)
-    return summary.whole([store.told, *said], (), PAGE_LINE)
+    return summary.whole([store.told, *said], (), PAGE_LINE, grounds=[place.name])
 
 
 def _families(asked: Sequence[str] | None) -> tuple[str, ...] | str | None:
@@ -191,7 +187,7 @@ def _start_words(
     real, waiting = ideas[ideas["maker"] != TOSS], ideas[ideas["state"] == WAITING]
     tosses = len(ideas) - len(real)
     lines = [
-        f"I have {len(real)} ideas for {ground.name}, "
+        f"I have {len(real)} ideas for {ground.words}, "
         f"and {tosses} coin tosses to check the machine."
     ]
     if new < len(ideas):
@@ -200,13 +196,14 @@ def _start_words(
     lines += [
         f"The search takes about {max(1, round(minutes))} "
         f"{'minute' if round(minutes) <= 1 else 'minutes'} and {when}.",
-        f"Search: the days up to {cut:%Y-%m-%d} on {parts[0]} {ground.name}. "
-        f"Second look: the days since on {parts[1]} {ground.name}, once for each idea "
+        f"Search: the days up to {cut:%Y-%m-%d} on {parts[0]} {ground.words}. "
+        f"Second look: the days since on {parts[1]} {ground.words}, once for each idea "
         f"({ground.split}).",
         f"Costs: {ground.cost:.2f}% a side. Every idea counts as a try in the run ledger, and all "
         "of them stay in the list. A coin toss is no try: it can never be chosen.",
         "This is no reserved period: a normal test goes on using all years up to today.",
         usable()[1],
+        outside.usable(ground.coins)[1],
         'Ask: "How is the edge hunt going?"',
     ]
     return lines
@@ -216,11 +213,12 @@ def _all_searched(store: Store, ground: Ground) -> str:
     return summary.whole(
         [
             store.told,
-            f"All ideas I can make for {ground.name} are searched. More would come from: {MORE}.",
+            f"All ideas I can make for {ground.words} are searched. More would come from: {MORE}.",
             'Ask: "How is the edge hunt going?"',
         ],
         (),
         PAGE_LINE,
+        grounds=[ground.name],
     )
 
 
@@ -249,17 +247,18 @@ def status() -> str:
     if len(searched):
         lines.append(f"The first {min(SHOWN, len(searched))} of {len(listed)} ideas:")
     first = [_row_line(row) for row in searched.head(SHOWN).to_dict("records")]
-    return summary.whole(lines, first, PAGE_LINE)
+    grounds = list(dict.fromkeys(hunt["ground"] for hunt in hunts))
+    return summary.whole(lines, first, PAGE_LINE, grounds=grounds)
 
 
 def _row_line(row: dict) -> str:
     said = f"{row['number']}. {row['name']} ({row['ground']}): "
     if row["error"]:
         return f"{said}an error in its code."
-    said += f"search {summary.percent(row['search_low_cost'])} a year"
+    said += f"search {summary.percent(summary.own_cost(row, 'search'))} a year"
     if pd.notna(row["look_p"]):
         said += (
-            f", second look {summary.percent(row['look_low_cost'])}, corrected number "
+            f", second look {summary.percent(summary.own_cost(row, 'look'))}, corrected number "
             f"{summary.number(row['corrected'])}"
         )
     return f"{said}."
