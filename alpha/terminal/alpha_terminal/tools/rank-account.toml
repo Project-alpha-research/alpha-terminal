@@ -3,4 +3,4 @@ name = "Strongest names in one account"
 what = "Holds the strongest names of a ranking in one paper account with costs, beside 200 random accounts; stocks are survivors only."
 prompt = "Hold the 20 strongest stocks; sell only when they leave the top 60. Use rank_account from alpha_terminal.research.rank_account."
 call = "alpha_terminal.research.rank_account:rank_account"
-place = 585
+place = 587

@@ -8,7 +8,6 @@ one in its direction, with one column for each direction. The carried functions 
 are, but three of them answer for the whole series they are given, so an earlier answer can change
 when bars are added: head and shoulders, harmonics and wedges. Each of those is called here in a
 way that gives, at each bar, the answer known at that bar's close; the function says how.
-Support and resistance puts the carried steps together here, with SciPy's faster peak finder.
 """
 
 from __future__ import annotations
@@ -19,7 +18,6 @@ from dataclasses import replace
 import numpy as np
 import pandas as pd
 from lse_terminal.contracts import indicator
-from scipy.signal import find_peaks
 
 from alpha_core import DataError
 from alpha_patterns import (
@@ -40,10 +38,10 @@ from alpha_patterns import (
     hawkes_process,
     log_atr,
     permutation_entropy,
+    support_resistance_levels,
     vsa_indicator,
     wedge_lines,
 )
-from alpha_patterns._kde import weighted_gaussian_kde
 from alpha_terminal.chart_bars import draw_levels, empty, need_volume, read_bars
 
 HOLD = 60
@@ -252,26 +250,6 @@ def alpha_triple_tap(
     return draw_levels(df, columns, events, HOLD)
 
 
-def _levels_by_bar(bars: OHLCV, lookback: int, atr_mult: float) -> Iterator[tuple[int, np.ndarray]]:
-    """`(bar, levels)` as `alpha_patterns.support_resistance_levels` gives them, in half the time.
-
-    That function finds the peaks of each window in a Python loop, which is most of its time. SciPy
-    finds the same peaks; a test holds the two answers equal.
-    """
-    closes, atr = np.log(bars.close), log_atr(bars, lookback)
-    weights = 0.01 + np.arange(lookback) * (0.99 / lookback)
-    for i in range(lookback, len(bars)):
-        window = closes[i - lookback + 1 : i + 1]
-        low, high = window.min(), window.max()
-        if high <= low:
-            raise DataError("the closes of a window are all equal")
-        grid = np.arange(low, high, (high - low) / 200)
-        width = float(atr[i]) * atr_mult
-        density = weighted_gaussian_kde(window, grid, bandwidth_factor=width, weights=weights)
-        peaks, _ = find_peaks(density, prominence=density.max() * 0.25)
-        yield i, np.exp(grid[peaks])
-
-
 @indicator(
     "alpha_support_resistance",
     title="ALPHA Support and Resistance (newest 1,500 bars)",
@@ -292,19 +270,22 @@ def alpha_support_resistance(
         return empty(df, columns)
     start = max(0, len(bars) - NEWEST - lookback)
     newest = bars.slice(start, len(bars))
-    out = empty(df, columns)
-    support, resistance = (out[column].to_numpy(copy=True) for column in columns)
     try:
-        for i, levels in _levels_by_bar(newest, lookback, atr_mult):
-            close = newest.close[i]
-            support[start + i] = max(levels[levels <= close], default=np.nan)
-            resistance[start + i] = min(levels[levels > close], default=np.nan)
+        found = support_resistance_levels(newest, lookback=lookback, atr_mult=atr_mult)
     except DataError as error:
         # The bars are valid by now: what is left is a window of equal closes.
         raise ValueError(
             f"{title} cannot draw a market whose close did not move for {lookback} bars. "
             "Use a longer lookback."
         ) from error
+    out = empty(df, columns)
+    support, resistance = (out[column].to_numpy(copy=True) for column in columns)
+    for i, levels in enumerate(found):
+        if levels is None:
+            continue
+        close = newest.close[i]
+        support[start + i] = max(levels[levels <= close], default=np.nan)
+        resistance[start + i] = min(levels[levels > close], default=np.nan)
     return pd.DataFrame({"support": support, "resistance": resistance}, index=df.index)
 
 

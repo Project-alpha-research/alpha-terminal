@@ -23,11 +23,13 @@ from alpha_terminal.engine import costs, state, trials
 from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.trials import look_key, trial_readings
+from alpha_terminal.home.universe import DAILY, SMALL
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research import bars_store, panel_coins, panel_stats
 from alpha_terminal.research.market_lists import first_list_day
 from alpha_terminal.research.panel_report import WIDE, notes_of, readings_of, text_of
 from alpha_terminal.research.panel_rows import error_row, ledger_rows, record_result
+from alpha_terminal.research.small_stocks import second_cost_readings
 
 COMMISSION_PCT = costs.DEFAULT_COMMISSION_PCT
 CUT_FRACTIONS = (0.2, 0.9)
@@ -77,6 +79,8 @@ def panel_test(
     looked, look_note = check_lookahead(factor, panel, values, first_seconds, lookahead)
     notes = notes_of(call, whole, skipped, looked, look_note)
     readings = readings_of(call, whole, parts, per_year, skipped, split, looked)
+    if asset_class == SMALL:
+        readings.update(second_cost_readings(table, per_year))
     # Less all markets: the rise of every market is in the top third's own return, and is no skill.
     own = [] if whole["spread_sharpe"] is None else [whole["spread_sharpe"]]
     more: list[str] = []
@@ -188,7 +192,7 @@ def call_facts(
         "markets": markets,
         "left": left,
         "variants": panel_coins.VARIANTS if asset_class == WIDE else 1,
-        "first_list_day": first_list_day(),
+        "first_list_day": first_list_day(SMALL if asset_class == SMALL else DAILY),
         "first": f"{days[0]:%Y-%m-%d}",
         "last": f"{days[-1]:%Y-%m-%d}",
         "script_hash": script,

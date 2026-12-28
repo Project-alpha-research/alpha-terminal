@@ -14,8 +14,10 @@ import pandas as pd
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT as COMMISSION_PCT
 from alpha_terminal.engine.split import MIN_BARS
 from alpha_terminal.home.bars import DAY_DEFINITION
+from alpha_terminal.home.universe import SMALL
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research import panel_stats
+from alpha_terminal.research.small_stocks import group_sentence
 
 NO_FILLS = "A panel reading: no order fills were simulated."
 _SURVIVORS = "{} lists hold survivors only: delisted names are absent."
@@ -57,6 +59,8 @@ _FIXED_NOTES = (
 
 def class_sentences(call: dict) -> tuple[str, ...]:
     """The sentences on the markets of this class; the first line and the notes both carry them."""
+    if call["asset_class"] == SMALL:
+        return group_sentence(call["first_list_day"]), _NO_DIVIDENDS
     return tuple(s.format_map(call) for s in _CLASS_SENTENCES.get(call["asset_class"], ()))
 
 
@@ -174,6 +178,18 @@ def _side(readings: dict, side: str) -> str:
     )
 
 
+def _second_cost(readings: dict) -> list[str]:
+    """The line on the higher commission, for a group whose readings hold one."""
+    if "alphaPanelSecondCostPct" not in readings:
+        return []
+    return [
+        f"After costs of {readings['alphaPanelSecondCostPct']:.2f}% a side: "
+        f"top third {_a_year(readings['alphaPanelSecondTopReturnPerYearPct'])}; top third minus "
+        f"all markets {_a_year(readings['alphaPanelSecondTopMinusAllPerYearPct'])}. "
+        "It is the same try, so it adds none."
+    ]
+
+
 def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = ()) -> str:
     """The whole text; `more` are the lines of a class that has readings of its own."""
     r = {key.removeprefix("alphaPanel"): value for key, value in readings.items()}
@@ -204,6 +220,7 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         f"top third {_a_year(r['TopReturnPerYearPct'])}; "
         f"top third minus all markets {_a_year(r['TopMinusAllPerYearPct'])}; "
         f"the same markets held equally {_a_year(r['AllPerYearPct'])}, without costs.",
+        *_second_cost(readings),
         parts,
         *more,
         *(note for note in notes if note not in fixed),

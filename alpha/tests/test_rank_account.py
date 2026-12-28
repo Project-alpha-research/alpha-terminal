@@ -149,6 +149,17 @@ def test_a_short_list_of_own_funds() -> None:
     assert len(read_rows()) == 2
 
 
+def test_the_small_stocks_say_what_their_list_leaves_out() -> None:
+    panel, factor = made_up(days=100)
+    text = str(held(panel, factor, asset_class="small"))
+    assert "Stocks that failed earlier are missing" in text
+    days = pd.bdate_range("2025-01-01", "2026-11-30")
+    fill_library({Market("TINY", "stock", "small"): days})
+    text = str(held(panel, factor, asset_class="small"))
+    assert "Stocks that failed before 2026-12-01 are missing" in text
+    assert {row["market"] for row in read_rows()} == {"PANEL:small|1d"}
+
+
 def test_a_long_list_is_named_by_its_hash() -> None:
     panel, factor = made_up(days=100)
     names = list(panel.close.columns)[:13]

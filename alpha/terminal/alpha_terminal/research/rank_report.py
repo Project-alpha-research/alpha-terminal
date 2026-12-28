@@ -113,7 +113,8 @@ def _split_lines(data: Mapping) -> list[str]:
 
 
 def _market_lines(data: Mapping) -> list[str]:
-    known = [s for c in data["classes"] for s in class_sentences({"asset_class": c})]
+    listed = {"first_list_day": data["first_list_day"]}
+    known = [s for c in data["classes"] for s in class_sentences({"asset_class": c, **listed})]
     if data["settings"]["symbols"] is None:
         chosen = "The markets are those of today's list, not of the list of each past day."
     else:
