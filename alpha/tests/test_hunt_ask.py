@@ -161,7 +161,7 @@ def test_the_start_says_both_parts_the_costs_and_the_time(
 @pytest.mark.parametrize(
     ("asked", "said"),
     [
-        (("coins",), "There is no ground named coins. The hunt knows two: stocks and funds."),
+        (("moon",), "There is no ground named moon. The hunt knows: stocks, funds, coins, small."),
         (("stocks", ["luck"]), "There is no kind of idea named luck. The hunt knows: trend, "),
         (("stocks", None, "tomorrow"), 'Give the last day as "YYYY-MM-DD".'),
         (("stocks",), "The bars library holds 10 stocks, too few to rank them: each part needs"),

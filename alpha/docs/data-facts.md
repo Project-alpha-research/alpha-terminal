@@ -139,8 +139,13 @@ coin, and `wide_panel()` (`alpha_terminal.research.crypto_wide`) gives all coins
 
 - 10,653 monthly tables of daily bars, pairs against USDT on Binance, 17 August 2017 to 31 October
   2026. Only pairs that began by August 2020: coins born later are missing. There are no updates.
-- The first call joins them into `bars/crypto-wide.parquet` in the state folder (12 seconds, 8 MB).
-  Later calls take 0.3 seconds.
+- Three more columns say who traded: `quote_volume` (dollars), `trade_count` and
+  `taker_buy_quote_volume` (dollars of the buyers who took the price that was there). They are
+  frames of `wide_panel()` too. A new name or unit of a coin does not change them.
+- The first call joins them into `bars/crypto-wide-trades.parquet` in the state folder. The older
+  `bars/crypto-wide.parquet`, without those three columns, is not read any more.
+  That one took 12 seconds to make and 0.3 seconds to read; the new one holds three columns more, and
+  its times were not measured.
 - 140 coins: 87 still trade, 52 left, 1 merged (OCEAN went into FET, which already traded).
 - 20 pairs got a new name (LEND to AAVE, MATIC to POL). Each is one column with the new pair, with
   the old prices in the new unit, so no coin counts twice. Seven of these coins left later too:
@@ -173,6 +178,10 @@ same in a strategy script, and `outside()` (`alpha_terminal.context.overview`) l
   2020) and `open_interest` (Bybit). With `symbol="SPY"`: `short_volume` (16 names).
 - `<market>_speculators` and `<market>_crowding` for sp500, nasdaq, gold, oil, treasury10y, euro,
   bitcoin and vix: the weekly report of the US futures regulator, from 2016.
+
+The edge hunt (`alpha_terminal.hunt.outside`) reads the funding of bitcoin as one series with a seam:
+`funding_binance` up to 31 December 2022 and `funding` (Bybit) from 1 January 2023. The two exchanges
+do not pay the same, so a number near the seam is beside a median of both.
 
 When a value is known:
 

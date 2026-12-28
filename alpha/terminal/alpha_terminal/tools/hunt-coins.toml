@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Hunt for edges in coins"
+what = "The same edge hunt on coins, those that left Binance included, with who bought impatiently and the funding of bitcoin."
+prompt = "Hunt for edges in coins, those that left Binance included. Use alpha_terminal.hunt."
+call = "alpha_terminal.hunt:start"

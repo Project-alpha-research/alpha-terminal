@@ -91,12 +91,14 @@ def put_in_place(monkeypatch, folder, panel, whole: bool = False) -> None:
     monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
     monkeypatch.setattr(makers.Ground, "load", lambda ground: panel)
     monkeypatch.setattr(makers.Ground, "symbols", lambda ground: list(panel.close.columns))
+    monkeypatch.setattr(makers.Ground, "days", lambda ground: panel.close.index)
     monkeypatch.setattr(ask, "_start_program", lambda: None)
     monkeypatch.setattr(work, "free_memory", lambda: None)
     monkeypatch.setattr(work.os, "nice", lambda more: 10)
     if not whole:
         monkeypatch.setattr(makers, "usable", lambda: ([], ""))
-        monkeypatch.delitem(makers.MAKERS, makers.PUBLISHED, raising=False)
+        for more in (makers.PUBLISHED, makers.OUTSIDE_MAKER):
+            monkeypatch.delitem(makers.MAKERS, more, raising=False)
 
 
 def fear(days: int = DAYS, block: int = 50) -> pd.Series:
