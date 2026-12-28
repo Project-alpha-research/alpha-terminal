@@ -33,7 +33,8 @@ NOT_DEAD = "A coin that left Binance can still trade elsewhere."
 
 
 def _short(name: str) -> str:
-    return name.strip().upper().replace("/", "").removesuffix(QUOTE)
+    """The coin without its quote. "/USD" goes only with its slash: BUSD and TUSD are coins."""
+    return name.strip().upper().removesuffix("/USD").replace("/", "").removesuffix(QUOTE)
 
 
 def _find(name: str, coins: Mapping[str, Coin]) -> str:
