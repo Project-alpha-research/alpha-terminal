@@ -32,6 +32,7 @@ TITLE = "Research runs"
 # A run number is a key, not a time: run n sits on RUN_EPOCH + n days.
 RUN_EPOCH = pd.Timestamp("2000-01-01")
 MAX_RUNS = 500
+HUNT_KINDS = ("hunt", "hunt_look")
 # Frozen: this list never grows. A kind without a code gets the column `k_<kind>`. The numbers stay
 # as they are, because a Home board the owner changed keeps its old widget text, which reads them.
 KIND_CODES = {
@@ -141,9 +142,30 @@ def _marks(names: Sequence[str | None], prefix: str, index: pd.Index) -> pd.Data
     return found.astype(float).where(found, math.nan)
 
 
+def _one_line_a_hunt(rows: Sequence[Mapping]) -> list[Mapping]:
+    """The rows of one edge hunt as one, at the place of its newest and with all its tries.
+
+    A hunt writes a row a step. Without this, one night of work would push the owner's own runs off
+    Home.
+    """
+    joined: list[Mapping] = []
+    lines: dict[object, dict] = {}  # the one row of each hunt
+    for row in reversed(rows):
+        hunt = (row.get("options") or {}).get("hunt") if row.get("kind") in HUNT_KINDS else None
+        if hunt is None:
+            joined.append(row)
+            continue
+        if hunt not in lines:
+            readings = {"alphaTrialCount": 0}
+            lines[hunt] = {**row, "kind": HUNT_KINDS[0], "readings": readings}
+            joined.append(lines[hunt])
+        lines[hunt]["readings"]["alphaTrialCount"] += int(row.get("variants") or 0)
+    return joined[::-1]
+
+
 def runs_frame(rows: Sequence[Mapping]) -> pd.DataFrame:
-    """The last `MAX_RUNS` ledger rows as the numeric table the widget reads."""
-    kept = list(rows)[-MAX_RUNS:]
+    """The last `MAX_RUNS` ledger rows, a hunt as one, as the numeric table the widget reads."""
+    kept = _one_line_a_hunt(rows)[-MAX_RUNS:]
     frame = pd.DataFrame(
         [_values(row) for row in kept],
         index=pd.DatetimeIndex(
