@@ -180,16 +180,18 @@ def test_a_long_list_is_cut_and_the_rules_never_are(monkeypatch: pytest.MonkeyPa
     assert rules().startswith(_RULES_FILE.read_text(encoding="utf-8").strip())
 
 
-def test_the_notebook_page_holds_every_call_when_the_printed_list_is_cut(
+def test_the_notebook_page_holds_every_call_also_when_the_answer_is_cut(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     many = [f"- Question number {n}?" for n in range(1_000)]
     monkeypatch.setattr(other_sessions, "calls", lambda: many)
     api = TerminalApi(client=client)
-    assert "more calls are left out here." in page(as_page=True, api=api)
+    said = page(as_page=True, api=api)
+    assert many[-1] not in said and "more calls are left out here." in said
     (stored,) = guide_pages(api)
-    said = "\n".join(block["text"] for block in stored["blocks"])
-    assert many[-1] in said and "left out here" not in said
+    lines = "\n".join(block["text"] for block in stored["blocks"]).split("\n")
+    assert [line for line in lines if line.startswith("- Question number")] == many
+    assert not any("left out here" in line for line in lines)
 
 
 def test_the_page_holds_the_two_commands_and_one_address() -> None:
