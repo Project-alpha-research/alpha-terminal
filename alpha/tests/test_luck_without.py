@@ -73,7 +73,7 @@ def test_one_planted_trade_is_named() -> None:
         "All 23 trades: +14.48% a year. The trade whose absence changes it most: long, "
         "2021-06-14 to 2021-06-16, +50.0%; without it +0.00%." in text
     )
-    assert "Without the best 3: +0.00%; without the best 5: +0.00%." in text
+    assert "Only 1 trade gained, so the best 3 or 5 are not left out." in text
     assert "the best 3 of 23 trades made 100% of the net profit" in text
 
 
@@ -275,3 +275,27 @@ def test_a_long_run_shows_six_years_and_says_how_many_are_left_out() -> None:
         "Leaving out the best part always makes a result worse. The size of the change is the "
         "reading." in text
     )
+
+
+@pytest.mark.parametrize(
+    ("gains", "said", "left_out"),
+    [
+        ([5, 4, 3], "Only 3 trades gained, so the best 5 are not left out.", {3}),
+        ([5], "Only 1 trade gained, so the best 3 or 5 are not left out.", set()),
+        ([], "No trade gained, so the best 3 or 5 are not left out.", set()),
+        ([6, 5, 4, 3, 2, 1], "", {3, 5}),
+    ],
+)
+def test_the_best_trades_left_out_are_never_losing_ones(
+    gains: list[int], said: str, left_out: set[int]
+) -> None:
+    moves = [*gains, *[-1] * (10 - len(gains))]
+    script = f"""trades = [{{"entry_i": 5 + 9 * k, "exit_i": 7 + 9 * k, "entry": 100,
+           "exit": 100 + move}} for k, move in enumerate({moves})]"""
+    reading = luck_check(backtest(level(400), script))
+    text = str(reading)
+    assert set(reading.data["without"]["trades"]["without_best"]) == left_out
+    assert ("Without the best 3: " in text) == (3 in left_out)
+    assert ("without the best 5" in text) == (5 in left_out)
+    assert said in text
+    assert ("not left out." in text) == bool(said)

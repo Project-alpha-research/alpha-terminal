@@ -305,3 +305,10 @@ def test_it_loads_no_broker_code() -> None:
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "[]"
+
+
+def test_a_followed_idea_named_with_digits_comes_before_the_run(start, show, api) -> None:
+    start("trades = []", name="2")
+    show(3)
+    # There is no run 2, so only the followed idea can give this answer.
+    assert why_losing("2", api=api).text.startswith('On the newest bars "2" never closed below')

@@ -57,9 +57,10 @@ class Tool(BaseModel):
     what: str
     prompt: str
     call: str
+    way: str | None = None  # how to reach it, when the import of `call` is not for the assistant
     place: int = 100_000  # within its group; a new tool needs none and stands at the end, by id
 
-    @field_validator("id", "name", "what", "call")
+    @field_validator("id", "name", "what", "call", "way")
     @classmethod
     def _filled(cls, value: str) -> str:
         if not value.strip():
@@ -103,7 +104,9 @@ def tools_by_group() -> dict[str, list[Tool]]:
 
 
 def tool_lines(group: str = "") -> str:
-    """The names by group; with a `group`, one line for each of its tools: what it does, the import.
+    """The names by group; with a `group`, one line for each of its tools.
+
+    A line says what the tool does and how to reach it: its `way`, or else the import.
 
     The whole list does not come at once: their `run_python` gives back only the last 20,000
     characters, and a cut list would hide the first tools without a word.
@@ -114,20 +117,20 @@ def tool_lines(group: str = "") -> str:
     if found is None:
         head = [f"There is no group named {asked}."] if asked else []
         names = [f"{name}: {'; '.join(t.name for t in tools)}." for name, tools in groups.items()]
-        how = 'print(tool_lines("Test it")) says what each call of one group does and its import.'
+        how = 'print(tool_lines("Test it")) says what each tool of one group does and its way in.'
         return "\n".join([*head, *names, how])
     lines = []
     for tool in groups[found]:
         module, _, name = tool.call.partition(":")
         # A method is reached through its class.
-        way = f"from {module} import {name.partition('.')[0]}"
+        way = tool.way or f"from {module} import {name.partition('.')[0]}"
         lines.append(f"{tool.group} | {tool.name} | {tool.what} | {way}")
     return "\n".join(lines)
 
 
 def _tools() -> list[dict]:
     try:
-        return [tool.model_dump(exclude={"place"}) for tool in load_tools()]
+        return [tool.model_dump(exclude={"place", "way"}) for tool in load_tools()]
     except ToolsError as error:
         raise HTTPException(500, str(error)) from error
 
