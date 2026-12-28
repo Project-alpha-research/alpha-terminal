@@ -1,6 +1,6 @@
 group = "Follow it"
 name = "My idea cards"
-what = "Lists your idea cards: name, claim, runs and last change."
+what = "Lists your idea cards: name, claim, number of runs and day of the last change."
 prompt = "List my idea cards: use cards from alpha_terminal.ideas.card."
 call = "alpha_terminal.ideas.card:cards"
 place = 920

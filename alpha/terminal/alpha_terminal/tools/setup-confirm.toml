@@ -1,6 +1,6 @@
 group = "Test it"
 name = "Is this what you meant?"
-what = "Draws what a setup marks, what it just misses and ordinary dates on a Notebook page, outcome hidden."
+what = "Draws what a setup marks, what it just misses and ordinary dates on a Notebook page, outcome hidden, before any number."
 prompt = "Show me what you marked before any numbers: SPY after 3 lower closes above its 200-day average. Use confirm_setup from alpha_terminal.setup_lab and give the setup a name."
 call = "alpha_terminal.setup_lab:confirm_setup"
 place = 340

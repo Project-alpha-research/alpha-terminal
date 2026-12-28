@@ -1,6 +1,6 @@
 group = "Find an idea"
 name = "ALPHA Permutation Entropy"
-what = "Shows how random the order of recent closes is, from 0 for regular to 1 for random (Indicators)."
+what = "Shows how random the order of recent closes is, from 0 for regular to 1 for random; add it from Indicators."
 prompt = "How random is the order of the recent daily closes of SPY? Use alpha_entropy from alpha_terminal.chart_patterns_more."
 call = "alpha_terminal.chart_patterns_more:alpha_entropy"
 place = 300

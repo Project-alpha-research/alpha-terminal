@@ -1,0 +1,5 @@
+group = "Can I trust it?"
+name = "Two runs side by side"
+what = "Shows what changed between two tests, and if shared days tell their Sharpe ratios apart."
+prompt = "What changed between my two newest backtests, and is one really better? Print compare(first, second) from alpha_terminal.compare_runs with their run numbers, and explain it."
+call = "alpha_terminal.compare_runs:compare"

@@ -51,6 +51,10 @@ use adds its file there. Two environment variables, read by the terminal, feed t
 
 Without them the panel says that the system part is not set up here.
 
+The System part also has a field for the name and email address that the SEC asks of every program.
+They stay in `owner-settings.json` in the terminal's state folder, readable for this user alone, and
+the panel shows only whether they are set.
+
 ## How their releases arrive
 
 `git remote add upstream https://github.com/londonstrategicedge/lse-terminal.git`, then a merge
