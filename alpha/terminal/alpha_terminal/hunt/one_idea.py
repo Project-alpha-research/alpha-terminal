@@ -16,6 +16,7 @@ from alpha_terminal.hunt.second import Looker
 from alpha_terminal.hunt.store import WAITING, Store, StoreError
 from alpha_terminal.hunt.tried import FAILURES
 from alpha_terminal.hunt.tries import append, count, facts_of, hash_of, look_row
+from alpha_terminal.lab import LabError
 from alpha_terminal.research.bars_store import BarsStoreError
 
 
@@ -96,7 +97,7 @@ def look(number: int) -> str:
             return summary.whole([f"{why}, so there is no second look.", *_idea_lines(row)])
         trouble = _look_now(store, row)
         return summary.whole([trouble, *_idea_lines(_find(store, number))])
-    except (StoreError, BarsStoreError) as error:
+    except (StoreError, BarsStoreError, LabError) as error:
         return str(error)
     except FAILURES as error:
         return f"The second look could not be made: {type(error).__name__}: {error}."
@@ -106,6 +107,7 @@ def _look_now(store: Store, row: dict) -> str:
     hunt, ground = store.hunt(row["hunt"]), GROUNDS[row["ground"]]
     cut = pd.Timestamp(hunt["cut"])
     looker = Looker(store, ground.load(), ground, cut)
+    looker.ask_lab([row])  # first: without an answer there is no look to count
     facts = facts_of(looker.searched.panel, looker.scores.panel, cut)
     # The search was counted when it was made; this counts it when that row is still missing.
     trouble = count(store, hunt)

@@ -18,8 +18,11 @@ import numpy as np
 import pandas as pd
 from scipy.signal import lfilter
 
+from alpha_terminal.hunt import formulas, leaders, shapes
+from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
 from alpha_terminal.hunt.published import PUBLISHED, library_ideas
 from alpha_terminal.hunt.reading import HOLDS, LOW_COST
+from alpha_terminal.hunt.signals import FAMILIES as SIGNAL_FAMILIES
 from alpha_terminal.hunt.signals import NONE, SIDES, SIGNALS, begins, other_side_of
 from alpha_terminal.hunt.store import Idea
 from alpha_terminal.hunt.switches import ALWAYS, SWITCHES, usable
@@ -30,9 +33,17 @@ TOSS, TOSS_FAMILY = "coin tosses", "coin toss"
 _TOSS_START = pd.Timestamp("2000-01-01")
 _KEEPS = 0.97  # of yesterday's value: slow, like the signals a swing trader can follow
 _MATCH_FROM = 1.8
+# Every kind of idea, in the order of the map.
+FAMILIES = (
+    *SIGNAL_FAMILIES,
+    PUBLISHED_FAMILY,
+    *formulas.FAMILIES,
+    shapes.FAMILY,
+    leaders.FAMILY,
+)
 # What no maker makes yet: said when all ideas are searched, and shown as empty rows of the map.
-NOT_YET = ("known formulas", "shapes", "numbers from outside the price")
-MORE = f"{', '.join(NOT_YET[:-1])} and {NOT_YET[-1]}"
+NOT_YET = ("numbers from outside the price",)
+MORE = " and ".join(NOT_YET)
 
 
 @dataclass(frozen=True)
@@ -138,8 +149,28 @@ def coin_tosses(ground: Ground, view: pd.DataFrame) -> Iterator[Idea]:
 MAKERS: dict[str, Callable[[Ground, pd.DataFrame], Iterator[Idea]]] = {
     "signals": signal_ideas,
     PUBLISHED: library_ideas,
+    formulas.MAKER: formulas.formula_ideas,
+    shapes.MAKER: shapes.shape_ideas,
+    leaders.MAKER: leaders.leader_ideas,
     TOSS: coin_tosses,
 }
+# Makers that ask the lab or read all bars; they are not called when nobody asked for their ideas.
+_SLOW = {
+    formulas.MAKER: formulas.FAMILIES,
+    shapes.MAKER: (shapes.FAMILY,),
+    leaders.MAKER: (leaders.FAMILY,),
+}
+
+
+def _asked_for(maker: str, families: tuple[str, ...] | None) -> bool:
+    return families is None or maker not in _SLOW or bool(set(_SLOW[maker]) & set(families))
+
+
+def left_out(ground: Ground, families: tuple[str, ...] | None) -> str:
+    """What is missing before all formulas can be made here, or nothing."""
+    if formulas.MAKER not in MAKERS or not _asked_for(formulas.MAKER, families):
+        return ""
+    return formulas.said(len(ground.symbols()))
 
 
 def make_ideas(
@@ -148,7 +179,8 @@ def make_ideas(
     """All ideas of all makers. The coin tosses come along whatever families are asked for."""
     return [
         idea
-        for make in MAKERS.values()
+        for maker, make in MAKERS.items()
+        if _asked_for(maker, families)
         for idea in make(ground, view)
         if families is None or idea.family in (*families, TOSS_FAMILY)
     ]

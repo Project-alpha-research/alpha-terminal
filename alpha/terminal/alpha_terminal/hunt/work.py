@@ -25,6 +25,7 @@ from datetime import time as clock
 import filelock
 import pandas as pd
 
+from alpha_terminal.hunt import formulas
 from alpha_terminal.hunt.makers import GROUNDS, TOSS
 from alpha_terminal.hunt.page import write_page
 from alpha_terminal.hunt.reading import part
@@ -33,6 +34,7 @@ from alpha_terminal.hunt.signals import Scores
 from alpha_terminal.hunt.store import DONE, SEARCHING, Store, hunt_folder
 from alpha_terminal.hunt.tried import FAILURES, idea_of, try_idea
 from alpha_terminal.hunt.tries import count, count_again, count_looks, facts_of
+from alpha_terminal.lab import LabError
 from alpha_terminal.research.bars_store import BarsStoreError
 from alpha_terminal.text import cut
 
@@ -104,7 +106,7 @@ def _step(deadline: float) -> str:
     work = _Work(store, ready[0], deadline)
     try:
         said = work.run()
-    except BarsStoreError as error:
+    except (BarsStoreError, LabError) as error:
         said = str(error)
     said = f"{store.told} {said}".strip()
     now = datetime.now().isoformat(timespec="minutes")
@@ -120,6 +122,7 @@ class _Work:
         self.ground = GROUNDS[hunt["ground"]]
         self.cut = pd.Timestamp(hunt["cut"])
         self.file = f"search-{self.number}.parquet"
+        self.formulas = hunt_folder() / f"search-{self.number}-formulas"
 
     def run(self) -> str:
         # A missing package must end the step here, not stand as an error on every idea.
@@ -139,8 +142,8 @@ class _Work:
             said += [f"{looks} second looks, coin tosses included."] if looks else []
             said.append(trouble if trouble not in said else "")
         if not stop:
-            for name in (self.file, f"{self.file}.lock"):
-                (hunt_folder() / name).unlink(missing_ok=True)
+            for path in hunt_folder().glob(f"search-{self.number}[.-]*"):
+                path.unlink(missing_ok=True)
             self.store.set_hunt(self.number, state=DONE)
             stop = AT_ITS_END
         return " ".join(filter(None, [*said, stop]))
@@ -157,13 +160,21 @@ class _Work:
         return ""
 
     def _search(self, search: object) -> tuple[int, str]:
-        scores, done = Scores(search), 0
+        scores, done, without, trouble = Scores(search), 0, "", ""
         while not self._last_day_is_over():
-            rows = self.store.waiting(self.number, BATCH)
+            rows = self.store.waiting(self.number, BATCH, without)
             if not rows:
-                break
+                return done, trouble
             if stop := self._why_stop():
                 return done, stop
+            if any(row["maker"] == formulas.MAKER for row in rows):
+                try:
+                    formulas.tables_of(scores, self.formulas).want(formulas.names())
+                except LabError as error:
+                    # The others are searched, and the formulas wait for a lab that answers.
+                    without = formulas.MAKER
+                    trouble = f"The known formulas wait. {error}"
+                    continue
             self._batch(rows, scores)
             done += len(rows)
         return done, ""
@@ -198,6 +209,8 @@ class _Work:
         trouble = count_looks(self.store, self.store.hunt(self.number))
         done = 0
         rows = [self.store.idea(number) for number in chosen]
+        formulas.tables_of(looker.searched, self.formulas)  # the tables of the search are there
+        looker.ask_lab([row for row in rows if pd.isna(row["look_p"])])
         rows += [
             row
             for row in self.store.ideas(self.number).to_dict("records")

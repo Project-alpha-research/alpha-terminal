@@ -14,7 +14,7 @@ from dataclasses import dataclass, fields
 import pandas as pd
 from scipy.stats import t as student
 
-from alpha_terminal.hunt import correct
+from alpha_terminal.hunt import correct, formulas, leaders, shapes
 from alpha_terminal.hunt.makers import TOSS, toss_table
 from alpha_terminal.hunt.published import PUBLISHED, library_table
 from alpha_terminal.hunt.reading import Reading, days_a_year, match_money, rank_money, read
@@ -23,6 +23,8 @@ from alpha_terminal.hunt.store import Idea
 from alpha_terminal.owner_code import RULE_ERRORS
 
 GROUP = "the group"
+# These carry their code too, for the panel test and the Setup Lab; here many of them share work.
+_TABLES = {module.MAKER: module.idea_table for module in (formulas, shapes, leaders)}
 # What the code of an idea can raise; the idea then keeps the error and stays in the list.
 FAILURES = (*RULE_ERRORS, SyntaxError)
 
@@ -31,16 +33,21 @@ def idea_of(row: Mapping[str, object]) -> Idea:
     return Idea(**{field.name: row[field.name] for field in fields(Idea)})
 
 
+def table_of(idea: Idea, scores: Scores) -> pd.DataFrame:
+    """What the idea says of each market on each day: a value, or True where a match begins."""
+    if idea.maker == TOSS:
+        return toss_table(idea, scores.panel.close)
+    if idea.maker == PUBLISHED:
+        return library_table(idea, scores.panel)
+    if idea.maker in _TABLES:
+        return _TABLES[idea.maker](idea, scores)
+    name, side, *switch = idea.body.split("|")
+    return scores.score(name, side, idea.kind, *switch)
+
+
 def money_of(idea: Idea, scores: Scores) -> pd.DataFrame:
     """How much goes into each market at the next open, for each day."""
-    close = scores.panel.close
-    if idea.maker == TOSS:
-        table = toss_table(idea, close)
-    elif idea.maker == PUBLISHED:
-        table = library_table(idea, scores.panel)
-    else:
-        name, side, *switch = idea.body.split("|")
-        table = scores.score(name, side, idea.kind, *switch)
+    table, close = table_of(idea, scores), scores.panel.close
     if idea.kind == "rank":
         return rank_money(table, idea.hold, int(idea.key[:8], 16), close)
     return match_money(table, idea.hold, close)

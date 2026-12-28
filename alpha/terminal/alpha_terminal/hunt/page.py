@@ -18,11 +18,9 @@ from pathlib import Path
 import pandas as pd
 
 from alpha_terminal.files import write_whole
-from alpha_terminal.hunt import summary
-from alpha_terminal.hunt.makers import GROUNDS, MORE, NOT_YET, TOSS
-from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
+from alpha_terminal.hunt import formulas, leaders, summary
+from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, NOT_YET, TOSS
 from alpha_terminal.hunt.reading import HIGH_COST, MIN_MARKETS
-from alpha_terminal.hunt.signals import FAMILIES
 from alpha_terminal.hunt.store import SEARCHING, WAITING, Store, StoreError, hunt_folder
 from alpha_terminal.research.bars_store import BarsStoreError
 
@@ -257,7 +255,7 @@ def _long_check() -> list[str]:
 
 def the_map(ideas: pd.DataFrame) -> pd.DataFrame:
     """Kinds of idea down, grounds across: the tries and the last day read, or what is missing."""
-    rows, grounds = [*FAMILIES, PUBLISHED_FAMILY, *NOT_YET], list(GROUNDS)
+    rows, grounds = [*FAMILIES, *NOT_YET], list(GROUNDS)
     done = ideas[(ideas["maker"] != TOSS) & ideas["search_days"].notna()]
     last = done["look_last"].fillna(done["search_last"]).astype(str)
     count = pd.crosstab(done["family"], done["ground"]).reindex(
@@ -269,14 +267,25 @@ def the_map(ideas: pd.DataFrame) -> pd.DataFrame:
     empty = {name: _no_data(name) for name in grounds}
     cells = {
         name: [
-            f"{_tries(count.loc[row, name])}, last day {newest.loc[row, name]}"
-            if count.loc[row, name]
-            else empty[name] or NOBODY
+            _cell(row, name, int(count.loc[row, name]), newest.loc[row, name], empty[name])
             for row in rows
         ]
         for name in grounds
     }
     return pd.DataFrame(cells, index=rows)
+
+
+def _cell(family: str, ground: str, tries: int, last: object, empty: str) -> str:
+    if empty and not tries:
+        return empty
+    place = GROUNDS[ground]
+    needs = left_out = ""
+    if family in formulas.FAMILIES:
+        needs = formulas.needs(len(place.symbols()))
+    elif family == leaders.FAMILY:
+        needs, left_out = leaders.needs(place), leaders.left_out(place)
+    said = f"{_tries(tries)}, last day {last}" if tries else needs or NOBODY
+    return f"{said}. {left_out}" if left_out else said
 
 
 def _tries(count: int) -> str:

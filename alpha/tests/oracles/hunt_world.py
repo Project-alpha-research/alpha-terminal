@@ -81,7 +81,7 @@ def survivors(seed: int = 0, days: int = DAYS, markets: int = STOCKS):
     return panel_of(close, money / close)
 
 
-def put_in_place(monkeypatch, folder, panel, whole: bool = False) -> None:
+def put_in_place(monkeypatch, folder, panel, whole: bool = False, keep=()) -> None:
     """Let the hunt read `panel` as its library and work in `folder`; no program is started.
 
     Without `whole`, only the 144 ideas without a switch are made, which is enough and faster.
@@ -94,9 +94,13 @@ def put_in_place(monkeypatch, folder, panel, whole: bool = False) -> None:
     monkeypatch.setattr(ask, "_start_program", lambda: None)
     monkeypatch.setattr(work, "free_memory", lambda: None)
     monkeypatch.setattr(work.os, "nice", lambda more: 10)
+    # The formulas, shapes and leaders have test files of their own; those name them in `keep`.
+    others = ["known formulas", "shapes", "leaders"]
     if not whole:
         monkeypatch.setattr(makers, "usable", lambda: ([], ""))
-        monkeypatch.delitem(makers.MAKERS, makers.PUBLISHED, raising=False)
+        others.append(makers.PUBLISHED)
+    for more in set(others) - set(keep):
+        monkeypatch.delitem(makers.MAKERS, more, raising=False)
 
 
 def fear(days: int = DAYS, block: int = 50) -> pd.Series:

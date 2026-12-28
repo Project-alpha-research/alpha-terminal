@@ -197,11 +197,13 @@ class Store:
             row = base.execute("SELECT * FROM ideas WHERE number = ?", (int(number),)).fetchone()
         return None if row is None else dict(row)
 
-    def waiting(self, hunt: int, most: int) -> list[dict]:
+    def waiting(self, hunt: int, most: int, without: str = "") -> list[dict]:
+        """The next ideas to search, but none of the maker `without`."""
         with self._open() as base:
             rows = base.execute(
-                "SELECT * FROM ideas WHERE hunt = ? AND state = ? ORDER BY number LIMIT ?",
-                (hunt, WAITING, most),
+                "SELECT * FROM ideas WHERE hunt = ? AND state = ? AND maker != ? "
+                "ORDER BY number LIMIT ?",
+                (hunt, WAITING, without, most),
             )
             return [dict(row) for row in rows]
 

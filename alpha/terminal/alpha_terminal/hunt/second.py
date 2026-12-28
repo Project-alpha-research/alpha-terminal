@@ -15,11 +15,12 @@ from __future__ import annotations
 import io
 import json
 import math
+from collections.abc import Sequence
 
 import pandas as pd
 
 from alpha_terminal.files import locked, write_whole
-from alpha_terminal.hunt import correct
+from alpha_terminal.hunt import correct, formulas
 from alpha_terminal.hunt.makers import TOSS, Ground
 from alpha_terminal.hunt.reading import days_a_year, part
 from alpha_terminal.hunt.signals import Scores
@@ -68,6 +69,9 @@ def choose(store: Store, hunt: int, ground: str, series: pd.DataFrame) -> tuple[
     real = ideas[(ideas["ground"] == ground) & (ideas["maker"] != TOSS)]
     mine = real[(real["hunt"] == hunt) & real["search_sharpe"].notna()].set_index("number")
     mine = mine.loc[[number for number in mine.index if number in series.columns]]
+    # Each pair of ideas is compared, so a very large hunt compares its best ones.
+    best = mine.sort_values("search_t", ascending=False, kind="stable").head(correct.COMPARED)
+    mine = best.sort_index()
     if mine.empty:
         return 0, []
     looked = set(real.loc[real["look_p"].notna(), "number"])
@@ -96,6 +100,12 @@ class Looker:
         self.scores = Scores(part(panel, "look", ground.split_markets, cut))
         self.searched = Scores(part(panel, "search", ground.split_markets, cut))
         self._known: dict[int, pd.DataFrame] = {}
+
+    def ask_lab(self, rows: Sequence[dict]) -> None:
+        """All formulas of these ideas in one question a part, because each one starts the lab."""
+        wanted = [formulas.formula_of(idea_of(r)) for r in rows if r["maker"] == formulas.MAKER]
+        for scores in (self.scores, self.searched):
+            formulas.tables_of(scores).want(wanted)
 
     def _known_at(self, hold: int) -> pd.DataFrame:
         if hold not in self._known:
