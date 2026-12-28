@@ -128,6 +128,14 @@ def test_a_question_is_the_first_sentence_of_a_prompt() -> None:
     assert any(line.endswith("the tool run_backtest") for line in lines)
 
 
+def test_a_call_named_in_the_question_stands_once_and_its_fixed_arguments_stay() -> None:
+    lines = other_sessions.calls()
+    assert (
+        "- Look harder at my last recorded plain backtest. from alpha_terminal.stress import stress"
+    ) in lines
+    assert any("with ['seed-library']" in line for line in lines)
+
+
 def test_no_two_calls_are_listed_under_the_same_question() -> None:
     questions = [
         re.split(r" (?:from alpha_terminal\S* import \w+|the tool \w+)$", line)[0]
