@@ -54,6 +54,7 @@ from alpha_terminal.lab import LabError
 from alpha_terminal.learn import write_cards
 from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.write import ReportError, write_reports
+from alpha_terminal.research import agent_best
 from alpha_terminal.research.bars_store import RefreshSummary, library_frame, refresh
 from alpha_terminal.research.universe import research_markets, screener_answer
 from alpha_terminal.shapes import unusual_tables
@@ -228,10 +229,14 @@ def _write_brief(
         ahead = tomorrow_lines(api, now, store=True, setups=setups)
     except PROBLEMS as error:
         notes.append(f"Daily brief: written without the part Tomorrow. {error_words(error)}")
+    day = last_completed_day(now)
+    agent, more = agent_best.brief_part(day)
+    notes += more
     try:
-        return write_daily_brief(api, done, findings, last_completed_day(now), ahead), notes
+        page = write_daily_brief(api, done, findings, day, [*ahead, *agent])
     except ReportError as error:
         return None, [*notes, f"Daily brief: not written. {error}"]
+    return page, [*notes, *(agent_best.told(day) if agent else [])]
 
 
 def _write_learn(api: TerminalApi) -> list[str]:

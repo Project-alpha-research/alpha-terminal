@@ -4,7 +4,8 @@ Why it is built this way: the board shows today only, and an owner who wants to 
 record. So a scan writes the same fixed sentences as "Things to know" and a few plain readings
 (trend, breadth, volatility, crash flags) as text blocks, with no calculation of its own: every
 number is read from the tables the scan just made. The part "Tomorrow" looks ahead and comes ready
-made from `home/tomorrow.py`. The page goes through the report index under its
+made from `home/tomorrow.py`, and so does the line on a finished research job, from
+`research/agent_best.py`. The page goes through the report index under its
 day, so a second scan on the same day rewrites it only while it is as we wrote it. When the owner
 wrote on it, or it is not in the index, it stays and the brief goes to a new page.
 
@@ -85,7 +86,8 @@ def brief_lines(
 ) -> list[str]:
     """The lines of the page, in the order it shows them; a table that is missing drops its line.
 
-    `ahead` holds the lines of the part "Tomorrow" (`home/tomorrow.py`), put before the last line.
+    `ahead` holds the ready-made lines put before the last line: the part "Tomorrow"
+    (`home/tomorrow.py`) and a finished research job (`research/agent_best.py`).
 
     The share of markets in an uptrend is rounded with Python's `round`, so 62.5 reads 62%.
     """
