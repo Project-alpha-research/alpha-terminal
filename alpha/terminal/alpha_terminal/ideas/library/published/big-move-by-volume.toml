@@ -1,0 +1,42 @@
+id = "big-move-by-volume"
+name = "Big up day, with and without volume"
+tier = "checked"
+year_published = 1993
+market = "multi"
+idea = "A large rise on usual volume and one on heavy volume are said to go on differently."
+mechanism_claimed = "The authors say that heavy volume shows people who had to trade, so the move is given back more often."
+data_needed = ["daily prices", "volume"]
+direction = "long"
+holding_clock = "days to weeks"
+decay_evidence = "Llorente, Michaely, Saar and Wang (2002, Review of Financial Studies 15(4), doi 10.1093/rfs/15.4.1005) find that it depends on the stock: heavy volume from informed traders goes on."
+can_test_today = "yes - daily bars are held."
+notes = ""
+
+[source]
+authors = "Campbell, Grossman and Wang"
+year = 1993
+title = "Trading volume and serial correlation in stock returns"
+venue = "Quarterly Journal of Economics 108(4)"
+url = "https://doi.org/10.2307/2118454"
+
+[run]
+family = "setups"
+rule = "The close is at least 1.5 average true ranges of the bar before above the last close, and the volume is at least 1.5 times its mean of the 50 bars before (versions: heavy, usual, any)."
+differs = "Our version. The paper fits a line through all days. Read the versions side by side."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "LSE's daily bars are UTC days with the hours before and after the market; the shape of a bar differs from a chart of regular hours."
+markets = ["SPY", "NVDA"]
+warmup = 51
+versions = ["heavy", "usual", "any"]
+code = '''
+from alpha_terminal.ideas.shapes import usual_range
+
+def rule(df, version="heavy"):
+    big = df["close"].diff() >= 1.5 * usual_range(df).shift(1)
+    usual = df["volume"].rolling(50).mean().shift(1)
+    if version == "any":
+        return big & usual.notna()
+    heavy = df["volume"] >= 1.5 * usual
+    return big & (heavy if version == "heavy" else (df["volume"] < 1.5 * usual))
+'''

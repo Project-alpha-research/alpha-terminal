@@ -93,9 +93,9 @@ extra bars on weekdays when the exchange was closed, such as Thanksgiving. A rul
 is off by one there. A rule that uses the calendar marks the right day, but an entry or exit at the
 next bar can fall on the thin bar. The long files have no such bars.
 
-The days on which the exchange closed at short notice are listed in `CLOSED_ONCE` of
-`alpha/terminal/alpha_terminal/research/us_calendar.py`. A rule reads `planned_sessions()`, which
-does not know them.
+The days on which the exchange closed at short notice are in the package `exchange_calendars`
+(calendar XNYS, `adhoc_holidays`). A rule reads `planned_sessions()` of
+`alpha/terminal/alpha_terminal/research/us_calendar.py`, which does not know them.
 
 ## Bars inside a day
 
@@ -103,8 +103,9 @@ does not know them.
 and `load_intraday` (`alpha_terminal.intraday.load`) reads and keeps the bars.
 
 - LSE's stock bars run from 04:00 to 20:00 New York time. The session is 09:30 to 16:00, or to
-  13:00 on a short day. The days and hours come from a rule (`intraday/hours.py`) that agreed with
-  the daily bars of SPY on every day from 2016 to November 2026.
+  13:00 on a short day. The days and hours come from `exchange_calendars` through
+  `intraday/hours.py`; they agreed with the daily bars of SPY on every day from 2016 to November
+  2026.
 - One-hour bars begin on the full hour, so the bar of 09:00 mixes half an hour before the open with
   half an hour after it. It is left out: with `1h` a session begins at 10:00. `30m` is exact and is
   the default.

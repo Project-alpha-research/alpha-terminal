@@ -28,8 +28,10 @@ from alpha_terminal.ideas import episodes
 from alpha_terminal.ideas.library import DATA_NOTE, LibraryError, Record, Run, find_record
 from alpha_terminal.ideas.run_table import Table, lookahead_lines, names_of, table_text
 from alpha_terminal.ideas.run_text import Answer, whole_text
+from alpha_terminal.ideas.setup_notes import few_matches, filter_lines, in_order_of_size
 from alpha_terminal.ideas.shelf import load_shelf, studied_lines, study_line
 from alpha_terminal.ideas.tried import IdeaNotesError, note_runs
+from alpha_terminal.ideas.way_on import way_on
 from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_history import load_long
 from alpha_terminal.long_test import long_test
@@ -94,7 +96,7 @@ def _setup(run: Run, bars: pd.DataFrame, symbol: str, version, horizons: Sequenc
 # --- the long files --------------------------------------------------------------------------
 
 
-def _long_names(markets: Sequence[str]) -> list[str]:
+def plain_names(markets: Sequence[str]) -> list[str]:
     """The plain names, so that the tries are counted where the long test counts them."""
     return list(dict.fromkeys(name.upper().removesuffix("_LONG") for name in markets))
 
@@ -154,9 +156,14 @@ def _make_runs(
 
 
 def _run_table(
-    run: Run, markets: list[str], load: Callable[[str], pd.DataFrame], asked: Asked
+    record: Record,
+    run: Run,
+    markets: list[str],
+    load: Callable[[str], pd.DataFrame],
+    asked: Asked,
 ) -> Answer | str:
-    versions = [asked.version] if asked.version is not None else run.versions or [None]
+    named = asked.version is not None
+    versions = [asked.version] if named else in_order_of_size(run.versions) or [None]
     runs = [(market, v) for market in markets for v in versions]
     made = _make_runs(run, runs, load, asked.seconds)
     failed = [f"No result for {names_of(runs)}: {reason}" for reason, runs in made.failed.items()]
@@ -182,6 +189,8 @@ def _run_table(
     ]
     looks = [(names_of([(m, v)]), made.bars[m], data) for m, v, data in made.done]
     under += episodes.of_setup(run, looks)
+    under += filter_lines(record.id, run, made.bars, made.done)
+    under += few_matches(record, [data for *_, data in made.done])
     return Answer(table_text(made), [data["run_id"] for *_, data in made.done], under)
 
 
@@ -196,15 +205,16 @@ def _run_setup(record: Record, run: Run, asked: Asked) -> Answer | str:
     markets = asked.markets or run.markets[:1]
     load: Callable[[str], pd.DataFrame] = load_bars
     if asked.since:
-        markets, load = _long_names(markets), functools.partial(_long_bars, since=asked.since)
+        markets, load = plain_names(markets), functools.partial(_long_bars, since=asked.since)
     if not markets:
         return _no_market(record)
     if asked.many or (run.versions and asked.version is None):
-        return _run_table(run, markets, load, asked)
+        return _run_table(record, run, markets, load, asked)
     horizons = None if run.horizon is None else [run.horizon]
     market, bars = markets[0], load(markets[0])
     result = _setup(run, bars, market, asked.version, horizons)
     under = episodes.of_setup(run, [(market, bars, result.data)])
+    under += few_matches(record, [result.data])
     return Answer(result.text, [result.data["run_id"]], under)
 
 
@@ -256,7 +266,7 @@ def _run_sweep(run: Run, asked: Asked) -> Answer:
 
 def _run_long(record: Record, run: Run, asked: Asked, since: str) -> Answer | str:
     """A script on one long file, with dividends and interest on idle cash."""
-    markets = _long_names(asked.markets or run.markets)
+    markets = plain_names(asked.markets or run.markets)
     if not markets:
         return _no_market(record)
     market, *others = markets
@@ -294,7 +304,7 @@ def _run_record(record: Record, studied: list[str], asked: Asked) -> str:
             "This idea has no code yet. Its page says what to build. "
             f"{DATA_NOTE} {record.can_test_today}"
         )
-        return "\n".join([*studied, said])
+        return "\n".join([*studied, said, *way_on(record.id)])
     answer: Answer | str = _not_possible(run, asked)
     if not answer:
         try:
@@ -323,7 +333,7 @@ def _run_record(record: Record, studied: list[str], asked: Asked) -> str:
     return whole_text(record, run, studied, asked.version, answer)
 
 
-def _day(since: object) -> str | None:
+def as_day(since: object) -> str | None:
     """The day as text, or None for what is no day."""
     try:
         found = pd.Timestamp(str(since))  # as text, or the number 1993 would be a moment in 1970
@@ -350,19 +360,19 @@ def run_idea(
     interest on cash, a setup on prices alone. `group` ("stocks", "ETFs", "coins" or "all") asks a
     setup of every market of that kind. `seconds` limits the ways to run that read many markets.
     """
-    start = None if since is None else _day(since)
+    start = None if since is None else as_day(since)
     if since is not None and start is None:
         return f'since= takes a day such as "1993-01-01", not {since!r}.'
     pages = load_shelf()
-    try:
-        record = find_record(id)
-    except LibraryError as error:
-        found = next((r for r in pages.ideas if r.id == id), None)
-        if found is None:
-            return "\n".join([str(error), *pages.trouble()])
-        record = found
+    # The shelf first: its ids are never library ids, but one can equal the name of a record.
+    record = next((r for r in pages.ideas if r.id == id), None)
+    if record is not None:
         studied = [study_line(s) for s in pages.studies if s.id == record.study]
     else:
+        try:
+            record = find_record(id)
+        except LibraryError as error:
+            return "\n".join([str(error), *pages.trouble()])
         rules = [record.run.rule] if record.run else []
         studied = studied_lines(pages.studies, record.name, rules)
     many = not isinstance(symbol, str | None)

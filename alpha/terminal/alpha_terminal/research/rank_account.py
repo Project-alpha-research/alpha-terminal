@@ -1,12 +1,13 @@
 """The strongest names of a ranking, held in one paper account beside plain and random accounts.
 
 Why it is built this way: `panel_test` says what a third of the markets did next, and nobody can
-hold that. This call holds a few names with costs (`rank_book` books every order) and puts three
-things beside them: the same rule without its hold band, all ranked names in equal parts, and 200
-accounts that pick names by chance on the same days with as many changes. Without those, a rising
-market or a lucky pick reads like skill. The run of the factor, its look-ahead check and the hashes
-are those of `panel_test`, so both calls treat a factor alike. The rule and its version without a
-band are two tries, because a person can keep the better one.
+hold that. This call holds a few names with costs (`rank_book` books every order) and puts other
+accounts beside them: the same rule without its hold band, the same rule without its sector limit,
+all ranked names in equal parts, and 200 accounts that pick names by chance on the same days with as
+many changes. Without those, a rising market or a lucky pick reads like skill. The run of the
+factor, its look-ahead check and the hashes are those of `panel_test`, so both calls treat a factor
+alike. The rule, its version without a band and its version without the limit are a try each,
+because a person can keep the best one.
 """
 
 from __future__ import annotations
@@ -46,10 +47,12 @@ from alpha_terminal.research.rank_book import (
     seats,
 )
 from alpha_terminal.research.rank_report import text_of
+from alpha_terminal.research.sectors import sectors
 from alpha_terminal.text import Reading, day
 
 KIND = "rank_account"
 CHANCE = 200
+NOT_KNOWN = "not known"
 
 
 class _Accounts:
@@ -62,8 +65,14 @@ class _Accounts:
         settings: Settings,
         least: int,
         money: tuple[float, float],
+        words: dict[str, str],
     ) -> None:
         self.settings = settings
+        # The sector word of a market by its column, as `seats` wants it.
+        self.sector = {
+            at: words[name] for at, name in enumerate(panel.close.columns) if name in words
+        }
+        self.limited = settings.max_per_sector is not None and bool(self.sector)
         self.capital, self.rate = money
         first = self._first_day(panel, values, least)
         self.panel = part_of(panel, slice(first, None))
@@ -114,11 +123,29 @@ class _Accounts:
             no_trade=self.settings.no_trade / 100,
         )
 
-    def rule(self, band: Callable[[int], int]) -> Book:
-        def choose(ranked: np.ndarray, held: list[int]) -> list[int]:
-            return seats(ranked, held, self.settings.seats(len(ranked)), band(len(ranked)))
+    def rule(self, band: Callable[[int], int], *, limited: bool = True) -> tuple[Book, dict]:
+        """The rule's account, and how often the sector limit changed a choice."""
+        met = {"passed_over": 0, "stayed": 0, "empty_seats": 0, "rankings": 0}
 
-        return self.book([choose] * len(self.dates))
+        def choose(ranked: np.ndarray, held: list[int]) -> list[int]:
+            size = (self.settings.seats(len(ranked)), band(len(ranked)))
+            free = seats(ranked, held, *size)
+            if not (limited and self.limited):
+                return free
+            chosen = seats(ranked, held, *size, self.sector, self.settings.max_per_sector)
+            passed = [n for n in free if n not in chosen]
+            place = {int(n): i for i, n in enumerate(ranked)}
+            met["rankings"] += 1
+            met["passed_over"] += len(passed)
+            met["empty_seats"] += len(chosen) < len(free)
+            met["stayed"] += sum(
+                any(self.sector[p] == self.sector.get(n) and place[p] < place[n] for p in passed)
+                for n in chosen
+                if n in held
+            )
+            return chosen
+
+        return self.book([choose] * len(self.dates)), met
 
     def everything(self) -> Book:
         return self.book(
@@ -166,12 +193,25 @@ def _holding(accounts: _Accounts, book: Book) -> tuple[list[str], str]:
     return [str(accounts.panel.close.columns[n]) for n in held], day(accounts.ts[last])
 
 
+def _by_sector(accounts: _Accounts, book: Book) -> dict[str, float]:
+    """The part of the account in each sector at the last close, largest first, unknown last."""
+    if not accounts.sector:
+        return {}
+    last, parts = pd.DataFrame(accounts.close).ffill().iloc[-1].to_numpy(), {}
+    for at in np.flatnonzero(book.shares > 0).tolist():
+        word = accounts.sector.get(at, NOT_KNOWN)
+        parts[word] = parts.get(word, 0.0) + float(book.shares[at] * last[at] / book.equity[-1])
+    return dict(sorted(parts.items(), key=lambda item: (item[0] == NOT_KNOWN, -item[1], item[0])))
+
+
 def _measured(accounts: _Accounts, look_key: str) -> tuple[Book, dict]:
     settings = accounts.settings
-    rule = accounts.rule(settings.band)
+    rule, met = accounts.rule(settings.band)
     rows = {"rule": accounts.figures(rule)}
     if not accounts.same_without_band():
-        rows["no_band"] = accounts.figures(accounts.rule(settings.seats))
+        rows["no_band"] = accounts.figures(accounts.rule(settings.seats)[0])
+    if accounts.limited:
+        rows["no_limit"] = accounts.figures(accounts.rule(settings.band, limited=False)[0])
     rows["all"] = accounts.figures(accounts.everything())
     rows["chance"], more_than = _chance(accounts, rule, look_key)
     held, last_ranked = _holding(accounts, rule)
@@ -190,6 +230,11 @@ def _measured(accounts: _Accounts, look_key: str) -> tuple[Book, dict]:
         "no_price": rule.no_price,
         "gone": rule.gone,
         "cash_pct": float(np.mean(rule.cash / rule.equity)) * 100,
+        "invested": float(rule.value[-1] / rule.equity[-1]),
+        "limited": accounts.limited,
+        **met,
+        "sectors_now": _by_sector(accounts, rule),
+        "unsectored": len(accounts.panel.close.columns) - len(accounts.sector),
     }
 
 
@@ -197,7 +242,7 @@ def _record(row: dict, accounts: _Accounts, rule: Book, data: dict, notes: list[
     """Count the tries, keep the daily account, write the row; a failed write is a note."""
     facts = panel_facts(accounts.panel)
     earlier = trials.earlier_looks(ledger_rows(), row["market"], row["look_key"])[0]
-    data["variants"] = 2 if "no_band" in data["rows"] else 1
+    data["variants"] = sum(key in data["rows"] for key in ("rule", "no_band", "no_limit"))
     data["tries"] = data["variants"] + earlier
     flags = data["lookahead"]["flags"]
     result = result_payload(accounts.ts, rule.equity, [], accounts.capital, facts["bars_per_year"])
@@ -258,8 +303,10 @@ def _held(
     row = error_row(KIND, call, options, paid)
     values, seconds = first_run(factor, markets.panel, row)
     least = 2 if markets.own else panel_stats.MIN_MARKETS
-    accounts = _Accounts(markets.panel, values, settings, least, (capital, pct / 100))
+    words, words_day = sectors(markets.panel.close.columns)
+    accounts = _Accounts(markets.panel, values, settings, least, (capital, pct / 100), words)
     rule, data = _measured(accounts, call["look_key"])
+    data["sector_day"] = words_day
     data["lookahead"], said = check_lookahead(factor, markets.panel, values, seconds)
     notes += said
     if any(map(settings.narrow, accounts.counts())):  # a number beside a part of the names
@@ -286,6 +333,7 @@ def rank_account(
     every: int = 20,
     sleeves: int = 1,
     no_trade: float = 0,
+    max_per_sector: int | None = None,
     asset_class: str = "stock",
     symbols: Sequence[str] | None = None,
     commission_pct: float | None = None,
@@ -299,14 +347,15 @@ def rank_account(
     `print(rank_account(lambda p: p.close.pct_change(120, fill_method=None), name="120 days up",
     buy=20, hold=60))`. `every` is the number of bars between two rankings, `sleeves` splits the
     money over ranking days, and `no_trade` is how far, in percent of a seat, a kept name may be
-    from its size. `symbols` is a list of your own in place of `asset_class`.
+    from its size. `max_per_sector` is the most new names of one sector that a sleeve takes, by
+    today's sector words. `symbols` is a list of your own in place of `asset_class`.
     """
     try:
         if not isinstance(name, str) or not name.strip():
             raise PanelTestError('Give the test a name: rank_account(factor, name="...").')
         if not isinstance(capital, Real) or not (math.isfinite(capital) and capital > 0):
             raise PanelTestError("Give capital as an amount of money above 0.")
-        settings, notes = settings_of(buy, hold, every, sleeves, no_trade)
+        settings, notes = settings_of(buy, hold, every, sleeves, no_trade, max_per_sector)
         markets = markets_of(asset_class, symbols, panel, settings)
         with state.call(KIND) as made:
             pct, pct_from = costs.cost_pct({"commission_pct": commission_pct})
