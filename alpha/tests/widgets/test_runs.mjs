@@ -144,8 +144,10 @@ test('10m: a row that asks what a new ranking adds is named', async () => {
 });
 
 test('10n: a lookalike row and an unusual-now row are named', async () => {
-  const two = tableOf([{ time: '2000-01-02', run: 1, kind: 17, m_spy: 1, m_home: null },
-    { time: '2000-01-03', run: 2, kind: 18, m_spy: null, m_home: 1 }]);
+  const two = tableOf([{ time: '2000-01-02', run: 1, kind: null, k_lookalike: 1, k_unusual: null,
+    m_spy: 1, m_home: null },
+    { time: '2000-01-03', run: 2, kind: null, k_lookalike: null, k_unusual: 1,
+    m_spy: null, m_home: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': two }), code);
   assert.equal(error, null);
   assert.deepEqual(plain(draws.find((d) => d.kind === 'table').args[0].map((r) => [r.kind, r.market])),

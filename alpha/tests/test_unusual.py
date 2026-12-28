@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import read_rows
-from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
+from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.home.bars import CleanBars, Pacer, build_panel
 from alpha_terminal.home.universe import Market
 from alpha_terminal.lab import LAB_FOLDER, lab_installed, run_lab
@@ -136,7 +136,8 @@ def test_unusual_now_puts_the_most_unusual_first_and_names_the_rest(walk400: pd.
     assert "C (too few bars)" in str(reading)
     (row,) = read_rows()
     assert (row["kind"], row["variants"]) == ("unusual", 0)
-    assert runs_frame([row])["kind"].tolist() == [KIND_CODES["unusual"]]
+    frame = runs_frame([row])
+    assert frame["k_unusual"].tolist() == [1.0] and frame["kind"].isna().all()
 
 
 def test_with_equal_percentiles_the_least_alike_market_is_first(

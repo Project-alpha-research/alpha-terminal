@@ -15,11 +15,15 @@ const KINDS = {
   1: "Backtest", 2: "Monte Carlo", 3: "Walk-forward", 4: "Setup Lab", 5: "Panel", 6: "Setup scan",
   7: "Harder look", 8: "When it works", 9: "Setup on many markets", 10: "Closer look",
   11: "Setup trade", 12: "Setup beside comparisons", 13: "Event days",
-  14: "Rule taken apart", 15: "Eye test", 16: "Candle table", 17: "Lookalike", 18: "Unusual now",
+  14: "Rule taken apart", 15: "Eye test", 16: "Candle table",
 };
+// The printed text calls this kind the same (`KIND_WORDS`); its column alone would say "Unusual".
+const COLUMN_WORDS = { k_unusual: "Unusual now" };
 const kindOf = (r) => {
   if (KINDS[r.kind]) return KINDS[r.kind];
-  const words = (Object.keys(r).find((k) => k.startsWith("k_") && r[k] === 1) || "").slice(2).replaceAll("_", " ");
+  const column = Object.keys(r).find((k) => k.startsWith("k_") && r[k] === 1) || "";
+  if (COLUMN_WORDS[column]) return COLUMN_WORDS[column];
+  const words = column.slice(2).replaceAll("_", " ");
   return words ? words[0].toUpperCase() + words.slice(1) : NONE;
 };
 const has = (v) => typeof v === "number" && Number.isFinite(v);

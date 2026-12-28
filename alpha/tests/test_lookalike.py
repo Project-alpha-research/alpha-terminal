@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import read_rows
-from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
+from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.home.bars import CleanBars, Pacer
 from alpha_terminal.home.universe import Market
 from alpha_terminal.research.bars_store import refresh
@@ -206,7 +206,8 @@ def test_one_ledger_row_a_call_and_the_runs_table_knows_the_kind(walk400: pd.Dat
     first, second = read_rows()
     assert (first["kind"], first["variants"], first["market"]) == ("lookalike", 3, "X|1d")
     assert first["look_key"] == second["look_key"]
-    assert runs_frame([first, second])["kind"].tolist() == [KIND_CODES["lookalike"]] * 2
+    frame = runs_frame([first, second])
+    assert frame["k_lookalike"].tolist() == [1.0, 1.0] and frame["kind"].isna().all()
 
 
 def test_a_ledger_that_cannot_be_written_never_withholds_the_result(
