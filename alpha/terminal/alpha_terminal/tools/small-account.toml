@@ -1,0 +1,6 @@
+group = "Trade plan"
+name = "A run on your account"
+what = "Books a run's trades on a small account, in whole shares, a smallest fee and the rates you type."
+prompt = "What is left of my newest backtest with 5,000 dollars if I act a day late? Print real_costs(run, account=5000, when='day_late') from alpha_terminal.real_costs, with its run number."
+call = "alpha_terminal.real_costs:real_costs"
+place = 820

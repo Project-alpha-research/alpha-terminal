@@ -40,9 +40,9 @@ uv sync --frozen --project alpha/workers/lab   # make the lab (about 2 GB): unus
 
 ## The ALPHA panel
 
-The ALPHA button in the terminal's top bar lists everything ALPHA can do. The list is
-`terminal/alpha_terminal/tools.toml`: a change that adds something the owner can use adds its entry
-there. Two environment variables, read by the terminal, feed the System part of the panel:
+The ALPHA button in the terminal's top bar lists everything ALPHA can do. Each tool is one small file
+in `terminal/alpha_terminal/tools/`, named after its id: a change that adds something the owner can
+use adds its file there. Two environment variables, read by the terminal, feed the System part of the panel:
 
 | Variable | What it names |
 |---|---|
@@ -50,6 +50,10 @@ there. Two environment variables, read by the terminal, feed the System part of 
 | `ALPHA_OPS` | The program that "Scan now" and "Back up now" start, with the one argument `scan` or `backup`. An exit code other than 0 means that the job failed; the panel then names `scan.log` or `backup.log`, which the program writes. |
 
 Without them the panel says that the system part is not set up here.
+
+The System part also has a field for the name and email address that the SEC asks of every program.
+They stay in `owner-settings.json` in the terminal's state folder, readable for this user alone, and
+the panel shows only whether they are set.
 
 ## How their releases arrive
 

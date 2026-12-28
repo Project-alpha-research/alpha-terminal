@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Daily bars of a coin"
+what = "Loads a coin's daily bars from files on this computer, also of one that left Binance."
+prompt = "What happened in Monero on Binance after three down days in a row? Load XMR with load_coin from alpha_terminal.research.coins, then use the Setup Lab with the symbol XMR/USDT."
+call = "alpha_terminal.research.coins:load_coin"
+place = 490

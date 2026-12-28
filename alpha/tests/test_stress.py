@@ -266,7 +266,7 @@ def test_a_ledger_that_cannot_be_written_still_gives_the_text(
     number = run(CROSS)
     ledger_path().chmod(0o444)
     text = stress(number)
-    assert "not recorded" in text
+    assert "Not recorded; not in the try count." in text
     assert "Middle Sharpe" in text
     ledger_path().chmod(0o644)
     assert len(read_rows()) == 1

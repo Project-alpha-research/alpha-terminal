@@ -113,6 +113,9 @@
 .alpha-tool .alpha-prompt { margin-top: 4px; color: var(--dim); font-size: 12px; }
 #alpha-system-part { margin-bottom: 8px; overflow-wrap: anywhere; }
 #alpha-system-part button { margin: 8px 8px 0 0; }
+#alpha-contact { margin-top: 12px; }
+#alpha-contact input { display: block; box-sizing: border-box; width: min(100%, 420px); margin-top: 6px; padding: 6px 8px; }
+#alpha-contact .alpha-dim { margin-top: 6px; color: var(--dim); font-size: 12px; }
 #alpha-panel .alpha-mark { color: var(--err); font-weight: 600; }
 #alpha-panel :focus-visible, #alpha-starts :focus-visible { outline: 2px solid var(--accent-bar); outline-offset: 1px; }
 #alpha-starts { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px; }
@@ -165,6 +168,44 @@
     return answer;
   }
 
+  // The answers say only whether a contact is stored, so a saved one is never shown again.
+  function contactPart() {
+    const node = make('div', { id: 'alpha-contact' });
+    const state = make('div', { id: 'alpha-contact-state' });
+    state.setAttribute('role', 'status');
+    const field = make('input');
+    field.type = 'text';
+    field.autocomplete = 'off';
+    field.placeholder = 'Firstname Lastname name@example.com';
+    field.setAttribute('aria-label', 'Your contact for the SEC');
+    const run = async (options) => {
+      try {
+        const { sec_contact: set } = await ask('/api/alpha/owner-settings', options);
+        state.textContent = `SEC contact: ${set ? 'set' : 'not set'}`;
+        return true;
+      } catch (error) {
+        state.textContent = error.message;
+        return false;
+      }
+    };
+    const send = (text) => run({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sec_contact: text }),
+    });
+    const save = button({ text: 'Save' }, async () => {
+      // An empty text removes the contact, and only the other button may do that.
+      if (!field.value.trim()) state.textContent = 'Type your name and email address first.';
+      else if (await send(field.value)) field.value = '';
+    });
+    node.append(state, field, save, button({ text: 'Remove' }, () => send('')), make('div', {
+      className: 'alpha-dim',
+      text: 'The SEC asks every program for a name and an email address. It is stored on this Mac ' +
+        'and sent to the SEC only.',
+    }));
+    return { node, refresh: () => run() };
+  }
+
   function systemPart() {
     const node = make('div', { id: 'alpha-system-part' });
     const state = make('div', { id: 'alpha-system' });
@@ -187,8 +228,10 @@
       });
       return start;
     };
-    node.append(state, starter('Scan now', 'scan'), starter('Back up now', 'backup'), ran);
+    const contact = contactPart();
+    node.append(state, starter('Scan now', 'scan'), starter('Back up now', 'backup'), ran, contact.node);
     const refresh = async () => {
+      contact.refresh();
       try {
         const lines = statusLines(await ask('/api/alpha/system'));
         state.replaceChildren(...lines.map(([text, attention]) => make('div', {
@@ -198,7 +241,7 @@
         state.textContent = error.message;
       }
     };
-    return { node, refresh, words: 'system status scan now back up now' };
+    return { node, refresh, words: 'system status scan now back up now sec contact' };
   }
 
   function toolButton(tool, choose) {

@@ -1,0 +1,5 @@
+group = "System"
+name = "SEC contact"
+what = "Keeps the name and email address that the SEC asks for; you type them above, and they are never shown again."
+prompt = "Where do I type my contact for the SEC? Say with has_sec_contact from alpha_terminal.owner_settings whether one is stored."
+call = "alpha_terminal.owner_settings:has_sec_contact"

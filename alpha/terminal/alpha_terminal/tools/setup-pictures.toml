@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Setup pictures"
+what = "Draws small charts of a setup's newest 12, 3 best and 3 worst matches on a Notebook page."
+prompt = "Show me the charts of this setup: SPY after three down days in a row. Use show_setup from alpha_terminal.setup_lab and give the setup a name."
+call = "alpha_terminal.setup_lab:show_setup"
+place = 370

@@ -166,15 +166,16 @@ def _verify(name: str, table: pd.DataFrame, answer: dict) -> None:
         or fields != ["time", *stored]
     ):
         raise _lost(name, table, kept, max(len(fields) - 1, 0))
-    for date, row in zip(table.index, rows, strict=True):
+    # Whole rows at once: reading the table one cell at a time took most of the time of a write.
+    for date, row, sent in zip(table.index, rows, table.to_numpy().tolist(), strict=True):
         day = f"{date:%Y-%m-%d}"
         if not str(row.get("time", "")).startswith(day):
             raise TableError(
                 f"Table {name} lost data in the terminal: the row for {day} came back as "
                 f"{row.get('time')!r}."
             )
-        for column in stored:
-            _same(name, column, day, table.at[date, column], row.get(column))
+        for column, value in zip(stored, sent, strict=True):
+            _same(name, column, day, value, row.get(column))
 
 
 def _same(name: str, column: str, day: str, sent: float, got: object) -> None:
