@@ -175,6 +175,26 @@ def test_the_leaders_by_hand(monkeypatch: pytest.MonkeyPatch) -> None:
     assert again[names[3]].iloc[150] != found[names[3]].iloc[150]
 
 
+def test_a_fund_that_begins_later_changes_no_earlier_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    stocks, late = no_skill(seed=6, days=200, markets=30), no_skill(seed=7, days=200, markets=1)
+    late = panel_of(late.close.to_numpy(), late.volume.to_numpy(), ["XLC"])
+    late.close.iloc[:120] = np.nan
+    keep_sectors(dict.fromkeys(stocks.close, "Communication Services"))
+    with_funds(monkeypatch, stocks, late)
+    found = leaders.values(stocks, 5)
+    # Its first return over 5 days is that of day 125.
+    before = SimpleNamespace(close=stocks.close.iloc[:125], volume=stocks.volume.iloc[:125])
+    pd.testing.assert_frame_equal(leaders.values(before, 5), found.iloc[:125])
+    fund = late.close["XLC"]
+    for name in stocks.close:
+        assert found[name].iloc[125] == pytest.approx(fund.iloc[125] / fund.iloc[120] - 1)
+    # Without any fund every day is the mean of the ten names.
+    with_funds(monkeypatch, stocks, panel_of(np.ones((200, 1)), np.ones((200, 1)), ["SPY"]))
+    ten = leaders.values(stocks, 5)
+    assert ten.iloc[5:].notna().all(axis=None)
+    pd.testing.assert_frame_equal(found.iloc[:125], ten.iloc[:125])
+
+
 def test_a_stock_without_a_sector_has_no_leader(monkeypatch: pytest.MonkeyPatch) -> None:
     stocks = no_skill(seed=6, markets=60)
     with_funds(monkeypatch, stocks, no_skill(seed=7, markets=18))

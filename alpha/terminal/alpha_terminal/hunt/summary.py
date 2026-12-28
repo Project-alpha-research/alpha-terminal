@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.hunt.correct import COMPARED, chance, corrected
+from alpha_terminal.hunt.grounds import GROUNDS
 from alpha_terminal.hunt.makers import TOSS
 from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
 from alpha_terminal.hunt.signals import NONE
@@ -22,12 +23,13 @@ from alpha_terminal.text import fit
 
 SIZES = (0.5, 0.8, 1.2)
 NONE_YET = 'No edge hunt was started yet. Say: "Hunt for edges in stocks."'
-SURVIVORS = (
-    "These are today's markets only. Those that went under are missing (survivors only), so "
-    "results look better than life was."
-)
 KNOWN_YEARS = "These years are known to whoever wrote the rule, so only paper days are clean."
-FOOT = f"{SURVIVORS} {KNOWN_YEARS}"
+
+
+def foot(*grounds: str) -> str:
+    """What every text ends with: what is missing from the grounds it speaks of."""
+    said = dict.fromkeys(GROUNDS[name].about() for name in grounds or ("stocks",))
+    return " ".join([*said, KNOWN_YEARS])
 
 
 def nobody_takes(idea: Mapping) -> str:
@@ -38,6 +40,11 @@ def nobody_takes(idea: Mapping) -> str:
 
 def percent(value: object) -> str:
     return "none" if pd.isna(value) else f"{float(value) * 100:+.1f}%"
+
+
+def own_cost(idea: Mapping, stage: str) -> object:
+    """The sum a year of the search or the look, after the cost of the idea's own ground."""
+    return idea[f"{stage}_{'high' if idea['cost'] == HIGH_COST else 'low'}_cost"]
 
 
 def number(value: float) -> str:
@@ -125,8 +132,8 @@ def hunt_line(hunt: dict, ideas: pd.DataFrame) -> str:
     if hunt["note"] and "Not recorded" in hunt["note"] and not note:
         note = f" {hunt['note']}"
     return (
-        f"Hunt {hunt['hunt']} on {hunt['ground']}: {done} of {len(mine)} ideas searched, coin "
-        f"tosses included. {words}{note}"
+        f"Hunt {hunt['hunt']} on {GROUNDS[hunt['ground']].words}: {done} of {len(mine)} ideas "
+        f"searched, coin tosses included. {words}{note}"
     )
 
 
@@ -214,11 +221,17 @@ def next_words(idea: Mapping) -> str:
     return f"Tell me about idea {idea['number']} of the edge hunt."
 
 
-def whole(lines: Sequence[str], items: Sequence[str] = (), *last: str) -> str:
-    """The lines that say something, the items that fit, and the end of every text, then `last`."""
+def whole(
+    lines: Sequence[str], items: Sequence[str] = (), *last: str, grounds: Sequence[str] = ()
+) -> str:
+    """The lines that say something, the items that fit, and the end of every text, then `last`.
+
+    What flatters one of the `grounds` most stands before everything else.
+    """
+    first = [GROUNDS[name].first for name in grounds]
     return fit(
-        [line for line in lines if line],
+        [line for line in (*first, *lines) if line],
         items,
-        [FOOT, *last],
+        [foot(*grounds), *last],
         left_out=lambda count: f"{count} more did not fit in this text." if count else "",
     )

@@ -1,5 +1,5 @@
 group = "Find an idea"
 name = "Start the edge hunt"
-what = "Reads many ideas on stocks or funds by itself, with the known formulas of Qlib and price shapes among them, counts every one as a try, and gives the best of each kind a second look on later years."
+what = "Reads many ideas on stocks, funds, coins or small stocks by itself, with the known formulas of Qlib and price shapes among them, counts every one as a try, and gives the best of each kind a second look on later years."
 prompt = "Hunt for edges in stocks. Use alpha_terminal.hunt and quote the answer word for word."
 call = "alpha_terminal.hunt:start"

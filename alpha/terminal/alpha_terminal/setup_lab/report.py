@@ -2,7 +2,6 @@
 
 Every horizon gets its row, also an empty one, so a poor horizon cannot be left out by shortening.
 Every slice with a match gets its line in the fixed order, never by size, for the same reason.
-A scan is cut by whole markets, never by a poor figure, and says how many it left out.
 It only formats: every figure is worked out before it gets here. The page of a saved Setup Lab idea
 uses the same sentences (`alpha_terminal.reports.setup_page`).
 """
@@ -14,10 +13,9 @@ from collections.abc import Callable, Mapping
 from alpha_terminal.engine.costs import SHORT_COST
 from alpha_terminal.engine.held import empty_line
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, RANDOM_DRAWS
-from alpha_terminal.text import MAX_TEXT, fit
+from alpha_terminal.text import MAX_TEXT
 from alpha_terminal.text import day as day_text
 
-MAX_MARKETS = 25
 RECORD_LINE_CHARS = 100  # room for the ledger line that `when_trades` adds
 DAYS_AND_SURVIVORS = "UTC days with extended hours; survivors only."
 # The questions of a slice in as few letters as keep it clear: 27 lines must fit in one answer.
@@ -172,66 +170,6 @@ def part_text(part: dict) -> str:
     return f"{percent(part['mean'])} n={part['n']}"
 
 
-def _match_lines(match: dict) -> str:
-    since, past = match["bars_since"], match["past"]
-    ago = "1 bar ago" if since == 1 else f"{since} bars ago"
-    line = f"{match['symbol']} {day_text(match['ts'])} close {match['close']:.7g}, {ago}\n  "
-    if isinstance(past, str):
-        return line + past
-    return line + (
-        f"n={past['n']} mean {percent(past['mean'])} random {percent(past['random_mean'])} "
-        f"({part_text(past['earlier'])} | {part_text(past['recent'])})"
-    )
-
-
-def skipped_text(data: dict) -> str:
-    reasons = [
-        (data["short"], "with too few bars"),
-        (data["rule_errors"], "where the rule raised an error"),
-        (data["bad_prices"], "with a missing or zero open price"),
-        (
-            data["unreadable"],
-            "with a bars file that cannot be read (run alpha-terminal scan to write it)",
-        ),
-    ]
-    return ", ".join(f"{count} {reason}" for count, reason in reasons if count) or "none"
-
-
-def render_scan(data: dict) -> str:
-    within, matches, read = data["within"], data["matches"], data["markets"]
-    where = "the newest completed bar"
-    if within:
-        where += f" or up to {within} bar{'s' if within > 1 else ''} before it"
-    head = [
-        f'Setup scan "{data["name"][:60]}": {len(matches)} of {read} markets match on {where}. '
-        "UTC days.",
-    ]
-    if matches:
-        head.append(
-            f"Under each: earlier matches n, mean {data['horizon']} bars later after costs of "
-            f"{data['commission_pct']:.2f}% a side ({data['commission_from']}), mean of random "
-            "dates (earlier years | recent years)."
-        )
-    tail = [f"Markets read: {read}. Skipped: {skipped_text(data)}."]
-    if data["first_error"]:
-        tail.append(f"First error, on {data['first_error']}")
-    tail += [
-        f"Library's last day: {data['last_day']}; survivors only.",
-        "A match is a reading, not a signal to buy.",
-        *data["notes"],
-    ]
-    if data["run_id"]:
-        tail.append(f"Recorded as run {data['run_id']}, a look at {read} markets.")
-    shown = [_match_lines(match) for match in matches[:MAX_MARKETS]]
-
-    def left_out(count: int) -> str:
-        left = count + len(matches) - len(shown)
-        words = "market matches and is" if left == 1 else "markets match and are"
-        return f"{left} more {words} not shown." if left else ""
-
-    return fit(head, shown, tail, left_out=left_out)
-
-
 def _slice_name(question: str, label: str) -> str:
     return SHORT_NAMES.get(question, f"{question} ") + label
 
@@ -296,6 +234,7 @@ def render_when(data: dict) -> str:
         ),
         *data["notes"],
         *([data["bars_note"]] if data["bars_note"] else []),
+        matches_line(data["match_days"], len(data["match_bars"])),
         "slice | n, mean %, ordinary % | earlier % n, recent % n | p, corrected p",
         *(
             _slice_line(row, f"{row['n']} {bare(row['mean'])} {bare(row['ordinary'])}")

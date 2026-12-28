@@ -91,6 +91,7 @@ def put_in_place(monkeypatch, folder, panel, whole: bool = False, keep=()) -> No
     monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
     monkeypatch.setattr(makers.Ground, "load", lambda ground: panel)
     monkeypatch.setattr(makers.Ground, "symbols", lambda ground: list(panel.close.columns))
+    monkeypatch.setattr(makers.Ground, "days", lambda ground: panel.close.index)
     monkeypatch.setattr(ask, "_start_program", lambda: None)
     monkeypatch.setattr(work, "free_memory", lambda: None)
     monkeypatch.setattr(work.os, "nice", lambda more: 10)
@@ -98,7 +99,7 @@ def put_in_place(monkeypatch, folder, panel, whole: bool = False, keep=()) -> No
     others = ["known formulas", "shapes", "leaders"]
     if not whole:
         monkeypatch.setattr(makers, "usable", lambda: ([], ""))
-        others.append(makers.PUBLISHED)
+        others += [makers.PUBLISHED, makers.OUTSIDE_MAKER]
     for more in set(others) - set(keep):
         monkeypatch.delitem(makers.MAKERS, more, raising=False)
 

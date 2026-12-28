@@ -41,13 +41,19 @@ def idea(number: int) -> str:
         row = _find(store, number)
     except StoreError as error:
         return str(error)
-    return row if isinstance(row, str) else summary.whole([store.told, *_idea_lines(row)])
+    return row if isinstance(row, str) else _whole(row, store.told)
+
+
+def _whole(row: dict, first: str) -> str:
+    """The text of one idea on its own ground, with `first` before it."""
+    return summary.whole([first, *_idea_lines(row)], grounds=[row["ground"]])
 
 
 def _idea_lines(row: dict) -> list[str]:
     kind = "a ranking" if row["kind"] == "rank" else "a moment"
+    words = GROUNDS[row["ground"]].words
     lines = [
-        f"Idea {row['number']} of the edge hunt: {row['name']}, {row['ground']}, {kind}.",
+        f"Idea {row['number']} of the edge hunt: {row['name']}, {words}, {kind}.",
         f"Why it may work: {row['why']}",
         summary.nobody_takes(row),
         summary.standing(row, row["of"]),
@@ -91,12 +97,12 @@ def look(number: int) -> str:
             return row
         if pd.notna(row["look_p"]):
             had = "This idea had its second look already; the first number stays."
-            return summary.whole([had, *_idea_lines(row)])
+            return _whole(row, had)
         if row["state"] == WAITING or row["error"]:
             why = "Its code raised an error" if row["error"] else "There is no search number yet"
-            return summary.whole([f"{why}, so there is no second look.", *_idea_lines(row)])
+            return _whole(row, f"{why}, so there is no second look.")
         trouble = _look_now(store, row)
-        return summary.whole([trouble, *_idea_lines(_find(store, number))])
+        return _whole(_find(store, number), trouble)
     except (StoreError, BarsStoreError, LabError) as error:
         return str(error)
     except FAILURES as error:

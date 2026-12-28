@@ -1,10 +1,10 @@
 """Leaders: a stock ranked by what its sector did in the last week or month.
 
 News is said to reach some stocks late, so a stock may follow the large names of its sector. The
-value of a stock is the return of the fund of its sector. Where the library holds no such fund, it
-is the mean return of the ten names of the sector with the most money traded over the past 60 days,
-the stock itself left out. Only the sectors are used: a search over all pairs of stocks finds
-thousands of links that are only luck.
+value of a stock is the return of the fund of its sector. On a day on which the library has no such
+return, it is the mean return of the ten names of the sector with the most money traded over the
+past 60 days, the stock itself left out. Only the sectors are used: a search over all pairs of
+stocks finds thousands of links that are only luck.
 
 The sectors are those of the newest screener copy that `kept` holds. It knows today's sector and no
 older one, and the idea says so. In the search only names of the search's half are in the ten.
@@ -143,11 +143,9 @@ def values(panel: object, back: int) -> pd.DataFrame:
         if str(name) in known:
             by_sector.setdefault(known[str(name)], []).append(name)
     for sector, members in by_sector.items():
-        fund = FUNDS.get(sector)
-        if fund in funds and funds[fund].notna().any():
-            found[members] = np.repeat(funds[[fund]].to_numpy(), len(members), axis=1)
-        else:
-            found[members] = _of_the_ten(moves[members], money[members])
+        mean, fund = _of_the_ten(moves[members], money[members]), FUNDS.get(sector)
+        # Day by day: a fund that began later must not change what was known before it.
+        found[members] = mean.apply(funds[fund].combine_first) if fund in funds else mean
     return found.replace([np.inf, -np.inf], np.nan)
 
 
