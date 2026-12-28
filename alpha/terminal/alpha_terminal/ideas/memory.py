@@ -6,7 +6,8 @@ changed since those runs, and says "old" with the reason; the lesson itself stay
 Both lists are append-only (`ideas/records.py`): a replaced lesson and an earlier state of an idea
 stay in the file. Setting an idea aside is a note: nothing that runs a test reads this module. These
 calls measure nothing, so they write no ledger row and count no try. The notes are the owner's and
-stay in the state folder; LSE's own `remember` holds facts about the owner and is not used here.
+stay in the state folder, unless he says yes to `agent.start(theme, lessons=True)`. LSE's own
+`remember` holds facts about the owner and is not used here.
 """
 
 from __future__ import annotations

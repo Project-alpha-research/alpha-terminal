@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Research agent, starting from what is known"
+what = "Lets RD-Agent look for ideas on a theme for hours, after telling it which factors and ideas are known; it spends model money."
+prompt = "Research calm stocks after a sharp fall, and start from what we know. Use agent.start from alpha_terminal.research, and quote what it handed over."
+call = "alpha_terminal.research.agent:start"
