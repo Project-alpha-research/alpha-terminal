@@ -82,7 +82,7 @@ def _usable(row: dict) -> bool:
     return row.get("type") == "card" and isinstance(row.get("name"), str)
 
 
-def _read() -> tuple[dict[str, _Card], int]:
+def read_cards() -> tuple[dict[str, _Card], int]:
     """Every card by its key, the last changed at the end, and how many lines could not be used."""
     rows, damaged = read_notes(NOTES)
     found: dict[str, _Card] = {}
@@ -158,7 +158,7 @@ def _text(card: _Card, source: Source | None, damaged: int, said: list[str], lim
 
 
 def _show(key: str, said: list[str]) -> str:
-    found, damaged = _read()
+    found, damaged = read_cards()
     source = source_of(key)
     limits = WITH_SOURCE if source else FIELD_LIMITS
     texts = [_text(found[key], source, damaged, said, limit) for limit in limits]
@@ -214,7 +214,7 @@ def idea_card(
     if not title:
         return NO_NAME
     try:
-        card = _read()[0].get(key, _Card())
+        card = read_cards()[0].get(key, _Card())
         said: list[str] = []
         if not card.name or any(card.fields.get(label) != text for label, text in given.items()):
             append_note(NOTES, {"type": "card", "name": title, "key": key, **given})
@@ -241,7 +241,7 @@ def add_run(name: str, run: int, reason: str = "", *, api: TerminalApi | None = 
                 f"Nothing is written: there is no run {run}, and the newest run is {numbers[-1]}."
             )
         run = int(run)  # a number from a table may be of a type that JSON cannot hold
-        card = _read()[0].get(key, _Card())
+        card = read_cards()[0].get(key, _Card())
         changed = card.runs.get(run) != reason
         if changed:
             append_note(NOTES, {"type": "run", "key": key, "run": run, "reason": reason})
@@ -259,7 +259,7 @@ def add_run(name: str, run: int, reason: str = "", *, api: TerminalApi | None = 
 
 def runs_of(name: str) -> list[tuple[int, str]]:
     """The runs of the idea with their reasons, in the order they were added."""
-    return list(_read()[0].get(key_of(name), _Card()).runs.items())
+    return list(read_cards()[0].get(key_of(name), _Card()).runs.items())
 
 
 def page_card(name: str) -> tuple[list[str], dict[int, str]]:
@@ -268,7 +268,7 @@ def page_card(name: str) -> tuple[list[str], dict[int, str]]:
     Both are empty when the idea has no card, so that its page stays as it was. A source that was
     withdrawn is said first, also without a card.
     """
-    card, source = _read()[0].get(key_of(name), _Card()), source_of(name)
+    card, source = read_cards()[0].get(key_of(name), _Card()), source_of(name)
     marked = source.withdrawn_lines(FIELD_LIMITS[0]) if source else []
     return (marked + _stated(card, FIELD_LIMITS[0]), card.runs) if card.name else (marked, {})
 
@@ -276,7 +276,7 @@ def page_card(name: str) -> tuple[list[str], dict[int, str]]:
 def cards() -> str:
     """One line for each card, the last changed first, as text to print."""
     try:
-        found, damaged = _read()
+        found, damaged = read_cards()
     except RecordsError as error:
         return str(error)
     named = [card for card in reversed(found.values()) if card.name]

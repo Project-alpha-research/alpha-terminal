@@ -41,6 +41,7 @@ NO_ENTRY = {
     "page_card": "the page of a saved idea calls it",
     "reason_lines": "the page of a saved idea calls it",
     "runs_of": "the runs of a card as data; idea_card prints them",
+    "read_cards": "the cards as data; what_do_we_know and cards read them",
 }
 ENTRY = """group = "{group}"
 name = "Name"

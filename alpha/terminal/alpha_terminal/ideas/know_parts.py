@@ -1,0 +1,368 @@
+"""Everything on record about some markets, as plain parts: runs, ideas, studies, notes, next step.
+
+Why it is built this way: a printed answer and a Notebook page must never say two different things,
+so both are drawn from this one list. A part holds every item, newest first, and whoever draws it
+says what was left out for room. Nothing is left out for being poor. The records are read once, and
+a file that cannot be read becomes one sentence, so that it hides nothing else. A figure is the
+ledger row's own and stands beside its commission; nothing is measured here.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+
+from alpha_terminal.engine.ledger import LedgerError, market_key, read_rows
+from alpha_terminal.engine.trials import earlier_looks, own_rows
+from alpha_terminal.follow.book import journal, why_not
+from alpha_terminal.ideas.card import read_cards
+from alpha_terminal.ideas.memory import today
+from alpha_terminal.ideas.memory_records import (
+    Entry,
+    Lesson,
+    LessonStates,
+    is_market,
+    read_lessons,
+    read_queue,
+)
+from alpha_terminal.ideas.records import RecordsError, damage_lines, key_of
+from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
+from alpha_terminal.ideas.shelf import Study, load_shelf
+from alpha_terminal.ideas.topics import Topic, topic_of
+from alpha_terminal.journal import JournalError
+from alpha_terminal.reports.ideas import idea_of
+from alpha_terminal.reports.words import kind_words, market_parts
+from alpha_terminal.text import day
+
+LOOKS = ("look", "stress")  # a closer look at a run tests nothing of its own
+NO_SCRIPT = "script-unknown"
+OUTSIDE = "These were made outside this program and are not in the count of tries."
+WAITING = ("set aside", "waiting for data")
+Item = tuple[str, ...]  # pieces of one line, so that a long piece is cut and the others stay
+
+
+@dataclass(frozen=True)
+class Part:
+    heading: str
+    items: tuple[Item, ...]
+    what: str  # what the items are, for the sentence on those that are not shown
+    remarks: tuple[str, ...] = ()  # sentences on the part, shown with its items
+
+
+def symbol_of(row: Mapping) -> str:
+    """The market as the tries are counted: SPY_LONG is SPY with older bars."""
+    return market_key(*market_parts(row)).partition("|")[0]
+
+
+def failed(row: Mapping) -> bool:
+    return bool(row.get("error")) or "error" in (row.get("labels") or [])
+
+
+def _day(row: Mapping) -> str:
+    return str(row.get("recorded_at") or "")[:10]
+
+
+# --- the records ---------------------------------------------------------------------------------
+
+
+@dataclass
+class Research:
+    """All records, read once. `problems` holds one sentence for each file that is not whole."""
+
+    rows: list[dict] = field(default_factory=list)
+    ideas: list[dict] = field(default_factory=list)  # the saved ideas, oldest first
+    cards: list = field(default_factory=list)  # the last changed at the end
+    lessons: list[Lesson] = field(default_factory=list)
+    queue: list[Entry] = field(default_factory=list)
+    studies: list[Study] = field(default_factory=list)
+    followed: set[str] = field(default_factory=set)  # the ids of the saved ideas
+    problems: list[str] = field(default_factory=list)
+    states: LessonStates = field(default_factory=LessonStates)
+    now: str = field(default_factory=today)
+
+    @property
+    def tests(self) -> list[dict]:
+        """The rows that tested one market."""
+        return [
+            row for row in self.rows if row.get("kind") not in LOOKS and is_market(symbol_of(row))
+        ]
+
+    @property
+    def many(self) -> list[dict]:
+        """The rows that tested many markets at once."""
+        return [
+            row
+            for row in self.rows
+            if row.get("kind") not in LOOKS and not is_market(symbol_of(row))
+        ]
+
+    def markets(self) -> list[str]:
+        """Each market with a run, the newest run first; then those with notes only."""
+        noted = [*(m for lesson in self.lessons for m in lesson.markets)]
+        noted += [entry.market for entry in self.queue if entry.market]
+        found = [*(symbol_of(row) for row in reversed(self.tests)), *noted]
+        return list(dict.fromkeys(found))
+
+
+def _read_cards() -> tuple[list, int]:
+    found, damaged = read_cards()
+    return [one for one in found.values() if one.name], damaged
+
+
+def read_research(*, count_new_bars: bool = True) -> Research:
+    """Read all records. `count_new_bars=False` is for a page that must not change by itself."""
+    found = Research(states=LessonStates(count_new_bars=count_new_bars))
+
+    def tried[T](work: Callable[[], T], other: T) -> T:
+        try:
+            return work()
+        except (LedgerError, SavedIdeaError, RecordsError, JournalError) as error:
+            found.problems.append(str(error))
+            return other
+
+    found.rows = tried(read_rows, [])
+    found.ideas = tried(load_ideas, [])
+    for name, work in (("cards", _read_cards), ("lessons", read_lessons), ("queue", read_queue)):
+        values, damaged = tried(work, ([], 0))
+        setattr(found, name, values)
+        found.problems += damage_lines(damaged, name)
+    # Also one that ended: the owner stopped it, so it is no next step.
+    lines, broken = tried(journal().read, ([], []))
+    found.followed = {line["idea"] for line in lines if line["type"] == "start"}
+    found.problems += broken
+    shelf = load_shelf()
+    found.studies = shelf.studies
+    found.problems += shelf.problems
+    return found
+
+
+# --- what a run measured -------------------------------------------------------------------------
+
+
+def _paid(row: Mapping) -> str:
+    pct = (row.get("costs") or {}).get("pct")
+    if pct is None:
+        return "commission not on record"
+    return f"{pct:.2f}% a side" if pct > 0 else "not after costs"
+
+
+def figure(row: Mapping) -> str:
+    """What the run measured, in a few words, with its commission."""
+    if failed(row):
+        reason = " ".join(str(row.get("error") or "no reason on record").split())
+        return f"it ended with an error: {reason[:160].rstrip('.')}"
+    readings = row.get("readings") or {}
+    if readings.get("sharpeRatio") is not None:
+        said = f"Sharpe {readings['sharpeRatio']:.2f} a year"
+    elif readings.get("alphaOosSharpe") is not None:
+        said = f"out-of-sample Sharpe {readings['alphaOosSharpe']:.2f} a year"
+    elif readings.get("horizons"):
+        # The middle one, so that no result decides which horizon is told.
+        held = sorted(readings["horizons"], key=int)
+        bars = held[len(held) // 2]
+        mean = readings["horizons"][bars].get("mean")
+        said = "no complete match" if mean is None else f"mean {mean * 100:+.2f}% over {bars} bars"
+        said += f", {readings.get('matches', 0):,} matches"
+    else:
+        said = "no figure on record"
+    return f"{said}, {_paid(row)}"
+
+
+def tries_words(rows: list[dict], markets: Iterable[str]) -> str:
+    """The tries on these markets; those of the edge hunt would hide what your own few say."""
+    markets = list(markets)
+    every, own = (
+        sum(earlier_looks(some, market, "")[0] for market in markets)
+        for some in (rows, own_rows(rows))
+    )
+    return f"{every}" if own == every else f"{every} ({own} your own, the others by the edge hunt)"
+
+
+class _Names:
+    """The name of the idea a run belongs to: the owner's own first."""
+
+    def __init__(self, research: Research) -> None:
+        self._by_run = {run: one.name for one in research.cards for run in one.runs} | {
+            idea["run"]: idea["name"] for idea in research.ideas
+        }
+        scripts: dict[str, list[str]] = {}
+        # The run of a saved idea is a row of the ledger, so its script is known from there.
+        for row in research.rows:
+            name = self._by_run.get(row["run_index"])
+            if name and idea_of(row) != NO_SCRIPT:
+                scripts.setdefault(idea_of(row), []).append(name)
+        self._by_script = {key: " / ".join(dict.fromkeys(names)) for key, names in scripts.items()}
+
+    def of(self, row: Mapping) -> str:
+        script = idea_of(row)
+        if script != NO_SCRIPT:
+            return self._by_script.get(script, script)
+        own = self._by_run.get(row["run_index"])
+        return own or f"{kind_words(row.get('kind'))} run {row['run_index']}"
+
+
+# --- the parts -----------------------------------------------------------------------------------
+
+
+def _last_run(rows: Sequence[Mapping], names: _Names) -> Part:
+    if not rows:
+        return Part("Last run", (), "runs")
+    row = rows[-1]
+    market = " ".join(part for part in market_parts(row) if part)
+    line = f"run {row['run_index']}, {_day(row)}, {kind_words(row.get('kind'))}, {market},"
+    return Part("Last run", ((line, f"{names.of(row)}:", f"{figure(row)}."),), "runs")
+
+
+def _idea_item(name: str, runs: Sequence[Mapping]) -> Item:
+    wrong = sum(failed(row) for row in runs)
+    count = f"{len(runs)} run{'' if len(runs) == 1 else 's'}"
+    count += f" ({wrong} with an error)" if wrong else ""
+    first, last = _day(runs[0]), _day(runs[-1])
+    made = f"on {last}" if first == last else f"from {first} to {last}"
+    done = [row for row in runs if not failed(row)]
+    if not done:
+        return (f"{name}:", f"{count}, {made}, none with a result.")
+    row = done[-1]
+    bars = f"bars {day(row.get('bars_from'))} to {day(row.get('bars_to'))}."
+    return (
+        f"{name}:",
+        f"{count}, {made};",
+        f"newest result run {row['run_index']}:",
+        f"{figure(row)},",
+        bars if row.get("bars_to") else "days not on record.",
+    )
+
+
+def _not_daily(market: str) -> tuple[bool, str]:
+    return not market.endswith("|1d"), market
+
+
+def _ideas(rows: Sequence[Mapping], ledger: list[dict], names: _Names) -> Part:
+    groups: dict[str, list[Mapping]] = {}
+    for row in rows:
+        name = names.of(row)
+        groups[name] = [*groups.pop(name, []), row]  # the last tried at the end
+    items = [_idea_item(name, runs) for name, runs in reversed(groups.items())]
+    # The daily bars first, where most tests are.
+    markets = sorted({market_key(*market_parts(row)) for row in rows}, key=_not_daily)
+    tries = [
+        f"Tries on {market.replace('|', ' ')}: {tries_words(ledger, [market])}."
+        for market in markets
+    ]
+    return Part("Ideas tried", tuple(items), "ideas", tuple(tries))
+
+
+def _studies(studies: Sequence[Study], topic: Topic) -> Part:
+    items = [
+        (
+            study.question,
+            f"Result: {study.result}",
+            f"Dates: {study.dates}",
+            f"Limits: {' '.join(study.limits) or 'none noted'}",
+        )
+        for study in studies
+        if topic.says(*study.topics, study.question, study.markets)
+    ]
+    remark = (OUTSIDE,) if items else ()
+    return Part("Your own earlier studies", tuple(items), "studies", remark)
+
+
+def _lesson_item(lesson: Lesson, state: str) -> Item:
+    about = f" ({lesson.market})" if lesson.market else ""
+    return (
+        f"Lesson {lesson.number}, {lesson.day}{about}:",
+        " ".join(part for part in (lesson.text, lesson.scope) if part),
+        *(f"[{ground}]" for ground in lesson.grounds()),
+        f"State: {state.rstrip('.')}.",
+    )
+
+
+def _entry_item(entry: Entry) -> Item:
+    until = f" | until {entry.until}" if entry.until else ""
+    market = f" | {entry.market}" if entry.market else ""
+    return (entry.name, f"| {entry.state}{market} |", entry.why, f"| {entry.day}{until}")
+
+
+def _can_follow(idea: Mapping, research: Research) -> bool:
+    row = next((row for row in research.rows if row["run_index"] == idea["run"]), None)
+    return row is not None and not why_not(row)
+
+
+def _next_step(
+    research: Research, topic: Topic, entries: Sequence[Entry], rows: Sequence[Mapping]
+) -> Part:
+    """The first that exists: due, to investigate, saved and not followed, a card without a run."""
+    due = next((entry for entry in entries if entry.due(research.now)), None)
+    look = next((entry for entry in entries if entry.state == "investigate"), None)
+    idea = next(
+        (
+            idea
+            for idea in reversed(research.ideas)
+            if (idea["symbol"].upper() in topic.symbols or topic.says(idea["name"]))
+            and idea["id"] not in research.followed
+            and _can_follow(idea, research)
+        ),
+        None,
+    )
+    empty = next(
+        (
+            one
+            for one in reversed(research.cards)
+            if not one.runs
+            and topic.says(one.name, one.fields.get("claim", ""))
+            and key_of(one.name) not in {key_of(idea["name"]) for idea in research.ideas}
+        ),
+        None,
+    )
+    item: Item
+    if due:
+        item = (
+            f'"{due.name}"',
+            f"is due since {due.until} ({due.state}:",
+            f"{due.why.rstrip('.')}).",
+        )
+    elif look:
+        item = ("Look into", f'"{look.name}":', f"{look.why.rstrip('.')}.")
+    elif idea:
+        item = (f'"{idea["name"]}"', "is saved and not followed on paper. Ask to follow it.")
+    elif empty:
+        item = (f'The card "{empty.name}"', "has no run yet. Test it.")
+    elif rows:
+        item = (f"No next step is noted. Ask what to check next for run {rows[-1]['run_index']}.",)
+    else:
+        return Part("Next step", (), "steps")
+    return Part("Next step", (item,), "steps")
+
+
+def market_parts_of(
+    symbols: Iterable[str], words: Iterable[str] = (), *, research: Research | None = None
+) -> list[Part]:
+    """What is on record about these markets, and in the notes that say one of `words`.
+
+    The words that name a market ("gold" for GLD) are always looked for. Give `research` to read
+    the records once for many markets. Files that are not whole are in `research.problems`.
+    """
+    held = research or read_research()
+    topic, names = topic_of(symbols, words), _Names(held)
+    rows = [row for row in held.tests if symbol_of(row) in topic.symbols]
+    lessons = [
+        one
+        for one in held.lessons
+        if set(one.markets) & set(topic.symbols) or topic.says(one.text, one.scope)
+    ]
+    entries = [
+        entry
+        for entry in held.queue
+        if entry.market in topic.symbols or topic.says(entry.name, entry.why)
+    ]
+    waiting = [_entry_item(entry) for entry in entries if entry.state in WAITING]
+    return [
+        _last_run(rows, names),
+        _ideas(rows, held.rows, names),
+        _studies(held.studies, topic),
+        Part(
+            "Lessons", tuple(_lesson_item(one, held.states.of(one)) for one in lessons), "lessons"
+        ),
+        Part("Set aside or waiting for data", tuple(waiting), "notes"),
+        _next_step(held, topic, entries, rows),
+    ]
