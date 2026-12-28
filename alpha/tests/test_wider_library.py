@@ -386,6 +386,38 @@ def test_the_list_of_an_old_day_is_read_back(terminal: Recorder, state: Path) ->
         list_on("2026-12-03")
 
 
+def test_the_newest_list_counts_its_markets_without_bars(terminal: Recorder, state: Path) -> None:
+    assert list_on() == {
+        "text": "No market list was kept yet. Run alpha-terminal scan to make the first one.",
+        "day": None,
+        "markets": [],
+    }
+    terminal.candles = lambda symbol: daily(DAY_1) if symbol == "STAY" else []
+    fund = Market("FUND", "etf")
+    terminal.refresh([STAY, GONE], DAY_1)
+    terminal.refresh([STAY, GONE, fund], date(2026, 12, 2))
+
+    newest = list_on()
+
+    assert newest["text"] == (
+        "The market list of 2026-12-02: 3 markets (2 stock, 1 etf). "
+        "2 of them have no bars in the library."
+    )
+    assert [row["symbol"] for row in newest["markets"]] == ["STAY", "GONE", "FUND"]
+    assert "no bars" not in list_on("2026-12-02")["text"]
+    assert [row["symbol"] for row in listed()] == ["STAY"]
+
+    for name in ("index.json", "index-copy.json"):
+        (state / "bars" / name).write_text("{")
+    assert "How many of them have bars is not known" in list_on()["text"]
+
+
+def test_a_newest_list_with_all_its_bars_says_no_more(terminal: Recorder) -> None:
+    terminal.candles = lambda _symbol: daily(DAY_1)
+    terminal.refresh([STAY], DAY_1)
+    assert list_on()["text"] == "The market list of 2026-12-01: 1 markets (1 stock)."
+
+
 CONTRACTS = (
     "How LSE joins one contract to the next is not known; a jump at a change of contract can be "
     "in these returns."

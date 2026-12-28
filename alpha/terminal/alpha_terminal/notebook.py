@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+import numpy as np
+
+from alpha_terminal.reports.svg import thin
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 REPORT_FOLDER = "ALPHA reports"
@@ -63,20 +65,17 @@ def layout(
 def ink_line(
     block_id: str, values: Sequence[float], *, x: int, y: int, w: int, h: int
 ) -> dict | None:
-    """A line chart as one of their ink blocks, thinned to at most 200 points."""
+    """A line chart as one of their ink blocks: at most 200 points, the deepest among them."""
     n = len(values)
     if n < 2:
         return None
-    step = math.ceil((n - 1) / (_MAX_POINTS - 1))
-    kept = [values[i] for i in range(0, n - 1, step)] + [values[-1]]
-    lo, hi = min(kept), max(kept)
-    last = len(kept) - 1
+    lo, hi = min(values), max(values)
     points = [
         [
-            round(w * k / last, 1),
-            round(h / 2 if hi == lo else h - h * (v - lo) / (hi - lo), 1),
+            round(w * i / (n - 1), 1),
+            round(h / 2 if hi == lo else h - h * (values[i] - lo) / (hi - lo), 1),
         ]
-        for k, v in enumerate(kept)
+        for i in thin(np.asarray(values), _MAX_POINTS).tolist()
     ]
     return {
         "id": block_id,

@@ -42,6 +42,8 @@ test('4: the board draws "Readings; no tested edge." and the footer once, in the
     }), w.code);
     assert.equal(r.error, null, `${w.id}: ${r.error}`);
     for (const t of texts(r)) {
+      // The breadth widget reads another list than the page, so it says itself what that list lacks.
+      if (w.id === 'alpha-home-breadth' && / stocks of the library, survivors only, UTC days\. /.test(t)) continue;
       if (t === NO_EDGE || t === FOOTER) found.push([w.id, t]);
       else for (const banned of ['no tested edge', 'survivors only', 'Bars are UTC', 'Last completed bar']) {
         assert.ok(!String(t).includes(banned), `${w.id} draws "${banned}": ${t}`);
