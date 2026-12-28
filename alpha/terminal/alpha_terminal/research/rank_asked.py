@@ -19,6 +19,7 @@ from alpha_terminal.home.universe import WEEKEND_DROPPED
 from alpha_terminal.research import bars_store, panel_stats
 from alpha_terminal.research.panel_report import WIDE
 from alpha_terminal.research.panel_test import PanelTestError, part_of
+from alpha_terminal.research.rank_report import LEAST_BARS, left_out
 
 LONG_LIST = 12  # a longer list of markets is named by its hash
 
@@ -100,6 +101,7 @@ class Markets:
     classes: tuple[str, ...]
     own: list[str] | None  # the list the caller chose
     missing: list[str]
+    short: list[str]  # asked for by the caller, but with too few bars
 
 
 def _group(asset_class: str, panel: object) -> Markets:
@@ -113,7 +115,7 @@ def _group(asset_class: str, panel: object) -> Markets:
             f"The panel holds {count} markets; a rank needs at least {panel_stats.MIN_MARKETS}."
         )
     missing = list(getattr(panel, "missing", ()))
-    return Markets(panel, f"PANEL:{asset_class}|1d", (asset_class,), None, missing)
+    return Markets(panel, f"PANEL:{asset_class}|1d", (asset_class,), None, missing, [])
 
 
 def _own_list(symbols: Sequence[str], asset_class: str, panel: object) -> Markets:
@@ -121,12 +123,13 @@ def _own_list(symbols: Sequence[str], asset_class: str, panel: object) -> Market
         raise PanelTestError('Give symbols as a list, such as ["XLK", "XLE", "XLF"].')
     asked = list(dict.fromkeys(symbols))
     if panel is None:
-        panel = bars_store.load_panel(symbols=asked, min_days=2)
+        panel = bars_store.load_panel(symbols=asked, min_days=LEAST_BARS)
     # Sorted: the same list in another order is the same look, and the data hash follows the order.
     held = sorted(symbol for symbol in asked if symbol in panel.close.columns)
-    missing = [symbol for symbol in asked if symbol not in held]
-    kinds = {m.symbol: m.asset_class for m in getattr(panel, "markets", ())}
-    classes = {symbol: kinds.get(symbol, asset_class) for symbol in held}
+    short = [symbol for symbol in asked if symbol in getattr(panel, "short", ())]
+    missing = [symbol for symbol in asked if symbol not in held and symbol not in short]
+    known = {m.symbol: m for m in getattr(panel, "markets", ())}
+    classes = {s: known[s].asset_class if s in known else asset_class for s in held}
     listed = [symbol for symbol in held if classes[symbol] in WEEKEND_DROPPED]
     days: object = slice(None)
     if listed and "crypto" in classes.values():
@@ -136,7 +139,10 @@ def _own_list(symbols: Sequence[str], asset_class: str, panel: object) -> Market
     if len(held) > LONG_LIST:
         text = f"list-{hashlib.sha256(text.encode()).hexdigest()[:8]}"
     names = tuple(sorted(set(classes.values())))
-    return Markets(part_of(panel, days, held), f"PANEL:{text}|1d", names, held, missing)
+    part = part_of(panel, days, held)
+    if known:  # a factor may pair the markets with the price columns by their place
+        object.__setattr__(part, "markets", tuple(known[s] for s in held if s in known))
+    return Markets(part, f"PANEL:{text}|1d", names, held, missing, short)
 
 
 def markets_of(
@@ -149,9 +155,9 @@ def markets_of(
         markets = _own_list(symbols, asset_class, panel)
     count = len(markets.panel.close.columns)
     if count <= settings.seats(count):
-        lost = f" Not in the bars library: {', '.join(markets.missing)}." if markets.missing else ""
-        raise PanelTestError(
+        said = (
             f"There are {count} markets for {settings.seats(count)} seats; "
-            f"give more markets than seats, or a smaller buy.{lost}"
+            "give more markets than seats, or a smaller buy."
         )
+        raise PanelTestError(" ".join([said, *left_out(markets.missing, markets.short)]))
     return markets

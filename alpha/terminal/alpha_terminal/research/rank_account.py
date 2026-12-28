@@ -270,7 +270,8 @@ def _held(
     _record(row, accounts, rule, data, notes)
     data["settings"] = options
     data["market"], data["classes"] = markets.market, markets.classes
-    data["markets"], data["missing"] = len(markets.panel.close.columns), markets.missing
+    data["markets"] = len(markets.panel.close.columns)
+    data["missing"], data["short"] = markets.missing, markets.short
     data["first_list_day"] = first_list_day(SMALL if SMALL in markets.classes else DAILY)
     data["commission_from"] = pct_from
     return Reading(text_of(data, notes), data)

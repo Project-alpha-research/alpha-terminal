@@ -19,6 +19,7 @@ from alpha_terminal.text import cut, table
 
 MOST_NAMES = 20
 LISTED = 200  # characters for a list of symbols
+LEAST_BARS = 2  # a market of the caller's own list needs this many
 ROW_WORDS = {
     "rule": "The rule",
     "no_band": "Without a band (hold = buy)",
@@ -42,6 +43,15 @@ def _pct(value: float, sign: str = "+") -> str:
 
 def _names(size: str, now: int) -> str:
     return f"{size} of the ranked names ({now} at the last ranking)" if "%" in size else size
+
+
+def left_out(missing: Sequence[str], short: Sequence[str]) -> list[str]:
+    """A sentence for the symbols the library lacks, and one for those with too few bars."""
+    found = {
+        "Not in the bars library": missing,
+        f"Too few bars (fewer than {LEAST_BARS})": short,
+    }
+    return [f"{said}: {cut(', '.join(names), LISTED)}." for said, names in found.items() if names]
 
 
 def _first_line(data: Mapping) -> str:
@@ -132,12 +142,11 @@ def _counted(data: Mapping) -> str:
 
 def text_of(data: Mapping, notes: Sequence[str]) -> str:
     """The whole text. `notes` are the problems of this call; they stand before the figures."""
-    missing, looked = data["missing"], data["lookahead"]
-    many = data["accounts_by_chance"]
+    looked, many = data["lookahead"], data["accounts_by_chance"]
     lines = [
         _first_line(data),
         *notes,
-        *([f"Not in the bars library: {cut(', '.join(missing), LISTED)}."] if missing else []),
+        *left_out(data["missing"], data["short"]),
         _holds_line(data),
         _table(data),
         f"The rule made more than {data['more_than']} of {many} accounts by chance, which hold as "

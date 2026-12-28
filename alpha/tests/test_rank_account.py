@@ -25,6 +25,13 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS, run_line
 from alpha_terminal.research import bars_store
 from alpha_terminal.research.panel_test import panel_test
 from alpha_terminal.research.rank_account import rank_account
+from alpha_terminal.research.rank_book import (
+    random_chooser,
+    rank_order,
+    run_book,
+    schedule,
+    seats,
+)
 
 SETTINGS = {"buy": 5, "hold": 15, "every": 20}
 FRAMES = ("open", "high", "low", "close", "volume")
@@ -339,3 +346,111 @@ def test_a_ledger_that_cannot_be_written_never_withholds_the_result() -> None:
     assert str(result).splitlines()[1].startswith("Not recorded; not in the try count.")
     assert "By chance, middle" in str(result)
     assert "Counted as" not in str(result)
+
+
+def rows_of(**more) -> dict:
+    return held(*made_up(), commission_pct=0.1, **more).data["rows"]
+
+
+def test_no_trade_leaves_kept_names_alone_and_saves_commission() -> None:
+    often, seldom = rows_of(no_trade=0), rows_of(no_trade=90)
+    assert seldom["rule"]["cost_pct_a_year"] < often["rule"]["cost_pct_a_year"]
+
+
+def test_four_sleeves_buy_more_names_than_one() -> None:
+    one, four = rows_of(sleeves=1), rows_of(sleeves=4)
+    assert four["rule"]["bought_a_year"] > one["rule"]["bought_a_year"]
+
+
+def test_a_shorter_time_between_rankings_buys_more_names() -> None:
+    slow, fast = rows_of(every=20), rows_of(every=5)
+    assert fast["no_band"]["bought_a_year"] > slow["no_band"]["bought_a_year"]
+
+
+def test_the_band_buys_fewer_names_than_no_band() -> None:
+    rows = rows_of()
+    assert rows["rule"]["bought_a_year"] < rows["no_band"]["bought_a_year"]
+
+
+def test_all_ranked_names_is_the_equal_weight_account_by_hand() -> None:
+    panel, factor = made_up()
+    found = held(panel, factor, commission_pct=0).data["rows"]["all"]
+    # Ranked at the close of days 0, 20, 40, ..., so all 30 names are made equal at the next open.
+    opened, last = panel.open.to_numpy(), panel.close.to_numpy()[-1]
+    prices = [*opened[1::20], last]
+    growth = np.prod([np.mean(b / a) for a, b in zip(prices[:-1], prices[1:], strict=True)])
+    year = (growth ** (365.25 / len(opened)) - 1) * 100
+    assert found["year_pct"] == pytest.approx(year, rel=1e-6)
+
+
+def by_chance(panel, table: pd.DataFrame, look_key: str, rate: float) -> list[float]:
+    """The return a year of 200 accounts drawn from the seed that the order gives."""
+    opened, close = panel.open.to_numpy(), panel.close.to_numpy()
+    dates = schedule(0, len(close), 20, 1)
+
+    def book(choose):
+        return run_book(
+            opened,
+            close,
+            [choose],
+            lambda at: rank_order(table.to_numpy()[at], np.isfinite(close[at])),
+            dates,
+            count=5,
+            capital=100_000,
+            rate=rate,
+        )
+
+    (changes,) = book(lambda ranked, names: seats(ranked, names, 5, 15)).changes
+    seed = int.from_bytes(hashlib.sha256(f"rank-account:{look_key}".encode()).digest()[:8], "big")
+    ends = [
+        book(random_chooser(changes, 5, np.random.default_rng([seed, i]))).equity[-1]
+        for i in range(200)
+    ]
+    return [((end / 100_000) ** (365.25 / len(close)) - 1) * 100 for end in ends]
+
+
+def test_the_accounts_by_chance_follow_the_look_key() -> None:
+    panel, factor = made_up(days=200)
+    first = held(panel, factor, commission_pct=0.1).data["rows"]
+    years = by_chance(panel, factor(panel), read_rows()[0]["look_key"], 0.001)
+    chance = first["chance"]
+    assert chance["year_pct"] == pytest.approx(np.median(years), rel=1e-6)
+    assert [chance["low_pct"], chance["high_pct"]] == pytest.approx(
+        np.percentile(years, [5, 95]).tolist(), rel=1e-6
+    )
+    # Twice the money is another look key and the same rule, so only the draw can differ.
+    second = held(panel, factor, commission_pct=0.1, capital=200_000).data["rows"]
+    assert second["rule"]["year_pct"] == pytest.approx(first["rule"]["year_pct"])
+    assert second["chance"]["low_pct"] != pytest.approx(chance["low_pct"])
+
+
+def test_the_markets_of_an_own_list_stand_in_the_order_of_the_prices() -> None:
+    days = pd.bdate_range("2024-01-01", "2025-06-30")
+    kinds = {"CCC": "stock", "AAA": "etf", "BBB": "stock"}
+    fill_library({Market(name, kind): days for name, kind in kinds.items()})
+    seen = []
+
+    def factor(p):
+        seen.append(([(m.symbol, m.asset_class) for m in p.markets], list(p.close.columns)))
+        return by_name(p)
+
+    rank_account(factor, name="own", symbols=["CCC", "AAA", "BBB"], buy=1, hold=2)
+    assert seen
+    for markets, columns in seen:
+        assert columns == ["AAA", "BBB", "CCC"]
+        assert markets == [(name, kinds[name]) for name in columns]
+
+
+def test_a_symbol_with_one_bar_has_too_few_bars_and_is_not_missing() -> None:
+    days = pd.bdate_range("2024-01-01", "2025-06-30")
+    fill_library(
+        {Market(name, "etf"): days for name in ("AAA", "BBB", "CCC")}
+        | {Market("NEW", "etf"): days[-1:]}
+    )
+    asked = {"name": "own", "symbols": ["AAA", "BBB", "CCC", "NEW", "ZZZ"], "hold": 3}
+    result = rank_account(by_name, buy=1, **asked)
+    full = rank_account(by_name, buy=3, **asked)
+    for text in (str(result), str(full)):
+        assert "Not in the bars library: ZZZ." in text
+        assert "Too few bars (fewer than 2): NEW." in text
+    assert (result.data["missing"], result.data["short"]) == (["ZZZ"], ["NEW"])
