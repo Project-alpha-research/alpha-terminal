@@ -12,7 +12,6 @@ import base64
 import textwrap
 from html import escape
 
-import httpx
 import numpy as np
 import pandas as pd
 
@@ -251,7 +250,7 @@ def show_setup(
     blocks, drawn = _document(df, result.text, f"{shown}: {name}", shown, result.data)
     try:
         page = write_charts(f"Setup: {name} on {shown}", blocks, api)
-    except (ReportError, TerminalApiError, httpx.HTTPError, OSError) as error:
+    except (ReportError, TerminalApiError, OSError) as error:
         return f"The page was not written. {error}\n{result.text}"
     return (
         f"Charts drawn: {drawn}. Open Workspace, Notebook, {REPORT_FOLDER}, {page}.\n{result.text}"

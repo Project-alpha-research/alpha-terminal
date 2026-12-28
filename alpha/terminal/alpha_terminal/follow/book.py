@@ -14,7 +14,6 @@ import math
 import uuid
 from collections.abc import Iterable, Mapping
 
-import httpx
 import pandas as pd
 from lse_terminal.backtest.contract import BacktestError
 
@@ -41,7 +40,7 @@ from alpha_terminal.paths import state_dir
 from alpha_terminal.terminal_api import TerminalApi
 
 # What the owner's script, the bars or the terminal can raise; our own errors are RuntimeErrors.
-PROBLEMS = (*RULE_ERRORS, BacktestError, OSError, SystemExit, httpx.HTTPError)
+PROBLEMS = (*RULE_ERRORS, BacktestError, OSError, SystemExit)
 ROUNDING = 1e-4  # a smaller difference of a day's return is no change
 GONE = Seen("no bar", 0.0)
 

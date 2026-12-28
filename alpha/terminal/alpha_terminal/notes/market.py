@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-import httpx
 import numpy as np
 
 from alpha_terminal.engine import clean
@@ -29,7 +28,7 @@ def class_of(symbol: str, api: TerminalApi) -> str:
         return found
     try:
         return classify(api, symbol) or ""
-    except (TerminalApiError, httpx.HTTPError):
+    except TerminalApiError:
         return ""
 
 
@@ -40,7 +39,7 @@ def last_bar(symbol: str, asset_class: str, api: TerminalApi) -> str:
         days = clean_daily_bars(raw, asset_class, clean.clock()).frame.index
         if len(days):
             return f"{days[-1]:%Y-%m-%d}"
-    except (TerminalApiError, httpx.HTTPError):
+    except TerminalApiError:
         pass  # the library's own last day is the next best answer
     return next((row.get("last", "") for row in rows_or_copy()[0] if row["symbol"] == symbol), "")
 

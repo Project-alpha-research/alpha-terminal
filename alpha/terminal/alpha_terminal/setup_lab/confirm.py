@@ -16,7 +16,6 @@ import textwrap
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-import httpx
 import numpy as np
 import pandas as pd
 
@@ -317,7 +316,7 @@ def confirm_setup(
     blocks = _document(df, marks, on_page, name, shown, groups)
     try:
         page = write_charts(f"Is this what you meant? {name} on {shown}", blocks, api)
-    except (ReportError, TerminalApiError, httpx.HTTPError, OSError) as error:
+    except (ReportError, TerminalApiError, OSError) as error:
         end = [f"The page was not written. {error}"]
     else:
         trouble = _keep(shown, name, _entry(df, marks, list(conditions), page))
