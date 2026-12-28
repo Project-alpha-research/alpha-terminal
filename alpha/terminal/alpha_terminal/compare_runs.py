@@ -12,16 +12,20 @@ differs. The source can correct old prices without a word, so the stored bars th
 compared and not only their dates. Whether one Sharpe is higher is read from the days both runs saw,
 drawn again together (`engine/paired.py`); the text gives the range and picks no run.
 
+`code_changes` and `setting_changes` also tell the story of an idea what changed from step to step.
+They read a script and a ledger row, so they can be asked about a run of any kind.
+
 Nothing is fetched or run again. The call writes one ledger row, which adds no try, because both
 results were already seen.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from difflib import unified_diff
 
+from alpha_terminal.engine.costs import row_pct
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.paired import sharpe_difference
 from alpha_terminal.engine.recorded import (
@@ -42,6 +46,7 @@ CODE_WIDTH = 90
 NOT_ON_RECORD = "not on record"
 NOT_SET = "not set"
 _DATES = ("First bar", "Last bar", "Number of bars")
+_ALWAYS_TOLD = ("Market", "First bar", "Last bar", "Commission")  # also when a row lacks it
 _PLURAL = ("dates", "bars")
 
 # Each figure of the table: its key in the readings, its digits and its unit.
@@ -73,8 +78,22 @@ def _daily(rec: Recorded) -> bool:
     return bool((rec.bars["ts"] % 86400 == 0).all())
 
 
-def _beside(name: str, first: Recorded, one: str, second: Recorded, two: str) -> str:
-    return f"{name}: {one} in run {first.run}, {two} in run {second.run}."
+def _beside(name: str, first: Mapping, one: str, second: Mapping, two: str) -> str:
+    return f"{name}: {one} in run {first['run_index']}, {two} in run {second['run_index']}."
+
+
+def code_changes(old: str, new: str) -> list[str]:
+    """The lines taken out (-) and put in (+); empty when only spaces at line ends differ."""
+    before, after = ([line.rstrip() for line in text.splitlines()] for text in (old, new))
+    # The first two lines name the files. A removed line can start with "---" too, so they go by
+    # their place; a line of code never starts with "@@", because its sign stands before it.
+    changed = [
+        line
+        for line in list(unified_diff(before, after, n=0, lineterm=""))[2:]
+        if not line.startswith("@@")
+    ]
+    # `text.cut` joins spaces, and in Python code a changed indent is a change.
+    return [line if len(line) <= CODE_WIDTH else line[: CODE_WIDTH - 3] + "..." for line in changed]
 
 
 def _add_code(found: _Changes, first: Recorded, second: Recorded) -> None:
@@ -84,37 +103,42 @@ def _add_code(found: _Changes, first: Recorded, second: Recorded) -> None:
     if first.row["script_hash"] == second.row["script_hash"]:
         found.code = "The code is the same; only the market line or spaces differ."
         return
-    old, new = ([s.rstrip() for s in rec.script.splitlines()] for rec in (first, second))
-    # The first two lines name the files. A removed line can start with "---" too, so they go by
-    # their place; a line of code never starts with "@@", because its sign stands before it.
-    changed = [
-        line
-        for line in list(unified_diff(old, new, n=0, lineterm=""))[2:]
-        if not line.startswith("@@")
-    ]
     found.code = f"The code differs (- is run {first.run}, + is run {second.run}):"
-    # `text.cut` joins spaces, and in Python code a changed indent is a change.
-    found.code_lines = [
-        line if len(line) <= CODE_WIDTH else line[: CODE_WIDTH - 3] + "..." for line in changed
-    ]
+    found.code_lines = code_changes(first.script, second.script)
     found.causes.append("code")
 
 
-def _fields(rec: Recorded) -> dict[str, tuple[object, str]]:
+def _capital(row: Mapping) -> float | None:
+    """The capital as the engine read it; None for a test without an account or a usable amount."""
+    if row.get("source") != "engine":
+        return None
+    options = row.get("options") or {}
+    try:
+        return float(options.get("capital", options.get("initial_capital", 100_000)))
+    except (TypeError, ValueError):  # a run that ended with an error may hold any text here
+        return None
+
+
+def _rate(cost: float) -> str:
+    return f"{cost:.2f}% a side" if round(cost, 2) == cost else f"{cost:.4g}% a side"
+
+
+def _fields(row: Mapping) -> dict[str, tuple[object, str]]:
     """What stands on record beside the settings: each value, and how it is printed."""
-    stamp = day if _daily(rec) else minute
-    start, end = int(rec.bars["ts"].iloc[0]), int(rec.bars["ts"].iloc[-1])
-    cost = rec.cost_pct
-    rate = f"{cost:.2f}" if round(cost, 2) == cost else f"{cost:.4g}"
-    version = rec.row.get("engine_version")
+    ends = [row.get("bars_from"), row.get("bars_to")]
+    stamp = day if all((ts or 0) % 86400 == 0 for ts in ends) else minute
+    shown = {
+        "Market": (row.get("market"), lambda name: " ".join(filter(None, name.split("|")))),
+        "First bar": (ends[0], stamp),
+        "Last bar": (ends[1], stamp),
+        "Number of bars": (row.get("bar_count"), "{:,}".format),
+        "Commission": (row_pct(row), _rate),
+        "Capital": (_capital(row), "{:,.10g}".format),
+        "Engine version": (row.get("engine_version"), str),
+    }
     return {
-        "Market": (rec.row["market"], _name(rec)),
-        "First bar": (start, stamp(start)),
-        "Last bar": (end, stamp(end)),
-        "Number of bars": (len(rec.bars), f"{len(rec.bars):,}"),
-        "Commission": (cost, f"{rate}% a side"),
-        "Capital": (rec.capital, f"{rec.capital:,.10g}"),
-        "Engine version": (version, str(version)),
+        name: (value, NOT_ON_RECORD if value is None else words(value))
+        for name, (value, words) in shown.items()
     }
 
 
@@ -137,9 +161,9 @@ def _file_lines(first: Recorded, second: Recorded) -> list[str]:
     return lines
 
 
-def _setting_lines(first: Recorded, second: Recorded) -> dict[str, str]:
+def _setting_lines(first: Mapping, second: Mapping) -> dict[str, str]:
     """One line for each setting that differs, by its name."""
-    one, two = first.params, second.params
+    one, two = ((row.get("options") or {}).get("params") or {} for row in (first, second))
     lines = {}
     for name in dict.fromkeys([*one, *two]):
         if name in one and name in two and one[name] == two[name]:
@@ -150,14 +174,26 @@ def _setting_lines(first: Recorded, second: Recorded) -> dict[str, str]:
     return lines
 
 
-def _add_data_and_settings(found: _Changes, first: Recorded, second: Recorded) -> None:
+def setting_changes(first: Mapping, second: Mapping) -> list[str]:
+    """One sentence for each thing that differs between two ledger rows of any kind.
+
+    A row without a market, a date or a commission is told as such, so no line means the same.
+    """
     one, two = _fields(first), _fields(second)
+    held = [n for n in one if None not in (one[n][0], two[n][0])]
+    differ = [n for n in one if (one[n][0] != two[n][0] if n in held else n in _ALWAYS_TOLD)]
+    lines = [_beside(n, first, one[n][1], second, two[n][1]) for n in differ]
+    return [*lines, *_setting_lines(first, second).values()]
+
+
+def _add_data_and_settings(found: _Changes, first: Recorded, second: Recorded) -> None:
+    one, two = _fields(first.row), _fields(second.row)
     differ = [name for name in one if one[name][0] != two[name][0]]
     same = [name.lower() for name in one if name not in differ]
-    settings, files = _setting_lines(first, second), _file_lines(first, second)
+    settings, files = _setting_lines(first.row, second.row), _file_lines(first, second)
     if not settings:
         same.append("settings")
-    lines = [_beside(n, first, one[n][1], second, two[n][1]) for n in differ]
+    lines = [_beside(n, first.row, one[n][1], second.row, two[n][1]) for n in differ]
     if same:
         lines.append(f"The same in both: {', '.join(same)}.")
     data, changed = ["market"] if "Market" in differ else [], ""

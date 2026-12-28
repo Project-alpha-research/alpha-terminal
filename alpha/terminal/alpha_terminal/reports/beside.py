@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from alpha_terminal.engine.benchmarks import PRICES_ONLY
 from alpha_terminal.reports.words import NOT_DEFINED, text_table
 
 
@@ -52,7 +53,8 @@ def random_line(row: Mapping) -> str | None:
     low, high, beat = (readings.get(key) for key in keys)
     if low is None or high is None or beat is None:
         return None
+    income = "alphaDividends" in readings or "alphaCashInterest" in readings
     return (
         f"Random dates ran from {low:.1f}% to {high:.1f}% a year; "
-        f"the strategy beat {beat:.0f}% of them."
+        f"the strategy beat {beat:.0f}% of them." + (f" {PRICES_ONLY}" if income else "")
     )

@@ -391,3 +391,10 @@ def test_a_long_answer_drops_the_year_lines_and_says_so() -> None:
 def test_an_impossible_window_is_named(options: dict) -> None:
     with pytest.raises(SetupLabError, match="warmup must be 0 or more"):
         setup_many(rule, **options)
+
+
+def test_one_horizon_may_be_a_plain_number() -> None:
+    fill(seven_markets())
+    one, many = (setup_many(rule, horizons=h) for h in (5, (5,)))
+    assert one.data["groups"] == many.data["groups"]
+    assert list(one.data["groups"]["stock"]["horizons"]) == [5]

@@ -6,7 +6,7 @@
 id = "profit"
 title = "Net profit and return a year"
 words = ["profit", "return", "how much did it make"]
-readings = ["netProfit", "alphaReturnPerYearPct"]
+readings = ["netProfit", "alphaReturnPerYearPct", "alphaDividends", "alphaCashInterest"]
 asks = "How much money did the rule make in the test, after the costs shown?"
 read = "Compare the return a year with simply holding the same market, never with zero."
 fools = "A market that rose lifts almost every rule. One or two big trades can make the whole sum."

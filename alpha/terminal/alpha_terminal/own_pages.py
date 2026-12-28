@@ -36,7 +36,7 @@ def keep_page(
     Raises `ReportError` with a plain sentence when the index file cannot be used.
     """
     try:
-        # A scan and a call of the owner may run together; each would make the first page.
+        # Two sessions, or a scan and a call, may run at once; each would make the first page.
         with locked(index, ReportError, LOCK_TIMEOUT):
             return _keep(api, index, key, name, folder, blocks)
     except OSError as error:

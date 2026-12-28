@@ -32,6 +32,7 @@ from alpha_terminal.home.bars import (
     fetch_daily_bars,
     last_completed_day,
 )
+from alpha_terminal.home.breadth import write_breadth
 from alpha_terminal.home.brief import write_daily_brief
 from alpha_terminal.home.momentum import momentum_tables
 from alpha_terminal.home.repeat import repeat_oldest
@@ -238,6 +239,8 @@ def scan(
     if library:
         summary, more = _fill_library(api, universe.markets, cleaned, now, pacer)
         notes += more
+        if summary is not None:
+            notes += write_breadth(api, TABLE_ROWS)
         notes += score_notes(api, pacer, now)  # it reads the bars that were just stored
     if brief:  # `--no-brief` asks for no page of ours beside the reports
         notes += _write_learn(api)

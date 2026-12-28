@@ -2,8 +2,9 @@
 
 The trades and the bars are the ones the run stored, so nothing is fetched and nothing runs again.
 The slices are those of `states.py`, fixed before any result. A trade is put in the slices of the
-last bar before its entry: an entry at the open cannot know the bar it is on. A person can keep any
-slice as a new rule, so the look counts each slice as one try on the market.
+last bar before its entry: an entry at the open cannot know the bar it is on. A trade that held no
+money is left out and counted apart. A person can keep any slice as a new rule, so the look counts
+each slice as one try on the market.
 
 The assistant uses it for a question like "Why do some trades of run 12 win and others lose?".
 """
@@ -15,6 +16,7 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.engine.held import held_trades
 from alpha_terminal.engine.recorded import (
     Reading,
     Recorded,
@@ -84,12 +86,11 @@ def trade_rows(
     return rows
 
 
-def _read(rec: Recorded, trades: list[Mapping]) -> dict:
+def _read(rec: Recorded, trades: list[Mapping], empty: int) -> dict:
     """Every figure of the answer; returns are fractions, as in the other Setup Lab results."""
     entries = np.array([trade["entry_ts"] for trade in trades], dtype=np.int64)
-    # The store holds None for a figure that is not finite; `sizes_used` reads it as 0 too.
-    pnl = np.array([trade["pnl"] or 0.0 for trade in trades])
-    returns = np.array([trade["pnl_pct"] or 0.0 for trade in trades]) / 100
+    pnl = np.array([trade["pnl"] for trade in trades])
+    returns = np.array([trade["pnl_pct"] for trade in trades]) / 100
     ts = rec.bars["ts"].to_numpy(dtype=np.int64)
     split_day = (rec.row.get("readings") or {}).get("alphaSplitDate")
     recent = recent_entries(ts, entries, split_day)
@@ -101,6 +102,7 @@ def _read(rec: Recorded, trades: list[Mapping]) -> dict:
         "timeframe": rec.market[1],
         "long": sum(trade["direction"] == "long" for trade in trades),
         "short": sum(trade["direction"] == "short" for trade in trades),
+        "empty": empty,
         "no_state": int((~has_state).sum()),
         "split_day": split_day,
         "all": _figures(returns, pnl, recent),
@@ -116,10 +118,13 @@ def when_trades(run: int) -> Reading:
         rec = load_run(run)
     except RecordedError as error:
         return Reading(str(error), {})
-    trades = rec.result["trades"]
-    if not trades:
+    if not rec.result["trades"]:
         # Nothing was looked at, so there is no try to record.
         return Reading(f"Run {run} made no trades, so there is nothing to compare.", {})
-    data = _read(rec, trades)
+    trades, empty = held_trades(rec.result, rec.cost_pct / 100)
+    # The rule keeps a trade that stands alone, also when the script gave it a size of 0.
+    if not any(trade.get("qty", 1) for trade in trades):
+        return Reading(f"No trade of run {run} held any money, so there is nothing to compare.", {})
+    data = _read(rec, trades, empty)
     recorded = record_look(rec.row, "when_trades", {}, variants=len(data["slices"]))
     return Reading(f"{render_when_trades(data)}\n{recorded}", data)

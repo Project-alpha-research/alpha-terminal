@@ -44,6 +44,7 @@ from alpha_terminal.setup_lab.study import (
     SetupLabResult,
     check_lookahead,
     complete_returns,
+    each_horizon,
     forward_returns,
     generator,
     part,
@@ -219,7 +220,7 @@ def setup_many(
     group: str = "all",
     *,
     warmup: int = 0,
-    horizons: Sequence[int] = (5, 20),
+    horizons: int | Sequence[int] = (5, 20),
     name: str = "setup",
     commission_pct: float | None = None,
     seconds: float = 500,
@@ -233,7 +234,7 @@ def setup_many(
     Give `run_python` a timeout of 600: the reading stops by itself after `seconds`, and the answer
     then says how many markets are left.
     """
-    horizons = tuple(dict.fromkeys(horizons))
+    horizons = each_horizon(horizons)
     if warmup < 0 or not horizons or any(h < 1 for h in horizons):
         raise SetupLabError(
             "warmup must be 0 or more, and horizons one or more numbers of 1 or more."
