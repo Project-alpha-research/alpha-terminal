@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Brief for the phone"
+what = "Gives today's brief as one file that opens on any phone; you send it yourself."
+prompt = "Send me today's brief as a page. Print brief_page(show=True) from alpha_terminal.home.brief_page."
+call = "alpha_terminal.home.brief_page:brief_page"
+place = 1095

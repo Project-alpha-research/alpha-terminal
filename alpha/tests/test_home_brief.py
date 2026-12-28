@@ -146,6 +146,18 @@ def test_the_document_lays_one_text_block_per_line(api: TerminalApi) -> None:
     ]
 
 
+def test_a_long_line_about_tomorrow_is_broken_on_the_page(api: TerminalApi) -> None:
+    ahead = ["Tomorrow (Tuesday 2026-12-08, UTC).", "word " * 20 + "end."]
+    page = write_daily_brief(api, {}, {}, DAY, ahead)
+    assert texts(api, page) == [
+        "Home brief, 2026-12-07 (the last completed UTC day).",
+        "Readings; no tested edge.",
+        "Tomorrow (Tuesday 2026-12-08, UTC).",
+        ("word " * 18).strip() + "\nword word end.",
+        "UTC daily bars; last bar 2026-12-07; survivors only.",
+    ]
+
+
 def test_the_brief_is_written_as_one_page(api: TerminalApi) -> None:
     done = tables()
     page = write_daily_brief(api, done, {}, DAY)

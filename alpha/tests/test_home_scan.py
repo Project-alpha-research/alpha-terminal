@@ -7,6 +7,7 @@ rows answers are the real ones.
 
 from __future__ import annotations
 
+import html
 import math
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -467,6 +468,38 @@ def test_a_scan_can_leave_the_brief_out(
     assert not [p for p in paths if p.startswith("/api/notebooks")]
 
 
+def test_a_scan_writes_the_brief_as_a_file_for_the_phone_too(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    long_line = "A saved setup with a long sentence " * 5 + "ends here."
+    monkeypatch.setattr(scan_module, "tomorrow_lines", lambda *_a, **_k: [long_line])
+    api, _ = terminal(http, lambda _s: weekday_rows(320))
+    scan(api, now=NOW, state=state, pacer=Quiet().pacer(), brief=False)
+    assert not (state / "briefs").exists()
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    page = (state / "briefs" / "brief-2026-12-07.html").read_text(encoding="utf-8")
+    texts = brief_texts(api, report.brief_id)
+    assert len(texts) > 5
+    # The Notebook page breaks a long line; a phone breaks it itself, at its own width.
+    for text in texts:
+        assert f">{html.escape(' '.join(text.split()))}<" in page
+    assert any("\n" in text for text in texts)
+    assert not ledger_path().exists()
+
+
+def test_a_brief_file_that_cannot_be_written_is_a_note(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    state.mkdir()
+    (state / "briefs").write_text("a file where the folder should be")
+    api, _ = terminal(http, lambda _s: weekday_rows(320))
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert report.brief_id
+    assert [n for n in report.unwritten if n.startswith("Brief for the phone: ")]
+
+
 def test_no_brief_asks_the_terminal_nothing_about_notebooks(
     http: TestClient,
     state: Path,
@@ -503,6 +536,7 @@ def test_a_damaged_report_index_leaves_the_brief_out_with_one_note(
     said = [note for note in report.unwritten if note.startswith("Daily brief: not written. ")]
     assert len(said) == 1
     assert "index.json cannot be used" in said[0]
+    assert (state / "briefs" / "brief-2026-12-07.html").is_file()  # it does not need the index
 
 
 def test_the_command_names_the_second_page_when_the_owner_wrote_on_the_first(
