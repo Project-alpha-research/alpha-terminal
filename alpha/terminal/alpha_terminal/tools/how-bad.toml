@@ -1,0 +1,6 @@
+group = "Can I trust it?"
+name = "How bad a fall could get"
+what = "Shows how deep and long a test's fall could get, in made-up paths, and how many reach a fall you name."
+prompt = "Could I sit through my newest backtest? How likely is a fall of 30%? Print how_bad(run, fall_pct=30) from alpha_terminal.how_bad with its run number, and explain it."
+call = "alpha_terminal.how_bad:how_bad"
+place = 730

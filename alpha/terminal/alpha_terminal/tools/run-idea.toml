@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Run a published idea"
+what = "Runs an idea that has code by its id, also on several markets or in several versions."
+prompt = "Does this setup work on Bitcoin and gold? Print run_idea('high-volume-premium', symbol=['BTC/USD', 'GLD']) from alpha_terminal.ideas.find."
+call = "alpha_terminal.ideas.find:run_idea"
+place = 330

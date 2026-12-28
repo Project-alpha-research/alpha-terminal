@@ -23,8 +23,8 @@ import pandas as pd
 from lse_terminal.backtest.contract import Trade
 from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
-from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
-from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
+from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.run_store import (
     RunStoreError,
     data_path,
@@ -32,7 +32,6 @@ from alpha_terminal.engine.run_store import (
     load_result,
     load_script,
 )
-from alpha_terminal.engine.runs_table import refresh_in_background
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.walkforward import returns_of, sharpe
@@ -284,29 +283,25 @@ def record_look(
     """
     key = json.dumps([name, row.get("look_key"), dict(settings)], sort_keys=True, default=str)
     kept = ("script_hash", "symbol", "timeframe", "market", "bars_from", "bars_to", "bar_count")
-    try:
-        made = append_row(
-            {
-                **{k: row.get(k) for k in (*kept, "bars_per_year", "data", "costs")},
-                "source": "look",
-                "kind": "look",
-                "engine": ENGINE_NAME,
-                "engine_version": ENGINE_VERSION,
-                "look": name,
-                "look_key": sha256(key.encode()).hexdigest(),
-                "options": {"run": row["run_index"], **settings},
-                "variants": variants,
-                "variant_sharpes": list(sharpes),
-                "readings": {},
-                "labels": [v for v in row.get("labels") or [] if v != "error"],
-                "error": None,
-                "family": None,
-            }
-        )
-    except LedgerError as error:
-        return f"Not recorded; not in the try count. The run ledger could not be written: {error}"
-    refresh_in_background()
+    index, problem = write_look(
+        {
+            **{k: row.get(k) for k in (*kept, "bars_per_year", "data", "costs")},
+            "source": "look",
+            "kind": "look",
+            "look": name,
+            "look_key": sha256(key.encode()).hexdigest(),
+            "options": {"run": row["run_index"], **settings},
+            "variants": variants,
+            "variant_sharpes": list(sharpes),
+            "readings": {},
+            "labels": [v for v in row.get("labels") or [] if v != "error"],
+            "error": None,
+            "family": None,
+        }
+    )
+    if problem:
+        return problem
     if not variants:
-        return f"Recorded as run {made['run_index']}; it adds no try, because it chooses nothing."
+        return f"Recorded as run {index}; it adds no try, because it chooses nothing."
     tries = "1 try" if variants == 1 else f"{variants} tries"
-    return f"Recorded as run {made['run_index']}; it adds {tries} on this market."
+    return f"Recorded as run {index}; it adds {tries} on this market."

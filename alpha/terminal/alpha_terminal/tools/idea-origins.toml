@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Where my ideas came from"
+what = "Lists each paper or post once, with the idea cards that rest on it and what became of its result."
+prompt = "Which of my ideas rest on the same paper? Use sources from alpha_terminal.ideas.origin."
+call = "alpha_terminal.ideas.origin:sources"
+place = 930

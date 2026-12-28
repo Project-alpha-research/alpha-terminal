@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "My kept posts"
+what = "Lists the newest 20 posts you kept as ideas."
+prompt = "List the posts I kept as ideas: use kept_posts from alpha_terminal.kept."
+call = "alpha_terminal.kept:kept_posts"
+place = 1050

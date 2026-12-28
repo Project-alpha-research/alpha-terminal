@@ -18,10 +18,11 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.alpha_panel import load_tools
+from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.launcher import build_app
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
-from alpha_terminal.setup_lab import SetupLabError, show_setup, study
+from alpha_terminal.setup_lab import SetupLabError, show_setup
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
@@ -269,7 +270,7 @@ def test_a_look_that_is_not_recorded_says_so(api, monkeypatch, matches) -> None:
     def refuse(_row):
         raise LedgerError("the disk is full")
 
-    monkeypatch.setattr(study, "append_row", refuse)
+    monkeypatch.setattr(looks, "append_row", refuse)
     assert "Not recorded" in show(api, matches)
 
 

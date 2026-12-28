@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Save an idea"
+what = "Keeps one of your tests under a name you choose and writes its own Notebook page."
+prompt = "Save my newest test so that I can find it again: use save_idea from alpha_terminal.ideas.saved. Ask me for a name, and for the rule text if it is needed."
+call = "alpha_terminal.ideas.saved:save_idea"
+place = 860
