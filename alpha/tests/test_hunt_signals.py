@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -10,7 +11,7 @@ import pytest
 from alpha_terminal.hunt import signals
 from alpha_terminal.hunt.makers import GROUNDS, TOSS, TOSSES, make_ideas, toss_table
 from alpha_terminal.hunt.reading import part
-from alpha_terminal.hunt.signals import SIGNALS, Scores, begins, code_of, score
+from alpha_terminal.hunt.signals import COIN_SIGNALS, SIGNALS, Scores, begins, code_of, score
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from hunt_world import no_skill
 
@@ -20,6 +21,23 @@ NOTHING_LOOKED = pd.DataFrame()
 @pytest.fixture(scope="module")
 def world():
     return no_skill(seed=4, days=700, markets=30)
+
+
+@pytest.fixture(scope="module")
+def trades(world) -> dict[str, pd.DataFrame]:
+    """Who traded each day, all of it uneven: dollars, a count and the dollars of the impatient."""
+    rng = np.random.default_rng(8)
+
+    def table(values: np.ndarray) -> pd.DataFrame:
+        return pd.DataFrame(values, index=world.close.index, columns=world.close.columns)
+
+    shape = world.close.shape
+    money = np.exp(rng.normal(12, 0.5, shape))
+    return {
+        "quote_volume": table(money),
+        "trade_count": table(np.exp(rng.normal(6, 0.5, shape)).round()),
+        "taker_buy_quote_volume": table(money * rng.uniform(0.2, 0.8, shape)),
+    }
 
 
 @pytest.fixture(scope="module")
@@ -97,6 +115,23 @@ def test_every_signal_by_its_formula(world) -> None:
         assert score(world, signal, "low", "rank")[name].iloc[day] == -found[name].iloc[day]
 
 
+def test_every_coin_signal_by_its_formula(world, trades) -> None:
+    day, name = 600, "M007"
+    money, count, haste = (table[name].to_numpy()[: day + 1] for table in trades.values())
+    by_hand = {
+        "impatient buying, 5 days": (haste / money)[-5:].mean(),
+        "impatient buying, 20 days": (haste / money)[-20:].mean(),
+        "size of a trade": (money / count)[-1] / (money / count)[-60:].mean(),
+        "number of trades": count[-1] / count[-60:].mean(),
+    }
+    assert list(by_hand) == list(COIN_SIGNALS)
+    panel = SimpleNamespace(close=world.close, **trades)
+    for signal, value in by_hand.items():
+        found = score(panel, signal, "high", "rank")[name]
+        assert found.iloc[day] == pytest.approx(value, rel=1e-9), signal
+        assert score(panel, signal, "low", "rank")[name].iloc[day] == -found.iloc[day]
+
+
 def test_a_moment_is_the_first_day_in_the_own_top_tenth(world) -> None:
     raw = score(world, "last month", "high", "rank")["M003"]
     high = score(world, "last month", "high", "when")["M003"]
@@ -131,6 +166,20 @@ def test_later_bars_change_no_earlier_score(world, kind: str, ideas) -> None:
     toss = next(idea for idea in ideas if idea.maker == TOSS and idea.kind == kind)
     first, second = (toss_table(toss, p.close) for p in (world, later))
     pd.testing.assert_frame_equal(first.iloc[:500], second.iloc[:500])
+
+
+@pytest.mark.parametrize("kind", ["rank", "when"])
+def test_later_trades_change_no_earlier_coin_score(world, trades, kind: str) -> None:
+    rng = np.random.default_rng(9)
+    changed = {name: table.copy() for name, table in trades.items()}
+    for table in changed.values():  # each by other factors, so that every ratio moves too
+        table.iloc[500:] *= rng.uniform(0.2, 5, table.iloc[500:].shape)
+    before, after = (SimpleNamespace(close=world.close, **t) for t in (trades, changed))
+    for name in COIN_SIGNALS:
+        for side in signals.SIDES:
+            first, second = (score(p, name, side, kind) for p in (before, after))
+            pd.testing.assert_frame_equal(first.iloc[:500], second.iloc[:500])
+            assert not first.iloc[500:].equals(second.iloc[500:])
 
 
 def test_a_coin_toss_is_the_same_on_any_days_and_markets(world, ideas) -> None:

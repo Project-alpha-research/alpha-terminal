@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import pandas as pd
 
-from alpha_terminal.context import known_on
+from alpha_terminal.hunt import outside
 from alpha_terminal.local_data import LocalDataError
 
 ALWAYS = "always"
 _VIX = "VIXCLS"
-_YEAR, _HALF_YEAR, _LONG = 252, 126, 200
+_LONG = 200
 SWITCHES = {
     "fear high": "when the VIX is high",
     "fear low": "when the VIX is low",
@@ -26,11 +26,7 @@ SWITCHES = {
 
 def _fear(index: pd.DatetimeIndex) -> tuple[pd.Series, pd.Series]:
     """The VIX as known at each close, and its median of the past 252 days that have one."""
-    seconds = (index - pd.Timestamp("1970-01-01")) // pd.Timedelta(seconds=1)
-    known = known_on(pd.DataFrame({"ts": seconds}), [_VIX])[_VIX]
-    vix = pd.Series(known.to_numpy(dtype=float), index=index).dropna()
-    usual = vix.rolling(_YEAR, min_periods=_HALF_YEAR).median()
-    return vix.reindex(index), usual.reindex(index)
+    return outside.with_median(outside.known(_VIX, index))
 
 
 def _group(close: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
@@ -41,10 +37,17 @@ def _group(close: pd.DataFrame) -> tuple[pd.Series, pd.Series]:
 
 def on_days(switch: str, close: pd.DataFrame) -> pd.Series:
     """True on each day on which the switch is on, from what was known at that day's close."""
+    if outside.knows(switch):
+        return outside.on_days(switch, close.index)
     if switch not in SWITCHES:
         raise ValueError(f"No switch {switch}.")
     now, usual = _fear(close.index) if switch.startswith("fear") else _group(close)
     return now > usual if switch in ("fear high", "group rising") else now < usual
+
+
+def years_words(switch: str, index: pd.DatetimeIndex) -> str:
+    """A sentence when the VIX has few days before or after the cut."""
+    return outside.few_days(*_fear(index)) if switch.startswith("fear") else ""
 
 
 def usable() -> tuple[list[str], str]:

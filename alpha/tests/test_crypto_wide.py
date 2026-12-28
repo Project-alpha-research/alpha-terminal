@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.paths import state_dir
-from alpha_terminal.research.crypto_wide import join_names, wide_panel
+from alpha_terminal.research.crypto_wide import JOINED, join_names, wide_panel
 
 LINKS = {
     "added": [
@@ -113,7 +113,7 @@ def test_the_files_are_joined_once(files: Path) -> None:
     for path in (files / "bulk").glob("*.parquet"):
         path.unlink()
     pd.testing.assert_frame_equal(wide_panel().close, first.close)
-    (state_dir() / "bars" / "crypto-wide.parquet").write_bytes(b"no table")
+    (state_dir() / "bars" / JOINED).write_bytes(b"no table")
     with pytest.raises(LocalDataError, match="Delete it; the next call makes it"):
         wide_panel()
 
