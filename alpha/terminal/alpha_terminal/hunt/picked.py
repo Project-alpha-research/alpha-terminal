@@ -18,13 +18,13 @@ import pandas as pd
 from alpha_terminal.files import write_whole
 from alpha_terminal.hunt import paper, summary
 from alpha_terminal.hunt.account import account_lines
-from alpha_terminal.hunt.makers import GROUNDS
+from alpha_terminal.hunt.makers import GROUNDS, Ground
 from alpha_terminal.hunt.one_idea import find
 from alpha_terminal.hunt.page import write_page
 from alpha_terminal.hunt.published import WITH_CODE
 from alpha_terminal.hunt.reading import days_a_year, part
 from alpha_terminal.hunt.second import looked_series
-from alpha_terminal.hunt.signals import code_of
+from alpha_terminal.hunt.signals import COIN_FAMILY, code_of
 from alpha_terminal.hunt.store import FOLLOWED, WAITING, Idea, Store, StoreError
 from alpha_terminal.hunt.tried import FAILURES, idea_of
 from alpha_terminal.ideas.library import Record, Run, Source
@@ -113,7 +113,7 @@ def _pick(store: Store, row: dict, name: str) -> str:
         return _since(row["number"], plan)
     lines = [
         f'"{plan["name"]}" (idea {row["number"]}) is followed on paper after {plan["start"]}. '
-        "Each daily scan adds the new days, beside the same money in the whole group. "
+        f"{_new_days(ground)} "
         'Ask: "What do my followed ideas do?"',
         "" if pd.notna(row["look_p"]) else NO_LOOK,
         row["flag"],
@@ -124,7 +124,18 @@ def _pick(store: Store, row: dict, name: str) -> str:
         NO_ORDER,
         write_page(store),
     ]
-    return summary.whole(lines)
+    return summary.whole(lines, grounds=[ground.name])
+
+
+def _new_days(ground: Ground) -> str:
+    """When a paper day comes: the bars of the grounds do not grow at the same pace."""
+    if ground.coins:
+        return (
+            "The scan adds no days to the files of the coins, so a paper day comes only when newer "
+            "files are on this computer. It then stands beside the same money in the whole group."
+        )
+    more = " The bars of small stocks can be a week old." if ground.name == "small" else ""
+    return f"Each daily scan adds the new days, beside the same money in the whole group.{more}"
 
 
 def _names(what: str, parts: pd.Series) -> str:
@@ -172,24 +183,27 @@ def record_of(row: Mapping, idea: Idea, name: str, panel: object) -> Record:
     store, which counts from 1 again, never writes over an old page."""
     ground, ranks = GROUNDS[idea.ground], idea.kind == "rank"
     traded = (panel.close * panel.volume).tail(20).mean()
-    other = "" if ground.name == "stocks" else f' and asset_class="{ground.asset_class}"'
+    can_test, held, note = _data_of(idea, ground)
+    largest = str(traded.idxmax())
+    if ground.coins:  # the Setup Lab reads the coins of the bars library, and they are in dollars
+        largest = f"{largest.removesuffix('USDT')}/USD"
     return Record(
         id=f"hunt-{row['number']}-{idea.key[:6]}",
         name=name,
         source=Source(
             authors="ALPHA Terminal",
-            title=f"idea {row['number']} of the edge hunt on {ground.name}",
+            title=f"idea {row['number']} of the edge hunt on {ground.words}",
             venue="private shelf",
             url="none",
         ),
         market=ground.library[0],
-        idea=f"{idea.name}, on {ground.name}.",
+        idea=f"{idea.name}, on {ground.words}.",
         mechanism_claimed=idea.why,
         data_needed=["daily bars"],
         direction="long",
         holding_clock=f"{idea.hold} days",
         decay_evidence="No later work: it comes from the edge hunt. Paper days are the clean test.",
-        can_test_today="yes: with the daily bars of the bars library",
+        can_test_today=can_test,
         notes=summary.nobody_takes(idea.__dict__),
         **_PRIVATE,
         run=Run(
@@ -197,18 +211,31 @@ def record_of(row: Mapping, idea: Idea, name: str, panel: object) -> Record:
             differs="The hunt read it on one part of the years and markets, and this reads all.",
             run_with="panel_test" if ranks else "setup_lab",
             code=code_of(idea),
-            data_held="partly",
-            data_note=(
-                f"Found on {ground.name}. run_idea ranks stocks; for {ground.name} call panel_test "
-                f"with this code{other}. Today's markets only."
-                if ranks and other
-                else "Today's markets only; those that went under are missing."
-            ),
-            markets=[] if ranks else [str(traded.idxmax())],
+            data_held=held,
+            data_note=note,
+            markets=[] if ranks else [largest],
             warmup=int(_first_line(idea)[1]) if idea.maker in WITH_CODE else 0,
             horizon=idea.hold,
         ),
     )
+
+
+def _data_of(idea: Idea, ground: Ground) -> tuple[str, str, str]:
+    """If the page can be run today, if its data is held, and the sentence on both."""
+    missing = "Today's markets only; those that went under are missing."
+    if idea.kind == "rank" and ground.name != "stocks":
+        files = "files of the coins on this computer" if ground.coins else "bars library"
+        note = (
+            f"Found on {ground.words}. run_idea ranks stocks; for {ground.words} call panel_test "
+            f'with this code and asset_class="{ground.asset_class}".'
+        )
+        return f"yes: with the {files}", "partly", note if ground.coins else f"{note} {missing}"
+    if ground.coins and idea.family == COIN_FAMILY:
+        note = "The bars of one market do not say who traded, so the Setup Lab cannot run this."
+        return "no: only the edge hunt reads who traded as a moment", "no", note
+    if ground.coins:
+        missing = f"Found on files that also hold the coins that left Binance. {missing}"
+    return "yes: with the daily bars of the bars library", "partly", missing
 
 
 def _first_line(idea: Idea) -> list[str]:

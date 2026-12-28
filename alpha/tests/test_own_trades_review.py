@@ -109,8 +109,8 @@ def test_fees_deposits_open_positions_and_rows_that_do_not_read(folders) -> None
     )
     found = review_trades("more.csv", start=1000)
     assert "Fees: 6.00 in all; they are in the results." in found.text
-    # 94 on 1,000, then 1,000 more, then -40 on 2,094.
-    expected = 100 * (1.094 * (1 - 40 / 2094) - 1)
+    # 94 on 1,000, then -40 on 1,094: the 1,000 came after that trade was opened.
+    expected = 100 * (1.094 * (1 - 40 / 1094) - 1)
     assert found.data["account_return_pct"] == pytest.approx(expected)
     assert "1 position is still open (CCC)" in found.text
     assert "what you already sold of it is not in these results" in found.text

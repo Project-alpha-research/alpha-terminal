@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -81,7 +82,7 @@ def test_a_factor_that_reads_tomorrow_is_flagged_and_not_refused(world) -> None:
     hunt.start("funds", families=["your own"])
     work.step()
     for said in (hunt.idea(2), hunt.pick(2), page_html(Store())):
-        assert "nan" not in said
+        assert not re.search(r"\bnan\b", said)  # the map names "financial conditions"
 
 
 def test_a_long_reason_leaves_the_answer_short_enough_to_quote(world) -> None:

@@ -32,7 +32,7 @@ def idea_of(row: Mapping[str, object]) -> Idea:
 
 
 def table_of(idea: Idea, scores: Scores) -> pd.DataFrame:
-    """What the idea says of each market on each day: a value, or True where a match begins."""
+    """What the idea says of each market and day: a value, or True on the day of a match."""
     if idea.maker == TOSS:
         return toss_table(idea, scores.panel.close)
     if idea.maker in WITH_CODE:

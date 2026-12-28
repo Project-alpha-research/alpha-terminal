@@ -32,7 +32,6 @@ MIN_MARKETS = 9
 LOW_COST, HIGH_COST = 0.10, 0.50  # percent a side: the two costs every idea is shown at
 AGAINST = ("day", "average")
 _DUST = 1e-15
-_FRAMES = ("open", "high", "low", "close", "volume")
 _EPOCH = pd.Timestamp("1970-01-01")
 
 
@@ -52,10 +51,11 @@ def part[Panel](panel: Panel, which: str, split_markets: bool, cut: pd.Timestamp
     wanted = 0 if which == "search" else 1
     columns = [c for c in panel.close.columns if not split_markets or half(c) == wanted]
     found = copy.copy(panel)
-    for name in _FRAMES:
-        frame = getattr(panel, name)[columns]
-        # `object`, because the panel of the bars library is frozen.
-        object.__setattr__(found, name, frame.loc[:cut] if which == "search" else frame)
+    for name, whole in vars(panel).items():
+        if isinstance(whole, pd.DataFrame):  # also the frames that only coins have
+            frame = whole[columns]
+            # `object`, because the panel of the bars library is frozen.
+            object.__setattr__(found, name, frame.loc[:cut] if which == "search" else frame)
     if hasattr(panel, "markets"):
         kept = tuple(market for market in panel.markets if market.symbol in set(columns))
         object.__setattr__(found, "markets", kept)

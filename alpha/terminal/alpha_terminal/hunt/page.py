@@ -18,13 +18,14 @@ from pathlib import Path
 import pandas as pd
 
 from alpha_terminal.files import write_whole
-from alpha_terminal.hunt import summary
-from alpha_terminal.hunt.makers import GROUNDS, MORE, NOT_YET, TOSS
+from alpha_terminal.hunt import outside, summary
+from alpha_terminal.hunt.grounds import SURVIVORS
+from alpha_terminal.hunt.makers import GROUNDS, MORE, NOT_YET, TOSS, Ground
 from alpha_terminal.hunt.paper import followed_keys
 from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
 from alpha_terminal.hunt.published import WRITTEN_FAMILY
-from alpha_terminal.hunt.reading import HIGH_COST, MIN_MARKETS
-from alpha_terminal.hunt.signals import FAMILIES
+from alpha_terminal.hunt.reading import MIN_MARKETS
+from alpha_terminal.hunt.signals import COIN_FAMILY, FAMILIES, NEEDS
 from alpha_terminal.hunt.store import SEARCHING, WAITING, Store, StoreError, hunt_folder
 from alpha_terminal.research.bars_store import BarsStoreError
 
@@ -61,9 +62,12 @@ HOW_READ = (
     "explain, so a high sum can stand beside a high number. An idea that you follow counts as "
     "known for the looks that come after it."
 )
+FLATTERS = (
+    "Little money traded: this effect has been gone since about 2005, so a high number shows how "
+    "much today's list flatters."
+)
 LIMITS = (
     "Small edges: most of them are too small to be seen in the years we have.",
-    f"Survivors: {summary.SURVIVORS[0].lower()}{summary.SURVIVORS[1:]}",
     f"Known years: {summary.KNOWN_YEARS[0].lower()}{summary.KNOWN_YEARS[1:]}",
     "Ended edges: an effect that paid until last year looks the same here as one that still pays.",
     "Paper days: they are the clean test, and they need years to say much.",
@@ -111,7 +115,7 @@ def page_html(store: Store) -> str:
         _part("All ideas", _ideas(listed)),
         _part("The machine checks itself", _lines(_checks(hunts, ideas)), "checks"),
         _part("The map of what was searched", _wide(the_map(ideas).to_html(escape=True)), "map"),
-        _part("What this cannot tell", _lines(LIMITS)),
+        _part("What this cannot tell", _lines([*_missing(hunts), *LIMITS])),
     ]
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Edge hunt</title>'
@@ -168,6 +172,15 @@ def _standing(hunts: Sequence[dict], ideas: pd.DataFrame) -> list[str]:
     return [*lines, f"More ideas would come from: {MORE}."]
 
 
+def _missing(hunts: Sequence[dict]) -> list[str]:
+    """What the lists of the grounds that were hunted do not hold."""
+    found = [GROUNDS[name] for name in dict.fromkeys(hunt["ground"] for hunt in hunts)]
+    lines = [ground.first for ground in found if ground.first]
+    if not found or not all(ground.coins for ground in found):
+        lines.append(f"Survivors: {SURVIVORS[0].lower()}{SURVIVORS[1:]}")
+    return [*lines, *(f"Coins: {ground.about()}" for ground in found if ground.coins)]
+
+
 def _can_find(hunts: Sequence[dict]) -> list[str]:
     return summary.newest_can_find(hunts) or ["No hunt has given out its second looks yet."]
 
@@ -175,21 +188,21 @@ def _can_find(hunts: Sequence[dict]) -> list[str]:
 # --- the table -------------------------------------------------------------------------------
 
 
-def _own(idea: Mapping, stage: str) -> object:
-    return idea[f"{stage}_{'high' if idea['cost'] == HIGH_COST else 'low'}_cost"]
-
-
 def _search(idea: Mapping) -> str:
     if idea["error"]:
         return f"Its code raised an error: {idea['error']}"
-    return "not searched yet" if idea["state"] == WAITING else summary.percent(_own(idea, "search"))
+    return (
+        "not searched yet"
+        if idea["state"] == WAITING
+        else summary.percent(summary.own_cost(idea, "search"))
+    )
 
 
 def _second(idea: Mapping) -> str:
     if pd.isna(idea["look_p"]):
         return "none yet"
     low, high = summary.percent(idea["look_from"]), summary.percent(idea["look_to"])
-    return f"{summary.percent(_own(idea, 'look'))} ({low} to {high})"
+    return f"{summary.percent(summary.own_cost(idea, 'look'))} ({low} to {high})"
 
 
 def _row(idea: Mapping, ideas: int) -> list[object]:
@@ -207,7 +220,8 @@ def _row(idea: Mapping, ideas: int) -> list[object]:
 
 
 def _sort_values(idea: Mapping) -> list[float]:
-    values = _own(idea, "search"), _own(idea, "look"), idea["corrected"]
+    own = (summary.own_cost(idea, stage) for stage in ("search", "look"))
+    values = *own, idea["corrected"]
     empty = (instead for _, instead in _SORT_BY.values())
     return [other if pd.isna(v) else float(v) for v, other in zip(values, empty, strict=True)]
 
@@ -251,10 +265,11 @@ def _checks(hunts: Sequence[dict], ideas: pd.DataFrame) -> list[str]:
         effects = json.loads(hunt["facts"] or "{}").get("effects")
         if effects:
             said = "; ".join(f"{name} {summary.percent(v)}" for name, v in effects.items())
+            # Coins had no market in 2005, and their list holds those that left.
+            flatters = "" if GROUNDS[hunt["ground"]].coins else f" {FLATTERS}"
             lines.append(
                 f"Known effects on the days of the second look ({hunt['ground']}, a year before "
-                f"costs, beside the group): {said}. Little money traded: this effect has been gone "
-                "since about 2005, so a high number shows how much today's list flatters."
+                f"costs, beside the group): {said}.{flatters}"
             )
             break
     return [*lines, *_long_check()]
@@ -272,7 +287,9 @@ def _long_check() -> list[str]:
 
 def the_map(ideas: pd.DataFrame) -> pd.DataFrame:
     """Kinds of idea down, grounds across: the tries and the last day read, or what is missing."""
-    rows, grounds = [*FAMILIES, PUBLISHED_FAMILY, WRITTEN_FAMILY, *NOT_YET], list(GROUNDS)
+    written = (PUBLISHED_FAMILY, WRITTEN_FAMILY)
+    rows = [*FAMILIES, COIN_FAMILY, *outside.FAMILIES, *written, *NOT_YET]
+    grounds = list(GROUNDS)
     done = ideas[(ideas["maker"] != TOSS) & ideas["search_days"].notna()]
     last = done["look_last"].fillna(done["search_last"]).astype(str)
     count = pd.crosstab(done["family"], done["ground"]).reindex(
@@ -282,16 +299,32 @@ def the_map(ideas: pd.DataFrame) -> pd.DataFrame:
         index=rows, columns=grounds
     )
     empty = {name: _no_data(name) for name in grounds}
-    cells = {
-        name: [
-            f"{_tries(count.loc[row, name])}, last day {newest.loc[row, name]}"
-            if count.loc[row, name]
-            else empty[name] or NOBODY
+    cells = {}
+    for name in grounds:
+        # Worked out once for a ground: for coins each of them reads a file.
+        more = {} if empty[name] else _what_is_there(GROUNDS[name])
+        cells[name] = [
+            _cell(int(count.loc[row, name]), newest.loc[row, name], empty[name], more.get(row, ""))
             for row in rows
         ]
-        for name in grounds
-    }
     return pd.DataFrame(cells, index=rows)
+
+
+def _what_is_there(ground: Ground) -> dict[str, str]:
+    """What the map adds for the kinds of idea that need more than the prices and the volume."""
+    days, there = ground.days(), ground.frames()
+    lost = [words for frame, words in NEEDS.items() if frame not in there]
+    trades = f"no data yet: {', '.join(lost)}" if lost else ""
+    more = {family: outside.cell(family, ground.coins, days) for family in outside.FAMILIES}
+    return {COIN_FAMILY: trades, **more}
+
+
+def _cell(tries: int, last: object, empty: str, more: str) -> str:
+    if tries:
+        said = f"{_tries(tries)}, last day {last}"
+        return f"{said}. {more}" if more else said
+    # Few years to search are no reason why nobody has looked; a missing file is one.
+    return empty or (f"{NOBODY}. {more}" if more.startswith("This") else more or NOBODY)
 
 
 def _tries(count: int) -> str:
@@ -300,7 +333,14 @@ def _tries(count: int) -> str:
 
 def _no_data(ground: str) -> str:
     """What is missing before this ground can be searched, or nothing."""
-    held = len(GROUNDS[ground].symbols())
+    place = GROUNDS[ground]
+    try:
+        held = len(place.symbols())
+    except BarsStoreError:
+        if not place.coins:
+            raise
+        return "no data yet: the files of the coins are not on this computer"
     if held >= MIN_MARKETS:
         return ""
-    return f"no data yet: the bars library holds {held} {ground}, and {MIN_MARKETS} are needed"
+    said = place.held(held)
+    return f"no data yet: {said[0].lower()}{said[1:]}, and {MIN_MARKETS} are needed"

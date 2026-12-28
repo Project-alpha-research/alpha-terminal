@@ -12,7 +12,7 @@ import pytest
 from alpha_terminal import hunt
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.run_store import load_result
-from alpha_terminal.follow import unfollow
+from alpha_terminal.follow import followed, unfollow
 from alpha_terminal.follow.book import journal
 from alpha_terminal.hunt import account, makers, work
 from alpha_terminal.hunt.page import page_html
@@ -23,6 +23,8 @@ from alpha_terminal.ideas.find import run_idea
 from alpha_terminal.ideas.shelf import load_shelf
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.research import panel_test as panel_module
+from alpha_terminal.research.crypto_wide import wide_panel
+from hunt_coins import many_coins, store_coins
 from hunt_world import Library, no_skill, panel_of, put_in_place
 
 
@@ -166,6 +168,54 @@ def test_the_daily_update_writes_no_try(monkeypatch: pytest.MonkeyPatch, folder:
     rows = len(read_rows())
     assert "1 new day written" in " ".join(library.add_days())
     assert len(read_rows()) == rows
+
+
+def test_a_pick_on_coins_speaks_of_coins(
+    monkeypatch: pytest.MonkeyPatch, folder: Path, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("ALPHA_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
+    store_coins(tmp_path / "data", many_coins(seed=1))
+    put_in_place(monkeypatch, folder, wide_panel())
+    hunt.start("coins", families=["coin trades"])
+    work.step()
+    about = makers.GROUNDS["coins"].about()
+    ranking, moment = (
+        f"impatient buying, 5 days{how}, 20 days"
+        for how in (", highest third", " enters its own top tenth of a year")
+    )
+    for name in (ranking, moment):
+        said = hunt.pick(number_of(name), name=name)
+        assert "The scan adds no days to the files of the coins" in said
+        assert about in said and "survivors only" not in said and len(said) < 3000
+        account = hunt.idea(number_of(name))
+        assert "As one small account" in account and about in account and len(account) < 3000
+    assert load_shelf().problems == []
+    pages = {page.name: page for page in load_shelf().ideas}
+    assert 'asset_class="crypto-wide"' in pages[ranking].run.data_note
+    assert "Today's markets only" not in pages[ranking].run.data_note
+    assert (pages[moment].run.data_held, pages[moment].can_test_today[:3]) == ("no", "no:")
+    assert pages[moment].run.markets[0].endswith("/USD")
+    assert "120 coins" in followed()
+
+
+def test_an_idea_on_small_stocks_says_what_flatters_it(
+    monkeypatch: pytest.MonkeyPatch, folder: Path
+) -> None:
+    put_in_place(monkeypatch, folder, no_skill(seed=9, days=1100, markets=40))
+    first = makers.GROUNDS["small"].first
+    code = "def factor(p):\n    return p.close / p.close.shift(5)\n"
+    added = hunt.add("a week", code, "small", 5, "Because.", "none")
+    assert added.startswith(first) and "a week, 5 days, small stocks." in added
+    hunt.start("small", families=["your own"])
+    work.step()
+    said = hunt.pick(1)
+    assert said.startswith(first) and "can be a week old" in said and "after 0.50% a side" in said
+    (page,) = load_shelf().ideas
+    assert 'for small stocks call panel_test with this code and asset_class="small"' in (
+        page.run.data_note
+    )
+    assert "40 small stocks" in followed()
 
 
 def test_a_new_store_takes_no_idea_for_the_followed_one_with_its_number(

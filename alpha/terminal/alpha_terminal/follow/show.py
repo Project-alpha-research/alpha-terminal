@@ -115,7 +115,9 @@ def _block(rows: Sequence[Mapping], plan: Mapping, noted: Sequence[Mapping]) -> 
     hold = f", each match held for {plan['hold']} bars" if plan["hold"] else ""
     where = f"{plan['symbol']} daily bars, {tested_as(plan)}"
     if plan.get("kind") == HUNT:
-        where = f"{tested_as(plan)}, {len(plan['markets'])} {plan['symbol']}"
+        from alpha_terminal.hunt.grounds import GROUNDS
+
+        where = f"{tested_as(plan)}, {len(plan['markets'])} {GROUNDS[plan['symbol']].words}"
         hold = f", each purchase held for {plan['hold']} days"
     lines = [
         f"{plan['name']}: {where}, "

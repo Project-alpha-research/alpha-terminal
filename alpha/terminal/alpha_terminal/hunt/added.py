@@ -116,12 +116,13 @@ def _add(store: Store, ground: Ground, idea: Idea, code: str) -> str:
     return summary.whole(
         [
             store.told,
-            f"Added as idea {number} of the edge hunt: {idea.name}, {ground.name}.",
+            f"Added as idea {number} of the edge hunt: {idea.name}, {ground.words}.",
             flag,
             MARKED if marked else "",
             f'It is not searched yet. When all your ideas are in, say: "Hunt for edges in '
-            f'{ground.name}." Each one counts as a try.',
-        ]
+            f'{ground.words}." Each one counts as a try.',
+        ],
+        grounds=[ground.name],
     )
 
 

@@ -46,15 +46,19 @@ def idea(number: int) -> str:
         row = find(store, number)
     except StoreError as error:
         return str(error)
-    if isinstance(row, str):
-        return row
-    return summary.whole([store.told, *_idea_lines(row), *_as_account(row)])
+    return row if isinstance(row, str) else _whole(row, store.told, *_as_account(row))
+
+
+def _whole(row: dict, first: str, *more: str) -> str:
+    """The text of one idea on its own ground, with `first` before it and `more` after it."""
+    return summary.whole([first, *_idea_lines(row), *more], grounds=[row["ground"]])
 
 
 def _idea_lines(row: dict) -> list[str]:
     kind = "a ranking" if row["kind"] == "rank" else "a moment"
+    words = GROUNDS[row["ground"]].words
     lines = [
-        f"Idea {row['number']} of the edge hunt: {row['name']}, {row['ground']}, {kind}.",
+        f"Idea {row['number']} of the edge hunt: {row['name']}, {words}, {kind}.",
         f"Why it may work: {cut(row['why'], REASON)}",
         cut(summary.nobody_takes(row), REASON),
         summary.standing(row, row["of"]),
@@ -114,12 +118,12 @@ def look(number: int) -> str:
             return row
         if pd.notna(row["look_p"]):
             had = "This idea had its second look already; the first number stays."
-            return summary.whole([had, *_idea_lines(row)])
+            return _whole(row, had)
         if row["state"] == WAITING or row["error"]:
             why = "Its code raised an error" if row["error"] else "There is no search number yet"
-            return summary.whole([f"{why}, so there is no second look.", *_idea_lines(row)])
+            return _whole(row, f"{why}, so there is no second look.")
         trouble = _look_now(store, row)
-        return summary.whole([trouble, *_idea_lines(find(store, number))])
+        return _whole(find(store, number), trouble)
     except (StoreError, BarsStoreError) as error:
         return str(error)
     except FAILURES as error:

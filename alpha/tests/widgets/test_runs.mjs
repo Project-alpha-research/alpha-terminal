@@ -176,6 +176,14 @@ test('10p: a row of a ranking of the markets is named', async () => {
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Rank markets');
 });
 
+test('10q: a forecast row is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: null, k_forecast: 1, m_spy: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  const [row] = draws.find((d) => d.kind === 'table').args[0];
+  assert.deepEqual([row.kind, row.market], ['Forecast', 'SPY']);
+});
+
 test('20: a panel row is named', async () => {
   const one = tableOf([{ time: '2000-01-02', run: 1, kind: 5, m_panel_stock: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
