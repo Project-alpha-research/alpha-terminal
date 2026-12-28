@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import socket
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 import httpx
 import pytest
 from alpha_terminal.terminal_api import DEFAULT_URL, TerminalApi, TerminalApiError, default_url
@@ -34,14 +39,70 @@ def test_unreachable_terminal_is_a_plain_error_without_status() -> None:
     assert "Start it with alpha-terminal, then run this command again." in str(error.value)
 
 
-def test_timeout_is_the_same_plain_error() -> None:
-    def slow(request: httpx.Request) -> httpx.Response:
-        raise httpx.ReadTimeout("slow", request=request)
+NOT_THERE = (
+    "ALPHA Terminal does not answer at http://127.0.0.1. "
+    "Start it with alpha-terminal, then run this command again."
+)
+BROKE_OFF = (
+    "ALPHA Terminal stopped answering during PUT /api/x. "
+    "Check whether the change was made before you run it again."
+)
+SLOW = "The terminal is running but did not answer /api/x in time. Try again in a minute."
 
-    api, _ = fake(slow)
+
+@pytest.mark.parametrize(
+    ("failure", "sentence", "slow"),
+    [
+        (httpx.ConnectError, NOT_THERE, False),
+        (httpx.ConnectTimeout, NOT_THERE, False),
+        (httpx.ReadError, BROKE_OFF, False),
+        (httpx.RemoteProtocolError, BROKE_OFF, False),
+        (httpx.ReadTimeout, SLOW, True),
+    ],
+)
+def test_each_failure_of_the_connection_has_its_own_sentence(
+    failure: type[httpx.TransportError], sentence: str, slow: bool
+) -> None:
+    def fail(request: httpx.Request) -> httpx.Response:
+        raise failure("raw words", request=request)
+
+    api, _ = fake(fail)
     with pytest.raises(TerminalApiError) as error:
         api.put("/api/x", {"a": 1})
-    assert error.value.status is None
+    assert (str(error.value), error.value.status, error.value.slow) == (sentence, None, slow)
+
+
+@contextmanager
+def server_that_sends(answer: bytes) -> Iterator[str]:
+    """A real local server: it reads one request, sends `answer` and closes the connection."""
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        listener.settimeout(10)
+
+        def serve() -> None:
+            connection, _ = listener.accept()
+            with connection:
+                connection.recv(65536)
+                connection.sendall(answer)
+
+        thread = threading.Thread(target=serve, daemon=True)
+        thread.start()
+        yield f"http://127.0.0.1:{listener.getsockname()[1]}"
+        thread.join(10)
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [b"", b'HTTP/1.1 200 OK\r\nContent-Length: 100\r\n\r\n{"candles": ['],
+    ids=["before the answer", "in the middle of the answer"],
+)
+def test_a_server_that_closes_the_connection_is_a_plain_error(sent: bytes) -> None:
+    with server_that_sends(sent) as url:
+        api = TerminalApi(url, timeout=10)
+        with pytest.raises(TerminalApiError) as error:
+            api.get("/api/x")
+        api.close()
+    assert str(error.value) == BROKE_OFF.replace("PUT", "GET")
+    assert (error.value.status, error.value.slow) == (None, False)
 
 
 def test_refusal_carries_status_and_detail() -> None:
@@ -52,6 +113,7 @@ def test_refusal_carries_status_and_detail() -> None:
     with pytest.raises(TerminalApiError) as error:
         api.post("/api/data/import", {"symbol": ""})
     assert error.value.status == 400
+    assert error.value.slow is False
     assert "dataset needs a symbol name" in str(error.value)
     assert str(error.value).startswith("The terminal refused POST /api/data/import (400): ")
 

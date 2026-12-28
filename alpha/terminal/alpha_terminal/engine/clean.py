@@ -23,7 +23,6 @@ import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-import httpx
 import pandas as pd
 from lse_terminal.backtest.contract import BacktestError, parse_run_pin
 
@@ -60,7 +59,7 @@ def lookup(symbol: str) -> str | None:
     """The class of a market from the terminal, as Home reads it; None when it cannot be told."""
     try:
         return classify(TerminalApi(timeout=3.0), symbol)
-    except (TerminalApiError, httpx.HTTPError, OSError):
+    except (TerminalApiError, OSError):
         return None
 
 
