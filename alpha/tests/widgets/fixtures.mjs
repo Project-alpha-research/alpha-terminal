@@ -123,6 +123,13 @@ export const answers = {
   '/api/data/alpha_vol_state/rows': tableOf([
     { time: '2026-12-04', aapl: 4, msft: 2, btc_usd: 1 },
   ]),
+  // The unusual tables (the unusual widget): one row, each market on its own last bar.
+  '/api/data/alpha_unusual_pct/rows': tableOf([
+    { time: '2026-12-04', aapl: 88, msft: 40, btc_usd: null },
+  ]),
+  '/api/data/alpha_unusual_like/rows': tableOf([
+    { time: '2026-12-04', aapl: 0.81, msft: 0.93, btc_usd: null },
+  ]),
   // The things table (the things widget): one code per market, and the scan's data check.
   '/api/data/alpha_things/rows': tableOf([
     { time: '2026-12-04', aapl: 2, btc_usd: 0 },
