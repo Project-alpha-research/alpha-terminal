@@ -1,0 +1,42 @@
+id = "bonds-behind-stocks-at-month-end"
+name = "Stocks at the month end after bonds did better"
+tier = "checked"
+year_published = 2025
+market = "multi"
+idea = "Funds that hold 60% stocks and 40% bonds go back to that mix at the month's end. When stocks fell behind, they must buy stocks."
+mechanism_claimed = "Large funds rebalance on known dates, so their orders can be foreseen."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days"
+decay_evidence = "New paper; no later study known to us."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Harvey, Mazzoleni and Melone"
+year = 2025
+title = "The unintended consequences of rebalancing"
+venue = "SSRN 5122748"
+url = "https://doi.org/10.2139/ssrn.5122748"
+
+[run]
+family = "calendar"
+rule = "Start each month with 60% in this fund and 40% in IEF and let it drift. When, at the close of the fifth-last session, the stock part is under 60%, buy at the next open and sell at the close of the month's last session."
+differs = "Our version of the paper's calendar signal. The paper buys stocks against bonds and also sells when stocks ran ahead; ours only buys. It uses futures, ours the closes of two funds without their dividends, which makes bonds look a little worse early in the month."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "About four episodes a year. IEF starts in July 2002. Sessions come from a fixed calendar of the US exchanges, not from later bars. LSE holds a thin bar on about two closed days a year; the long files do not."
+markets = ["SPY"]
+horizon = 4
+code = '''
+from alpha_terminal.ideas.steps import closes_of
+from alpha_terminal.research.us_calendar import days_of, sessions_left
+
+def rule(df):
+    months = days_of(df).to_period("M")
+    parts = pd.DataFrame({"stocks": df["close"], "bonds": closes_of("IEF", df)})
+    start = parts.groupby(months).last().shift(1).reindex(months).set_axis(df.index)
+    grown = parts / start * [0.6, 0.4]
+    share = grown["stocks"] / grown.sum(axis=1, skipna=False)
+    return (share < 0.6) & (sessions_left(df) == 4)
+'''

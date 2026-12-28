@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.clean import dividend_note
+from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.setup_lab.candles import WARMUP, candles
 from alpha_terminal.setup_lab.facts import lookahead_facts
@@ -186,6 +186,8 @@ def candle_table(
         "stock_or_fund": bool(dividend_note(symbol, df)),
         "notes": [*data["notes"], *lookahead_facts(seen)],
     }
+    if sentence := contract_note(symbol, df):
+        data["notes"].append(sentence)
     key = look_key(df, [KIND, symbol, horizon, data["commission_pct"], seed])
     record(KIND, data, tested, {"horizons": [horizon]}, key)
     return Reading(_render(data), data)
