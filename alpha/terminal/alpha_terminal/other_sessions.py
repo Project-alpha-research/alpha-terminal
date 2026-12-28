@@ -49,6 +49,8 @@ def _question(prompt: str) -> str:
     """
     sentences = re.split(r"(?<=[.?!])\s", prompt)
     found = next((s for s in sentences if s.endswith("?")), sentences[0])
+    # How to answer is for the panel's assistant; here it only takes room the calls need.
+    found = re.sub(r", and (?:tell me its message|explain it in plain words)\.$", ".", found)
     # The line ends with the import, so a call named in the sentence would stand there twice.
     return re.sub(r": (?:use|print) .* from alpha_terminal[\w.]*$", ".", found)
 

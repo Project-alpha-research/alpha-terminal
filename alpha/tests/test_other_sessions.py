@@ -128,6 +128,17 @@ def test_a_question_is_the_first_sentence_of_a_prompt() -> None:
     assert any(line.endswith("the tool run_backtest") for line in lines)
 
 
+def test_a_question_does_not_say_how_to_answer_or_name_its_call_twice() -> None:
+    lines = other_sessions.calls()
+    assert (
+        "- Put my Home board back: use seed_home from alpha_terminal.home.seed with "
+        "TerminalApi(). from alpha_terminal.home.seed import seed_home" in lines
+    )
+    assert (
+        "- Do one step of the edge hunt now. from alpha_terminal.hunt.work import step"
+    ) in lines
+
+
 def test_no_two_calls_are_listed_under_the_same_question() -> None:
     questions = [
         re.split(r" (?:from alpha_terminal\S* import \w+|the tool \w+)$", line)[0]
