@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import inspect
+import json
 import os
 import pkgutil
 import re
@@ -15,9 +17,12 @@ from pathlib import Path
 import alpha_terminal
 import lse_terminal
 import pytest
-from alpha_terminal.alpha_panel import ToolsError, load_tools
+from alpha_terminal import context, follow, kept, notes, setup_lab, sizing
+from alpha_terminal.alpha_panel import ToolsError, load_tools, tool_lines, write_guards
 from alpha_terminal.cli import main
+from alpha_terminal.ideas import card, find, origin, saved, together
 from alpha_terminal.launcher import build_app
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 STATIC = Path(lse_terminal.__file__).parent / "ui" / "static"
@@ -25,9 +30,19 @@ RULES = Path(alpha_terminal.__file__).parent / "ai_rules.md"
 OWN_PAGE = {"Origin": "http://127.0.0.1", "Sec-Fetch-Site": "same-origin"}
 NOT_SET_UP = "System status is not set up here."
 RUN = "/api/alpha/system/run"
-ENTRY = """[[tool]]
-id = "{id}"
-group = "{group}"
+# Finished calls that need no entry of their own, each with the reason.
+NO_ENTRY = {
+    "kept_on": "puts kept values on bars inside a rule; kept_since is what the owner asks for",
+    "known_names": "the names known_on takes; the entry Outside data lists them",
+    "load_ideas": "the saved ideas as data; ideas_together and tomorrow read them",
+    "saved_idea": "one saved idea as data; follow reads it",
+    "update_follows": "the daily scan calls it",
+    "write_page_again": "the idea card calls it after a change",
+    "page_card": "the page of a saved idea calls it",
+    "reason_lines": "the page of a saved idea calls it",
+    "runs_of": "the runs of a card as data; idea_card prints them",
+}
+ENTRY = """group = "{group}"
 name = "Name"
 what = "One sentence."
 prompt = "{prompt}"
@@ -67,12 +82,25 @@ def wait_for(ready: Callable[[], object]) -> None:
         time.sleep(0.02)
 
 
-def test_the_tools_are_served_in_file_order(client: TestClient) -> None:
+def test_the_tools_are_served_by_group_then_place_then_id(
+    client: TestClient, tmp_path: Path
+) -> None:
     res = client.get("/api/alpha/tools")
     assert res.status_code == 200
-    text = (Path(alpha_terminal.__file__).parent / "tools.toml").read_text(encoding="utf-8")
-    assert [t["id"] for t in res.json()] == re.findall(r'^id = "(.+)"$', text, re.MULTILINE)
+    files = {path.stem for path in (Path(alpha_terminal.__file__).parent / "tools").iterdir()}
+    assert sorted(t["id"] for t in res.json()) == sorted(files)
+    assert [t["id"] for t in res.json()] == [tool.id for tool in load_tools()]
     assert set(res.json()[0]) == {"id", "group", "name", "what", "prompt", "call"}
+    for name, group, place in [
+        ("d", "Learn", ""),
+        ("c", "Learn", ""),
+        ("b", "Learn", "place = 20"),
+        ("a", "Learn", "place = 30"),
+        ("z", "Test it", ""),
+    ]:
+        text = ENTRY.format(group=group, prompt="Go") + place
+        (tmp_path / f"{name}.toml").write_text(text, encoding="utf-8")
+    assert [tool.id for tool in load_tools(tmp_path)] == ["z", "b", "a", "c", "d"]
 
 
 def test_every_call_exists() -> None:
@@ -114,9 +142,92 @@ def test_every_function_the_rules_name_has_an_entry() -> None:
         )
         for name in names.split(",")
     }
-    assert {f.__name__ for f in named} == {"sweep", "setup_lab", "load_bars", "panel_test"}
+    assert named  # the pattern above still finds the calls in the rules
     calls = [t.call for t in load_tools() if not t.call.startswith("page:")]
     assert named <= {pkgutil.resolve_name(call) for call in calls}
+
+
+def finished_calls() -> set[tuple[str, str]]:
+    """The module and the name of each finished call; classes are left out."""
+    calls = {
+        (package.__name__, name)
+        for package in (setup_lab, context, kept, sizing, follow, notes, find)
+        for name in package.__all__
+        if not inspect.isclass(getattr(package, name))
+    }
+    for module in (find, card, origin, saved, together):
+        for name, function in inspect.getmembers(module, inspect.isfunction):
+            if function.__module__ == module.__name__ and not name.startswith("_"):
+                calls.add((module.__name__, name))
+    return calls
+
+
+def calls_without_an_entry() -> set[str]:
+    tools = load_tools()
+    entries = {t.call for t in tools}
+    return {
+        name
+        for module, name in finished_calls()
+        if f"{module}:{name}" not in entries
+        and not any(module in t.prompt and re.search(rf"\b{name}\b", t.prompt) for t in tools)
+    }
+
+
+def test_every_finished_call_has_an_entry_or_a_reason() -> None:
+    assert calls_without_an_entry() == set(NO_ENTRY)
+
+
+def test_a_new_call_without_an_entry_is_noticed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(setup_lab, "brand_new", lambda: None, raising=False)
+    monkeypatch.setattr(setup_lab, "__all__", [*setup_lab.__all__, "brand_new"])
+    assert calls_without_an_entry() - set(NO_ENTRY) == {"brand_new"}
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "alpha_terminal.setup_lab:scan_setup",
+        "alpha_terminal.ideas.find:find_ideas",
+        "alpha_terminal.ideas.find:run_idea",
+        "alpha_terminal.kept:kept_since",
+    ],
+)
+def test_the_prompt_of_a_call_the_rules_do_not_name_says_where_it_is(call: str) -> None:
+    module, _, name = call.partition(":")
+    prompts = [t.prompt for t in load_tools() if t.call == call]
+    assert any(name in prompt and f"from {module}" in prompt for prompt in prompts)
+
+
+def test_tool_lines_hold_every_function_and_no_page() -> None:
+    tools = load_tools()
+    shown = [t for t in tools if not t.call.startswith("page:") and t.group != "System"]
+    groups = list(dict.fromkeys(tool.group for tool in shown))
+    texts = [tool_lines(group) for group in groups]
+    lines = "\n".join(texts).splitlines()
+    in_order = [tool for group in groups for tool in shown if tool.group == group]
+    assert len(lines) == len(shown)
+    for tool, line in zip(in_order, lines, strict=True):
+        module, _, name = tool.call.partition(":")
+        assert line.startswith(f"{tool.group} | {tool.name} | {tool.what} | ")
+        assert line.endswith(f"from {module} import {name.partition('.')[0]}")
+    names = tool_lines()
+    assert names.splitlines()[:-1] == [
+        f"{group}: {'; '.join(tool.name for tool in shown if tool.group == group)}."
+        for group in groups
+    ]
+    for text in (names, *texts):
+        assert "Opens your Home board" not in text
+        assert "page:" not in text
+        assert "alpha_terminal.home.scan" not in text
+        # run_python answers in JSON, and their bridge cuts that answer at 20,000 characters.
+        answer = {"exit_code": 0, "stdout": text, "stderr": "", "note": ""}
+        assert len(json.dumps(answer)) < 20_000
+
+
+def test_a_group_is_found_in_any_case_and_an_unknown_one_shows_the_names() -> None:
+    assert tool_lines(" test IT ") == tool_lines("Test it")
+    said = tool_lines("Magic")
+    assert said == f"There is no group named Magic.\n{tool_lines()}"
 
 
 def test_every_command_has_an_entry(capsys: pytest.CaptureFixture[str]) -> None:
@@ -146,6 +257,12 @@ def test_saving_an_idea_and_listing_the_saved_ones_each_have_an_entry() -> None:
         assert f"{name} from alpha_terminal.ideas.saved" in tool.prompt
 
 
+def test_trading_a_setup_has_an_entry_that_names_the_call() -> None:
+    tool = next(t for t in load_tools() if t.call == "alpha_terminal.setup_lab:trade_setup")
+    assert tool.group == "Test it"
+    assert "trade_setup from alpha_terminal.setup_lab" in tool.prompt
+
+
 def test_the_library_prompt_names_the_command_that_writes_the_pages() -> None:
     tool = next(t for t in load_tools() if t.id == "seed-library")
     assert pkgutil.resolve_name(tool.call) is main
@@ -155,19 +272,25 @@ def test_the_library_prompt_names_the_command_that_writes_the_pages() -> None:
 @pytest.mark.parametrize(
     ("text", "said"),
     [
-        (ENTRY.format(id="a", group="Magic", prompt="Go"), "group"),
-        (ENTRY.format(id="a", group="Learn", prompt=""), "prompt"),
-        (ENTRY.format(id="a", group="Learn", prompt="x" * 200), "prompt"),
-        (ENTRY.format(id="a", group="Learn", prompt="Go") * 2, "twice"),
-        ("[[tool]\n", "cannot be read"),
+        (ENTRY.format(group="Magic", prompt="Go"), "group"),
+        (ENTRY.format(group="Learn", prompt=""), "prompt"),
+        (ENTRY.format(group="Learn", prompt="x" * 200), "prompt"),
+        ("group = [", "cannot be read"),
     ],
-    ids=["unknown-group", "no-prompt", "long-prompt", "same-entry-twice", "not-toml"],
+    ids=["unknown-group", "no-prompt", "long-prompt", "not-toml"],
 )
-def test_a_wrong_list_fails_with_a_sentence(tmp_path: Path, text: str, said: str) -> None:
-    path = tmp_path / "tools.toml"
-    path.write_text(text, encoding="utf-8")
-    with pytest.raises(ToolsError, match=said):
-        load_tools(path)
+def test_a_wrong_tool_fails_with_a_sentence_that_names_its_file(
+    tmp_path: Path, text: str, said: str
+) -> None:
+    (tmp_path / "broken.toml").write_text(text, encoding="utf-8")
+    with pytest.raises(ToolsError, match=said) as error:
+        load_tools(tmp_path)
+    assert "broken.toml" in str(error.value)
+
+
+def test_an_empty_folder_is_an_error(tmp_path: Path) -> None:
+    with pytest.raises(ToolsError, match="no tools"):
+        load_tools(tmp_path)
 
 
 def test_the_status_file_is_returned_as_it_is(
@@ -221,6 +344,39 @@ def test_scan_and_backup_each_start_once(client: TestClient, ops, tmp_path: Path
     wait_for(lambda: len(ops()) == 3)
 
 
+def test_the_status_says_how_a_started_job_ended(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, program = tmp_path / "status.json", tmp_path / "ops"
+    path.write_text('{"version": "a"}')
+    monkeypatch.setenv("ALPHA_SYSTEM_STATUS", str(path))
+    # The scan ends when `go` exists, with the exit code in it; the backup ends at once.
+    program.write_text(
+        f'#!/bin/sh\n[ "$1" = backup ] && exit 0\nn=0\n'
+        f'while [ ! -s "{tmp_path}/go" ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done\n'
+        f'exit "$(cat "{tmp_path}/go")"\n'
+    )
+    program.chmod(0o755)
+    monkeypatch.setenv("ALPHA_OPS", str(program))
+
+    def answer() -> dict:
+        return client.get("/api/alpha/system").json()
+
+    assert answer() == {"version": "a"}
+    for action in ("scan", "backup"):
+        assert client.post(RUN, json={"action": action}, headers=OWN_PAGE).status_code == 200
+    wait_for(lambda: answer()["started"]["backup"] != "running")
+    assert answer() == {"version": "a", "started": {"scan": "running", "backup": "done"}}
+    (tmp_path / "go").write_text("1")
+    wait_for(lambda: answer()["started"]["scan"] != "running")
+    assert answer()["started"] == {"scan": "failed", "backup": "done"}
+
+    # Without a status file the answer is the one sentence, whatever was started.
+    path.unlink()
+    res = client.get("/api/alpha/system")
+    assert (res.status_code, res.json()) == (404, {"detail": NOT_SET_UP})
+
+
 @pytest.mark.parametrize(
     "body",
     ['{"action": "scan; rm"}', '{"action": "stop"}', '{"action": ["scan"]}', "{}", "[]", "scan"],
@@ -252,8 +408,42 @@ def test_another_page_starts_nothing(client: TestClient, ops, headers: dict) -> 
 def test_the_hosted_page_starts_nothing(ops, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("LSE_TERMINAL_HOSTED", "1")
     hosted = TestClient(build_app(), base_url="http://127.0.0.1")
-    assert hosted.post(RUN, json={"action": "scan"}, headers=OWN_PAGE).status_code == 403
+    res = hosted.post(RUN, json={"action": "scan"}, headers=OWN_PAGE)
+    assert res.status_code == 403
+    assert res.json() == {"detail": "This is not available in the hosted terminal."}
     assert ops() == []
+
+
+def check_every_write_is_guarded(app: FastAPI) -> None:
+    wanted = {guard.dependency for guard in write_guards(app)}
+    assert len(wanted) == 2
+    seen = 0
+    for route in app.routes:
+        path = getattr(route, "path", "")
+        methods = getattr(route, "methods", None)
+        # A mount or a socket names no methods, so it may write too.
+        if not path.startswith("/api/alpha/") or (methods and methods <= {"GET", "HEAD"}):
+            continue
+        seen += 1
+        found = {needed.dependency for needed in getattr(route, "dependencies", [])}
+        assert wanted <= found, (
+            f"{path} can write and is not guarded: give the route "
+            "dependencies=write_guards(app) from alpha_terminal.alpha_panel."
+        )
+    assert seen, "no route of ours that writes was found"
+
+
+def test_every_route_of_ours_that_writes_has_both_guards() -> None:
+    check_every_write_is_guarded(build_app())
+
+
+@pytest.mark.parametrize("kept", [slice(0, 0), slice(0, 1), slice(1, 2)], ids=["none", "1", "2"])
+def test_a_write_route_that_misses_a_guard_is_found(kept: slice) -> None:
+    app = build_app()
+    guards = write_guards(app)[kept]
+    app.add_api_route("/api/alpha/made-up", lambda: {}, methods=["POST"], dependencies=guards)
+    with pytest.raises(AssertionError, match=r"/api/alpha/made-up .*write_guards"):
+        check_every_write_is_guarded(app)
 
 
 def test_without_the_program_the_buttons_say_so(

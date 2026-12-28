@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.context import known_names, known_on
+from alpha_terminal.context.sources import read_series
 from alpha_terminal.local_data import LocalDataError
 
 
@@ -166,3 +167,33 @@ def test_the_frame_and_the_sentences(folder: Path) -> None:
     with pytest.raises(LocalDataError, match="This computer has no file"):
         known_on(df, ["DFF"])
     assert len(known_names()) == 44
+
+
+def test_a_month_ends_where_the_next_one_starts(folder: Path) -> None:
+    months = bars("2024-01-01", "2024-12-01", "MS")
+    rows = [("2024-01-31", 1.0, "2024-02-20"), ("2024-02-29", 2.0, "2024-03-02")]
+    fred(folder, "PAYEMS", rows[:1])
+    before = by_day(known_on(months, ["PAYEMS"]), "PAYEMS")
+    fred(folder, "PAYEMS", rows)
+    after = by_day(known_on(months, ["PAYEMS"]), "PAYEMS")
+    assert (after["2024-02-01"], after["2024-03-01"]) == (1.0, 2.0)
+    assert after["2024-02-01"] == before["2024-02-01"]
+
+
+def test_one_bar_alone_is_read_as_a_day(folder: Path) -> None:
+    rows = [("2024-01-02", 14.0, "2024-01-03"), ("2024-01-03", 15.0, "2024-01-04")]
+    fred(folder, "VIXCLS", rows)
+    alone = known_on(bars("2024-01-03", "2024-01-03"), ["VIXCLS"])["VIXCLS"]
+    assert alone.tolist() == [14.0]  # it came during that day, after the bar's start
+
+
+def test_a_symbol_cannot_leave_the_data_folder(folder: Path, tmp_path: Path) -> None:
+    day = pd.Timestamp("2024-01-02")
+    row = {"trade_date": day, "known_from": day, "short_volume": 1.0, "total_volume": 2.0}
+    store(tmp_path / "X.parquet", pd.DataFrame([row]))
+    (folder / "finra" / "short_volume").mkdir(parents=True)
+    # Two steps up is still inside the data folder, where no such file is.
+    with pytest.raises(LocalDataError, match=r"^This computer has no file .*X\.parquet\.$"):
+        read_series("short_volume", "../../x")
+    with pytest.raises(LocalDataError, match=r"is outside the data folder .*, so it is not opened"):
+        read_series("short_volume", "../../../../../x")

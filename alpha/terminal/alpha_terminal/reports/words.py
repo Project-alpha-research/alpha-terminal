@@ -1,4 +1,4 @@
-"""The words of a report: labels, sentences and tables, all from one ledger row.
+"""The words of a report: sentences and tables, all from one ledger row.
 
 Why it is built this way: a page is a reading, never a verdict, so every sentence here states a
 measured fact and no sentence grades it. The plain facts about a poor result are exactly two
@@ -9,10 +9,12 @@ raising, because an old row, an error row or a row of another kind must still ma
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from collections.abc import Mapping
 
 from alpha_terminal.home.bars import NO_EDGE_LINE
+from alpha_terminal.reports.labels import PERCENT_OF_ONE, READING_LABELS
+from alpha_terminal.text import day
+from alpha_terminal.text import table as text_table
 
 # Whole words that grade a result. A test finds none of them in the text our code writes.
 FORBIDDEN_WORDS = (
@@ -26,19 +28,29 @@ FORBIDDEN_WORDS = (
     "pass",
     "fail",
 )
+# A kind needs an entry only when the rule of `kind_words` does not give its words.
 KIND_WORDS = {
     "run": "Backtest",
     "montecarlo": "Monte Carlo",
     "walkforward": "Walk-forward",
     "setup_lab": "Setup Lab",
     "setup_scan": "Setup scan",
+    "setup_compare": "Setup beside comparisons",
+    "setup_many": "Setup on many markets",
     "stress": "Harder look",
     "when_it_works": "When it works",
-    "published": "Published effect",
+    "look": "Closer look",
+    "setup_trade": "Setup trade",
+    "event_days": "Event days",
+    "take_apart": "Rule taken apart",
+    "eye_test": "Eye test",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"
-CONFIRMATION_LINE = "Confirmation: the forward test on new data. Not started."
+CONFIRMATION_LINE = (
+    "Confirmation: the forward test on new data. followed() from alpha_terminal.follow shows it "
+    "for the ideas you follow."
+)
 NOT_DEFINED = "not defined"
 SPLIT_NOT_COMPUTED = (
     "Split reading: not computed (it needs at least 2 bars with time between them)."
@@ -46,105 +58,19 @@ SPLIT_NOT_COMPUTED = (
 LOST_MONEY = "Lost money after costs."
 NO_EDGE_FACT = "Cannot be told apart from no edge."
 
-# One plain line per reading the ledger stores, in the order a page shows them.
-READING_LABELS: dict[str, str] = {
-    "netProfit": "Net profit",
-    "sharpeRatio": "Sharpe ratio, a year",
-    "totalTrades": "Number of trades",
-    "maxDrawdownPct": "Worst fall of the equity, percent",
-    "profitFactor": "Profit factor (gross profit divided by gross loss)",
-    "alphaOosSharpe": "Out-of-sample Sharpe, a year",
-    "alphaOosBars": "Bars in the out-of-sample part",
-    "alphaCostsOn": "Costs are on (1 yes, 0 no)",
-    "alphaCostPct": "Cost per side, percent of traded value",
-    "alphaCostFrom": "Where the cost came from",
-    "alphaCostTotal": "Total cost paid",
-    "alphaBarsPerYear": "Bars in a year, as measured",
-    "alphaSharpeBasis": "How the bars in a year were measured",
-    "alphaTrialCount": "Tests counted for the luck adjustment",
-    "alphaTrialCountNote": "What the count of tests leaves out",
-    "alphaEarlierLooks": "Earlier tests counted on this market",
-    "alphaDeflatedSharpe": "Chance the Sharpe beats the best no-skill try",
-    "alphaProbSharpePositive": "Chance the true Sharpe is above zero",
-    "alphaExpectedMaxSharpe": "Best Sharpe expected from no-skill tries, per bar",
-    "alphaSharpeLow": "Sharpe range, low end (95% block-bootstrap interval, a year)",
-    "alphaSharpeHigh": "Sharpe range, high end",
-    "alphaLookaheadChecked": "Cut points checked for reading the future",
-    "alphaLookaheadReruns": "Reruns of the script on cut data",
-    "alphaLookaheadFlags": "Cut points where the script may read the future",
-    "alphaLookaheadFirstBar": "First bar where the script may read the future",
-    "alphaLookaheadErrors": "Reruns that raised an error while checking",
-    "alphaFillsOutsideBar": "Fills outside their bar's low to high",
-    "alphaSameBarTrades": "Trades that entered and left on the same bar",
-    "alphaGrossLeverageMax": "Highest gross leverage reached",
-    "alphaLeverageFlag": "Leverage above the limit (1 yes, 0 no)",
-    "alphaFlatTrades": "Trades with no gain and no loss",
-    "alphaProfitFactorCapped": "Profit factor was capped (1 yes, 0 no)",
-    "alphaResampled": "What the paths resample",
-    "alphaMeanBlock": "Mean block length of the resampled paths, bars",
-    "alphaBarsPerPath": "Bars in each resampled path",
-    "alphaRuinDrawdownPct": "Fall counted as ruin, percent",
-    "alphaPermutations": "Shuffled histories tried",
-    "alphaPermutationP": "Permutation p-value (share of shuffled histories that did as well)",
-    "alphaPermutationSharpe": "Sharpe of the real history in the permutation test",
-    "alphaPermutationErrors": "Reruns that raised an error",
-    "alphaVariants": "Variants tried",
-    "alphaVariantsFailed": "Variants that raised an error",
-    "alphaRankedBy": "Variants ranked by",
-    "alphaBestParams": "Best variant's parameters",
-    "alphaProbOverfit": "Probability that the best variant is overfitted",
-    "alphaPboSplits": "Splits used for that probability",
-    "alphaSplitDate": "First day of the recent part",
-    "alphaEarlierBars": "Bars in the earlier part",
-    "alphaRecentBars": "Bars in the recent part",
-    "alphaEarlierReturnPerYearPct": "Return a year of the earlier part, percent",
-    "alphaRecentReturnPerYearPct": "Return a year of the recent part, percent",
-    "alphaEarlierSharpe": "Sharpe of the earlier part",
-    "alphaRecentSharpe": "Sharpe of the recent part",
-    "alphaEarlierTrades": "Trades in the earlier part",
-    "alphaRecentTrades": "Trades in the recent part",
-    "alphaEarlierMaxDrawdownPct": "Worst fall of the earlier part, percent",
-    "alphaRecentMaxDrawdownPct": "Worst fall of the recent part, percent",
-    "alphaReturnPerYearPct": "Return a year of the strategy, percent",
-    "alphaHoldReturnPerYearPct": "Return a year of holding the market, percent",
-    "alphaHoldSharpe": "Sharpe of holding the market",
-    "alphaHoldMaxDrawdownPct": "Worst fall of holding the market, percent",
-    "alphaRandomDraws": "Draws of the same trades on random dates",
-    "alphaRandomReturnPerYearPct": "Return a year on random dates, middle draw, percent",
-    "alphaRandomLowPct": "Return a year on random dates, 5th percentile",
-    "alphaRandomHighPct": "Return a year on random dates, 95th percentile",
-    "alphaRandomBeatPct": "Random-date draws the strategy beat, percent",
-    "alphaBarsFrom": "First bar tested",
-    "alphaBarsTo": "Last bar tested",
-    "alphaBarCount": "Bars tested",
-    "alphaBarsDroppedWeekend": "Weekend stub bars dropped",
-    "alphaBarsDroppedForming": "Unfinished bars dropped",
-    "alphaBarsDroppedMisplaced": "Bars dropped for not being stamped at 00:00 UTC",
-    "alphaBarsDroppedDuplicate": "Repeated days dropped",
-    "alphaBarsDroppedBadClose": "Bars dropped for a missing or zero close",
-    "alphaDataJumps": "One-day moves over 50% in the bars",
-    "alphaDataGaps": "Holes over 7 days in the bars",
-    "alphaDataSource": "Where the bars came from",
-    "alphaDataHash": "Fingerprint of the bars",
-    "alphaScriptHash": "Fingerprint of the script",
-    "alphaEngine": "Engine",
-    "alphaEngineVersion": "Engine version",
-    "alphaRunId": "Run number in the ledger",
-    "alphaDetail": "Details of the run",
-    "alphaNotes": "Notes",
-}
-_PERCENT_OF_ONE = ("alphaDeflatedSharpe", "alphaProbSharpePositive", "alphaProbOverfit")
+# Two digits would show these small numbers as nothing.
+_DIGITS = {"alphaExpectedMaxSharpe": 4, "alphaPermutationP": 3}
 
 
 def format_value(key: str, value: object) -> str:
     if isinstance(value, bool):
         return "yes" if value else "no"
     if isinstance(value, int | float):
-        if key in _PERCENT_OF_ONE:
+        if key in PERCENT_OF_ONE:
             return f"{value * 100:.0f}%"
         if key.endswith("Pct"):
             return f"{value:.2f}%"
-        return str(value) if isinstance(value, int) else f"{value:.2f}"
+        return str(value) if isinstance(value, int) else f"{value:.{_DIGITS.get(key, 2)}f}"
     return str(value)
 
 
@@ -163,23 +89,11 @@ def _shown(key: str, value: object) -> str:
     return NOT_DEFINED if value is None else format_value(key, value)
 
 
-def day(ts: int | None) -> str:
-    return "" if ts is None else datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d")
-
-
 def market_parts(row: Mapping) -> tuple[str, str]:
     """The symbol and the timeframe of a row, read from `market` and never from `timeframe`,
     which is empty for Monte Carlo and walk-forward rows."""
     symbol, _, frame = str(row.get("market") or "").partition("|")
     return symbol or "UNKNOWN", frame
-
-
-def text_table(rows: Sequence[Sequence[str]]) -> str:
-    """Columns separated by two spaces and padded to the widest cell, for a `mono` block."""
-    widths = [max(len(row[col]) for row in rows) for col in range(len(rows[0]))]
-    return "\n".join(
-        "  ".join(c.ljust(w) for c, w in zip(row, widths, strict=True)).rstrip() for row in rows
-    )
 
 
 def _readings(row: Mapping) -> Mapping:
@@ -209,13 +123,16 @@ def _range_sentence(readings: Mapping) -> str | None:
     return f"Sharpe range (95% block-bootstrap interval): {low:.2f} to {high:.2f} a year."
 
 
-def _deflated_sentence(readings: Mapping) -> str | None:
+def _deflated_sentence(row: Mapping) -> str | None:
+    readings = _readings(row)
     deflated, tries = readings.get("alphaDeflatedSharpe"), readings.get("alphaTrialCount")
     if deflated is None or tries is None:
         return None
+    walk = row.get("kind") == "walkforward"
+    judged = "the best variant's Sharpe over all bars" if walk else "this Sharpe"
     sentence = (
         f"Deflated Sharpe {format_value('alphaDeflatedSharpe', deflated)}: "
-        f"the chance this Sharpe beats the best of {tries} no-skill tries."
+        f"the chance {judged} beats the best of {tries} no-skill tries."
     )
     note = str(readings.get("alphaTrialCountNote") or "").rstrip(".")
     return f"{sentence} {note[:1].upper() + note[1:]}." if note else sentence
@@ -244,6 +161,11 @@ def _fills_sentence(readings: Mapping) -> str | None:
     )
 
 
+def kind_words(kind: object) -> str:
+    """A kind as the owner reads it: `rank_account` is "Rank account"."""
+    return KIND_WORDS.get(kind) or str(kind).replace("_", " ").capitalize()
+
+
 def error_line(row: Mapping) -> str | None:
     if "error" not in (row.get("labels") or []):
         return None
@@ -252,8 +174,7 @@ def error_line(row: Mapping) -> str | None:
 
 def run_line(row: Mapping, lead: str) -> str:
     market = " ".join(part for part in market_parts(row) if part)
-    kind = KIND_WORDS.get(row.get("kind"), str(row.get("kind")))
-    return f"{lead}: run {row['run_index']}, {kind}, {market}."
+    return f"{lead}: run {row['run_index']}, {kind_words(row.get('kind'))}, {market}."
 
 
 def headline_lines(row: Mapping, lead: str = "Last run") -> list[str]:
@@ -266,7 +187,7 @@ def headline_lines(row: Mapping, lead: str = "Last run") -> list[str]:
         f"Details: {detail}." if detail else None,
         _sharpe_sentence(row),
         _range_sentence(readings),
-        _deflated_sentence(readings),
+        _deflated_sentence(row),
         None if trades is None else f"Trades: {format_value('totalTrades', trades)}.",
         _lookahead_sentence(readings),
         _fills_sentence(readings),

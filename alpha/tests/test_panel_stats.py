@@ -44,6 +44,34 @@ def test_03_no_row_with_enough_markets_gives_none() -> None:
     assert panel_stats.rebalance_rows(pd.DataFrame(np.full((12, 25), np.nan)), 2) == []
 
 
+def costed(top: list[float], every: list[float]) -> pd.DataFrame:
+    table = pd.DataFrame({"top": top, "all": every})
+    return panel_stats.with_costs(
+        table.assign(ic=0.0, mid=0.0, bottom=0.0, turnover=0.0, n=20), 0.10
+    )
+
+
+def test_a_year_is_compounded_and_not_added_up() -> None:
+    found = panel_stats.summarise(costed([0.10, -0.10], [0.10, 0.10]), 2)
+    assert found["top_year"] == pytest.approx(-1.0)  # 1.1 * 0.9 = 0.99
+    assert found["all_year"] == pytest.approx(21.0)  # 1.1 * 1.1 = 1.21
+    assert found["spread_year"] == pytest.approx(-22.0)
+    longer = panel_stats.summarise(costed([0.10, -0.10] * 2, [0.0] * 4), 2)
+    assert longer["top_year"] == pytest.approx(-1.0)  # the same growth, over two years
+
+
+def test_a_year_that_loses_everything_is_minus_100_percent() -> None:
+    found = panel_stats.summarise(costed([-1.0, 0.5], [0.0, 0.0]), 2)
+    assert (found["top_year"], found["spread_year"]) == (-100.0, -100.0)
+
+
+def test_a_year_too_large_for_a_number_is_none_and_never_an_error() -> None:
+    found = panel_stats.summarise(costed([9.0], [9.0]), 365.25)
+    assert (found["top_year"], found["all_year"], found["spread_year"]) == (None, None, None)
+    empty = panel_stats.summarise(costed([], []), 365.25)
+    assert (empty["top_year"], empty["spread_year"]) == (0.0, 0.0)
+
+
 def test_22_thirds_turnover_and_costs(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(panel_stats, "MIN_MARKETS", 6)
     columns = list("ABCDEF")

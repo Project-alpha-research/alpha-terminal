@@ -9,6 +9,7 @@ import httpx
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.setup_lab import SetupLabError, SetupLabResult, load_bars, setup_lab, study
@@ -19,6 +20,7 @@ from alpha_terminal.setup_lab.controls import (
     separate_matches,
 )
 from alpha_terminal.terminal_api import TerminalApi
+from pandas.errors import DataError
 
 
 def test_drift_uses_next_open_and_bar_positions() -> None:  # 1
@@ -181,6 +183,9 @@ def test_7_two_matches_beside_random_dates() -> None:
     assert (row["n"], row["too_recent"], row["share_gain"]) == (2, 0, 0.5)
     for key, value in (("mean", 0.023), ("median", 0.023), ("random_mean", 0.023), ("diff", 0)):
         assert row[key] == pytest.approx(value, abs=1e-9)
+    # By hand: twelve bars hold one spaced pair, bars 0 and 11, so every random mean is 0.023. Two
+    # draws from (0.098, -0.052) have the mean 0.098, 0.023 or -0.052, one, two and one time in
+    # four, so the outer 2.5% on each side are the ends: 0.098 - 0.023 and -0.052 - 0.023.
     assert row["range"] == pytest.approx((-0.075, 0.075), abs=1e-9)
     assert (row["earlier"]["n"], row["recent"]["n"]) == (1, 1)
     assert row["earlier"]["mean"] == pytest.approx(0.098)
@@ -192,6 +197,29 @@ def test_7_two_matches_beside_random_dates() -> None:
     assert "mean +2.30%" in text
     assert "cannot be told apart from random dates" in text
     assert "lost money" not in text
+
+
+def test_7_one_match_has_no_width() -> None:
+    # Eleven of the twelve usable bars return -0.002 after costs and bar 0 returns 0.098.
+    row = one_day(b13(close_12=100.0), true_at(0)).data["horizons"][1]
+    assert row["random_mean"] == pytest.approx(0.0063, abs=0.002)
+    expected = 0.098 - row["random_mean"]
+    assert row["range"] == pytest.approx((expected, expected), abs=1e-9)
+
+
+def test_7_the_range_holds_zero_in_about_95_of_100_markets_without_an_edge() -> None:
+    holds, matches = 0, []
+    for seed in range(400):
+        rng = np.random.default_rng(seed)
+        close = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, 1500)))
+        usable = eligible_returns(np.r_[100.0, close[:-1]], close, 0, 5, 0.002)
+        # The rule is a coin that never looks at the prices, so no market has an edge.
+        kept = separate_matches(np.flatnonzero(rng.random(1500) < 0.035).tolist())
+        row = study.horizon_figures(np.arange(1500) * DAY, kept, usable, 5, str(seed))
+        holds += row["range"][0] <= 0 <= row["range"][1]
+        matches.append(row["n"])
+    assert np.mean(matches) == pytest.approx(40, abs=5)
+    assert 0.93 <= holds / 400 <= 0.975, holds
 
 
 def test_8_a_loss_is_said_plainly() -> None:
@@ -272,7 +300,7 @@ def test_15_a_ledger_that_fails_still_returns_the_result(monkeypatch: pytest.Mon
     def refuse(_row: dict) -> dict:
         raise LedgerError("x")
 
-    monkeypatch.setattr(study, "append_row", refuse)
+    monkeypatch.setattr(looks, "append_row", refuse)
     result = one_day(b13())
     assert result.data["notes"][0].startswith("Not recorded; not in the try count")
     assert result.data["run_id"] == 0
@@ -298,6 +326,20 @@ def test_16_a_rerun_that_raises_is_counted_and_said() -> None:
     result = one_day(b13(), needs_every_bar)
     assert result.data["lookahead"] == {"checked": 2, "flags": [], "errors": 2}
     assert "raised an error on 2 of 2 cut copies" in result.text
+
+
+@pytest.mark.parametrize(
+    "error", [TypeError, AttributeError, ZeroDivisionError, RuntimeError, DataError]
+)
+def test_16_any_error_on_a_short_copy_is_a_note(error: type[Exception]) -> None:
+    def needs_every_bar(df: pd.DataFrame) -> pd.Series:
+        if len(df) < 13:
+            raise error("too short")
+        return R2(df)
+
+    result = one_day(b13(), needs_every_bar)
+    assert "raised an error on 2 of 2 cut copies" in result.text
+    assert len(read_rows()) == 1
 
 
 def test_17_later_closes_do_not_move_earlier_matches() -> None:

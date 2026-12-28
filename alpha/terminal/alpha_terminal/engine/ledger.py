@@ -14,18 +14,15 @@ from __future__ import annotations
 
 import json
 import math
-import os
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import filelock
-
+from alpha_terminal.files import append_whole, locked
 from alpha_terminal.paths import state_dir
 
 SCHEMA = "AlphaRunV1"
-LOCK_TIMEOUT = 30  # seconds
 
 
 class LedgerError(RuntimeError):
@@ -36,27 +33,25 @@ def ledger_path() -> Path:
     return state_dir() / "ledger" / "runs.jsonl"
 
 
+def market_key(symbol: str, timeframe: str) -> str:
+    """The key the tries are counted by.
+
+    SPY_LONG is SPY with older bars, so a look at either is a look at one market.
+    """
+    return f"{symbol.upper().removesuffix('_LONG')}|{timeframe}"
+
+
 def _unusable(path: Path, error: OSError) -> LedgerError:
     return LedgerError(
         f"The run ledger {path} cannot be used: {error}. No run is recorded until it can."
     )
 
 
-def _lock(path: Path) -> filelock.FileLock:
-    return filelock.FileLock(str(path) + ".lock", timeout=LOCK_TIMEOUT)
-
-
-def _held(path: Path) -> LedgerError:
-    return LedgerError(
-        f"The run ledger {path} is held by another program for more than 30 seconds. "
-        "Close it, then run again."
-    )
-
-
 def _damaged(path: Path, line: int, reason: str) -> LedgerError:
     return LedgerError(
         f"The run ledger {path} is damaged at line {line}: {reason}. "
-        "Move the file aside to start a new ledger; no run is recorded until then."
+        "No run is recorded until it is repaired. Keep this file: a new one would number runs "
+        "from 1 again. The daily backups hold older copies."
     )
 
 
@@ -104,8 +99,7 @@ def _plain(value: Any) -> Any:
 def append_row(values: Mapping[str, Any]) -> dict:
     path = ledger_path()
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with _lock(path):
+        with locked(path, LedgerError):
             index = len(_history(path)) + 1
             row = {
                 **_plain(values),
@@ -114,13 +108,8 @@ def append_row(values: Mapping[str, Any]) -> dict:
                 "recorded_at": datetime.now(UTC).isoformat(),
             }
             line = json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n"
-            with path.open("ab") as fh:
-                fh.write(line.encode())
-                fh.flush()
-                os.fsync(fh.fileno())
+            append_whole(path, line.encode())
             return row
-    except filelock.Timeout:
-        raise _held(path) from None
     except OSError as error:
         raise _unusable(path, error) from None
 
@@ -130,9 +119,7 @@ def read_rows() -> list[dict]:
     try:
         if not path.parent.exists():
             return []
-        with _lock(path):
+        with locked(path, LedgerError):
             return _history(path)
-    except filelock.Timeout:
-        raise _held(path) from None
     except OSError as error:
         raise _unusable(path, error) from None

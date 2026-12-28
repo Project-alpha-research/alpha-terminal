@@ -48,6 +48,11 @@ PRICE_ONLY = [
     "time-series-momentum",
     "turn-of-the-month",
 ]
+CODE_AND_VERSION = [
+    pytest.param(r, version, id=r.id if version is None else f"{r.id}-{version}")
+    for r in WITH_CODE
+    for version in (r.run.versions or [None])
+]
 LAST_LINE = "'Not tested' means not run with run_idea. A test written by hand is not seen here."
 
 
@@ -60,6 +65,14 @@ def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def ids(text: str) -> list[str]:
     return re.findall(r"^([a-z0-9-]+) \| ", text, flags=re.MULTILINE)
+
+
+@pytest.fixture
+def only_first(monkeypatch: pytest.MonkeyPatch, first_ideas: frozenset[str]) -> list[Record]:
+    """The search sees the first ideas and no later one, so an exact list stays exact."""
+    records = [r for r in load_records("all") if r.id in first_ideas]
+    monkeypatch.setattr(find, "load_records", lambda tier="checked": records)
+    return records
 
 
 def noted(state: Path) -> dict:
@@ -108,11 +121,12 @@ def script_trades(record: Record, frame: pd.DataFrame, **params: object) -> list
     return namespace_of(record, df=frame, params=params, data={})["trades"]
 
 
-def answers(record: Record, data: object) -> np.ndarray | list[dict]:
+def answers(record: Record, data: object, version: object = None) -> np.ndarray | list[dict]:
     if record.run.run_with == "sweep":
         return script_trades(record, data)
     name = "rule" if record.run.run_with == "setup_lab" else "factor"
-    return np.asarray(namespace_of(record, pd=pd, np=np)[name](data))
+    more = {} if version is None else {"version": version}
+    return np.asarray(namespace_of(record, pd=pd, np=np)[name](data, **more))
 
 
 def with_later_bars(data: object, cut: int, how: str) -> object:
@@ -132,11 +146,13 @@ def with_later_bars(data: object, cut: int, how: str) -> object:
     return made[None] if isinstance(data, pd.DataFrame) else SimpleNamespace(**made)
 
 
-@pytest.mark.parametrize("record", WITH_CODE, ids=lambda r: r.id)
-def test_every_record_with_code_runs_and_never_reads_a_later_bar(record: Record) -> None:
+@pytest.mark.parametrize(("record", "version"), CODE_AND_VERSION)
+def test_every_record_with_code_runs_and_never_reads_a_later_bar(
+    record: Record, version: object
+) -> None:
     way = record.run.run_with
     data = panel() if way == "panel_test" else bars(3)
-    whole = answers(record, data)
+    whole = answers(record, data, version)
     if way == "sweep":
         assert whole
         assert all(0 <= t["entry_i"] < t["exit_i"] < BARS for t in whole)
@@ -151,7 +167,7 @@ def test_every_record_with_code_runs_and_never_reads_a_later_bar(record: Record)
         assert np.isfinite(whole[-1]).all()
     for cut in CUTS:
         for how in ("changed", "removed"):
-            again = answers(record, with_later_bars(data, cut, how))
+            again = answers(record, with_later_bars(data, cut, how), version)
             if way == "sweep":
                 # Cut bars end at cut - 1, where a script closes what is still open.
                 before = [t for t in whole if t["exit_i"] < cut - 1]
@@ -338,8 +354,9 @@ def test_an_unknown_id_and_a_record_without_code_are_sentences() -> None:
     assert run_idea("nope").startswith("No library record named nope.")
     assert run_idea("accruals") == (
         "This idea has no code yet. Its page says what to build. "
-        + find_record("accruals").can_test_today
+        "ALPHA's note on data (old pipeline, before LSE): " + find_record("accruals").can_test_today
     )
+    assert "Its page says what to build. ALPHA's note on data (old" in run_idea("carry")
 
 
 def test_two_runs_at_once_are_both_kept(state: Path, one_market) -> None:
@@ -381,7 +398,7 @@ def test_a_damaged_note_file_never_withholds_the_result(state: Path, one_market)
 # --- find_ideas ------------------------------------------------------------------------------
 
 
-def test_price_only_keeps_these_twelve() -> None:
+def test_price_only_keeps_these_twelve_of_the_first(only_first) -> None:
     text = find_ideas("price only", limit=50)
     assert sorted(ids(text)) == PRICE_ONLY
     assert len(text) < 3000
@@ -389,7 +406,7 @@ def test_price_only_keeps_these_twelve() -> None:
     assert "Ideas that matched and are not shown: 0." in text
 
 
-def test_price_only_that_holds_weeks() -> None:
+def test_price_only_that_holds_weeks(only_first) -> None:
     assert sorted(ids(find_ideas("Price only, holds weeks"))) == [
         "crypto-momentum",
         "max-daily-return",
@@ -407,13 +424,15 @@ def test_price_only_that_holds_weeks() -> None:
         ("lottery, big jump", ["max-daily-return"]),
         ("200-bar average", ["moving-average-trend"]),
         ("stocks, holds months, funding", []),
+        ("ranking", ["52-week-high", "max-daily-return", "short-term-reversal"]),
+        ("setups", ["high-volume-premium"]),
     ],
 )
-def test_the_words_of_the_text_narrow_the_list(text: str, found: list[str]) -> None:
+def test_the_words_of_the_text_narrow_the_list(only_first, text: str, found: list[str]) -> None:
     assert sorted(ids(find_ideas(text, limit=50))) == found
 
 
-def test_the_market_words_keep_multi_market_ideas() -> None:
+def test_the_market_words_keep_multi_market_ideas(only_first) -> None:
     crypto = ids(find_ideas("crypto", limit=50))
     stocks = ids(find_ideas("stocks", limit=50))
     assert "carry" in crypto
@@ -423,8 +442,8 @@ def test_the_market_words_keep_multi_market_ideas() -> None:
     assert "accruals" not in crypto
 
 
-def test_records_with_code_come_first_then_those_not_tested(one_market) -> None:
-    coded = sorted(r.id for r in WITH_CODE)
+def test_records_with_code_come_first_then_those_not_tested(one_market, only_first) -> None:
+    coded = sorted(r.id for r in only_first if r.run is not None)
     run_idea("high-volume-premium")
     listed = ids(find_ideas(limit=len(coded) + 2))
     assert listed[: len(coded)] == [
@@ -448,12 +467,12 @@ def test_a_line_says_what_the_idea_is_and_what_it_needs() -> None:
 def test_the_limit_and_the_length_leave_out_whole_ideas_and_count_them() -> None:
     text = find_ideas(limit=3)
     assert len(ids(text)) == 3
-    assert "Ideas that matched and are not shown: 25." in text
+    assert f"Ideas that matched and are not shown: {len(load_records()) - 3}." in text
     text = find_ideas(imported=True, limit=500)
     assert len(text) < 3000
     shown = len(ids(text))
     assert shown > 5
-    assert f"Ideas that matched and are not shown: {240 - shown}." in text
+    assert f"Ideas that matched and are not shown: {len(load_records('all')) - shown}." in text
     assert text.endswith(LAST_LINE)
 
 

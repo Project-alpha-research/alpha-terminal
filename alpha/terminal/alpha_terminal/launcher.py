@@ -21,6 +21,7 @@ from urllib.parse import quote
 
 import lse_terminal
 from fastapi import FastAPI
+from fastapi.routing import APIRoute
 from lse_terminal.engine import server
 from starlette.datastructures import QueryParams
 from starlette.responses import RedirectResponse, Response
@@ -126,6 +127,17 @@ def _ui_app(app: FastAPI):
     )
 
 
+def _eye_routes(app: FastAPI) -> list[APIRoute]:
+    # Imported here for the reason in `engine_state`: Setup Lab loads our engine, and an engine that
+    # cannot be imported costs this one page and never the start.
+    try:
+        from alpha_terminal.setup_lab.eye_page import front_routes as eye_routes
+    except ImportError as error:
+        log.warning("The page of the eye test is off, because its code did not load: %s", error)
+        return []
+    return eye_routes(app)
+
+
 def build_app() -> FastAPI:
     app = server.create_app()
     app.state.alpha_engine = state = engine_state(app)
@@ -135,6 +147,7 @@ def build_app() -> FastAPI:
         *front_routes(app),
         *assistant_claude.front_routes(app),
         *alpha_panel.front_routes(app),
+        *_eye_routes(app),
     ]
     root = Route("/", endpoint=_Root(_ui_app(app), home_view), methods=["GET"])
 

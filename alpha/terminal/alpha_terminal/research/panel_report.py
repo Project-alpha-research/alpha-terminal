@@ -7,28 +7,75 @@ return and nothing decides anything.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import pandas as pd
 
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT as COMMISSION_PCT
 from alpha_terminal.engine.split import MIN_BARS
 from alpha_terminal.home.bars import DAY_DEFINITION
+from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research import panel_stats
 
 _NO_FILLS = "A panel reading: no order fills were simulated."
+_SURVIVORS = "{} lists hold survivors only: delisted names are absent."
+_NO_DIVIDENDS = "Prices leave dividends out."
+WIDE = "crypto-wide"  # the coins with those that left
+# What the owner must know about the markets of one class. A class that is not here has no sentence.
+# A name in braces is a fact of the call.
+_CLASS_SENTENCES = {
+    "stock": (_SURVIVORS.format("Stock"), _NO_DIVIDENDS),
+    "etf": (_SURVIVORS.format("Fund"), _NO_DIVIDENDS),
+    "crypto": (_SURVIVORS.format("Coin"),),
+    "forex": (
+        "Interest between the two currencies is left out. The pairs are made of about 20 "
+        "currencies, so many of them rise and fall together.",
+    ),
+    "futures": (
+        "How LSE joins one contract to the next is not known; a jump at a change of contract can "
+        "be in these returns.",
+    ),
+    WIDE: (
+        "{markets} coins, {left} of them left Binance.",
+        "Only pairs that began on Binance by August 2020; coins born later are missing.",
+        "Every coin pays the same commission here; small coins cost more in life.",
+        "A day without a bar stays empty.",
+    ),
+}
 _FIXED_NOTES = (
-    "Stock lists hold survivors only: delisted names are absent.",
-    "The markets are today's list, not the list that existed on each past day.",
-    "The history is the plan's 120-month window.",
     "Rank correlation and the three thirds are before costs. The two figures a year are after a "
     f"commission of {COMMISSION_PCT:.2f}% a side on each name replaced; top third minus all "
-    "markets leaves the all-markets figure uncharged.",
+    "markets leaves the all-markets figure uncharged. Each return a year is compounded: the growth "
+    "of all periods multiplied together and brought to one year; top third minus all markets is "
+    "the difference of two such figures.",
     DAY_DEFINITION,
     _NO_FILLS,
+    "The luck number reads the top third after costs less all markets, not the top third's own "
+    "return: a rising market is no skill.",
 )
 
 
-def notes_of(whole: dict, skipped: int, looked: dict, look_notes: list[str]) -> list[str]:
-    notes = list(_FIXED_NOTES)
+def class_sentences(call: dict) -> tuple[str, ...]:
+    """The sentences on the markets of this class; the first line and the notes both carry them."""
+    return tuple(s.format_map(call) for s in _CLASS_SENTENCES.get(call["asset_class"], ()))
+
+
+def _fixed_notes(call: dict) -> list[str]:
+    history = f"The history is from {call['first']} to {call['last']}."
+    if call["asset_class"] == WIDE:  # its coins come from files and not from ALPHA's lists
+        return [*class_sentences(call), history, *_FIXED_NOTES]
+    since = f" since {call['first_list_day']}" if call["first_list_day"] else ""
+    hindsight = (
+        f"The markets are those on ALPHA's lists{since}, chosen with hindsight, "
+        "not the list that existed on each past day."
+    )
+    return [*class_sentences(call), hindsight, history, *_FIXED_NOTES]
+
+
+def notes_of(
+    call: dict, whole: dict, skipped: int, looked: dict, look_notes: list[str]
+) -> list[str]:
+    notes = _fixed_notes(call)
     periods = whole["periods"]
     if skipped:
         notes.append(
@@ -78,7 +125,9 @@ def readings_of(
         "Turnover": whole["turnover"],
         "TopReturnPerYearPct": whole["top_year"],
         "TopMinusAllPerYearPct": whole["spread_year"],
+        "AllPerYearPct": whole["all_year"],
         "Sharpe": whole["sharpe"],
+        "SpreadSharpe": whole["spread_sharpe_year"],
         "SplitDate": "" if split is None else f"{split:%Y-%m-%d}",
         "LookaheadChecked": looked["checked"],
         "LookaheadFlags": looked["flags"],
@@ -99,17 +148,22 @@ def readings_of(
     }
 
 
+def _a_year(value: float | None) -> str:
+    return NOT_DEFINED if value is None else f"{value:+.1f}% a year"
+
+
 def _side(readings: dict, side: str) -> str:
     key = f"alphaPanel{side}"
     return (
         f"rank correlation {readings[key + 'IcMean']:.3f}, "
-        f"top third {readings[key + 'TopReturnPerYearPct']:+.1f}% a year, "
-        f"top minus all {readings[key + 'TopMinusAllPerYearPct']:+.1f}% a year "
+        f"top third {_a_year(readings[key + 'TopReturnPerYearPct'])}, "
+        f"top minus all {_a_year(readings[key + 'TopMinusAllPerYearPct'])} "
         f"({readings[key + 'Periods']} periods)"
     )
 
 
-def text_of(call: dict, readings: dict, notes: list[str]) -> str:
+def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = ()) -> str:
+    """The whole text; `more` are the lines of a class that has readings of its own."""
     r = {key.removeprefix("alphaPanel"): value for key, value in readings.items()}
     first, last, split, h = call["first"], call["last"], r["SplitDate"], call["horizon"]
     skipped = f" {r['DaysSkipped']} days skipped." if r["DaysSkipped"] else ""
@@ -120,15 +174,17 @@ def text_of(call: dict, readings: dict, notes: list[str]) -> str:
         )
     else:
         parts = f"Earlier part only: {_side(readings, 'Earlier')}."
+    tries = "one try" if call["variants"] == 1 else f"{call['variants']} tries"
     counted = (
-        f"Counted as one try at {call['market']} (run {readings['alphaRunId']}; "
+        f"Counted as {tries} at {call['market']} (run {readings['alphaRunId']}; "
         f"{readings['alphaTrialCount']} tries so far)."
         if readings["alphaRunId"]
         else "Not recorded; not counted as a try."
     )
+    fixed = _fixed_notes(call)
     lines = [
         f"Panel test: {call['name']}. {call['markets']} {call['asset_class']} markets, "
-        f"{call['days']} UTC days ({first} to {last}). Stock lists hold survivors only.",
+        f"{call['days']} UTC days " + " ".join([f"({first} to {last}).", *class_sentences(call)]),
         f"Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
         f"{h} days later. Every {h}th day, so periods do not overlap. "
         f"Commission {COMMISSION_PCT:.2f}% a side.",
@@ -139,10 +195,12 @@ def text_of(call: dict, readings: dict, notes: list[str]) -> str:
         f"middle third {r['MidMeanPct']:+.2f}%, bottom third {r['BottomMeanPct']:+.2f}%, "
         f"all markets {r['AllMeanPct']:+.2f}%.",
         f"Top third replaces {r['Turnover']:.0%} of its names each period. After costs: "
-        f"top third {r['TopReturnPerYearPct']:+.1f}% a year; "
-        f"top third minus all markets {r['TopMinusAllPerYearPct']:+.1f}% a year.",
+        f"top third {_a_year(r['TopReturnPerYearPct'])}; "
+        f"top third minus all markets {_a_year(r['TopMinusAllPerYearPct'])}; "
+        f"the same markets held equally {_a_year(r['AllPerYearPct'])}, without costs.",
         parts,
-        *(note for note in notes if note not in _FIXED_NOTES),
+        *more,
+        *(note for note in notes if note not in fixed),
         f"{_NO_FILLS} {counted}",
     ]
     return "\n".join(lines)

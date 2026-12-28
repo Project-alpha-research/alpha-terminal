@@ -1,0 +1,6 @@
+group = "System"
+name = "Research rules"
+what = "Writes ALPHA's research rules into the assistant's instructions and keeps your own text."
+prompt = "Write ALPHA's research rules into USER.md again: use seed_rules from alpha_terminal.ai_rules with TerminalApi(), and tell me its message."
+call = "alpha_terminal.ai_rules:seed_rules"
+place = 1150

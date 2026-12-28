@@ -11,7 +11,6 @@ sentence and not an error, because the owner reads the answer in a chat.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
 
 import numpy as np
 
@@ -19,6 +18,7 @@ from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.setup_lab import SetupLabError, load_bars
 from alpha_terminal.sizing.fees import order_fee
 from alpha_terminal.terminal_api import TerminalApiError
+from alpha_terminal.text import Reading as PositionSize
 
 GAPS_PCT = (5, 10, 20)
 # 10,000 at 1% with entry 1.1 and stop 1.0 is 999.9999999999991 shares in floating point.
@@ -29,15 +29,6 @@ NOT_A_MAXIMUM = (
     "The stop sets the planned loss. It is not a maximum loss, because a price can open beyond "
     "a stop. It is also not a volatility target."
 )
-
-
-@dataclass(frozen=True)
-class PositionSize:
-    text: str
-    data: dict
-
-    def __str__(self) -> str:
-        return self.text
 
 
 def _number(value: object) -> float:

@@ -16,7 +16,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.engine import ledger, run_store
+from alpha_terminal import files
+from alpha_terminal.engine import run_store
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
@@ -249,13 +250,23 @@ def test_a_second_look_counts_its_settings_once(run: Run) -> None:
     assert read_rows()[-1]["readings"]["alphaTrialCount"] == 6
 
 
+@pytest.mark.parametrize("kind", [float, np.int64])
+def test_a_run_number_from_a_table_is_the_same_run(run: Run, kind: type) -> None:
+    number = run(CROSS)
+    plain, found = stress(number), stress(kind(number))
+    assert "Middle Sharpe" in found
+    assert found.rsplit("\n", 1)[0] == plain.rsplit("\n", 1)[0]
+    _, first, second = read_rows()
+    assert first["options"] == second["options"]
+
+
 def test_a_ledger_that_cannot_be_written_still_gives_the_text(
     run: Run, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     number = run(CROSS)
     ledger_path().chmod(0o444)
     text = stress(number)
-    assert "not recorded" in text
+    assert "Not recorded; not in the try count." in text
     assert "Middle Sharpe" in text
     ledger_path().chmod(0o644)
     assert len(read_rows()) == 1
@@ -269,6 +280,13 @@ def test_a_missing_or_damaged_copy_asks_for_a_new_run(run: Run, state: Path) -> 
     assert stress(number) == asked
     copy.unlink()
     assert stress(number) == asked
+
+
+def test_a_damaged_result_is_not_blamed_on_the_bars(run: Run, state: Path) -> None:
+    number = run(CROSS)
+    next((state / "results").iterdir()).unlink()
+    text = stress(number)
+    assert text.startswith("The stored result ") and "run the test again" in text
 
 
 def test_a_run_that_is_not_a_plain_backtest_names_the_one_to_use(run: Run, f10: Callable) -> None:
@@ -344,7 +362,7 @@ def test_the_text_is_short_and_grades_nothing(
     bars = run_store.load_data(read_rows()[0]["data"][0]["sha256"]).decode().split("\n")
     cells = [float(cell) for cell in bars[1].split(",")]
     number = run(script.replace("{ratio!r}", repr(cells[1] / cells[4])), **FREE)
-    monkeypatch.setattr(ledger, "LOCK_TIMEOUT", 0)
+    monkeypatch.setattr(files, "LOCK_TIMEOUT", 0)
     ledger_path().chmod(0o444)
     capsys.readouterr()  # what the script printed in the run itself
     text = stress(number)

@@ -58,7 +58,8 @@ class Event {
   stopPropagation() { this.stopped = true; }
 }
 
-function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }], viewOpen = () => true } = {}) {
+function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }],
+  contact = [200, { sec_contact: false }], viewOpen = () => true } = {}) {
   const page = { focused: null, watched: [], changed(node) { for (const w of this.watched) if (w.node === node) w.fn(); } };
   const make = (tag, id = '', className = '') => Object.assign(new Node(tag, page), { id, className });
   const body = make('body'), head = make('head'), bar = make('div', 'topline');
@@ -81,6 +82,7 @@ function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }]
     '/api/alpha/tools': [200, tools],
     '/api/alpha/system': status === null ? [404, { detail: 'System status is not set up here.' }] : [200, status],
     '/api/alpha/system/run': run,
+    '/api/alpha/owner-settings': contact,
   };
   const warnings = [];
   vm.runInNewContext(code, {
@@ -102,7 +104,7 @@ function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }]
   const buttons = (text) => body.all().filter((n) => n.tag === 'button' && n.textContent.includes(text));
   const shown = (node) => { for (let n = node; n; n = n.parent) if (n.hidden) return false; return true; };
   const welcome = (on) => msgs.replaceChildren(make('div', on ? 'air-welcome' : ''));
-  return { page, make, find, input, rail, chat, requests, views, sent, heard, warnings, buttons, shown, welcome,
+  return { page, make, find, answers, input, rail, chat, requests, views, sent, heard, warnings, buttons, shown, welcome,
     panel: () => find('alpha-panel') };
 }
 const settle = () => new Promise((done) => setTimeout(done, 5));
@@ -236,6 +238,33 @@ test('an old status, a failed job, a missing job and a full disk are marked', as
   assert.deepEqual(marked(edge), []);
 });
 
+test('each started job has one line, and only one that did not finish is marked', async () => {
+  const lines = async (started) => {
+    const it = await opened({ status: { ...STATUS, started } });
+    return [it.find('alpha-system').textContent, marked(it)];
+  };
+  const [bad, badMarks] = await lines({ scan: 'failed', backup: 'running' });
+  assert.deepEqual(badMarks, ['⚠ The scan you started did not finish. The reason is in scan.log.']);
+  assert.ok(bad.includes('The backup you started is running.'));
+  const [good, goodMarks] = await lines({ scan: 'done', backup: 'failed' });
+  assert.deepEqual(goodMarks, ['⚠ The backup you started did not finish. The reason is in backup.log.']);
+  assert.ok(good.includes('The scan you started is done.'));
+  assert.ok(!(await lines(undefined))[0].includes('you started'));
+});
+
+test('a scan or a backup older than 2 days, or not known, is marked', async () => {
+  const marks = async (more) => marked(await opened({ status: { ...STATUS, ...more } }));
+  // NOW is 2026-12-27 01:05 UTC.
+  assert.deepEqual(await marks({ last_backup: '2026-12-24T01:05:00Z' }), ['⚠ Last backup: 2026-12-24 01:05 UTC']);
+  assert.deepEqual(await marks({ last_backup: '2026-12-26T01:05:00Z' }), []);
+  assert.deepEqual(await marks({ last_backup: '2026-12-25T01:05:00Z' }), []);
+  // A day is as old as its end: the 25th is not yet 2 days old on the 27th, the 24th is.
+  assert.deepEqual(await marks({ last_scan_day: '2026-12-25' }), []);
+  assert.deepEqual(await marks({ last_scan_day: '2026-12-24' }), ['⚠ Last day scanned: 2026-12-24']);
+  assert.deepEqual(await marks({ last_scan_day: null, last_backup: undefined }),
+    ['⚠ Last day scanned: not known', '⚠ Last backup: not known']);
+});
+
 test('an empty status does not break the panel, and no status says so', async () => {
   const empty = await opened({ status: {} });
   assert.ok(marked(empty).join('\n').includes('does not say when it was written'));
@@ -258,6 +287,44 @@ test('the two buttons ask for their job and show the answer', async () => {
   await settle();
   assert.equal(busy.find('alpha-ran').textContent, 'A scan is already running.');
   assert.equal(busy.buttons('Scan now')[0].disabled, false);
+});
+
+const SETTINGS = '/api/alpha/owner-settings';
+const saves = (it) => it.requests.filter(([url, body]) => url === SETTINGS && body !== undefined);
+const contactField = (it) => it.find('alpha-contact').all().find((n) => n.tag === 'input');
+
+test('a saved contact is sent once, the field is emptied and the line says set', async () => {
+  const it = await opened();
+  const state = it.find('alpha-contact-state'), field = contactField(it);
+  assert.equal(state.textContent, 'SEC contact: not set');
+  assert.equal(field.placeholder, 'Firstname Lastname name@example.com');
+  it.buttons('Save')[0].click();
+  await settle();
+  assert.deepEqual(saves(it), [], 'an empty field sends nothing');
+  field.value = 'Test Person test@example.invalid';
+  it.answers[SETTINGS] = [200, { sec_contact: true }];
+  it.buttons('Save')[0].click();
+  await settle();
+  assert.deepEqual(saves(it), [[SETTINGS, '{"sec_contact":"Test Person test@example.invalid"}']]);
+  assert.equal(field.value, '');
+  assert.equal(state.textContent, 'SEC contact: set');
+  assert.ok(it.find('alpha-contact').textContent.includes('The SEC asks every program for a name and an ' +
+    'email address. It is stored on this Mac and sent to the SEC only.'));
+  it.answers[SETTINGS] = [200, { sec_contact: false }];
+  it.buttons('Remove')[0].click();
+  await settle();
+  assert.equal(saves(it).at(-1)[1], '{"sec_contact":""}');
+  assert.equal(state.textContent, 'SEC contact: not set');
+});
+
+test('a contact that is refused keeps the field and shows the sentence as text', async () => {
+  const it = await opened({ contact: [400, { detail: 'Type a name <b>without</b> accents.' }] });
+  const field = contactField(it);
+  field.value = 'Zo\u00eb';
+  it.buttons('Save')[0].click();
+  await settle();
+  assert.equal(it.find('alpha-contact-state').textContent, 'Type a name <b>without</b> accents.');
+  assert.equal(field.value, 'Zo\u00eb');
 });
 
 test('a list that cannot be read says so and leaves the system part', async () => {
@@ -284,6 +351,13 @@ test('the start buttons stand above the message box while the chat is empty', ()
   });
   assert.equal(new Set(texts).size, 5);
   assert.ok(texts.every((t) => t.length > 0 && t.length < 200 && !t.startsWith('/')));
+  // What matches today asks for the rule first; My ideas reads the saved ones before the ledger.
+  const inOrder = (text, words) => {
+    const at = words.map((word) => text.indexOf(word));
+    assert.ok(at.every((place, i) => place >= 0 && (i === 0 || place > at[i - 1])), text);
+  };
+  inOrder(texts[2], ['Ask me for the rule', 'scan_setup from alpha_terminal.setup_lab']);
+  inOrder(texts[3], ['saved_ideas from alpha_terminal.ideas.saved', 'read_rows from alpha_terminal.engine.ledger']);
   assert.deepEqual(it.sent, []);
   it.welcome(false);
   assert.equal(row.hidden, true);

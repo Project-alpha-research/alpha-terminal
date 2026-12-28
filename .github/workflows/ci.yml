@@ -23,7 +23,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # GitHub has few free Macs, so a pull request is checked on Linux and the merge queue on both:
+        # nothing reaches main without passing on a Mac (owner's yes, 2026-12-27).
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -39,6 +41,9 @@ jobs:
       - name: Install our environment (locked)
         run: uv sync --project alpha --locked
       - name: The one check
+        env:
+          # One test worker for each core of GitHub's runner: 4 on Linux, 3 on a Mac.
+          ALPHA_GATE_WORKERS: ${{ matrix.os == 'macos-latest' && '3' || '4' }}
         run: uv run --project alpha python alpha/scripts/gate.py check
 
   theirs:

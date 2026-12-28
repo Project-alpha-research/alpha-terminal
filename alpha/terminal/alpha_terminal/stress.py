@@ -29,19 +29,19 @@ import pandas as pd
 from lse_terminal.backtest.contract import BacktestError, Trade
 
 from alpha_terminal.engine import ENGINE_VERSION
-from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
-from alpha_terminal.engine.run_store import RunStoreError, data_path, load_data, load_script
+from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.looks import write_look
+from alpha_terminal.engine.recorded import Recorded, RecordedError, load_run
 from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import call, current
 from alpha_terminal.engine.trials import look_key
-from alpha_terminal.reports.words import KIND_WORDS, NOT_DEFINED, day, market_parts, text_table
+from alpha_terminal.reports.words import NOT_DEFINED, day, kind_words, market_parts, text_table
+from alpha_terminal.text import cut
 
 COPIES = 50
 MAX_SETTINGS = 6  # two reruns each, so at most 12
 _PRICES = ["open", "high", "low", "close"]
-# The list of the look-ahead check: their reader of trades raises these on a bar or price it cannot
-# read, and `sys.exit()` in a script raises SystemExit, which their runner does not catch.
-_FAILURES = (BacktestError, ValueError, TypeError, KeyError, OverflowError, SystemExit)
 _RECORDER_LINE = "from alpha_terminal.stress import _Recorder; params = _Recorder(params)"
 _SEEN: ContextVar[dict] = ContextVar("alpha_stress_settings")
 _LATE = "it did not fit in the time"
@@ -104,14 +104,9 @@ class _Move:
 class _Reruns:
     """The stored run, ready to be run again until the time is used up."""
 
-    def __init__(self, row: Mapping, deadline: float, clock: Callable[[], float]) -> None:
-        self.script = load_script(row.get("script_sha256") or "")
-        candles, *sides = row["data"]  # the engine stores the bars first, then the side datasets
-        bars = pd.read_csv(io.BytesIO(load_data(candles["sha256"])))
-        self.bars = bars.astype({name: "float64" for name in _PRICES})
-        for entry in sides:
-            load_data(entry["sha256"])
-        self.files = {entry["name"]: str(data_path(entry["sha256"])) for entry in sides}
+    def __init__(self, rec: Recorded, deadline: float, clock: Callable[[], float]) -> None:
+        row, self.script, self.files = rec.row, rec.script, rec.files
+        self.bars = rec.bars.astype({name: "float64" for name in _PRICES})
         # The stored bars are already cut to the run's dates.
         kept = {k: v for k, v in row["options"].items() if k not in ("from", "to")}
         # The rate the run paid, not the option it sent: the default may have changed since.
@@ -139,21 +134,16 @@ class _Reruns:
                 result = (engine or AlphaEngine()).run(
                     script or self.script, fed, *self.market, options, self.files
                 )
-        except _FAILURES as error:
+        except FAILURES as error:
             named = "" if isinstance(error, BacktestError) else f"{type(error).__name__}: "
             late = self.clock() >= self.deadline
-            return _Reading(problem=_LATE if late else _cut(f"{named}{error}", 80).rstrip("."))
+            return _Reading(problem=_LATE if late else cut(f"{named}{error}", 80).rstrip("."))
         per_bar = current().per_bar_sharpe
         return _Reading(
             sharpe=None if per_bar is None else result.stats["sharpeRatio"],
             per_bar=per_bar,
             per_year_pct=result.stats["extended"]["annualizedReturn"],
         )
-
-
-def _cut(text: object, size: int) -> str:
-    line = " ".join(str(text).split())
-    return line if len(line) <= size else line[: size - 3] + "..."
 
 
 def _is_plain(row: Mapping) -> bool:
@@ -166,10 +156,9 @@ def _plain_run(run: int) -> dict | str:
     row = next((r for r in rows if r["run_index"] == run), {})
     if _is_plain(row):
         return row
-    kind = KIND_WORDS.get(row.get("kind"), str(row.get("kind")))
-    what = f"Run {run} is not a plain backtest (its kind is {kind})"
+    what = f"Run {run} is not a plain backtest (its kind is {kind_words(row.get('kind'))})"
     if not row:
-        what = f"There is no run {_cut(run, 20)} in the ledger"
+        what = f"There is no run {cut(run, 20)} in the ledger"
     elif row.get("error"):
         what = f"Run {run} ended with an error"
     plain = [r for r in rows if _is_plain(r)]
@@ -228,7 +217,7 @@ def _nearby(reruns: _Reruns) -> tuple[list[_Move], list[str]]:
     params = reruns.options.get("params") or {}
     found = [
         _Move(
-            _cut(name, 20),
+            cut(name, 20),
             numeric[name],
             f"{moved:.6g}",
             reruns.once(params={**params, name: moved}),
@@ -240,7 +229,7 @@ def _nearby(reruns: _Reruns) -> tuple[list[_Move], list[str]]:
 
 
 def _names(items: Sequence[object]) -> str:
-    shown = ", ".join(_cut(item, 20) for item in items[:3])
+    shown = ", ".join(cut(item, 20) for item in items[:3])
     return shown if len(items) <= 3 else f"{shown} and {len(items) - 3} more"
 
 
@@ -334,18 +323,15 @@ def _record(row: Mapping, run: int, moves: Sequence[_Move]) -> str:
         "readings": {},
         "result_sha256": None,
     }
-    try:
-        index = append_row(values)["run_index"]
-    except LedgerError as error:
-        return f"NOT RECORDED: this look is not recorded in the try count. {_cut(error, 200)}"
-    return f"Recorded as run {index}; nearby settings counted as tries: {len(ran)}."
+    index, problem = write_look(values)
+    return problem or f"Recorded as run {index}; nearby settings counted as tries: {len(ran)}."
 
 
 def _head(row: Mapping, run: int) -> list[str]:
     costs, labels = row["costs"], row["labels"]
     after = "" if costs["on"] else ": not after costs"
     lines = [
-        f"A harder look at run {run}: {_cut(' '.join(market_parts(row)), 40)}, "
+        f"A harder look at run {run}: {cut(' '.join(market_parts(row)), 40)}, "
         f"{day(row['bars_from'])} to {day(row['bars_to'])}, {row['bar_count']} bars. "
         f"Commission {costs['pct']:g}% a side{after}."
     ]
@@ -368,10 +354,12 @@ def stress(
         row = _plain_run(run)
         if isinstance(row, str):
             return row
-        reruns = _Reruns(row, deadline, clock)
+        reruns = _Reruns(load_run(run := row["run_index"]), deadline, clock)  # `run` may be 1.0
     except LedgerError as error:
         return str(error)
-    except RunStoreError:
+    except (RecordedError, KeyError) as error:  # KeyError: an old row, no hashes
+        if "stored result" in str(error):
+            return str(error)  # `load_run` opens the result too; the bars are not to blame for it
         return f"The stored script or bars of run {run} are missing or damaged: run the test again."
     with call("stress") as state:
         base = reruns.once()

@@ -29,7 +29,8 @@ from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, checks, run_store
 from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.datastore import store_frame
-from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
+from alpha_terminal.engine.ledger import LedgerError, append_row, market_key, read_rows
+from alpha_terminal.engine.looks import not_recorded
 from alpha_terminal.engine.state import CallState, note
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.tested_runs import record_tested_run
@@ -52,7 +53,7 @@ ROW_OPTIONS = (
 )
 NO_RANGE_NOTE = (
     "The Sharpe range is not computed: fewer than three returns, or returns that do not vary. "
-    "It is shown as 0."
+    "It is shown as not defined."
 )
 ROW_RESULT_KEYS = ("sharpeRatio", "totalTrades", "maxDrawdownPct", "profitFactor")
 
@@ -74,10 +75,11 @@ def _row_readings(answer: BacktestResult | dict) -> dict:
 
 
 def _market(pin: dict | None, symbol: str, timeframe: str) -> str:
-    """The key the tries are counted by. SPY_LONG is SPY with older bars, so it is one market."""
+    """The market of the call: its pin wins over the arguments."""
     pin = pin or {}
-    name = (pin.get("symbol") or symbol or "UNKNOWN").upper().removesuffix("_LONG")
-    return f"{name}|{pin.get('timeframe') or timeframe or ''}"
+    return market_key(
+        pin.get("symbol") or symbol or "UNKNOWN", pin.get("timeframe") or timeframe or ""
+    )
 
 
 def _row_options(options: Mapping) -> dict:
@@ -173,8 +175,13 @@ def _row(
 
 
 def _sharpe_range(state: CallState) -> dict:
-    """The Sharpe range of the returns; 0 and 0, with a note saying why, when it has none."""
-    returns, candles = state.returns, state.fed_candles
+    """The range of the Sharpe the answer shows; None and None, with a note why, when none.
+
+    A walk-forward shows the Sharpe of its joined test returns, so its range is read from them and
+    not from the best variant, which was chosen with hindsight.
+    """
+    returns = state.returns if state.oos_returns is None else state.oos_returns
+    candles = state.fed_candles
     per_year = measured_bars_per_year(candles["ts"].to_numpy()) if candles is not None else None
     found: tuple[float, float] | None = None
     if not per_year or len(returns) < 3:
@@ -182,25 +189,25 @@ def _sharpe_range(state: CallState) -> dict:
     elif len(returns) > checks.SHARPE_INTERVAL_MAX_BARS:
         note(
             f"The Sharpe range is not computed above {checks.SHARPE_INTERVAL_MAX_BARS:,} returns "
-            "(its cost grows with the square of the length). It is shown as 0."
+            "(its cost grows with the square of the length). It is shown as not defined."
         )
     else:
         try:
             found = checks.sharpe_interval(returns, per_year)
         except DataError as error:
-            note(f"The Sharpe range is not computed ({error}); it is shown as 0.")
+            note(f"The Sharpe range is not computed ({error}); it is shown as not defined.")
         else:
             if found is None:
                 note(NO_RANGE_NOTE)
-    low, high = found or (0.0, 0.0)
+    low, high = found or (None, None)
     return {"alphaSharpeLow": low, "alphaSharpeHigh": high}
 
 
 def _add_data_flags(state: CallState, answer: BacktestResult | dict) -> None:
     """Name the price jumps and the holes of the bars the test used, when they are daily."""
-    # The cleaner fills `dropped` only for daily bars. It judged the whole series, so a from/to
-    # window of a few bars around a weekend still counts as daily.
-    if not state.dropped or state.fed_candles is None:
+    # The cleaner judged the whole series, so a from/to window of a few bars around a weekend still
+    # counts as daily.
+    if not state.daily or state.fed_candles is None:
         return
     trades = (state.stored_result or {}).get("trades", [])
     counts, sentences = data_flags(
@@ -301,11 +308,7 @@ def record(
             problem = failure
     if problem is not None:
         if answer is not None:
-            state.notes.insert(
-                0,
-                f"Not recorded; not in the try count. "
-                f"The run ledger could not be written: {problem}",
-            )
+            state.notes.insert(0, not_recorded(problem))
             shown = flat(answer)
             shown["alphaNotes"] = "; ".join(state.notes)
             shown["alphaRunId"] = 0

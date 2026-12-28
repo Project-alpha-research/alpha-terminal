@@ -174,6 +174,25 @@ def test_bars_per_year_and_month() -> None:
     assert (bars_per_month("crypto"), bars_per_month("etf")) == (30, 21)
 
 
+@pytest.mark.parametrize(
+    ("asset_class", "year", "month"),
+    [
+        ("stock", 252, 21),
+        ("etf", 252, 21),
+        ("crypto", 365, 30),
+        ("forex", 313, 26),
+        ("index", 252, 21),
+        ("futures", 313, 26),
+        ("commodity", 313, 26),
+        ("volatility", 252, 21),
+    ],
+)
+def test_a_market_with_a_sunday_bar_has_six_bars_a_week(
+    asset_class: str, year: int, month: int
+) -> None:
+    assert (bars_per_year(asset_class), bars_per_month(asset_class)) == (year, month)
+
+
 class Clock:
     def __init__(self) -> None:
         self.now = 0.0

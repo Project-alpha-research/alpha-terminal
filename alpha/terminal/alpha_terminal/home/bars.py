@@ -11,12 +11,15 @@ The steps, in order, and why:
 2. Keep the last row of a repeated day (`DUPLICATE`). The later row is the provider's correction.
 3. Sort ascending. Every later step, and every reading, assumes time runs forward.
 4. Drop the forming bar. Its close is not final, and reading it would use a value not yet known.
-5. Drop Saturday and Sunday bars for classes that do not trade at the weekend. They are stub
-   bars with no real trading; they are counted, not a finding.
+5. Drop Saturday and Sunday bars of stocks and ETFs only (`WEEKEND_DROPPED`). Theirs are stub
+   bars with no real trading; they are counted, not a finding. A Sunday bar of a currency, a
+   future or a commodity is real trading and stays.
 6. Drop a missing or non-positive close (`BAD_CLOSE`). Returns and logs cannot use it.
 7. Flag a hole longer than `GAP_DAYS` days (`GAP`). A reading across a hole is not a daily one.
-8. Flag a one-day move above `JUMP` for stocks and ETFs (`JUMP_FOUND`). Prices are split-adjusted
-   backward, so a jump that large is most likely a split the provider did not adjust.
+8. Flag a one-day move over 50% up or 30% down for stocks and ETFs (`JUMP_FOUND`). Prices are
+   split-adjusted backward, so a jump that large is most likely a split the provider did not adjust.
+   The fall has the lower limit: a 2-for-1 split is -50% plus the market's move of that day, so a
+   limit of 50% misses it on each rising day. 30% also finds most 3-for-2 splits.
 9. Flag fewer than `MIN_BARS` bars (`SHORT`). The market gets no readings.
 
 The panel keeps each market's own bars. Where a market has no bar on a union day the cell is NaN,
@@ -33,7 +36,7 @@ from datetime import UTC, datetime
 
 import pandas as pd
 
-from alpha_terminal.home.universe import WEEKDAY_CLASSES, Market
+from alpha_terminal.home.universe import WEEKEND_DROPPED, Market
 from alpha_terminal.terminal_api import TerminalApi
 
 # The plan allows 60 calls a minute for the owner's key, and the terminal itself (the chart, the
@@ -41,11 +44,13 @@ from alpha_terminal.terminal_api import TerminalApi
 CALLS_PER_MINUTE = 40
 # The most rows one request gives; the plan's 120 months of daily bars are fewer.
 ALL_BARS = 5000
-# Shorter than this, no reading is made. The crash flag needs more (504 bars, 730 for crypto) and
-# stays empty until it has them.
+# Shorter than this, no reading is made. The crash flag needs two years of bars
+# (`bars_per_year`) and stays empty until it has them.
 MIN_BARS = 300
 GAP_DAYS = 7
-JUMP = 0.5
+JUMP_UP = 0.5
+JUMP_DOWN = 0.3
+JUMP_WORDS = f"over {JUMP_UP:.0%} up or {JUMP_DOWN:.0%} down"
 DAY_DEFINITION = (
     "Bars are UTC days. "
     "A stock's close is its last trade before 00:00 UTC, extended hours included."
@@ -66,12 +71,15 @@ FINDING_SENTENCES: dict[int, str] = {
     GAP: "{symbol}: its bars have a hole longer than 7 days.",
     SHORT: "{symbol}: fewer than 300 completed bars, so it has no readings.",
     JUMP_FOUND: (
-        "{symbol}: a one-day move above 50 percent. Check for a split that is not adjusted."
+        f"{{symbol}}: a one-day move {JUMP_WORDS}. Check for a split that is not adjusted."
     ),
 }
 _FIELDS = ("open", "high", "low", "close")
 _COLUMNS = ["open", "high", "low", "close", "volume"]
 _WINDOW_SECONDS = 60.0
+# A market with a Sunday bar has six bars a week. A class not named here has five: 252 and 21.
+_BARS_PER_YEAR = {"crypto": 365, "forex": 313, "futures": 313, "commodity": 313}
+_BARS_PER_MONTH = {"crypto": 30, "forex": 26, "futures": 26, "commodity": 26}
 
 
 def footer_line(day: pd.Timestamp) -> str:
@@ -79,11 +87,19 @@ def footer_line(day: pd.Timestamp) -> str:
 
 
 def bars_per_year(asset_class: str) -> int:
-    return 365 if asset_class == "crypto" else 252
+    return _BARS_PER_YEAR.get(asset_class, 252)
 
 
 def bars_per_month(asset_class: str) -> int:
-    return 30 if asset_class == "crypto" else 21
+    return _BARS_PER_MONTH.get(asset_class, 21)
+
+
+def last_completed_day(now: datetime) -> pd.Timestamp:
+    """The UTC day before the day that holds `now`, as a naive midnight."""
+    if now.tzinfo is None:
+        raise ValueError("`now` needs a time zone; a UTC day cannot be told from a naive time.")
+    today = pd.Timestamp(now.astimezone(UTC).date())
+    return today - pd.Timedelta(days=1)
 
 
 class Pacer:
@@ -187,7 +203,7 @@ def clean_daily_bars(raw: pd.DataFrame, asset_class: str, now: datetime) -> Clea
     forming = frame.index + pd.Timedelta(days=1) > now_utc
     frame = frame[~forming]
     weekend = 0
-    if asset_class in WEEKDAY_CLASSES:
+    if asset_class in WEEKEND_DROPPED:
         stub = frame.index.day_of_week >= 5
         weekend = int(stub.sum())
         frame = frame[~stub]
@@ -227,7 +243,10 @@ def gaps_and_jumps(frame: pd.DataFrame) -> tuple[list[Fault], list[Fault]]:
     wide = steps > pd.Timedelta(days=GAP_DAYS)
     moves = frame["close"].pct_change()
     gaps = [Fault(end - step, step.days) for end, step in steps[wide].items()]
-    jumps = [Fault(day, float(move)) for day, move in moves[moves.abs() > JUMP].items()]
+    # Rounded, because 70 / 100 - 1 is a hair below -0.3 and exactly at the limit is not over it.
+    level = moves.round(9)
+    found = moves[(level > JUMP_UP) | (level < -JUMP_DOWN)]
+    jumps = [Fault(day, float(move)) for day, move in found.items()]
     return gaps, jumps
 
 

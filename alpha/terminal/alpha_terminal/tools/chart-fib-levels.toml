@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "ALPHA Fib Levels"
+what = "Draws the retracement levels between the last confirmed swing high and low; add it from Indicators."
+prompt = "What are the Fib levels of SPY on daily bars now? Use alpha_fib from alpha_terminal.chart_patterns."
+call = "alpha_terminal.chart_patterns:alpha_fib"
+place = 200

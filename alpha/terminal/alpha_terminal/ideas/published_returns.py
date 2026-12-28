@@ -15,7 +15,6 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-from dataclasses import dataclass
 from difflib import get_close_matches
 
 import numpy as np
@@ -25,7 +24,9 @@ from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 from alpha_terminal.engine.ledger import LedgerError, append_row
 from alpha_terminal.ideas.library import Record, load_records
 from alpha_terminal.local_data import LocalDataError, data_dir, read_table
-from alpha_terminal.reports.words import NOT_DEFINED, text_table
+from alpha_terminal.reports.words import NOT_DEFINED
+from alpha_terminal.text import Reading
+from alpha_terminal.text import table as text_table
 
 KIND = "published"
 FOLDER = "main/context/osap/portfolios"
@@ -51,15 +52,6 @@ SCALE = (
     "Across many effects McLean and Pontiff (2016, Journal of Finance 71(1)) found lower returns "
     "after publication, by an amount that differs a lot from effect to effect."
 )
-
-
-@dataclass(frozen=True)
-class PublishedReturns:
-    text: str
-    data: dict
-
-    def __str__(self) -> str:
-        return self.text
 
 
 # --- the file and the record -----------------------------------------------------------------
@@ -287,26 +279,26 @@ def _record(data: dict, rows: pd.DataFrame) -> str:
         return f"NOT RECORDED: this look is not in the run ledger. {str(error)[:300]}"
 
 
-def published(name: str, keep: float | None = None) -> PublishedReturns:
+def published(name: str, keep: float | None = None) -> Reading:
     """The returns of the published effect `name` before and after publication.
 
     `name` is a signal such as Mom12m, a plain name such as momentum, or words of the record.
     `keep` adds one share, such as 0.6, to the table of what is left.
     """
     if keep is not None and not 0 <= keep <= 1:
-        return PublishedReturns("keep is a share from 0 to 1, such as 0.6.", {})
+        return Reading("keep is a share from 0 to 1, such as 0.6.", {})
     try:
         release, table = _read_newest()
     except LocalDataError as error:
-        return PublishedReturns(str(error), {})
+        return Reading(str(error), {})
     record = _find(name)
     if isinstance(record, str):
-        return PublishedReturns(record, {})
+        return Reading(record, {})
     facts = record.imported
     own = table[table["signal"] == facts.source_id].dropna(subset=["long_short_return"])
     if own.empty:
         sentence = f"The file of release {release} holds no month of {facts.source_id}."
-        return PublishedReturns(sentence, {})
+        return Reading(sentence, {})
     day = pd.to_datetime(own["month"])
     rows = pd.DataFrame(
         {
@@ -325,4 +317,4 @@ def published(name: str, keep: float | None = None) -> PublishedReturns:
         ),
     }
     data["recorded"] = _record(data, rows)
-    return PublishedReturns(_render(data, record, keep), data)
+    return Reading(_render(data, record, keep), data)

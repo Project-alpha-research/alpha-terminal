@@ -113,6 +113,9 @@
 .alpha-tool .alpha-prompt { margin-top: 4px; color: var(--dim); font-size: 12px; }
 #alpha-system-part { margin-bottom: 8px; overflow-wrap: anywhere; }
 #alpha-system-part button { margin: 8px 8px 0 0; }
+#alpha-contact { margin-top: 12px; }
+#alpha-contact input { display: block; box-sizing: border-box; width: min(100%, 420px); margin-top: 6px; padding: 6px 8px; }
+#alpha-contact .alpha-dim { margin-top: 6px; color: var(--dim); font-size: 12px; }
 #alpha-panel .alpha-mark { color: var(--err); font-weight: 600; }
 #alpha-panel :focus-visible, #alpha-starts :focus-visible { outline: 2px solid var(--accent-bar); outline-offset: 1px; }
 #alpha-starts { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px; }
@@ -123,6 +126,9 @@
   const WORKING = ['running', 'waiting'];
   const OLD_MS = 20 * 60 * 1000;
   const LOW_DISK_GB = 5;
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  // Also true when the time is not known: the comparison with NaN is false.
+  const oldWork = (time) => !(Date.now() - time <= 2 * DAY_MS);
   const minute = (stamp) => (stamp ? `${String(stamp).slice(0, 16).replace('T', ' ')} UTC` : 'not known');
 
   // The status as [sentence, needs attention] pairs.
@@ -138,8 +144,14 @@
       const state = jobs[job] ?? 'missing';
       lines.push([`${JOBS[job] ?? job}: ${state}`, !WORKING.includes(state)]);
     }
-    lines.push([`Last day scanned: ${status.last_scan_day ?? 'not known'}`, false]);
-    lines.push([`Last backup: ${minute(status.last_backup)}`, false]);
+    lines.push([`Last day scanned: ${status.last_scan_day ?? 'not known'}`,
+      oldWork(Date.parse(status.last_scan_day) + DAY_MS)]); // a day is as old as its end
+    lines.push([`Last backup: ${minute(status.last_backup)}`, oldWork(Date.parse(status.last_backup))]);
+    for (const [action, state] of Object.entries(status.started ?? {})) {
+      const failed = state === 'failed';
+      lines.push([failed ? `The ${action} you started did not finish. The reason is in ${action}.log.`
+        : `The ${action} you started is ${state}.`, failed]);
+    }
     const disk = status.free_disk_gb;
     if (typeof disk !== 'number') lines.push(['Free disk space: not known', false]);
     else lines.push([`Free disk space: ${disk} GB`, disk < LOW_DISK_GB]);
@@ -154,6 +166,44 @@
     const answer = await response.json();
     if (!response.ok) throw new Error(answer.detail);
     return answer;
+  }
+
+  // The answers say only whether a contact is stored, so a saved one is never shown again.
+  function contactPart() {
+    const node = make('div', { id: 'alpha-contact' });
+    const state = make('div', { id: 'alpha-contact-state' });
+    state.setAttribute('role', 'status');
+    const field = make('input');
+    field.type = 'text';
+    field.autocomplete = 'off';
+    field.placeholder = 'Firstname Lastname name@example.com';
+    field.setAttribute('aria-label', 'Your contact for the SEC');
+    const run = async (options) => {
+      try {
+        const { sec_contact: set } = await ask('/api/alpha/owner-settings', options);
+        state.textContent = `SEC contact: ${set ? 'set' : 'not set'}`;
+        return true;
+      } catch (error) {
+        state.textContent = error.message;
+        return false;
+      }
+    };
+    const send = (text) => run({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sec_contact: text }),
+    });
+    const save = button({ text: 'Save' }, async () => {
+      // An empty text removes the contact, and only the other button may do that.
+      if (!field.value.trim()) state.textContent = 'Type your name and email address first.';
+      else if (await send(field.value)) field.value = '';
+    });
+    node.append(state, field, save, button({ text: 'Remove' }, () => send('')), make('div', {
+      className: 'alpha-dim',
+      text: 'The SEC asks every program for a name and an email address. It is stored on this Mac ' +
+        'and sent to the SEC only.',
+    }));
+    return { node, refresh: () => run() };
   }
 
   function systemPart() {
@@ -178,8 +228,10 @@
       });
       return start;
     };
-    node.append(state, starter('Scan now', 'scan'), starter('Back up now', 'backup'), ran);
+    const contact = contactPart();
+    node.append(state, starter('Scan now', 'scan'), starter('Back up now', 'backup'), ran, contact.node);
     const refresh = async () => {
+      contact.refresh();
       try {
         const lines = statusLines(await ask('/api/alpha/system'));
         state.replaceChildren(...lines.map(([text, attention]) => make('div', {
@@ -189,7 +241,7 @@
         state.textContent = error.message;
       }
     };
-    return { node, refresh, words: 'system status scan now back up now' };
+    return { node, refresh, words: 'system status scan now back up now sec contact' };
   }
 
   function toolButton(tool, choose) {
@@ -293,8 +345,8 @@
   const STARTS = [
     ['Find an idea', 'Help me find a swing idea to test. Offer three from alpha-library, with the source of each.'],
     ['Test a setup', 'I want to test a setup. Ask me for the market and the rule, then show with the Setup Lab what happened after it.'],
-    ['What matches today?', 'Which of my markets stand out at the last completed day? Read my tables alpha_things, alpha_trend, alpha_mom_rank and alpha_vol_state.'],
-    ['My ideas', 'Which ideas have I tested so far? Use read_rows from alpha_terminal.engine.ledger and give the last result of each.'],
+    ['What matches today?', 'Which markets match my setup now? Ask me for the rule, then use scan_setup from alpha_terminal.setup_lab and print its text.'],
+    ['My ideas', 'Which ideas do I have? First use saved_ideas from alpha_terminal.ideas.saved, then give the last result of each test with read_rows from alpha_terminal.engine.ledger.'],
     ['Carry on', 'Carry on with the last idea I tested: use read_rows from alpha_terminal.engine.ledger, say what we know, and offer the next step.'],
   ];
 

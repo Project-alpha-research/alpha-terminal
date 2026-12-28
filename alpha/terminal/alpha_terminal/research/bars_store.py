@@ -9,13 +9,18 @@ slow part, so it is made once a day and the answer is kept. Three rules hold:
 
 The refresh is light, because the owner's pages and the demo account use the same terminal while it
 runs. A market already held is asked for its newest bars only. When they agree with the file, the
-file is extended; when they do not (a split moved the old levels), the whole history is read again.
+file is extended; when they do not (a split moved the old levels, or the file lacks a day inside its
+span), the whole history is read again.
 Once in 30 days each market is read whole anyway, to find an old correction by the vendor. The
 vendor's history window rolls, so the file keeps the bars that have left it.
+
+A market never leaves the library. One that is no longer on the day's list is read once a week, so
+its file does not look as if the market had ended; one that did end keeps its file and says so.
 """
 
 from __future__ import annotations
 
+import contextlib
 import gzip
 import json
 import zlib
@@ -28,7 +33,8 @@ from urllib.parse import quote
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.datastore import _write_atomically, frame_bytes
+from alpha_terminal.engine.datastore import frame_bytes
+from alpha_terminal.files import write_whole
 from alpha_terminal.home.bars import (
     BAD_CLOSE,
     DUPLICATE,
@@ -40,14 +46,19 @@ from alpha_terminal.home.bars import (
 )
 from alpha_terminal.home.universe import Market
 from alpha_terminal.paths import state_dir
+from alpha_terminal.research.market_lists import list_on as list_on  # read from here by callers
+from alpha_terminal.research.market_lists import off_list_due, refreshed_on, write_list
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 FOLDER = "bars"
 INDEX_NAME = "index.json"
+INDEX_COPY = "index-copy.json"
 MIN_DAYS = 250
 NOTE_LIMIT = 10
 NEWEST_BARS = 40
 WHOLE_READ_DAYS = 30
+# A market whose newest bar is older than this many days has ended; a long holiday is shorter.
+ENDED_AFTER_DAYS = 10
 # Below Home's rate, and with a rest after a slow call: this part is long and nobody waits for it.
 CALLS_PER_MINUTE = 25
 SLOW_CALL_SECONDS = 5.0
@@ -67,6 +78,7 @@ class RefreshSummary:
     skipped: tuple[str, ...]
     failed: Mapping[str, str]
     extended: tuple[str, ...] = ()  # the written markets that needed their newest bars only
+    index_damaged: bool = False
 
     def reads(self) -> str:
         whole = len(self.written) - len(self.extended)
@@ -77,6 +89,8 @@ class RefreshSummary:
             f"Bars library: wrote {len(self.written)} markets, "
             f"{len(self.skipped)} already current, {len(self.failed)} failed."
         ]
+        if self.index_damaged:
+            lines.append("The bars index was damaged and was written again.")
         named = list(self.failed.items())[:NOTE_LIMIT]
         lines += [f"{symbol}: not stored ({reason})." for symbol, reason in named]
         if len(self.failed) > NOTE_LIMIT:
@@ -98,9 +112,9 @@ class ResearchPanel:
     short: tuple[str, ...]
 
 
-def index() -> list[dict]:
+def index(name: str = INDEX_NAME) -> list[dict]:
     """One row per market held, sorted by symbol."""
-    path = state_dir() / FOLDER / INDEX_NAME
+    path = state_dir() / FOLDER / name
     if not path.exists():
         return []
     damaged = BarsStoreError(
@@ -118,6 +132,21 @@ def index() -> list[dict]:
     return sorted(rows, key=lambda row: row["symbol"])
 
 
+def rows_or_copy() -> tuple[list[dict], bool]:
+    """The rows of the index, or those of its copy, and whether the index is damaged."""
+    for name in (INDEX_NAME, INDEX_COPY):
+        with contextlib.suppress(BarsStoreError):
+            return index(name), name == INDEX_COPY
+    return [], True
+
+
+def listed(rows: Sequence[dict] | None = None) -> list[dict]:
+    """The rows of `index` that were on the newest list; a row of before that field counts too."""
+    rows = index() if rows is None else rows
+    newest = max((row["listed"] for row in rows if "listed" in row), default=None)
+    return [row for row in rows if row.get("listed", newest) == newest]
+
+
 def refresh(
     api: TerminalApi,
     markets: Sequence[Market],
@@ -126,8 +155,16 @@ def refresh(
     today: date,
     known: Mapping[Market, CleanBars] | None = None,
 ) -> RefreshSummary:
-    """Store each market's bars up to the day before `today`; `known` saves a second call."""
-    rows = {row["symbol"]: row for row in index()}
+    """Store each market's bars up to the day before `today`; `known` saves a second call.
+
+    `markets` is the list of the day. The held markets that are not on it are read after it, each
+    on its own day.
+    """
+    found, damaged = rows_or_copy()
+    # The copy keeps the markets that left the list; without a day of reading each is read whole.
+    rows = {row["symbol"]: row | ({"refreshed_at": ""} if damaged else {}) for row in found}
+    write_list(today, markets)
+    off_list = off_list_due(rows, markets, today)
     pacer = pacer.at(CALLS_PER_MINUTE, rest_after=SLOW_CALL_SECONDS)
     # Midnight, so the answer does not depend on the hour the job runs.
     now = datetime.combine(today, time(0), UTC)
@@ -136,10 +173,10 @@ def refresh(
     failed: dict[str, str] = {}
     extended: list[str] = []
     try:
-        for market in markets:
+        for market in [*markets, *off_list]:
             symbol = market.symbol
             held = _held_bars(symbol)
-            refreshed = _refreshed_on(rows.get(symbol))
+            refreshed = refreshed_on(rows.get(symbol))
             if held is not None and refreshed == today:
                 skipped.append(symbol)
                 continue
@@ -164,34 +201,24 @@ def refresh(
                 extended.append(symbol)
             elif cleaned.frame.empty:
                 failed[symbol] = "LSE sent no daily bars"
+                if symbol in rows:
+                    rows[symbol]["ended"] = rows[symbol].get("last", "")
                 continue
             elif held is not None:
                 cleaned = _with_older(held, cleaned, market, now)
             _write_bars(symbol, cleaned.frame)
-            rows[symbol] = _index_row(market, cleaned, today)
+            rows[symbol] = _index_row(market, cleaned, today, rows.get(symbol))
             written.append(symbol)
     finally:
         _write_index(rows)
-    return RefreshSummary(tuple(written), tuple(skipped), failed, tuple(extended))
+    return RefreshSummary(tuple(written), tuple(skipped), failed, tuple(extended), damaged)
 
 
 def _held_bars(symbol: str) -> pd.DataFrame | None:
     """The bars on disk, or None when the file is missing or cannot be read."""
-    if not _file(symbol).exists():
-        return None
     try:
         return _read_bars(symbol)
     except BarsStoreError:
-        return None
-
-
-def _refreshed_on(row: Mapping | None) -> date | None:
-    """The day the index row was written, or None when the row is missing or cannot be used."""
-    if row is None or not isinstance(row.get("findings"), int):
-        return None
-    try:
-        return date.fromisoformat(row.get("refreshed_at"))
-    except (TypeError, ValueError):
         return None
 
 
@@ -215,6 +242,11 @@ def _extended(
     newest = clean_daily_bars(raw, market.asset_class, now)
     shared = held.index.intersection(newest.frame.index)
     if shared.empty or not _same(held.loc[shared], newest.frame.loc[shared]):
+        return None
+    # A file cleaned with an older rule lacks days all through it, not only among the newest bars.
+    days = newest.frame.index
+    inside = days[(days >= held.index[0]) & (days <= held.index[-1])]
+    if len(inside) > len(shared):
         return None
     joined = _joined(held, newest, market, now)
     return replace(joined, findings=joined.findings | faults & _REMOVED_FAULTS)
@@ -249,29 +281,31 @@ def _with_ts(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def _write_bars(symbol: str, frame: pd.DataFrame) -> None:
-    target = _file(symbol)
-    payload = gzip.compress(frame_bytes(_with_ts(frame)), mtime=0)
-    _write_atomically(target.parent, target, payload)
+    write_whole(_file(symbol), gzip.compress(frame_bytes(_with_ts(frame)), mtime=0))
 
 
-def _index_row(market: Market, cleaned: CleanBars, today: date) -> dict:
+def _index_row(market: Market, cleaned: CleanBars, today: date, before: Mapping | None) -> dict:
     days = cleaned.frame.index
+    last = f"{days[-1]:%Y-%m-%d}"
     return {
         "symbol": market.symbol,
         "asset_class": market.asset_class,
         "rows": len(days),
         "first": f"{days[0]:%Y-%m-%d}",
-        "last": f"{days[-1]:%Y-%m-%d}",
+        "last": last,
         "refreshed_at": today.isoformat(),
         "findings": cleaned.findings,
+        # A market without a row is new, and only the list of today brings one.
+        "listed": before["listed"] if before else today.isoformat(),
+        "ended": last if (today - days[-1].date()).days > ENDED_AFTER_DAYS else "",
     }
 
 
 def _write_index(rows: Mapping[str, dict]) -> None:
-    folder = state_dir() / FOLDER
     ordered = [rows[symbol] for symbol in sorted(rows)]
     payload = json.dumps({"markets": ordered}, indent=1).encode()
-    _write_atomically(folder, folder / INDEX_NAME, payload)
+    for name in (INDEX_NAME, INDEX_COPY):
+        write_whole(state_dir() / FOLDER / name, payload)
 
 
 def load_panel(

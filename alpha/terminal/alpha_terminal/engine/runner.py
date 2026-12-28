@@ -25,7 +25,6 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 
 import numpy as np
 import pandas as pd
@@ -45,7 +44,9 @@ from alpha_terminal.engine.runs_table import refresh_in_background
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.state import CallState, call, current, note
 from alpha_terminal.engine.stats import bars_readings, honest_stats, measured_bars_per_year
+from alpha_terminal.engine.stops import note_stops
 from alpha_terminal.engine.walkforward import sweep
+from alpha_terminal.text import minute
 
 
 @dataclass
@@ -58,13 +59,9 @@ class AlphaResult(BacktestResult):
         return {**super().to_json(), "alpha": self.alpha}
 
 
-def _utc_minute(ts: float) -> str:
-    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d %H:%M")
-
-
 def _readings(state: CallState) -> dict:
-    bars_from = _utc_minute(state.bars_from) if state.bars_from is not None else ""
-    bars_to = _utc_minute(state.bars_to) if state.bars_to is not None else ""
+    bars_from = minute(state.bars_from) if state.bars_from is not None else ""
+    bars_to = minute(state.bars_to) if state.bars_to is not None else ""
     readings = {
         "alphaEngine": ENGINE_NAME,
         "alphaEngineVersion": ENGINE_VERSION,
@@ -109,6 +106,7 @@ class AlphaEngine(PythonRunner):
 
     def _normalize(self, raw: list, df: pd.DataFrame) -> list[Trade]:
         trades = super()._normalize(raw, df)
+        note_stops(raw, trades, df)
         # `run` reads the count right after this call, in the same call state (never on `self`).
         current().fills_outside = check_fills(trades, df)
         return trades
@@ -178,11 +176,12 @@ class AlphaEngine(PythonRunner):
         )
         stats.update(account_readings(acct, state.fills_outside))
         readings = cost_readings(pct, source, acct.cost_total)
-        # Monte Carlo and walk-forward report the cost of their first run at their top level.
+        # Monte Carlo and walk-forward report the cost of their first run at their top level; the
+        # total of a walk-forward is then set from its best variant (`walkforward.sweep`).
         state.cost = state.cost or readings
         # A walk-forward's folds are already a train window then a test window.
         if state.kind != "walkforward" and not state.split:
-            state.split, sentences = split_reading(equity_curve, trades)
+            state.split, sentences = split_reading(equity_curve, trades, capital)
             for sentence in sentences:
                 note(sentence)
         seed_text = f"{script}\0{symbol}|{timeframe}\0{df['ts'].iloc[0]}-{df['ts'].iloc[-1]}"

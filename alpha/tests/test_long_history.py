@@ -74,6 +74,31 @@ def test_a_changed_file_is_not_used(store: Path) -> None:
         read_table("main/store/bars/AAA.parquet")
 
 
+def test_a_file_outside_the_data_folder_is_not_opened(store: Path, tmp_path: Path) -> None:
+    outside = tmp_path / "outside.parquet"
+    outside.write_bytes((store / "bars" / "AAA.parquet").read_bytes())
+    # The third has no file: the same sentence shows that the name alone decides.
+    for name in ("../outside.parquet", str(outside), "../nothing.parquet"):
+        with pytest.raises(LocalDataError) as error:
+            read_table(name)
+        assert str(error.value) == (
+            f"The data file {name} is outside the data folder {tmp_path / 'data'}, "
+            "so it is not opened."
+        )
+
+
+def test_a_data_folder_that_is_a_link_works(
+    store: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "link").symlink_to(tmp_path / "data")
+    monkeypatch.setenv("ALPHA_DATA_DIR", str(tmp_path / "link"))
+    assert len(read_table("main/store/bars/AAA.parquet")) == 4
+    missing = tmp_path / "link" / "main" / "none.parquet"
+    with pytest.raises(LocalDataError) as error:
+        read_table("main/none.parquet")
+    assert str(error.value) == f"This computer has no file {missing}."
+
+
 def test_the_data_folder_is_beside_the_terminals_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

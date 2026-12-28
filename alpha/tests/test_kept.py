@@ -133,10 +133,26 @@ def test_a_failed_screener_is_one_note_and_the_library_is_filled(run_scan, state
     report = run_scan(Recorder(TerminalApiError("no key", 409)))
 
     (note,) = [n for n in report.unwritten if "screener" in n.lower()]
-    assert "the research list is the Home list only" in note
+    assert "the stocks are those already held" in note
     assert "Nothing was kept" in note
-    assert len(report.library.written) == report.markets
+    assert len(report.library.written) == report.markets + 21 + 144  # funds, LSE's catalogue
     assert not (state / "kept").exists()
+
+
+def test_a_failed_catalogue_is_one_note_and_the_rest_is_filled(run_scan, state: Path) -> None:
+    class NoCatalogue(Recorder):
+        def get(self, path: str, params=None, **more):
+            if (params or {}).get("all_current"):
+                raise TerminalApiError("search failed", 502)
+            return super().get(path, params, **more)
+
+    report = run_scan(NoCatalogue(NINE_ROWS))
+
+    (note,) = [n for n in report.unwritten if "catalogue" in n]
+    assert "search failed" in note
+    assert "XLI" in report.library.written
+    assert "EUR/USD" not in report.library.written
+    assert day_file(state).exists()
 
 
 def test_a_copy_that_cannot_be_written_is_one_note(run_scan, state: Path) -> None:
@@ -271,3 +287,25 @@ def test_a_kept_column_does_not_replace_a_price_column(state: Path) -> None:
     keep(9, row("NVDA", volume=5.0))
     with pytest.raises(ValueError, match="already have a column volume"):
         kept_on(pd.DataFrame({"ts": [0], "volume": [1.0]}), "NVDA", ["volume"])
+
+
+def keep_on(day: datetime, value: float) -> None:
+    keep_rows(answer(row("NVDA", opt_atm_iv=value)), [Market("NVDA", "stock")], day)
+
+
+def test_a_month_ends_where_the_next_one_starts(state: Path) -> None:
+    months = pd.date_range("2024-01-01", periods=12, freq="MS")
+    bars = pd.DataFrame({"ts": [int(day.timestamp()) for day in months]})
+    keep_on(datetime(2024, 2, 20, tzinfo=UTC), 0.4)
+    before = kept_on(bars, "NVDA", "opt_atm_iv")["opt_atm_iv"]
+    keep_on(datetime(2024, 3, 2, tzinfo=UTC), 0.9)
+    after = kept_on(bars, "NVDA", "opt_atm_iv")["opt_atm_iv"]
+    assert after[1:3].tolist() == [0.4, 0.9]
+    assert after[1] == before[1]
+
+
+def test_one_bar_alone_holds_only_what_came_before_its_start(state: Path) -> None:
+    keep(9, row("NVDA", opt_atm_iv=0.4))
+    for first, value in (("2026-12-09", None), ("2026-12-10", 0.4)):
+        got = kept_on(pd.DataFrame({"ts": daily(first, 1)}), "NVDA", "opt_atm_iv")["opt_atm_iv"]
+        assert got.dropna().tolist() == ([] if value is None else [value])

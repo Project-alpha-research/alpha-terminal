@@ -27,10 +27,10 @@ from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.notebook import Line, ink_line, layout
 from alpha_terminal.reports.beside import comparison_table, random_line
 from alpha_terminal.reports.ideas import ACTIVE, STATUS_WORDS
+from alpha_terminal.reports.more_numbers import table_of
 from alpha_terminal.reports.words import (
     CHECKS_MISSING,
     CONFIRMATION_LINE,
-    KIND_WORDS,
     SAVED_RUN,
     SPLIT_NOTE,
     break_even_line,
@@ -40,6 +40,7 @@ from alpha_terminal.reports.words import (
     footer_line,
     format_value,
     headline_lines,
+    kind_words,
     kit_lines,
     market_parts,
     plain_reading,
@@ -56,6 +57,8 @@ NO_EQUITY_LINE = (
     "No equity line: this run was recorded before results were stored, or its stored result is "
     "damaged."
 )
+# A walk-forward's stored result is one variant's, not its out-of-sample series.
+HINDSIGHT = " (best variant over all bars, chosen with hindsight)"
 LINE_HEIGHT = 120
 WRAP = 90  # characters; the height of a block follows its line breaks
 RUN_HEADER = [
@@ -95,7 +98,7 @@ def _run_cells(row: Mapping) -> list[str]:
     bars = f"{day(row.get('bars_from'))}..{day(row.get('bars_to'))}" if row.get("bars_to") else ""
     return [
         str(row.get("run_index", "")),
-        KIND_WORDS.get(row.get("kind"), str(row.get("kind"))),
+        kind_words(row.get("kind")),
         _market(row),
         bars,
         "error" if failed else ("" if sharpe is None else f"{sharpe:.2f}"),
@@ -109,6 +112,11 @@ def _run_cells(row: Mapping) -> list[str]:
 def _notes(readings: Mapping) -> str:
     notes = readings.get("alphaNotes")
     return "; ".join(str(n) for n in notes) if isinstance(notes, list) else str(notes or "")
+
+
+def _whose(row: Mapping) -> str:
+    """Which series the stored result of a row holds, when it is not the row's own Sharpe's."""
+    return HINDSIGHT if row.get("kind") == "walkforward" else ""
 
 
 def _measured(row: Mapping, lead: str = "Last run") -> list[Line]:
@@ -142,7 +150,9 @@ def _equity(newest: Mapping, first_id: int, y: int) -> tuple[list[dict], int, in
     costs = (newest.get("costs") or {}).get("on")
     after = "Equity line after costs" if costs is not False else "Equity line, not after costs"
     blocks, y = layout(
-        [Line(f"{after}, from {drawn[0]:,.0f} at the start:")], y=y, first_id=first_id
+        [Line(f"{after}{_whose(newest)}, from {drawn[0]:,.0f} at the start:")],
+        y=y,
+        first_id=first_id,
     )
     line["y"] = y
     return [*blocks, line], y + LINE_HEIGHT + 16, first_id + 1
@@ -160,7 +170,7 @@ def _break_even(newest: Mapping) -> float | None:
 
 def _checks(newest: Mapping) -> list[Line]:
     """The deep view's checks, computed from the stored result of the shown run."""
-    lines = [Line("Checks", 18, bold=True)]
+    lines = [Line(f"Checks{_whose(newest)}", 18, bold=True)]
     try:
         result = load_result(newest.get("result_sha256") or "")
     except RunStoreError:
@@ -183,6 +193,14 @@ def _checks(newest: Mapping) -> list[Line]:
         break_even_line(_break_even(newest)),
     ]
     return lines + [Line(text) for text in sentences]
+
+
+def _more(newest: Mapping) -> list[Line]:
+    """The extra numbers of the shown run, as `more_numbers` prints them."""
+    found = table_of(newest)
+    table = [Line(found.table, mono=True)] if found.table else []
+    head = Line("More numbers", 18, bold=True)
+    return [head, *table, *(Line(text) for text in found.remarks)]
 
 
 def idea_lines(stated: Sequence[str]) -> list[Line]:
@@ -213,6 +231,7 @@ def _deep(
     ]
     if newest is not None:
         lines += _checks(newest)
+        lines += _more(newest)
         lines.append(Line(f"All readings of run {newest.get('run_index')}", 18, bold=True))
         lines += [Line(text) for text in reading_lines(newest.get("readings") or {})]
         notes = _notes(newest.get("readings") or {})

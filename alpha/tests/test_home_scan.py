@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -17,14 +17,18 @@ import pandas as pd
 import pytest
 from alpha_terminal import cli
 from alpha_terminal.cli import main
+from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.follow import follow, followed, unfollow
 from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home import universe as universe_module
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.scan import ScanError, last_completed_day, scan
 from alpha_terminal.home.universe import Market
+from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
+from alpha_terminal.notes import my_call, my_score, notes, write
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 
@@ -93,6 +97,12 @@ class Quiet:
 
     def pacer(self) -> Pacer:
         return Pacer(clock=lambda: 0.0, sleep=lambda _s: None)
+
+
+@pytest.fixture(autouse=True)
+def no_real_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The command makes its own pacer, and the library's 200 markets would wait for minutes."""
+    monkeypatch.setattr(scan_module, "Pacer", Quiet().pacer)
 
 
 def three_markets(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -164,6 +174,74 @@ def test_a_scan_with_a_damaged_ledger_says_so_and_still_writes_the_other_tables(
     assert "alpha_universe" in report.tables
     (sentence,) = [text for text in report.unwritten if "ledger" in text]
     assert "is damaged at line 1" in sentence
+
+
+def test_a_scan_adds_the_new_day_of_a_followed_idea_and_goes_on_when_another_breaks(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    rows = weekday_rows()
+    names = ["ts", "open", "high", "low", "close", "volume"]
+    frame = pd.DataFrame(rows[:-1], columns=names).astype({"ts": "int64"})
+    before, _ = terminal(http, lambda _s: rows[:-1])
+    for name, script in (("Breaks", "assert len(df) < 321; trades = []"), ("Works", "trades = []")):
+        made = AlphaEngine().run(script, frame, "AAA", "1d")
+        save_idea(name, run=made.stats["alphaRunId"], api=before)
+        assert "is followed on paper after 2026-12-04" in follow(name, api=before)
+    api, _ = terminal(http, lambda _s: rows)
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert 'Follow of "Works": 1 new day written.' in report.unwritten
+    (broken,) = [text for text in report.unwritten if '"Breaks"' in text]
+    assert "AssertionError" in broken
+    assert report.brief_id  # the scan went on to its last step
+    assert "1 day followed" in followed()
+
+
+def test_a_scan_scores_the_open_calls_from_the_library_it_has_just_filled(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    rows = [*weekday_rows()[:-1], [MON, 10.0, 11.0, 9.0, 11.0, 1.0]]
+    api, asked = terminal(http, lambda s: 502 if s == "GONE" else rows)
+    monkeypatch.setattr(write, "TerminalApi", lambda **_options: api)
+    monkeypatch.setattr(api, "close", lambda: None)
+    monkeypatch.setattr(clean, "clock", lambda: datetime(2026, 12, 4, 21, tzinfo=UTC))
+    for symbol in ("AAA", "GONE"):
+        my_call(f"{symbol} higher in 1 day", chance=60)
+    asked.clear()
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer(), library=True)
+    assert asked.count("AAA") == 1  # the score reads the library, not the terminal again
+    assert "1 call scored, 1 open; 1 of 1 were right" in str(my_score())
+    (sentence,) = [text for text in report.unwritten if "Notes on GONE" in text]
+    assert "stay open" in sentence
+    assert report.brief_id  # the scan went on to its last step
+
+
+def test_a_scan_writes_the_followed_ideas_and_repeats_one_run_without_a_ledger_row(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    rows = weekday_rows()
+    names = ["ts", "open", "high", "low", "close", "volume"]
+    frame = pd.DataFrame(rows[:-1], columns=names).astype({"ts": "int64"})
+    before, _ = terminal(http, lambda _s: rows[:-1])
+    made = AlphaEngine().run("trades = []", frame, "AAA", "1d")
+    save_idea("Gap fade", run=made.stats["alphaRunId"], api=before)
+    follow("Gap fade", api=before)
+    ledger = ledger_path().read_bytes()
+    api, _ = terminal(http, lambda _s: rows)
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    (row,) = api.get("/api/data/alpha_follows/rows")["rows"]
+    assert (row["following"], row["n_1_gap_fade"], row["last"]) == (1, 1, 20261207)
+    assert "Repeat check: run 1 gave the same figures" in report.unwritten
+    assert api.get("/api/data/alpha_repeat/rows")["rows"][0]["same"] == 1
+    assert not {"alpha_follows", "alpha_repeat"} & set(report.tables)
+    assert ledger_path().read_bytes() == ledger
+    unfollow("Gap fade")
+    scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    (row,) = api.get("/api/data/alpha_follows/rows")["rows"]
+    assert row["following"] == 0
+    assert "n_1_gap_fade" not in row
 
 
 @pytest.fixture()
@@ -409,3 +487,103 @@ def test_the_command_says_which_brief_it_wrote(
 ) -> None:
     assert main(["scan"]) == 0
     assert "Wrote the daily brief: Home brief 2026-12-07." in capsys.readouterr().out
+
+
+def test_a_damaged_report_index_leaves_the_brief_out_with_one_note(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    (state / "reports").mkdir(parents=True)
+    (state / "reports" / "index.json").write_text("{not json")
+    api, _ = terminal(http, lambda _s: weekday_rows(320))
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert "alpha_trend" in report.tables
+    assert report.brief_id is None
+    assert api.get("/api/notebooks") == []
+    said = [note for note in report.unwritten if note.startswith("Daily brief: not written. ")]
+    assert len(said) == 1
+    assert "index.json cannot be used" in said[0]
+
+
+def test_the_command_names_the_second_page_when_the_owner_wrote_on_the_first(
+    in_process: None,
+    http: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # The command closes its client, so each run gets its own to the same terminal.
+    rows = weekday_rows()
+    monkeypatch.setattr(cli, "TerminalApi", lambda *a, **k: terminal(http, lambda _s: rows)[0])
+    assert main(["scan"]) == 0
+    api = TerminalApi(client=http)
+    (page,) = api.get("/api/notebooks")
+    api.put(f"/api/notebooks/{page['id']}", {"name": page["name"], "blocks": []})
+    capsys.readouterr()
+    assert main(["scan"]) == 0
+    assert "Wrote the daily brief: Home brief 2026-12-07 (page 2)." in capsys.readouterr().out
+
+
+class Calendar:
+    """The `lse` provider for the calendar alone; the fake terminal answers the bars."""
+
+    name = "lse"
+
+    def __init__(self) -> None:
+        self.rows: list[dict] = []
+
+    def configured(self) -> bool:
+        return True
+
+    def economic_calendar(self, **_asked: object) -> list[dict]:
+        return self.rows
+
+
+def brief_texts(api: TerminalApi, page: str | None) -> list[str]:
+    return [block["text"] for block in api.get(f"/api/notebooks/{page}")["blocks"]]
+
+
+def test_two_scans_keep_the_consensus_and_say_what_came(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    calendar = Calendar()
+    http.app.state.registry.register(calendar)
+    release = {"id": "r1", "event": "CPI YoY", "datetime": "2026-12-08T13:30:00Z"}
+    calendar.rows = [{**release, "consensus": "3.1%", "previous": "3.0%", "actual": None}]
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    monkeypatch.setattr(clean, "clock", lambda: NOW)
+    first = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert "Tue 2026-12-08 13:30 UTC, CPI YoY: consensus 3.1%, previous 3.0%." in brief_texts(
+        api, first.brief_id
+    )
+    kept = (state / "notes" / "journal.jsonl").read_bytes()
+    # A second app, because their route keeps a calendar answer for a minute.
+    later = TestClient(build_app(), base_url="http://127.0.0.1")
+    later.app.state.registry.register(calendar)
+    calendar.rows = [{**release, "consensus": "3.0%", "previous": "3.0%", "actual": "3.3%"}]
+    api, _ = terminal(later, lambda _s: weekday_rows())
+    day_after = NOW + timedelta(days=1)
+    monkeypatch.setattr(clean, "clock", lambda: day_after)
+    second = scan(api, now=day_after, state=state, pacer=Quiet().pacer())
+    assert "CPI YoY: expected 3.1%, came 3.3%, above." in brief_texts(api, second.brief_id)
+    assert (state / "notes" / "journal.jsonl").read_bytes() == kept
+    assert notes().startswith("The chain is whole")
+    assert not ledger_path().exists()
+
+
+def test_when_the_part_tomorrow_raises_the_brief_is_written_without_it(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+
+    def broken(*_args: object, **_more: object) -> list[str]:
+        raise ValueError("no such day")
+
+    monkeypatch.setattr(scan_module, "tomorrow_lines", broken)
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert "Tomorrow" not in " ".join(brief_texts(api, report.brief_id))
+    assert (
+        "Daily brief: written without the part Tomorrow. ValueError: no such day"
+        in report.unwritten
+    )

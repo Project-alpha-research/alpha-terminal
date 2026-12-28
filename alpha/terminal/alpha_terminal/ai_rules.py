@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from alpha_terminal.alpha_panel import tools_by_group
 from alpha_terminal.terminal_api import TerminalApi
 
 RULES_START = (
@@ -44,8 +45,13 @@ _MESSAGES = {
 
 
 def rules_block() -> str:
+    """The rules, then the names of our tools by group; `tool_lines` holds the calls themselves."""
     text = _RULES_FILE.read_text(encoding="utf-8").strip()
-    return RULES_START + "\n" + text + "\n" + RULES_END
+    names = "\n".join(
+        f"- {group}: {'; '.join(tool.name for tool in tools)}."
+        for group, tools in tools_by_group().items()
+    )
+    return RULES_START + "\n" + text + "\n" + names + "\n" + RULES_END
 
 
 def merge_rules(user_md: str, block: str) -> str:

@@ -21,7 +21,7 @@ from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
 from alpha_terminal.ideas.library import find_record, library_page, load_records
 from alpha_terminal.ideas.published_returns import PLAIN_NAMES, published
 from alpha_terminal.local_data import LocalDataError
-from alpha_terminal.reports.words import FORBIDDEN_WORDS, KIND_WORDS, headline_lines
+from alpha_terminal.reports.words import FORBIDDEN_WORDS, headline_lines
 
 WORDS = (
     "Long-short: it buys one end of all US stocks and sells the other short. Before costs. "
@@ -373,13 +373,11 @@ def test_one_call_is_one_row_on_its_own_market(planted: Path) -> None:
     first, last = (pd.Timestamp(row[k], unit="s").date() for k in ("bars_from", "bars_to"))
     assert (str(first), str(last), row["bar_count"]) == ("1990-01-31", "1996-12-31", 84)
     assert row["costs"]["on"] is False
-    assert runs_frame([row])["kind"].tolist() == [9]
-    assert list(KIND_CODES.values()).count(9) == 1
-    assert headline_lines(row)[0] == (
-        f"Last run: run 1, {KIND_WORDS['published']}, PUBLISHED:Alpha1 1mo."
-    )
-    widget = Path(__file__).parents[1] / "widgets" / "runs.js"
-    assert f'9: "{KIND_WORDS["published"]}"' in widget.read_text(encoding="utf-8")
+    # The list of numbers is frozen, so the kind is named by its own column.
+    frame = runs_frame([row])
+    assert "published" not in KIND_CODES and frame["kind"].isna().all()
+    assert frame["k_published"].tolist() == [1.0]
+    assert headline_lines(row)[0] == "Last run: run 1, Published, PUBLISHED:Alpha1 1mo."
     published("Alpha1", keep=0.6)
     assert read_rows()[1]["look_key"] == row["look_key"]
 

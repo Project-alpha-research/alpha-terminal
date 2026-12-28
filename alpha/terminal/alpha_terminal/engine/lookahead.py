@@ -26,7 +26,6 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
 import numpy as np
 import pandas as pd
@@ -34,7 +33,9 @@ from lse_terminal.backtest.contract import BacktestError, BacktestResult, Trade
 from lse_terminal.backtest.runner import PythonRunner
 
 from alpha_terminal.engine.datastore import RecordedDatasets
+from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import CallState, note
+from alpha_terminal.text import day, minute
 
 DEFAULT_CHECKS = 8
 # The check runs the script 17 times: a first run near this length would take 85 s, and one twice
@@ -182,11 +183,7 @@ def check(
             try:
                 raw, _ = runner._execute(script, frame, params, fresh(), timeout)
                 rerun = PythonRunner._normalize(runner, raw, frame)
-            # ValueError, TypeError, KeyError and OverflowError: their reader of trades raises
-            # them on a rerun that returns a bar or a price it cannot read. SystemExit: a guard
-            # such as `if len(df) < 100: sys.exit()` fires on the cut history, and their runner
-            # catches only Exception.
-            except (BacktestError, ValueError, TypeError, KeyError, OverflowError, SystemExit):
+            except FAILURES:
                 errors += 1
                 continue
             if moved(base, rerun, bar):
@@ -204,9 +201,9 @@ def readings(found: Lookahead, first_bar: str) -> dict:
     }
 
 
-def flagged_note(when: datetime) -> str:
+def flagged_note(ts: int) -> str:
     return (
-        f"Look-ahead suspected: trades up to {when:%Y-%m-%d} changed when later bars were removed "
+        f"Look-ahead suspected: trades up to {day(ts)} changed when later bars were removed "
         "or that bar's high, low and close were hidden. The script may read future bars; "
         "a stop inside the bar or unseeded random numbers can also cause this."
     )
@@ -259,9 +256,9 @@ def read(
     shown = ""
     if found.first_bar is not None:
         state.lookahead_flagged = True
-        when = datetime.fromtimestamp(int(original["ts"].iloc[found.first_bar]), UTC)
-        note(flagged_note(when))
-        shown = f"{when:%Y-%m-%d %H:%M}"
+        ts = int(original["ts"].iloc[found.first_bar])
+        note(flagged_note(ts))
+        shown = minute(ts)
     if state.fed_datasets:
         note(SIDE_NOTE)
     return readings(found, shown)

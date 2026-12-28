@@ -20,7 +20,7 @@ from alpha_terminal import cli
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.scan import ScanReport
 from alpha_terminal.home.universe import Market
-from alpha_terminal.research.bars_store import RefreshSummary, index, refresh
+from alpha_terminal.research.bars_store import RefreshSummary, index, refresh, stored_bars
 from alpha_terminal.terminal_api import TerminalApi
 
 MONDAY = date(2026, 12, 7)
@@ -126,6 +126,28 @@ def test_a_split_between_the_days_reads_that_market_whole(new_state) -> None:
     assert fake.calls.count(("KO", 40)) == fake.calls.count(("KO", 5000)) == 1
     assert contents(folder)["KO.csv.gz"] == whole["KO.csv.gz"]
     assert summary.reads() == "Bars library: 1 markets read whole, 4 extended."
+
+
+def test_a_currency_stored_without_its_sundays_is_read_whole_once(new_state) -> None:
+    def history(today: date, *left_out: int) -> list[list[float]]:
+        return [r for r in bars(today) if pd.Timestamp(r[0], unit="s").day_of_week not in left_out]
+
+    euro = Market("GBP/USD", "forex")
+    new_state("daily")
+    Fake(lambda _s: history(MONDAY, 5, 6)).refresh([euro], MONDAY)  # as the old rule left it
+    fake = Fake(lambda _s: history(TUESDAY, 5))
+
+    fake.refresh([euro], TUESDAY)
+
+    assert fake.calls == [("GBP/USD", 40), ("GBP/USD", 5000)]
+    held = pd.DatetimeIndex(pd.to_datetime(stored_bars("GBP/USD")["ts"], unit="s"))
+    sundays = pd.date_range("2025-06-02", "2026-12-07", freq="W-SUN")
+    assert list(held[held.day_of_week == 6]) == list(sundays)
+
+    wednesday = date(2026, 12, 9)
+    fake = Fake(lambda _s: history(wednesday, 5))
+    fake.refresh([euro], wednesday)
+    assert fake.calls == [("GBP/USD", 40)]
 
 
 @pytest.mark.parametrize("field", [1, 2, 3, 4, 5])
@@ -240,6 +262,23 @@ def test_bars_older_than_the_window_stay_in_the_file(new_state) -> None:
     (row,) = index()
     assert (row["first"], row["last"]) == ("2025-06-02", "2027-01-06")
     assert row["rows"] == len(pd.bdate_range("2025-06-02", "2027-01-06"))
+
+
+@pytest.mark.parametrize("damage", ['{"markets": [{"sym', "{}", ""])
+def test_a_damaged_index_reads_every_market_whole_and_keeps_the_older_bars(
+    new_state, damage: str
+) -> None:
+    folder = new_state("daily")
+    read_whole(folder, FIVE, MONDAY, first="2025-06-02")
+    (folder / "index.json").write_text(damage)
+    fake = Fake(lambda _s: bars(TUESDAY, first="2025-07-01"))
+
+    summary = fake.refresh(FIVE, TUESDAY)
+
+    assert fake.calls == [(market.symbol, 5000) for market in FIVE]
+    assert summary.notes()[1:] == ["The bars index was damaged and was written again."]
+    assert sorted(market.symbol for market in FIVE) == [row["symbol"] for row in index()]
+    assert {(row["first"], row["last"]) for row in index()} == {("2025-06-02", "2026-12-07")}
 
 
 def test_old_bars_at_a_level_before_a_split_are_not_kept(new_state) -> None:
