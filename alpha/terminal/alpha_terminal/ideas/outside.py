@@ -10,6 +10,7 @@ run is on record by then, so a series that cannot be read again is a sentence an
 from __future__ import annotations
 
 import ast
+import re
 from collections.abc import Callable, Mapping, Sequence
 
 import pandas as pd
@@ -19,6 +20,8 @@ from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.research.bars_store import BarsStoreError
 
 _CALLS = ("known", "known_on")
+# `known_on` says the bars and their two days first, and how old the numbers are after them.
+_AFTER_THE_DAYS = re.compile(r"(?<= to \d{4}-\d\d-\d\d\.) ")
 
 Asked = tuple[str, str | None]  # a series, and the coin or stock it is read for
 
@@ -55,16 +58,26 @@ def sentences(code: str, looks: Sequence[tuple[pd.DataFrame, Mapping]]) -> list[
     """For each series the code reads: its words, on how many bars, from which day to which.
 
     `looks` holds the bars and the data of `setup_lab` for each run. With more than one market each
-    sentence names its own.
+    has a line with its own bars and days. How old the numbers are is mostly the same for all, so
+    it stands once for the markets that share it, or a full table would be too long to quote.
     """
     asked = series_in(code)
     if not asked:
         return []
     bars = {data["symbol"]: df for df, data in looks}  # several versions read the same bars
-    return [
-        _said(df, series) if len(bars) == 1 else f"{market}: {_said(df, series)}"
-        for market, df in bars.items()
-        for series in asked
+    if len(bars) == 1:
+        return [_said(df, series) for df in bars.values() for series in asked]
+    reach: list[str] = []
+    ages: dict[str, list[str]] = {}  # what is said of the age, and the markets it is true for
+    for market, df in bars.items():
+        for series in asked:
+            days, *age = _AFTER_THE_DAYS.split(_said(df, series), maxsplit=1)
+            reach.append(f"{market}: {days}")
+            if age:
+                ages.setdefault(f"{series[0]}: {age[0]}", []).append(market)
+    return reach + [
+        f"{'Each market' if len(named) == len(bars) else ', '.join(named)}: {age}"
+        for age, named in ages.items()
     ]
 
 

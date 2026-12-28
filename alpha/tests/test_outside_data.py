@@ -68,11 +68,33 @@ def test_the_sentence_says_where_the_file_ends(fear: None) -> None:
     assert [said] == known_on(df, ["VIXCLS"]).attrs["known"]
     # The value of 3 January is known at the end of the 4th and is used until it is 10 days old.
     assert said.startswith("VIXCLS: VIX; on 30 of 65 bars, 2019-12-03 to 2020-01-13")
-    # Two versions on one market say it once; two markets say it once each.
+    # Two versions on one market say it once; two markets each name their bars,
+    # and what is the same for both stands once.
     assert outside.sentences(code, [(df, {"symbol": "AAA"})] * 2) == [said]
     both = [(df, {"symbol": name}) for name in ("AAA", "BBB")]
-    assert outside.sentences(code, both) == [f"AAA: {said}", f"BBB: {said}"]
+    reach = "VIXCLS: VIX; on 30 of 65 bars, 2019-12-03 to 2020-01-13."
+    age = said.removeprefix(f"{reach} ")
+    assert age.startswith(
+        "The number on a bar is usually of 1 day earlier. The newest number is of"
+    )
+    assert outside.sentences(code, both) == [
+        f"AAA: {reach}",
+        f"BBB: {reach}",
+        f"Each market: VIXCLS: {age}",
+    ]
     assert outside.sentences("def rule(df):\n    return df\n", both) == []
+
+
+def test_markets_whose_numbers_end_apart_are_named_with_their_own_age(fear: None) -> None:
+    code = 'def rule(df):\n    return known_on(df, ["VIXCLS"])["VIXCLS"] > 1\n'
+    ends = {"AAA": "2020-02-28", "BBB": "2019-12-31", "CCC": "2020-02-28"}
+    looks = [(bars("2019-12-02", last), {"symbol": name}) for name, last in ends.items()]
+    *reach, first, second = outside.sentences(code, looks)
+    assert [line[:16] for line in reach] == [f"{name}: VIXCLS: VIX;"[:16] for name in ends]
+    assert first.startswith("AAA, CCC: VIXCLS: The number on a bar ")
+    assert "The newest number is of 2020-01-03; " in first
+    assert second.startswith("BBB: VIXCLS: The number on a bar ")
+    assert second.endswith("The newest number is of 2019-12-30.")
 
 
 def test_a_series_that_cannot_be_read_again_is_a_sentence_and_no_error(fear: None) -> None:

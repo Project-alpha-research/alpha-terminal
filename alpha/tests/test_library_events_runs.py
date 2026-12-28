@@ -100,7 +100,10 @@ def test_the_result_says_where_the_outside_file_ends(terminal: None, tmp_path: P
     text = run_idea("path-after-a-fear-spike", symbol="SPY")
     (line,) = [line for line in text.splitlines() if line.startswith("VIXCLS: VIX; on ")]
     # 18 November 2022 was a Friday; ten days later its value is too old.
-    assert line.endswith("2019-01-02 to 2022-11-28.")
+    assert "bars, 2019-01-02 to 2022-11-28. " in line
+    assert line.endswith(
+        "The newest number is of 2022-11-18; 4 later bars repeat it and the last 23 bars have none."
+    )
 
 
 def test_a_later_value_changes_no_earlier_match(terminal: None, tmp_path: Path) -> None:
@@ -191,7 +194,9 @@ def test_a_full_table_keeps_each_sentence_and_can_be_quoted(terminal: None, tmp_
     text = run_idea("path-after-a-fear-spike", symbol=markets)
     assert len(text) < 3000
     for symbol in markets:
+        assert f"{symbol}: VIXCLS: VIX; on 985 of 1008 bars, 2019-01-02 to 2022-11-28." in text
         assert f"{symbol}: 4 separate episodes, from " in text
+    assert text.count("The newest number is of 2022-11-18; ") == 1
 
 
 def _library(names: tuple[str, ...]) -> None:
