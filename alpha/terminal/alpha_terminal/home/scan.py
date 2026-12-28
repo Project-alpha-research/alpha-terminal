@@ -53,7 +53,7 @@ from alpha_terminal.journal import JournalError
 from alpha_terminal.kept.headlines import keep_headlines
 from alpha_terminal.kept.store import keep_rows, rows_to_keep
 from alpha_terminal.lab import LabError
-from alpha_terminal.learn import write_cards
+from alpha_terminal.learn import write_cards, write_pages
 from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.market_pages import write_market_pages
 from alpha_terminal.reports.write import ReportError, write_reports
@@ -266,12 +266,12 @@ def _write_brief(
 
 
 def _write_learn(api: TerminalApi) -> list[str]:
-    """Bring the page of the folder `Learn` up to date; a failure is one note and stops nothing."""
+    """Bring the pages of the folder `Learn` up to date; a failure is one note and stops nothing."""
     try:
         write_cards(api)
+        return [f"Learn pages: {problem}" for problem in write_pages(api)]
     except (ReportError, TerminalApiError, httpx.HTTPError) as error:
         return [f"Learn pages: not written. {error}"]
-    return []
 
 
 def scan(
