@@ -261,6 +261,22 @@ def test_a_factor_that_reads_tomorrow_is_flagged() -> None:
     assert [row["labels"] for row in read_rows()] == [[], ["lookahead-suspected"]]
 
 
+@pytest.mark.parametrize("name", crypto_wide.TRADES)
+def test_a_factor_that_reads_later_trades_is_flagged(name: str) -> None:
+    panel = coins_panel(walks())
+    traded = pd.DataFrame(
+        np.random.default_rng(3).random(panel.close.shape),
+        index=panel.close.index,
+        columns=panel.close.columns,
+    )
+    object.__setattr__(panel, name, traded)
+    clean = read(panel, lambda p: getattr(p, name))
+    leaky = read(panel, lambda p: getattr(p, name).shift(-5))
+    assert "Look-ahead suspected" not in clean["text"]
+    assert "Look-ahead suspected" in leaky["text"]
+    assert [row["labels"] for row in read_rows()] == [[], ["lookahead-suspected"]]
+
+
 def test_later_bars_change_no_earlier_period_and_no_earlier_third() -> None:
     close = walks()
     close.iloc[90:, 0] = np.nan

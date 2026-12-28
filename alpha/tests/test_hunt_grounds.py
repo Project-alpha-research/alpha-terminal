@@ -270,15 +270,21 @@ def test_an_edge_of_some_days_stands_higher_with_its_outside_number(
     assert ideas.loc[tight, "place"] < ideas.loc[plain, "place"]
 
 
-def test_an_input_with_few_days_before_the_cut(data: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # The median needs 126 values, so the last 80 of 205 days before the cut have one.
-    index = pd.bdate_range(end="2022-12-30", periods=205).union(
-        pd.bdate_range("2023-01-02", periods=640)
+# The median needs 126 values, so the last 80 of 205 days before the cut have one.
+# After the cut each of the 60 has one, and the last stands some 15 days more until it is too old.
+@pytest.mark.parametrize(
+    ("before", "after", "side"), [(205, 640, "to search"), (800, 60, "for the second look")]
+)
+def test_an_input_with_few_days_on_one_side_of_the_cut(
+    data: Path, monkeypatch: pytest.MonkeyPatch, before: int, after: int, side: str
+) -> None:
+    index = pd.bdate_range(end="2022-12-30", periods=before).union(
+        pd.bdate_range("2023-01-02", periods=after)
     )
     store_fred(data, "NFCI", pd.Series(np.sin(np.arange(len(index)) / 9), index=index))
     put_in_place(monkeypatch, state_dir(), no_skill(markets=60), whole=True)
     monkeypatch.setattr(makers, "TOSSES", 0)
-    told = "This input has 0.3 years to search."
+    told = f"This input has 0.3 years {side}."
     hunt.start("stocks", ["financial conditions"])
     assert page.the_map(Store().ideas()).loc["financial conditions", "stocks"].endswith(told)
     work.step()
