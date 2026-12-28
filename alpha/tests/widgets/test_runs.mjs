@@ -154,6 +154,13 @@ test('10n: a lookalike row and an unusual-now row are named', async () => {
     [['Unusual now', 'HOME'], ['Lookalike', 'SPY']]);
 });
 
+test('10o: a market study row is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: null, k_market_study: 1, m_spy_gld: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Market study');
+});
+
 test('20: a panel row is named', async () => {
   const one = tableOf([{ time: '2000-01-02', run: 1, kind: 5, m_panel_stock: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);

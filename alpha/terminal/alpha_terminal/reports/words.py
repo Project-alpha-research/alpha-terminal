@@ -47,6 +47,7 @@ KIND_WORDS = {
     "candle_table": "Candle table",
     "lookalike": "Lookalike",
     "unusual": "Unusual now",
+    "market_study": "Market study",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"

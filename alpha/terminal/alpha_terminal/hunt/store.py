@@ -157,6 +157,9 @@ class Store:
         with self._open() as base:
             return [dict(row) for row in base.execute("SELECT * FROM hunts ORDER BY hunt")]
 
+    def hunt(self, hunt: int) -> dict:
+        return next(row for row in self.hunts() if row["hunt"] == hunt)
+
     # --- ideas -------------------------------------------------------------------------------
 
     def put(self, ideas: Sequence[Idea], hunt: int) -> int:
@@ -173,6 +176,13 @@ class Store:
                 )
                 added += done.rowcount
         return added
+
+    def hand_over(self, old: int, new: int) -> None:
+        """Give the ideas that an ended hunt never read to a new one."""
+        with self._open() as base:
+            base.execute(
+                "UPDATE ideas SET hunt = ? WHERE hunt = ? AND state = ?", (new, old, WAITING)
+            )
 
     def ideas(self, hunt: int | None = None) -> pd.DataFrame:
         """All ideas, or those of one hunt, in the order they were made."""

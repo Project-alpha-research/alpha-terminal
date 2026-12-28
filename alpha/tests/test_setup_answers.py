@@ -131,10 +131,14 @@ def test_a_mistake_in_the_text_stores_nothing(ask, state, text, sentence) -> Non
 
 
 def test_without_a_page_there_is_nothing_to_answer(ask) -> None:
-    assert answer_setup("pullback", "1 yes", symbol="SPY") == "Ask for confirm_setup first."
+    said = answer_setup("pullback", "1 yes", symbol="RIVER")
+    assert said == 'No page of the setup "pullback" on RIVER is kept. Ask to see the setup first.'
     ask()
-    assert answer_setup("pullback", "1 yes", symbol="QQQ") == "Ask for confirm_setup first."
-    assert answer_setup("other", "1 yes", symbol="SPY") == "Ask for confirm_setup first."
+    ask(name="other")
+    kept = 'The kept pages are: "other" on SPY, "pullback" on SPY. Ask to see the setup first.'
+    for name, symbol in (("pullback", "RIVER"), ("third", "SPY")):
+        said = answer_setup(name, "1 yes", symbol=symbol)
+        assert said == f'No page of the setup "{name}" on {symbol} is kept. {kept}'
 
 
 def test_a_changed_rule_is_checked_against_the_answers(ask, state) -> None:
@@ -147,7 +151,7 @@ def test_a_changed_rule_is_checked_against_the_answers(ask, state) -> None:
     assert said[0] == "The new rule agrees with 9 of your 12 earlier answers."
     assert set(said[1:4]) == {
         f"{day(START + DAY * 900)}: you said yes; False there: '{LOW}'.",
-        f"{day(START + DAY * 300)}: you said no; False there: no condition.",
+        f"{day(START + DAY * 300)}: you said no; the rule still marks this day.",
         f"{ninth}: you said yes; False there: '{LOW}', '{GAP}'.",
     }
     assert said[1:4] == sorted(said[1:4], reverse=True)  # the newest first

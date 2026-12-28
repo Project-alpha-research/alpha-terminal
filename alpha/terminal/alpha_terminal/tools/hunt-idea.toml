@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "One idea of the hunt"
+what = "Tells what one idea of the edge hunt is, why it may work, what it earned after costs and why it stands where it stands."
+prompt = "Tell me about idea 12 of the edge hunt. Use idea from alpha_terminal.hunt and quote the answer word for word."
+call = "alpha_terminal.hunt:idea"
