@@ -164,6 +164,12 @@ def build_app() -> FastAPI:
             "plugin_errors": list(state.errors),
         }
 
+    def story(story_id: str) -> Response:
+        # Imported here for the reason in `engine_state`: the story loads our engine.
+        from alpha_terminal.ideas.story_print import story_page
+
+        return story_page(story_id)
+
     # Their route asks the vendor's release feed; ours has the same four keys and no network.
     def update_status() -> dict[str, object]:
         return {"current": lse_terminal.__version__, "latest": "", "update": False, "download": ""}
@@ -171,6 +177,7 @@ def build_app() -> FastAPI:
     routes = app.router.routes
     before = len(routes)
     app.add_api_route("/api/alpha/health", health, methods=["GET"])
+    app.add_api_route("/api/alpha/story/{story_id}", story, methods=["GET"], response_model=None)
     app.add_api_route("/api/update/status", update_status, methods=["GET"])
     added = routes[before:]
     del routes[before:]

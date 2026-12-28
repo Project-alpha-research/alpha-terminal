@@ -1,6 +1,6 @@
 group = "Follow it"
 name = "The story of an idea"
 what = "Writes one page that tells how an idea came to its newest result: the claim, each test and why, the limits."
-prompt = "Explain how we got to this result: print idea_story(name) from alpha_terminal.ideas.story with the name of my newest saved idea, or with the number of my newest run."
+prompt = "Explain how we got to this result: print idea_story(name) from alpha_terminal.ideas.story. Use the name of my newest saved idea, or the number of my newest run."
 call = "alpha_terminal.ideas.story:idea_story"
 place = 1065
