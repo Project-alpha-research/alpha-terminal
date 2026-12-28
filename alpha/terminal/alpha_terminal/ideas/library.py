@@ -31,6 +31,8 @@ from pydantic import (
     model_validator,
 )
 
+from alpha_terminal.text import alike, near_names
+
 LIBRARY_DIR = Path(__file__).parent / "library"
 PUBLISHED_DIR = LIBRARY_DIR / "published"
 IMPORTED_DIR = LIBRARY_DIR / "imported"
@@ -218,13 +220,20 @@ def library_ids() -> set[str]:
 
 
 def find_record(record_id: str) -> Record:
-    for record in load_records("all"):
-        if record.id == record_id:
-            return record
-    raise LibraryError(
-        f"No library record named {record_id}. "
-        "Run alpha-terminal seed-library --tier all and read the pages in alpha-library/."
-    )
+    """The record of that id or name; an exact id wins, and a shared name lists the ids."""
+    records = load_records("all")
+    if exact := next((r for r in records if r.id == record_id), None):
+        return exact
+    wanted = alike(record_id)
+    found = [r for r in records if wanted in (alike(r.id), alike(r.name))]
+    if len(found) == 1:
+        return found[0]
+    if found:
+        ids = ", ".join(r.id for r in found)
+        raise LibraryError(f"Several library records are named {record_id}. Use an id: {ids}.")
+    near = near_names(record_id, {name: r.name for r in records for name in (r.id, r.name)})
+    more = f"Near names: {', '.join(near)}." if near else "Use find_ideas to search."
+    raise LibraryError(f"No library record named {record_id}. {more}")
 
 
 DATA_NOTE = "ALPHA's note on data (old pipeline, before LSE):"

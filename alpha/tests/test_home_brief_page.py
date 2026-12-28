@@ -90,6 +90,13 @@ def test_every_line_stands_once_under_its_heading_in_its_order() -> None:
     order = (THINGS, MARKETS, TOMORROW, ABOUT)
     wanted = [line for group in order for of, line in made[1:] if of == group]
     assert page.texts("p") == wanted
+    # A finished research job is a thing to know, though the Notebook shows it after "Tomorrow".
+    told = "Research agent: 2 factors on 'calm stocks'."
+    made = brief_pairs(tables(), {"NVDA": 32}, DAY, ahead, [told])
+    assert [line for _, line in made][-3:-1] == [ahead[-1], told]
+    after = Page(page_html(made, DAY)).texts("p")
+    things = sum(of == THINGS for of, _ in made)
+    assert after == [*wanted[: things - 1], told, *wanted[things - 1 :]]
     # A group without a line has no heading.
     assert Page(page_html(made[:2], DAY)).texts("h2") == ["About"]
 

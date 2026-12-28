@@ -4,7 +4,8 @@ Why it is built this way: the board shows today only, and an owner who wants to 
 record. So a scan writes the same fixed sentences as "Things to know" and a few plain readings
 (trend, breadth, volatility, crash flags) as text blocks, with no calculation of its own: every
 number is read from the tables the scan just made. The part "Tomorrow" looks ahead and comes ready
-made from `home/tomorrow.py`. The page goes through the report index under its
+made from `home/tomorrow.py`, and so does the line on a finished research job, from
+`research/agent_best.py`. The page goes through the report index under its
 day, so a second scan on the same day rewrites it only while it is as we wrote it. When the owner
 wrote on it, or it is not in the index, it stays and the brief goes to a new page.
 
@@ -107,17 +108,20 @@ def brief_pairs(
     findings: Mapping[str, int],
     day: pd.Timestamp,
     ahead: Sequence[str] = (),
+    jobs: Sequence[str] = (),
 ) -> list[tuple[str, str]]:
     """The lines with the group of each, in the order the Notebook page shows them.
 
-    A table that is missing drops its line. `ahead` holds the lines of the part "Tomorrow"
-    (`home/tomorrow.py`), put before the last line.
+    A table that is missing drops its line. Two parts come ready made and stand before the
+    last line: `ahead` is the part "Tomorrow" (`home/tomorrow.py`) and `jobs` names a finished
+    research job (`research/agent_best.py`), which is a thing to know and not about the next day.
     """
     parts = [
         (ABOUT, [f"Home brief, {day:%Y-%m-%d} (the last completed UTC day).", NO_EDGE_LINE]),
         (THINGS, _thing_lines(done, findings, day)),
         (MARKETS, _market_lines(done, day)),
         (TOMORROW, ahead),
+        (THINGS, jobs),
         (ABOUT, [footer_line(day)]),
     ]
     return [(group, line) for group, lines in parts for line in lines]
@@ -128,9 +132,10 @@ def brief_lines(
     findings: Mapping[str, int],
     day: pd.Timestamp,
     ahead: Sequence[str] = (),
+    jobs: Sequence[str] = (),
 ) -> list[str]:
     """The lines of the Notebook page; the arguments are those of `brief_pairs`."""
-    return [line for _, line in brief_pairs(done, findings, day, ahead)]
+    return [line for _, line in brief_pairs(done, findings, day, ahead, jobs)]
 
 
 def write_daily_brief(
@@ -139,11 +144,12 @@ def write_daily_brief(
     findings: Mapping[str, int],
     day: pd.Timestamp,
     ahead: Sequence[str] = (),
+    jobs: Sequence[str] = (),
 ) -> str:
     """Write the page for `day` and return its id; a page the owner wrote on stays as it is."""
     # A block is as high as its line breaks say, so a long line without them runs into the next.
-    wrapped = [textwrap.fill(line, WRAP) for line in ahead]
-    title, *rest = brief_lines(done, findings, day, wrapped)
+    wrapped = [[textwrap.fill(line, WRAP) for line in part] for part in (ahead, jobs)]
+    title, *rest = brief_lines(done, findings, day, *wrapped)
     blocks, _ = layout([Line(title, size=28, bold=True), *(Line(text) for text in rest)])
     date = day.strftime("%Y-%m-%d")
     receipt = write_page(
