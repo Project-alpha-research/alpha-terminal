@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Do my ideas move together"
+what = "Shows if your saved ideas win and lose on the same days, how an equal mix did, and about how many separate bets they are."
+prompt = "Do my saved ideas move together? Print ideas_together() from alpha_terminal.ideas.together and explain it in plain words."
+call = "alpha_terminal.ideas.together:ideas_together"
+place = 880

@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Your yes and no to the pictures"
+what = "Keeps your yes or no to each picture of a setup, so a changed rule is checked against them."
+prompt = "1, 2 and 5 are right, 3 is not what I mean. Store it for my setup pullback on SPY with answer_setup from alpha_terminal.setup_lab."
+call = "alpha_terminal.setup_lab:answer_setup"
+place = 350

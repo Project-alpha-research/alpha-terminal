@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Volatility state"
+what = "Shows how calm or wild each market is now beside its own last three years."
+prompt = "Which of my markets are unusually calm or wild now? Read my tables alpha_vol_ann, alpha_vol_pct and alpha_vol_state."
+call = "alpha_terminal.home.volatility:volatility_tables"
+place = 50

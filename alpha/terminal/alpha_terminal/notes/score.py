@@ -58,7 +58,7 @@ class _NoPrice(ValueError):
 def score_notes(api: TerminalApi, pacer: Pacer, now: datetime) -> list[str]:
     """Score every note whose last bar is there; a sentence for each market that cannot be read."""
     try:
-        waiting = _unscored(journal().read()[0])
+        waiting = unscored(journal().read()[0])
         made, said = _ends(waiting, api, pacer, now)
         if made:
             journal().add(lambda rows: _still_missing(rows, made))
@@ -67,14 +67,15 @@ def score_notes(api: TerminalApi, pacer: Pacer, now: datetime) -> list[str]:
     return said
 
 
-def _unscored(rows: Sequence[Mapping]) -> list[Mapping]:
+def unscored(rows: Sequence[Mapping]) -> list[Mapping]:
+    """The calls and signals that no scan has ended yet."""
     done = {row["note"] for row in rows if row["type"] == "score"}
     return [row for row in rows if row["type"] in SCORED and row["n"] not in done]
 
 
 def _still_missing(rows: Sequence[Mapping], made: Sequence[dict]) -> list[dict]:
     """The new lines without those that another scan wrote while this one read its bars."""
-    open_now = {row["n"] for row in _unscored(rows)}
+    open_now = {row["n"] for row in unscored(rows)}
     return [line for line in made if line["note"] in open_now]
 
 
@@ -112,16 +113,24 @@ def _read(symbol: str, api: TerminalApi, pacer: Pacer, now: datetime) -> pd.Data
         pacer.done()
 
 
-def _end(note: Mapping, bars: pd.DataFrame) -> dict | None:
-    """The score line of a note, or None while its last bar is not there."""
+def counted(note: Mapping, bars: pd.DataFrame) -> tuple[pd.DataFrame, int, int]:
+    """The bars that count for a note, and the places of its first and its last bar in them.
+
+    A place at or after the end of the bars is that of a bar that is not there yet.
+    """
     if note["asset_class"] in WEEKEND_DROPPED:
         # `load_bars` keeps the stub bars when the terminal cannot say the class today.
         bars = bars[pd.to_datetime(bars["ts"], unit="s").dt.day_of_week < 5]
-    is_call = note["type"] == "call"
-    count = note["bars"] if is_call else note["hold"]
+    count = note["bars"] if note["type"] == "call" else note["hold"]
+    at = datetime.fromisoformat(note["at"]).timestamp()
+    first = int(np.searchsorted(bars["ts"].to_numpy(), at, side="right"))
+    return bars, first, first + count - 1
+
+
+def _end(note: Mapping, bars: pd.DataFrame) -> dict | None:
+    """The score line of a note, or None while its last bar is not there."""
+    bars, first, last = counted(note, bars)
     ts = bars["ts"].to_numpy()
-    first = int(np.searchsorted(ts, datetime.fromisoformat(note["at"]).timestamp(), side="right"))
-    last = first + count - 1
     if last >= len(ts):
         return None
     start, end = float(bars["open"].iloc[first]), float(bars["close"].iloc[last])
@@ -137,10 +146,10 @@ def _end(note: Mapping, bars: pd.DataFrame) -> dict | None:
         "close": end,
         "move": (end / start - 1) * 100,
     }
-    if is_call:
+    if note["type"] == "call":
         higher = note["direction"] == "higher"
         line["right"] = end > start if higher else end < start
-        line["usual"] = _usual(bars, count, higher, note["last_bar"])
+        line["usual"] = _usual(bars, note["bars"], higher, note["last_bar"])
     return line
 
 

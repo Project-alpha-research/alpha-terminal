@@ -13,7 +13,8 @@ inside `alpha/`, change nothing and say why in one paragraph.
 ## Layout
 
 - `alpha/terminal/alpha_terminal/`: launcher, plug-ins, daily jobs, our routes.
-- `alpha/packages/`: parts carried from Project-ALPHA, byte for byte.
+- `alpha/packages/`: parts carried from Project-ALPHA; changed only through
+  an order that names the file.
 - `alpha/widgets/`: the Home board and its widgets.
 - `alpha/tests/`: our tests. Their `tests/` folder is theirs.
 - `alpha/scripts/gate.py`: the one check.
@@ -36,9 +37,14 @@ inside `alpha/`, change nothing and say why in one paragraph.
    the reason, not the mechanics.
 5. An error is a plain sentence the user can act on. Catch the exact error, never a bare
    `except Exception`.
-6. Files we store are written atomically: a temporary file in the same folder, then `os.replace`.
+6. Files we store are written with `alpha_terminal/files.py`: it writes a temporary file
+   and puts it in place.
 7. A widget draws; it does not calculate. All maths is tested Python.
 8. Use a proven library before you write code: pandas, statsmodels, arch, scipy, TA-Lib, STUMPY.
+9. A function the assistant can call has its own small file in
+   `alpha/terminal/alpha_terminal/tools/`. A test checks it.
+10. A printed text uses `alpha_terminal/text.py`. A new reading gets its plain name in
+    `reports/labels.py`.
 
 ## Never break these
 
@@ -52,6 +58,8 @@ inside `alpha/`, change nothing and say why in one paragraph.
 - A reading is not a test: Home tables are readings. Home says so once, not on every widget.
 - Tests use all the data up to today. Each result shows its earlier years beside its recent years
   (the split reading). The forward test on new data is the confirmation. There is no reserved period.
+  The edge hunt searches on the years to 2022 and, in large groups, half of the markets, and reads
+  the rest once for each idea; nothing is locked or hidden (owner's yes, 2026-12-28).
 - Every tested number states its commission. A commission of 0 is allowed; the result then says
   "not after costs". Every test is recorded in the ledger. When the record cannot be written, the
   result is still returned and says "not recorded" loudly.
@@ -68,5 +76,6 @@ Facts and evidence: `alpha/docs/data-facts.md`.
   readings.
 - Stock lists hold survivors only: delisted names are absent. Say so once on each page.
 - Never use current-only screener fields (earnings and the like) in a test.
-- History starts at the plan's 120-month window. Tests use all of it, up to today.
+- LSE's bars start at the plan's 120-month window; 29 US names go back further through `import_long`.
+  Tests use all of it, up to today.
 - After a plan upgrade, measure the data facts again.

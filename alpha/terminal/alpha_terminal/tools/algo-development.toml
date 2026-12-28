@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Algo Development"
+what = "Opens the page where you edit a strategy script and run its backtest."
+prompt = ""
+call = "page:backtest/sub-bt-py"
+place = 590

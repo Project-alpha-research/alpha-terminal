@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Note a skipped signal"
+what = "Writes down a signal you saw and did not take, with your reason."
+prompt = "Note a signal I skipped: print the answer of skip from alpha_terminal.notes. Ask me for the symbol, the direction and the reason."
+call = "alpha_terminal.notes:skip"
+place = 970

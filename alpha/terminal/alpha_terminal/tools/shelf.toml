@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "My private shelf"
+what = "Shows your private pages on teachers and on your own past studies."
+prompt = "List the pages of my private shelf: print shelf() from alpha_terminal.ideas.shelf. Then ask me which page to open."
+call = "alpha_terminal.ideas.shelf:shelf"
+place = 90
