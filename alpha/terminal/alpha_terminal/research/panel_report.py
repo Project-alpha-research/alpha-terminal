@@ -17,7 +17,7 @@ from alpha_terminal.home.bars import DAY_DEFINITION
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research import panel_stats
 
-_NO_FILLS = "A panel reading: no order fills were simulated."
+NO_FILLS = "A panel reading: no order fills were simulated."
 _SURVIVORS = "{} lists hold survivors only: delisted names are absent."
 _NO_DIVIDENDS = "Prices leave dividends out."
 WIDE = "crypto-wide"  # the coins with those that left
@@ -49,7 +49,7 @@ _FIXED_NOTES = (
     "of all periods multiplied together and brought to one year; top third minus all markets is "
     "the difference of two such figures.",
     DAY_DEFINITION,
-    _NO_FILLS,
+    NO_FILLS,
     "The luck number reads the top third after costs less all markets, not the top third's own "
     "return: a rising market is no skill.",
 )
@@ -60,16 +60,28 @@ def class_sentences(call: dict) -> tuple[str, ...]:
     return tuple(s.format_map(call) for s in _CLASS_SENTENCES.get(call["asset_class"], ()))
 
 
-def _fixed_notes(call: dict) -> list[str]:
-    history = f"The history is from {call['first']} to {call['last']}."
-    if call["asset_class"] == WIDE:  # its coins come from files and not from ALPHA's lists
-        return [*class_sentences(call), history, *_FIXED_NOTES]
+def list_sentences(call: dict) -> list[str]:
+    """That the markets are today's; none for all coins, which come from files, not from a list."""
+    if call["asset_class"] == WIDE:
+        return []
     since = f" since {call['first_list_day']}" if call["first_list_day"] else ""
-    hindsight = (
+    return [
         f"The markets are those on ALPHA's lists{since}, chosen with hindsight, "
         "not the list that existed on each past day."
-    )
-    return [*class_sentences(call), hindsight, history, *_FIXED_NOTES]
+    ]
+
+
+def _fixed_notes(call: dict) -> list[str]:
+    history = f"The history is from {call['first']} to {call['last']}."
+    return [*class_sentences(call), *list_sentences(call), history, *_FIXED_NOTES]
+
+
+def counted_line(call: dict, run_id: int, so_far: int) -> str:
+    """How many tries the call added, and how many there are at its group of markets now."""
+    if not run_id:
+        return "Not recorded; not counted as a try."
+    tries = "one try" if call["variants"] == 1 else f"{call['variants']} tries"
+    return f"Counted as {tries} at {call['market']} (run {run_id}; {so_far} tries so far)."
 
 
 def notes_of(
@@ -174,13 +186,7 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         )
     else:
         parts = f"Earlier part only: {_side(readings, 'Earlier')}."
-    tries = "one try" if call["variants"] == 1 else f"{call['variants']} tries"
-    counted = (
-        f"Counted as {tries} at {call['market']} (run {readings['alphaRunId']}; "
-        f"{readings['alphaTrialCount']} tries so far)."
-        if readings["alphaRunId"]
-        else "Not recorded; not counted as a try."
-    )
+    counted = counted_line(call, readings["alphaRunId"], readings["alphaTrialCount"])
     fixed = _fixed_notes(call)
     lines = [
         f"Panel test: {call['name']}. {call['markets']} {call['asset_class']} markets, "
@@ -201,6 +207,6 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         parts,
         *more,
         *(note for note in notes if note not in fixed),
-        f"{_NO_FILLS} {counted}",
+        f"{NO_FILLS} {counted}",
     ]
     return "\n".join(lines)
