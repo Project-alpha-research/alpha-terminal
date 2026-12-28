@@ -24,15 +24,13 @@ from alpha_terminal.engine.run_store import result_payload, store_result
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.stats import curve_figures
 from alpha_terminal.research import bars_store, panel_stats
+from alpha_terminal.research.panel_rows import error_row, ledger_rows, record_result
 from alpha_terminal.research.panel_test import (
     PanelTestError,
-    error_row,
+    check_lookahead,
     first_run,
-    ledger_rows,
-    look_ahead,
     panel_facts,
     part_of,
-    record_result,
     script_hash,
 )
 from alpha_terminal.research.rank_asked import Markets, Settings, markets_of, settings_of
@@ -260,7 +258,7 @@ def _held(
     least = 2 if markets.own else panel_stats.MIN_MARKETS
     accounts = _Accounts(markets.panel, values, settings, least, (capital, pct / 100))
     rule, data = _measured(accounts, call["look_key"])
-    data["lookahead"], said = look_ahead(factor, markets.panel, values, seconds)
+    data["lookahead"], said = check_lookahead(factor, markets.panel, values, seconds)
     notes += said
     if any(map(settings.narrow, accounts.counts())):  # a number beside a part of the names
         notes.append(
