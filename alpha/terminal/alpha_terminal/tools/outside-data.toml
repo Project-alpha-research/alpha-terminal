@@ -1,6 +1,6 @@
 group = "Test it"
 name = "Outside data"
-what = "Lists the macro, funding and futures-position numbers on this computer, with the newest value of each you name."
+what = "Lists the macro, funding and futures-position numbers on this computer, with the newest of each you name."
 prompt = "Which outside data can I use in a test, and what are the newest VIX and yield curve? Use outside from alpha_terminal.context.overview."
 call = "alpha_terminal.context.overview:outside"
 place = 510
