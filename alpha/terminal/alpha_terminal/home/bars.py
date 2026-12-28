@@ -77,6 +77,8 @@ FINDING_SENTENCES: dict[int, str] = {
         f"{{symbol}}: a one-day move {JUMP_WORDS}. Check for a split that is not adjusted."
     ),
 }
+# Said in place of the `SHORT` sentence where the number of bars is known (`alpha_short_history`).
+SHORT_SENTENCE = "{symbol}: needs {needed} bars, has {bars}."
 _FIELDS = ("open", "high", "low", "close")
 _COLUMNS = ["open", "high", "low", "close", "volume"]
 _WINDOW_SECONDS = 60.0
