@@ -142,6 +142,13 @@ def test_three_versions_are_three_lines_with_the_figures_of_three_direct_calls(
         assert line[2:] == expected
 
 
+def test_a_run_with_one_match_has_no_range_in_the_table(idea) -> None:
+    text = run_idea(idea("def rule(df, version):\n    return df.index == 50 + version"))
+    assert text.count("(no range)") == 6  # three versions at two horizons
+    assert text.count("No range: one match.") == 1
+    assert "No range" not in run_idea(idea())
+
+
 def test_what_stands_under_the_table_is_said_once(idea) -> None:
     text = run_idea(idea())
     for said in (

@@ -157,14 +157,17 @@ class Pacer:
 
 
 def fetch_daily_bars(
-    api: TerminalApi, symbol: str, pacer: Pacer, *, limit: int = ALL_BARS
+    api: TerminalApi, symbol: str, pacer: Pacer, *, limit: int = ALL_BARS, provider: str = "lse"
 ) -> pd.DataFrame:
-    """The newest `limit` bars in one call, in the order the terminal sent them."""
+    """The newest `limit` bars in one call, in the order the terminal sent them.
+
+    `provider` "userdata" reads a file in My Data; there a `limit` of 0 gives the whole file.
+    """
     pacer.wait()
     try:
         answer = api.get(
             "/api/candles",
-            {"provider": "lse", "symbol": symbol, "timeframe": "1d", "limit": limit},
+            {"provider": provider, "symbol": symbol, "timeframe": "1d", "limit": limit},
         )
     finally:
         pacer.done()

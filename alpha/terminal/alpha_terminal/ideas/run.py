@@ -146,11 +146,14 @@ def _cells(row: dict) -> list[str]:
     """The figures of one horizon; the head of the table says that they are percents."""
     if not row["n"]:
         return ["no match", "", "", "", ""]
-    low, high = row["range"]
+    # The reason stands once under the table: here it would widen every line and push runs out.
+    limits = "no range"
+    if row["range"] is not None:
+        limits = " to ".join(_bare(end) for end in row["range"])
     return [
         _bare(row["mean"]),
         _bare(row["random_mean"]),
-        f"{_bare(row['diff'])} ({_bare(low)} to {_bare(high)})",
+        f"{_bare(row['diff'])} ({limits})",
         _bare(row["earlier"]["mean"]),
         _bare(row["recent"]["mean"]),
     ]
@@ -206,7 +209,9 @@ def _run_table(run: Run, markets: list[str], version: object, seconds: float) ->
         return "\n".join(trouble)
     first, count = made.done[0][2], len(made.done)
     unwritten = [(symbol, v) for symbol, v, data in made.done if not data["run_id"]]
+    alone = any(row["n"] == 1 for *_, data in made.done for row in data["horizons"].values())
     under = [
+        *(["No range: one match."] if alone else []),
         costs_line(first["commission_pct"], first["commission_from"]),
         *_lookahead_lines(made),
         *([f"Not recorded; not in the try count: {_names(unwritten)}."] if unwritten else []),
