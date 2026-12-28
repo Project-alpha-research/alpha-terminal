@@ -1,6 +1,6 @@
 group = "Find an idea"
 name = "Markets on the newest list"
-what = "Names the markets on the newest research list, without those that left it."
-prompt = "How many markets of each kind are on my newest research list? Use listed from alpha_terminal.research.bars_store."
-call = "alpha_terminal.research.bars_store:listed"
+what = "Counts the markets of each kind on the newest research list, and those without bars."
+prompt = "How many markets of each kind are on my newest research list? Use list_on without a day from alpha_terminal.research.bars_store and print its text."
+call = "alpha_terminal.research.bars_store:list_on"
 place = 140

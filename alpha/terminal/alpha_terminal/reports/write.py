@@ -1,16 +1,17 @@
 """Write our Notebook pages, and never touch one the owner wrote on.
 
 The pages are those of an idea, a saved idea, the story of an idea, the daily brief, the charts of a
-setup and the page that asks whether a setup is what the owner meant.
+setup, the page that asks whether a setup is what the owner meant, and the pictures of a run.
 
 Why it is built this way: a Notebook `PUT` replaces the whole page, so the index remembers the
 sha256 of each page as we wrote it, and a page is rewritten only while it still has that sha256.
 When the owner changed the page or deleted it, the report writes a NEW page and the owner's stays
 as it is. `write_reports` does not send a page whose content would not change. The page of a saved
-idea, the daily brief and the pages of a setup are always checked and sent, because the owner was
-told to open them. The story of an idea is always checked too, but sent only when it changed: the
-same records give the same page. The whole call holds a lock because a Home scan and the `report`
-command may run together, and two writers would otherwise each create the first page of an idea.
+idea, the daily brief, the pages of a setup and the pictures of a run are always checked and sent,
+because the owner was told to open them. The story of an idea is always checked too, but sent only
+when it changed: the same records give the same page. The whole call holds a lock because a Home
+scan and the `report` command may run together, and two writers would otherwise each create the
+first page of an idea.
 """
 
 from __future__ import annotations
@@ -41,7 +42,8 @@ class ReportError(RuntimeError):
 @dataclass(frozen=True)
 class ReportReceipt:
     # Its key in the index: the script's name, the id of a saved idea, `story-<name>`,
-    # `brief-<day>` or the name of a setup's page, such as `Setup: <name> on <symbol>`.
+    # `brief-<day>`, `pictures-<run>` or the name of a setup's page, such as
+    # `Setup: <name> on <symbol>`.
     idea: str
     action: str  # "written", "updated" or "unchanged"
     page_id: str | None
@@ -90,9 +92,10 @@ def _write_page(
     if last is not None and replace_own_page(
         api, last["id"], last["name"], folder, blocks, expected_sha=last["sha256"]
     ):
+        action = "unchanged" if last["sha256"] == sha else "updated"
         last.update(sha256=sha, written_at=now)
         _save(path, index)
-        return ReportReceipt(key, "updated", last["id"], last["name"])
+        return ReportReceipt(key, action, last["id"], last["name"])
     name = name_of(len(entries) + 1)
     page_id = create_page(api, name, folder, blocks)
     index.setdefault(key, []).append(
@@ -162,9 +165,18 @@ def write_page(
     return _locked(lambda path: _write_page(api, path, _load(path), key, folder, blocks, name_of))
 
 
-def write_saved_page(api: TerminalApi, key: str, name: str, blocks: list[dict]) -> ReportReceipt:
-    """Write the page of one saved idea; `key` is its own id, so no two saved ideas share a page."""
-    return write_page(api, key, REPORT_FOLDER, blocks, lambda copy: numbered_name(name, copy))
+def write_named_page(
+    key: str, name: str, blocks: list[dict], api: TerminalApi | None = None
+) -> ReportReceipt:
+    """Write the page of `key` among the reports; without `api`, over a connection of its own."""
+    client = api or TerminalApi()
+    try:
+        return write_page(
+            client, key, REPORT_FOLDER, blocks, lambda copy: numbered_name(name, copy)
+        )
+    finally:
+        if api is None:
+            client.close()
 
 
 def _stands(api: TerminalApi, entry: dict) -> bool:

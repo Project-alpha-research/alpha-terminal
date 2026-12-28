@@ -121,12 +121,17 @@ def _make_runs(run: Run, runs: list[tuple[str, object]], seconds: float) -> _Tab
         if frame is None:
             continue
         try:
-            made.done.append((symbol, version, _setup(run, frame, symbol, version, horizons).data))
+            result = _setup(run, frame, symbol, version, horizons)
         except RULE_ERRORS as error:
             # One version that fails must not hide the runs that are already in the ledger.
             kind = "" if isinstance(error, SetupLabError) else f"{type(error).__name__}: "
             reason = cut(f"{kind}{error}", REASON)
             made.failed.setdefault(reason, []).append((symbol, version))
+            continue
+        if result.data["horizons"]:
+            made.done.append((symbol, version, result.data))
+        else:  # too few bars, so the text is the reason
+            made.failed.setdefault(result.text, []).append((symbol, version))
     if len(runs) > TABLE_LINES:
         left = _names(runs[TABLE_LINES:])
         made.left.append(f"Not run, because one table holds {TABLE_LINES} lines: {left}.")

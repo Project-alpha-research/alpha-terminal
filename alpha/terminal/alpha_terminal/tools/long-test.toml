@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Long test with dividends"
+what = "Tests a strategy with dividends and interest on idle cash, beside holding and prices alone; survivors only."
+prompt = "Test this on SPY since 1993, with dividends: hold it while the close is above its 200-day average. Use long_test from alpha_terminal.long_test."
+call = "alpha_terminal.long_test:long_test"
+place = 505

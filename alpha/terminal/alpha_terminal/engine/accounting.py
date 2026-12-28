@@ -7,6 +7,13 @@ closed before it was sized and booked a quantity and a result of 0. Here the ord
 the exits of trades entered earlier (the freed cash is reusable, as theirs), then the entries,
 then the exits of the same-bar trades.
 
+Dividends and cash interest are booked only when the bars carry them: a column `dividend` (cash a
+share on its ex-date) and a column `cash_rate` (percent a year, known at that bar's close). A trade
+gets a dividend when it was entered on an earlier bar and is still open when the ex-date's bar
+starts; a short pays it. Prices stay as they are, so the script sees the same prices either way.
+`_asked_qty` keeps the size the script gave (nan when it gave none), so that a copy of the trades
+can be booked once more on bars without the income.
+
 Nothing here refuses a result. A fill outside its bar's low to high, or a position above the
 equity, is counted and reported; the trade is booked as the script gave it.
 """
@@ -39,6 +46,8 @@ class Account:
     gross_leverage_max: float
     gross_leverage_bar: int | None  # bar index of the maximum
     cost_total: float  # all commission paid, both sides
+    dividends: float | None = None  # received less paid; None when the bars carry none
+    interest: float | None = None
 
 
 def _bars(trade: Trade) -> tuple[int, int]:
@@ -46,24 +55,56 @@ def _bars(trade: Trade) -> tuple[int, int]:
     return trade._entry_i, trade._exit_i  # type: ignore[attr-defined]
 
 
-def _events(trades: list[Trade]) -> list[tuple[int, int, int]]:
-    """(bar, phase, trade number): 0 exit of an earlier entry, 1 entry, 2 same-bar exit."""
-    events = []
+def _events(trades: list[Trade], ex_bars: np.ndarray, rated: int) -> list[tuple[int, int, int]]:
+    """(bar, phase, trade number): -2 interest, -1 dividend, 0 exit of an earlier entry, 1 entry,
+    2 same-bar exit. Income comes first: it belongs to those who held at the last close."""
+    events = [(bar, -2, -1) for bar in range(1, rated)]
     for k, trade in enumerate(trades):
         entry_i, exit_i = _bars(trade)
         events.append((entry_i, 1, k))
         events.append((exit_i, 2 if exit_i == entry_i else 0, k))
+        paid = ex_bars[(ex_bars > entry_i) & (ex_bars <= exit_i)]
+        events += [(int(bar), -1, k) for bar in paid]
     events.sort(key=lambda e: (e[0], e[1]))
     return events
 
 
-def _book(trades: list[Trade], capital: float, side_rate: float, n: int):
+def _income(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """Dividends a share by bar, and the share of idle cash earned since the last bar (days / 360,
+    as the Fed funds rate is quoted). Either is empty when the bars do not carry it."""
+    none = np.zeros(0)
+    dividend = df["dividend"].to_numpy("float64") if "dividend" in df else none
+    if "cash_rate" not in df:
+        return dividend, none
+    # The rate known at the last close; a rate that is not known earns nothing.
+    rate = np.nan_to_num(df["cash_rate"].to_numpy("float64")[:-1])
+    days = np.diff(df["ts"].to_numpy("float64")) / 86_400
+    return dividend, np.r_[0.0, rate / 100 * days / 360]
+
+
+def _book(trades: list[Trade], capital: float, side_rate: float, df: pd.DataFrame):
     """Walk the events once: size each entry, close each exit, charge both sides' fees."""
+    n = len(df)
+    dividend, earned = _income(df)
+    received: dict[int, float] = {}
+    interest = 0.0
     realized = np.zeros(n + 1, dtype="float64")  # cash change booked on each bar
     sized: dict[int, float] = {}
     cash, committed, cost_total = capital, 0.0, 0.0
-    for bar, phase, k in _events(trades):
+    for bar, phase, k in _events(trades, np.flatnonzero(dividend), len(earned)):
+        if phase == -2:
+            grown = max(0.0, cash - committed) * earned[bar]
+            interest += grown
+            cash += grown
+            realized[bar] += grown
+            continue
         t = trades[k]
+        if phase == -1:
+            paid = sized.get(k, 0.0) * dividend[bar] * (1.0 if t.direction == "long" else -1.0)
+            received[k] = received.get(k, 0.0) + paid
+            cash += paid
+            realized[bar] += paid
+            continue
         if phase == 1:
             free = max(0.0, cash - committed)
             qty = free / t.entry_price if math.isnan(t.qty) else t.qty  # read once, here
@@ -87,10 +128,12 @@ def _book(trades: list[Trade], capital: float, side_rate: float, n: int):
         realized[bar] += gross - fee
         cost_total += fee
         committed -= notional
+        if not hasattr(t, "_asked_qty"):
+            t._asked_qty = t.qty  # type: ignore[attr-defined]
         t.qty = float(qty)
-        t.pnl = float(gross - fee - entry_fee)
+        t.pnl = float(gross - fee - entry_fee + received.get(k, 0.0))
         t.pnl_pct = float(t.pnl / notional * 100.0) if notional else 0.0
-    return realized, sized, cost_total
+    return realized, sized, cost_total, sum(received.values()), interest
 
 
 def _curve(trades, sized, realized, df, capital):
@@ -137,11 +180,15 @@ def account(trades: list[Trade], df: pd.DataFrame, capital: float, side_rate: fl
     `qty` overrides it. Overlapping trades are sized off the cash free at their own entry, so the
     account is never spent twice.
     """
-    realized, sized, cost_total = _book(trades, capital, side_rate, len(df))
+    realized, sized, cost_total, dividends, interest = _book(trades, capital, side_rate, df)
     curve, equity, exposure, in_market, final = _curve(trades, sized, realized, df, capital)
     lev_max, lev_bar = _leverage(equity, exposure)
     same_bar = sum(1 for t in trades if _bars(t)[0] == _bars(t)[1])
-    return Account(curve, final, in_market, same_bar, lev_max, lev_bar, float(cost_total))
+    income = (
+        float(dividends) if "dividend" in df else None,
+        float(interest) if "cash_rate" in df else None,
+    )
+    return Account(curve, final, in_market, same_bar, lev_max, lev_bar, float(cost_total), *income)
 
 
 def check_fills(trades: list[Trade], df: pd.DataFrame) -> int:
@@ -186,9 +233,11 @@ def account_readings(acct: Account, fills_outside: int) -> dict:
             f"Gross exposure reached {acct.gross_leverage_max:.2f} times equity on "
             f"{when}: the account held positions above its equity."
         )
+    income = {"alphaDividends": acct.dividends, "alphaCashInterest": acct.interest}
     return {
         "alphaSameBarTrades": acct.same_bar_trades,
         "alphaGrossLeverageMax": acct.gross_leverage_max,
         "alphaLeverageFlag": 1 if flagged else 0,
         "alphaFillsOutsideBar": fills_outside,
+        **{key: value for key, value in income.items() if value is not None},
     }
