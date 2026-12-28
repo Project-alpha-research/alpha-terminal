@@ -22,7 +22,7 @@ from alpha_terminal.home.universe import Market
 from alpha_terminal.notes import my_call, my_score, notes, skip, took, what_happened, write
 from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
-from alpha_terminal.research.bars_store import refresh
+from alpha_terminal.research.bars_store import index, refresh
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 MONDAY = datetime(2026, 12, 28, 15, tzinfo=UTC)
@@ -155,6 +155,21 @@ def test_a_call_whose_last_bar_is_not_complete_stays_open(
     at(monkeypatch, datetime(2026, 12, 31, 0, 1, tzinfo=UTC))
     scan_notes(api)
     assert lines(state)[0]["end"] == "2026-12-30"
+
+
+def test_a_call_on_a_small_stock_is_scored_from_fresh_bars(
+    state: Path, api: Terminal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at(monkeypatch, FRIDAY)
+    for ago in range(6, -1, -1):  # a small stock is read on one day of the week
+        today = clean.clock().date() - timedelta(days=ago)
+        refresh(api, [Market("NVDA", "stock", "small")], quiet(), today=today)
+    assert [row["symbol"] for row in index(group="small")] == ["NVDA"]
+    my_call("NVDA higher in 2 days", chance=60)
+    at(monkeypatch, datetime(2027, 1, 13, 1, tzinfo=UTC))
+    assert scan_notes(api) == []
+    (row,) = lines(state)
+    assert (row["start"], row["end"]) == ("2027-01-11", "2027-01-12")
 
 
 def test_an_end_equal_to_the_start_is_right_for_neither_direction(
