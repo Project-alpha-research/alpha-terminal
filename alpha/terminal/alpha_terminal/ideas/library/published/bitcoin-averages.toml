@@ -1,0 +1,35 @@
+id = "bitcoin-averages"
+name = "Bitcoin above its averages of 5 to 100 days"
+tier = "checked"
+year_published = 2021
+market = "crypto"
+idea = "Bitcoin's price against its averages of 1 to 20 weeks tells the next days' return."
+mechanism_claimed = "The authors say that without earnings or dividends people learn from the price itself."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days to weeks"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars for Bitcoin are held."
+notes = ""
+
+[source]
+authors = "Detzel, Liu, Strauss, Zhou and Zhu"
+year = 2021
+title = "Learning and predictability via technical analysis: evidence from bitcoin and stocks with hard-to-value fundamentals"
+venue = "Financial Management 50(1)"
+url = "https://doi.org/10.1111/fima.12310"
+
+[run]
+family = "trend"
+rule = "A fifth of the account for each average of 5, 10, 20, 50 and 100 bars that the close is above."
+differs = "Our version, not the author's exact system. The paper forecasts the next day's return and tests each average alone. Ours holds the five together."
+run_with = "sweep"
+data_held = "yes"
+data_note = "One coin that exists today, chosen with hindsight. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large and random dates cannot be worked out."
+markets = ["BTC/USD", "ETH/USD"]
+code = '''
+from alpha_terminal.ideas.steps import step_trades
+close = df["close"]
+share = sum((close > close.rolling(n).mean()).astype(float) for n in (5, 10, 20, 50, 100)) / 5
+trades = step_trades(df, share.where(close.shift(99).notna()), steps=5)
+'''

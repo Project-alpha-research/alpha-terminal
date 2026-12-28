@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Momentum ideas across stocks"
+what = "Ranks the stocks of the bars library by one of six published momentum measures and shows how each third did next; the stock list holds survivors only."
+prompt = "Rank stocks by 12-month momentum and show the thirds. Use run_idea from alpha_terminal.ideas.find with cross-sectional-momentum."
+call = "alpha_terminal.ideas.find:run_idea"
+place = 336

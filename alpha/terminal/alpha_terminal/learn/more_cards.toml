@@ -1,0 +1,73 @@
+# The cards of the table "More numbers" (`reports/more_numbers.py`). `readings` are the names of its
+# lines as the table prints them; each line stands on exactly one card. The other fields are those
+# of `cards.toml`. The text is general: no result of anybody stands here.
+
+[[card]]
+id = "trade-worth"
+title = "What one trade is worth"
+words = ["average trade", "expectancy", "r multiple", "average trade in r"]
+readings = ["Average trade in R (trades with a stop)", "Average trade in average losses (no stop on record)"]
+asks = "What did one trade make on average, beside the amount it put at risk?"
+read = "0.20 means that a trade made a fifth of its risk. With a stop the risk is the way to the stop. Without one the average losing trade stands in for it."
+fools = "A gap can jump over the stop, so a loss can be larger than 1 R. A few large trades can carry the mean."
+next = ["lucky-trades", "stop-place"]
+
+[[card]]
+id = "omega"
+title = "Omega"
+words = ["omega ratio", "gains over losses"]
+readings = ["Omega at 0 (bar gains over bar losses)"]
+asks = "How much did all rising bars add for each unit that all falling bars took away?"
+read = "1 means that gains and losses were equal. It uses every bar of the account, also those inside a trade."
+fools = "It does not look at the order of the bars. Many small losses in a row and one large loss can give the same figure."
+next = ["shaky"]
+
+[[card]]
+id = "tail-ratio"
+title = "Tail ratio"
+words = ["tail", "tails", "extreme bars"]
+readings = ["Tail ratio (95th percentile bar over the 5th)"]
+asks = "Is a very good bar larger than a very bad bar?"
+read = "Above 1 the good end is the larger one. Below 1 the bad end is. The end is the best and the worst bar out of 20."
+fools = "The few worst bars lie beyond the point it measures. A rare crash does not show in it."
+next = ["deep-fall"]
+
+[[card]]
+id = "ulcer-index"
+title = "Ulcer index"
+words = ["ulcer", "time under water", "usual depth"]
+readings = ["Ulcer index (usual depth below the last peak)"]
+asks = "How deep below its last high did the account usually stand, over all bars?"
+read = "Read it beside the worst fall. When the two are close, the account stood deep for a long time and not for one bad week."
+fools = "A long calm start makes it small. It says nothing about when the depth came."
+next = ["deep-fall"]
+
+[[card]]
+id = "recovery-factor"
+title = "Recovery factor"
+words = ["recovery", "profit over fall"]
+readings = ["Recovery factor (net profit over largest fall)"]
+asks = "How many times did the net profit make up for the largest fall in money?"
+read = "Below 1 the largest fall was larger than all that was gained. Compare only runs over the same dates."
+fools = "It grows with the length of the test, because the profit adds up and the largest fall does not."
+next = ["deep-fall"]
+
+[[card]]
+id = "capture"
+title = "Up and down capture"
+words = ["capture", "up capture", "down capture", "bad months", "good months"]
+readings = ["Up capture (in months the market rose)", "Down capture (in months the market fell)"]
+asks = "How much of the market's rising months did the rule take, and how much of its falling months?"
+read = "1.00 is the same mean month as the market. A down capture below 0 means that the rule gained in months in which the market fell."
+fools = "The number of months stands beside the figure. With a handful of falling months one of them decides it."
+next = ["just-the-market", "bull-or-bear"]
+
+[[card]]
+id = "corrected-sharpe"
+title = "Corrected Sharpe"
+words = ["sharpe corrected", "serial correlation", "autocorrelation"]
+readings = ["Sharpe a year (as if bars were independent)", "Sharpe corrected (for bars that follow each other)"]
+asks = "How large is the Sharpe a year when one bar tends to follow the bar before?"
+read = "Read the corrected one beside the plain one. When it is much lower, gains came in runs, and the plain figure for a year is too high."
+fools = "Only ties over the last 10 bars are counted. In a short test the correction itself is uncertain."
+next = ["start-date", "few-trades"]

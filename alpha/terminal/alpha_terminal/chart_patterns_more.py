@@ -7,7 +7,8 @@ A pattern draws one flat level from the bar where it was known, for `HOLD` bars 
 one in its direction, with one column for each direction. The carried functions are called as they
 are, but three of them answer for the whole series they are given, so an earlier answer can change
 when bars are added: head and shoulders, harmonics and wedges. Each of those is called here in a
-way that gives, at each bar, the answer known at that bar's close; the function says how.
+way that gives, at each bar, the answer known at that bar's close; the function says how (for head
+and shoulders, `chart_head_shoulders`).
 """
 
 from __future__ import annotations
@@ -24,17 +25,14 @@ from alpha_patterns import (
     OHLCV,
     DCExtreme,
     HSConfig,
-    HSEvent,
     TripleTapConfig,
     WedgeConfig,
     cmma,
     detect_flags_trendline,
     detect_harmonics,
-    detect_head_shoulders,
     detect_triple_taps,
     detect_wedges,
     directional_change,
-    find_swings,
     hawkes_process,
     log_atr,
     permutation_entropy,
@@ -42,7 +40,8 @@ from alpha_patterns import (
     vsa_indicator,
     wedge_lines,
 )
-from alpha_terminal.chart_bars import draw_levels, empty, need_volume, read_bars
+from alpha_terminal.chart_bars import draw_levels, empty, need_setting, need_volume, read_bars
+from alpha_terminal.chart_head_shoulders import head_shoulders_as_seen
 
 HOLD = 60
 #: Support and resistance, and head and shoulders with a short lookback, are too slow on 5,000 bars,
@@ -64,6 +63,7 @@ def alpha_flags(df: pd.DataFrame, order: int = 10) -> pd.DataFrame:
 
     `order` is the number of bars on each side of a pole's ends. The fit is in log price.
     """
+    need_setting("ALPHA Flags", "order", order, least=3)
     columns = ("flag_bullish", "flag_bearish")
     bars = read_bars(df, "ALPHA Flags")
     if bars is None:
@@ -73,40 +73,6 @@ def alpha_flags(df: pd.DataFrame, order: int = 10) -> pd.DataFrame:
         for flag in detect_flags_trendline(np.log(bars.close), order=order)
     ]
     return draw_levels(df, columns, events, HOLD)
-
-
-def _head_shoulders_as_seen(bars: OHLCV, cfg: HSConfig) -> Iterator[tuple[int, HSEvent]]:
-    """`(offset, event)` for each head, on the bar where it was first known; indices need `offset`.
-
-    The detector keeps the most symmetric pair of shoulders for each head, so a later right
-    shoulder replaces the one a trader saw first. For each head it finds, it is asked again with
-    only the bars up to each possible right shoulder in turn, until it finds that head. Asking is
-    the slow part, so it is not asked where the answer is known: a shoulder too close to the
-    head's price can never count, and at the last right shoulder the answer is the first one.
-    """
-    anchors = find_swings(bars, lookback=cfg.lookback, kind=cfg.anchor_kind)
-    bullish = cfg.direction == "bullish"
-    margin = 1.0 - cfg.head_prominence if bullish else 1.0 + cfg.head_prominence
-    # In head order: of two heads that share a right shoulder, the newer one is always drawn.
-    for last in sorted(detect_head_shoulders(bars, cfg), key=lambda event: event.head_index):
-        head = last.head_index
-        for shoulder in anchors:
-            right, limit = shoulder.index, shoulder.price * margin
-            if not head + cfg.gap_min <= right <= last.rs_index:
-                continue
-            if last.head_price > limit if bullish else last.head_price < limit:
-                continue
-            if right == last.rs_index:
-                yield 0, last
-                break
-            # The left leg is at most the right leg over the time symmetry: older bars cannot count.
-            left = min(cfg.gap_max, int((right - head) / cfg.time_symmetry_tol))
-            start = max(0, head - left - cfg.lookback)
-            known = bars.slice(start, right + cfg.lookback + 1)
-            seen = [e for e in detect_head_shoulders(known, cfg) if start + e.head_index == head]
-            if seen:
-                yield start, seen[0]
-                break
 
 
 @indicator(
@@ -122,6 +88,8 @@ def alpha_head_shoulders(
     Bullish is the inverse shape. The head passes both shoulders by at least `head_pct` percent.
     Each head is drawn once. Only the newest 1,500 bars are drawn.
     """
+    need_setting("ALPHA Head and Shoulders", "lookback", lookback, least=1)
+    need_setting("ALPHA Head and Shoulders", "head_pct", head_pct, above=0)
     columns = ("hs_bullish", "hs_bearish")
     bars = read_bars(df, "ALPHA Head and Shoulders")
     if bars is None:
@@ -131,7 +99,7 @@ def alpha_head_shoulders(
         cfg = HSConfig(direction=direction, lookback=lookback, head_prominence=head_pct / 100.0)
         # A level drawn in the newest bars can be `HOLD` bars old and its shape two gaps longer.
         begin = max(0, len(bars) - NEWEST - HOLD - 2 * (cfg.gap_max + cfg.lookback))
-        for offset, e in _head_shoulders_as_seen(bars.slice(begin, len(bars)), cfg):
+        for offset, e in head_shoulders_as_seen(bars.slice(begin, len(bars)), cfg):
             slope = (e.n2_price - e.n1_price) / (e.n2_index - e.n1_index)
             neckline = e.n2_price + slope * (e.confirmed_index - e.n2_index)
             events.append((begin + offset + e.confirmed_index, f"hs_{direction}", neckline))
@@ -154,6 +122,8 @@ def alpha_harmonics(
     turn it is given, so a D after it would appear only when the next turn came. One turn past the
     last bar keeps the scan going to the end; no pattern can use it.
     """
+    need_setting("ALPHA Harmonics", "sigma_pct", sigma_pct, above=0, below=100)
+    need_setting("ALPHA Harmonics", "max_error", max_error, above=0)
     columns = ("harmonic_bullish", "harmonic_bearish")
     bars = read_bars(df, "ALPHA Harmonics")
     turns = [] if bars is None else directional_change(bars, sigma=sigma_pct / 100.0)
@@ -186,15 +156,27 @@ def _with_one_more_bar(bars: OHLCV) -> OHLCV:
 @indicator(
     "alpha_wedges",
     title="ALPHA Wedges",
-    params={"lookback": _whole(5, 1, 50), "min_span": _whole(20, 4, 250)},
+    params={
+        "lookback": _whole(5, 1, 50),
+        "min_span": _whole(20, 4, 250),
+        "unbroken_only": _whole(0, 0, 1),
+    },
 )
-def alpha_wedges(df: pd.DataFrame, lookback: int = 5, min_span: int = 20) -> pd.DataFrame:
+def alpha_wedges(
+    df: pd.DataFrame, lookback: int = 5, min_span: int = 20, unbroken_only: int = 0
+) -> pd.DataFrame:
     """The line that price must close beyond, at the bar that confirmed the wedge.
 
     A falling wedge draws its upper line as bullish, a rising wedge its lower line as bearish, and
-    a symmetrical one draws both. The detector leaves out a wedge confirmed on the last bar, so it
-    is given one bar more, and whatever that bar confirms is dropped.
+    a symmetrical one draws both. The detector checks the closes up to the wedge's last anchor, not
+    up to the bar that confirmed it, so price may already have left it; `unbroken_only` 1 leaves
+    out such a wedge. Lines that have met or crossed by the confirming bar are never drawn.
+
+    The detector leaves out a wedge confirmed on the last bar, so it is given one bar more, and
+    whatever that bar confirms is dropped.
     """
+    need_setting("ALPHA Wedges", "lookback", lookback, least=1)
+    need_setting("ALPHA Wedges", "min_span", min_span, least=4, most=WedgeConfig.max_span)
     columns = ("wedge_bullish", "wedge_bearish")
     bars = read_bars(df, "ALPHA Wedges")
     if bars is None:
@@ -207,6 +189,12 @@ def alpha_wedges(df: pd.DataFrame, lookback: int = 5, min_span: int = 20) -> pd.
         if known >= len(bars):
             continue
         upper, lower = wedge_lines(wedge, known + 1)
+        if upper[known] <= lower[known]:
+            continue
+        after = slice(wedge.end_index + 1, known + 1)
+        closes = bars.close[after]
+        if unbroken_only and ((closes > upper[after]) | (closes < lower[after])).any():
+            continue
         if wedge.kind != "rising":
             events.append((known, columns[0], upper[known]))
         if wedge.kind != "falling":
@@ -221,6 +209,17 @@ def _upside_down(bars: OHLCV) -> OHLCV:
     )
 
 
+def _tapped_levels(
+    bars: OHLCV, cfg: TripleTapConfig, unbroken_only: int
+) -> Iterator[tuple[int, float]]:
+    """`(confirmed_index, level)` of each three lows; `unbroken_only` asks that the closes held."""
+    for taps in detect_triple_taps(bars, cfg):
+        closes = bars.close[taps.tap_indices[0] : taps.confirmed_index + 1]
+        if unbroken_only and closes.min() < taps.level * (1 - cfg.tolerance):
+            continue
+        yield taps.confirmed_index, taps.level
+
+
 @indicator(
     "alpha_triple_tap",
     title="ALPHA Triple Tap",
@@ -228,24 +227,39 @@ def _upside_down(bars: OHLCV) -> OHLCV:
         "lookback": _whole(5, 1, 50),
         "tolerance_pct": _number(2.0, 0.1, 20.0),
         "gap_min": _whole(12, 1, 250),
+        "unbroken_only": _whole(0, 0, 1),
     },
 )
 def alpha_triple_tap(
-    df: pd.DataFrame, lookback: int = 5, tolerance_pct: float = 2.0, gap_min: int = 12
+    df: pd.DataFrame,
+    lookback: int = 5,
+    tolerance_pct: float = 2.0,
+    gap_min: int = 12,
+    unbroken_only: int = 0,
 ) -> pd.DataFrame:
-    """The level that three swing lows (bullish) or three swing highs (bearish) defended.
+    """The level that three swing lows (bullish) or three swing highs (bearish) tapped.
+
+    No low may be lower than the one before it; for highs, none may be higher. Only the taps are
+    compared, so a close may have broken the level between the taps. `unbroken_only` 1 leaves out
+    a level that a close passed by more than `tolerance_pct` percent, from the first tap to the bar
+    that confirmed the third.
 
     The detector knows lows only, so the highs are its answer for the same bars upside down.
     """
+    need_setting("ALPHA Triple Tap", "lookback", lookback, least=1)
+    need_setting("ALPHA Triple Tap", "tolerance_pct", tolerance_pct, above=0)
+    need_setting("ALPHA Triple Tap", "gap_min", gap_min, least=1, most=TripleTapConfig.gap_max)
     columns = ("triple_tap_bullish", "triple_tap_bearish")
     bars = read_bars(df, "ALPHA Triple Tap")
     if bars is None:
         return empty(df, columns)
     cfg = TripleTapConfig(lookback=lookback, tolerance=tolerance_pct / 100.0, gap_min=gap_min)
-    events = [(t.confirmed_index, columns[0], t.level) for t in detect_triple_taps(bars, cfg)]
+    events = [
+        (known, columns[0], level) for known, level in _tapped_levels(bars, cfg, unbroken_only)
+    ]
     events += [
-        (t.confirmed_index, columns[1], 1 / t.level)
-        for t in detect_triple_taps(_upside_down(bars), cfg)
+        (known, columns[1], 1 / level)
+        for known, level in _tapped_levels(_upside_down(bars), cfg, unbroken_only)
     ]
     return draw_levels(df, columns, events, HOLD)
 
@@ -260,10 +274,13 @@ def alpha_support_resistance(
 ) -> pd.DataFrame:
     """The nearest prices below and above the close where the last `lookback` closes gathered.
 
-    Only the newest 1,500 bars are drawn. The levels are found again at every bar, so a level is
-    never held: a side with no level at a bar is a gap. A larger `atr_mult` gives fewer levels.
+    In that window newer closes count more: the oldest counts 1% of the newest. Only the newest
+    1,500 bars are drawn. The levels are found again at every bar, so a level is never held: a side
+    with no level at a bar is a gap. A larger `atr_mult` gives fewer levels.
     """
     title = "ALPHA Support and Resistance"
+    need_setting(title, "lookback", lookback, least=2)
+    need_setting(title, "atr_mult", atr_mult, above=0)
     columns = ("support", "resistance")
     bars = read_bars(df, title)
     if bars is None or len(bars) <= lookback:
@@ -273,7 +290,7 @@ def alpha_support_resistance(
     try:
         found = support_resistance_levels(newest, lookback=lookback, atr_mult=atr_mult)
     except DataError as error:
-        # The bars are valid by now: what is left is a window of equal closes.
+        # The settings and the bars are valid by now: what is left is a window of equal closes.
         raise ValueError(
             f"{title} cannot draw a market whose close did not move for {lookback} bars. "
             "Use a longer lookback."
@@ -297,6 +314,8 @@ def alpha_support_resistance(
 )
 def alpha_cmma(df: pd.DataFrame, lookback: int = 20, atr_lookback: int = 168) -> pd.DataFrame:
     """How far the close is from its mean, in average true ranges over the root of `lookback`."""
+    need_setting("ALPHA CMMA", "lookback", lookback, least=2)
+    need_setting("ALPHA CMMA", "atr_lookback", atr_lookback, least=1)
     bars = read_bars(df, "ALPHA CMMA")
     if bars is None or len(bars) < max(lookback, atr_lookback):
         return empty(df, ("cmma",))
@@ -317,6 +336,8 @@ def alpha_hawkes(df: pd.DataFrame, kappa: float = 0.1, atr_lookback: int = 336) 
     Each range is measured against the average of the last `atr_lookback`, so the line starts when
     that average is full.
     """
+    need_setting("ALPHA Hawkes Volatility", "kappa", kappa, above=0)
+    need_setting("ALPHA Hawkes Volatility", "atr_lookback", atr_lookback, least=1)
     bars = read_bars(df, "ALPHA Hawkes Volatility")
     if bars is None:
         return empty(df, ("hawkes",))
@@ -335,6 +356,7 @@ def alpha_hawkes(df: pd.DataFrame, kappa: float = 0.1, atr_lookback: int = 336) 
 def alpha_volume_spread(df: pd.DataFrame, norm_lookback: int = 168) -> pd.DataFrame:
     """How much wider (above 0) or narrower a bar is than its volume predicts."""
     title = "ALPHA Volume Spread"
+    need_setting(title, "norm_lookback", norm_lookback, least=3)
     need_volume(df, title)
     bars = read_bars(df, title)
     if bars is None or len(bars) < 2 * norm_lookback:
@@ -355,6 +377,8 @@ def alpha_entropy(df: pd.DataFrame, d: int = 3, mult: int = 28) -> pd.DataFrame:
 
     It counts the orders of `d` closes in a row, over the last `d! * mult` of them.
     """
+    need_setting("ALPHA Permutation Entropy", "d", d, least=2)
+    need_setting("ALPHA Permutation Entropy", "mult", mult, least=1)
     bars = read_bars(df, "ALPHA Permutation Entropy")
     if bars is None or len(bars) < d:
         return empty(df, ("entropy",))

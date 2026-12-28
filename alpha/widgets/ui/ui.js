@@ -1,4 +1,4 @@
-// Our one script in their page, loaded directly before their app.js (see assistant_claude.py).
+// Our first script in their page, loaded directly before their app.js (see assistant_claude.py).
 // It has three parts: the assistant's first choice, the ALPHA panel (its data comes from
 // alpha_panel.py) and the start buttons of an empty chat. A part that fails leaves the others
 // working and is named in one console warning.
@@ -306,6 +306,10 @@
       if (!tool.call.startsWith('page:')) {
         dialog.close();
         fill(tool.prompt);
+      } else if (tool.call.startsWith('page:/api/alpha/')) {
+        // A page of ours stands in a tab of its own: their page has no place for it.
+        window.open(tool.call.slice('page:'.length), '_blank', 'noopener');
+        dialog.close();
       } else if (viewOpen(tool.call.slice('page:'.length))) dialog.close(); // `viewOpen` is in app.js
       else note.textContent = `The page ${tool.name} could not be opened in this window.`;
     };

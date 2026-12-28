@@ -5,6 +5,8 @@ The days are placed so that the hunt's real cut, 2022-12-31, falls after 60% of 
 
 from __future__ import annotations
 
+import hashlib
+import json
 from types import SimpleNamespace
 
 import numpy as np
@@ -50,12 +52,18 @@ def no_skill(seed: int = 0, days: int = DAYS, markets: int = STOCKS):
     return panel_of(close, volume)
 
 
-def money_leads(seed: int = 0, days: int = DAYS, markets: int = STOCKS, gain: float = 0.0012):
-    """More money is traded in a market before it rises: `gain` a day for one unit of it."""
+def money_leads(
+    seed: int = 0, days: int = DAYS, markets: int = STOCKS, gain: float = 0.0012, on=None
+):
+    """More money is traded in a market before it rises: `gain` a day for one unit of it.
+
+    With `on`, one True or False for each day, only the days after a True one pay.
+    """
     rng = np.random.default_rng(seed)
     crowd = slow(rng, days, markets)
     made = moves(rng, days, markets)
-    made[1:] += gain * crowd[:-1]
+    pays = np.ones(days) if on is None else np.asarray(on, dtype=float)
+    made[1:] += gain * crowd[:-1] * pays[:-1, None]
     close = 50 * np.exp(np.cumsum(np.clip(made, -0.5, 0.5), 0))
     volume = np.exp(rng.normal(13, 1, markets) + 0.5 * crowd + rng.normal(0, 0.2, made.shape))
     return panel_of(close, volume)
@@ -73,8 +81,11 @@ def survivors(seed: int = 0, days: int = DAYS, markets: int = STOCKS):
     return panel_of(close, money / close)
 
 
-def put_in_place(monkeypatch, folder, panel) -> None:
-    """Let the hunt read `panel` as its library and work in `folder`; no program is started."""
+def put_in_place(monkeypatch, folder, panel, whole: bool = False) -> None:
+    """Let the hunt read `panel` as its library and work in `folder`; no program is started.
+
+    Without `whole`, only the 144 ideas without a switch are made, which is enough and faster.
+    """
     from alpha_terminal.hunt import ask, makers, work
 
     monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
@@ -83,3 +94,25 @@ def put_in_place(monkeypatch, folder, panel) -> None:
     monkeypatch.setattr(ask, "_start_program", lambda: None)
     monkeypatch.setattr(work, "free_memory", lambda: None)
     monkeypatch.setattr(work.os, "nice", lambda more: 10)
+    if not whole:
+        monkeypatch.setattr(makers, "usable", lambda: ([], ""))
+        monkeypatch.delitem(makers.MAKERS, makers.PUBLISHED, raising=False)
+
+
+def fear(days: int = DAYS, block: int = 50) -> pd.Series:
+    """A made-up VIX, by day: `block` calm days near 12, then as many wild ones near 30."""
+    index = pd.bdate_range(START, periods=days)
+    wild = np.arange(days) // block % 2 == 1
+    return pd.Series(np.where(wild, 30.0, 12.0) + np.arange(days) % 7 / 10, index=index)
+
+
+def store_fear(folder, values: pd.Series) -> None:
+    """The file that `context.known_on` reads, each value first usable at the close of its day."""
+    known = values.index
+    table = pd.DataFrame({"obs_date": (known - pd.Timedelta(days=1)).date, "value": values.values})
+    table = table.assign(known_from=known.date, series_id="VIXCLS", known_until=None)
+    path = folder / "main" / "context" / "fred" / "VIXCLS.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    table.to_parquet(path, index=False)
+    told = {"sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    path.with_suffix(".json").write_text(json.dumps(told))
