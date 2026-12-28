@@ -29,8 +29,8 @@ NOT_COMPARED = "data not compared"
 SHOWN_RUNS = 4
 
 
-# A scan of the library and a ranking of a whole class are no one market.
-NO_MARKET = ("", "LIBRARY", "UNKNOWN")
+# A scan of the library, a mix of ideas and a ranking of a whole class are no one market.
+NO_MARKET = ("", "LIBRARY", "MIX", "UNKNOWN")
 
 
 def is_market(symbol: str) -> bool:
@@ -61,14 +61,17 @@ class Lesson:
         named = [self.market, *(str(run.get("market") or "") for run in self.runs)]
         return tuple(dict.fromkeys(name for name in named if is_market(name)))
 
-    def rests_on(self) -> str:
-        """The first runs it rests on and how many more there are."""
+    def grounds(self) -> list[str]:
+        """The first runs it rests on and how many more there are, each as words of its own."""
         if not self.runs:
-            return OWN_VIEW
+            return [OWN_VIEW]
         more = len(self.runs) - SHOWN_RUNS
         shown = [_run_words(run) for run in self.runs[:SHOWN_RUNS]]
         words = f"{more} more run{'' if more == 1 else 's'}"
-        return ", ".join([*shown, *([words] if more > 0 else [])])
+        return [*shown, *([words] if more > 0 else [])]
+
+    def rests_on(self) -> str:
+        return ", ".join(self.grounds())
 
 
 def _run_words(run: Mapping) -> str:

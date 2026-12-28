@@ -18,3 +18,16 @@ year = 2012
 title = "Time series momentum"
 venue = "Journal of Financial Economics 104(2)"
 url = "https://doi.org/10.1016/j.jfineco.2011.11.003"
+
+[run]
+family = "trend"
+rule = "Hold while the close is above the close 252 bars ago, else cash."
+differs = "Our version, not the author's exact system. The authors trade 58 futures long and short, once a month, sized by risk, and measure the return over Treasury bills. Ours is one fund, long or cash, looked at each day."
+run_with = "sweep"
+data_held = "partly"
+data_note = "Funds stand in for futures. Prices leave dividends and the interest on idle cash out, unless the test runs on the long files."
+markets = ["SPY", "QQQ", "GLD", "TLT"]
+code = '''
+from alpha_terminal.ideas.steps import in_out
+trades = in_out((df["close"] > df["close"].shift(252)).to_numpy())
+'''

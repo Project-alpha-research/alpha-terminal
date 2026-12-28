@@ -38,12 +38,15 @@ NO_ENTRY = {
     "known_names": "the names known_on takes; the entry Outside data lists them",
     "load_ideas": "the saved ideas as data; ideas_together and tomorrow read them",
     "saved_idea": "one saved idea as data; follow reads it",
+    "joined_returns": "the returns of the ideas as data; ideas_together and mix_ideas read them",
+    "said_lines": "what was left out, in words; ideas_together and mix_ideas print it",
     "update_follows": "the daily scan calls it",
     "write_page_again": "the idea card calls it after a change",
     "card_names": "the names of the cards as data; idea_story reads them",
     "page_card": "the page of a saved idea calls it",
     "reason_lines": "the page of a saved idea calls it",
     "runs_of": "the runs of a card as data; idea_card prints them",
+    "read_cards": "the cards as data; what_do_we_know and cards read them",
 }
 ENTRY = """group = "{group}"
 name = "Name"
@@ -109,8 +112,11 @@ def test_the_tools_are_served_by_group_then_place_then_id(
 def test_every_call_exists() -> None:
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     script = (STATIC / "app.js").read_text(encoding="utf-8")
+    ours = {route.path for route in build_app().routes}
     for tool in load_tools():
-        if tool.call.startswith("page:"):
+        if tool.call.startswith("page:/"):
+            assert tool.call.removeprefix("page:") in ours, tool.id
+        elif tool.call.startswith("page:"):
             section, _, sub = tool.call.removeprefix("page:").partition("/")
             assert f'id="rail-{section}"' in page, tool.id
             # Their page draws the second row of tabs from this list in app.js.

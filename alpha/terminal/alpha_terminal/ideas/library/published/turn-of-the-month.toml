@@ -18,3 +18,19 @@ year = 1987
 title = "A monthly effect in stock returns"
 venue = "Journal of Financial Economics 18(1)"
 url = "https://doi.org/10.1016/0304-405x(87)90066-3"
+
+[run]
+family = "calendar"
+rule = "Buy at the open of the last session of the month and sell at the close of the third session of the next."
+differs = "This is our version. The days are those of McConnell and Xu (2008), the last session and the first three. They count from the close before; ours starts at the open."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "Twelve episodes a year. Sessions come from a fixed calendar of the US exchanges, not from later bars. LSE holds a thin bar on about two closed days a year; the long files do not."
+markets = ["SPY", "QQQ"]
+horizon = 4
+code = '''
+from alpha_terminal.research.us_calendar import sessions_left
+
+def rule(df):
+    return pd.Series(sessions_left(df) == 1, index=df.index)
+'''

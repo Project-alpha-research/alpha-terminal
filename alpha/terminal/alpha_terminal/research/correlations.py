@@ -17,7 +17,6 @@ import math
 from collections.abc import Mapping, Sequence
 from itertools import combinations
 
-import httpx
 import numpy as np
 import pandas as pd
 
@@ -47,7 +46,7 @@ WORDS = (
 )
 
 
-def _read(symbols: Sequence[str]) -> tuple[dict[str, pd.Series], dict[str, str], list[str]]:
+def read_closes(symbols: Sequence[str]) -> tuple[dict[str, pd.Series], dict[str, str], list[str]]:
     """The closes by day, why a market has none, and what must be said of the bars."""
     # The copy too: a damaged index must not send every market to the terminal without need.
     held = {row["symbol"] for row in rows_or_copy()[0]}
@@ -55,7 +54,7 @@ def _read(symbols: Sequence[str]) -> tuple[dict[str, pd.Series], dict[str, str],
     for symbol in symbols:
         try:
             bars = stored_bars(symbol) if symbol in held else load_bars(symbol)
-        except (BarsStoreError, SetupLabError, TerminalApiError, httpx.HTTPError, OSError) as error:
+        except (BarsStoreError, SetupLabError, TerminalApiError, OSError) as error:
             unread[symbol] = str(error)
             continue
         if UNKNOWN_CLASS in bars.attrs.get("note", ""):
@@ -253,7 +252,7 @@ def correlations(symbols: Sequence[str]) -> SetupLabResult:
         return _sentence(
             f"Name 2 to {MOST} different markets to compare; here the number is {len(asked)}."
         )
-    closes, unread, said = _read(asked)
+    closes, unread, said = read_closes(asked)
     if len(closes) < 2:
         why = "; ".join(f"{cut(s, NAME)} ({cut(e, REASON)})" for s, e in unread.items())
         return _sentence(f"Fewer than two of these markets can be read. Not read: {why}.")
@@ -265,7 +264,7 @@ def correlations(symbols: Sequence[str]) -> SetupLabResult:
         )
     spy = closes.get(STOCKS)
     if spy is None and STOCKS not in unread:
-        found, missing, _ = _read([STOCKS])
+        found, missing, _ = read_closes([STOCKS])
         spy, unread = found.get(STOCKS), unread | missing
     data = _figures(prices, spy)
     if spy is None:

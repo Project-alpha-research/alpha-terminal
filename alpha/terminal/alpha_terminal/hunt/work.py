@@ -26,10 +26,11 @@ import filelock
 import pandas as pd
 
 from alpha_terminal.hunt.makers import GROUNDS, TOSS
+from alpha_terminal.hunt.page import write_page
 from alpha_terminal.hunt.reading import part
 from alpha_terminal.hunt.second import Looker, add_series, choose, read_series
 from alpha_terminal.hunt.signals import Scores
-from alpha_terminal.hunt.store import Store, hunt_folder
+from alpha_terminal.hunt.store import DONE, SEARCHING, Store, hunt_folder
 from alpha_terminal.hunt.tried import FAILURES, idea_of, try_idea
 from alpha_terminal.hunt.tries import count, count_again, count_looks, facts_of
 from alpha_terminal.research.bars_store import BarsStoreError
@@ -39,7 +40,6 @@ BATCH = 200
 NICE = 10
 START_ABOVE, STOP_BELOW = 40, 25  # percent of the memory that is free
 NIGHT = (clock(22, 0), clock(6, 30))
-SEARCHING, STOPPED, DONE = "searching", "stopped", "done"
 BUSY = "Another step of the edge hunt is working."
 GOES_ON = "The rest comes in the next step."
 AT_ITS_END = "The hunt is at its end."
@@ -110,7 +110,7 @@ def _step(deadline: float) -> str:
     now = datetime.now().isoformat(timespec="minutes")
     store.set_hunt(ready[0]["hunt"], last_step=now, note=said)
     store.safe_copy()
-    return said
+    return f"{said} {write_page(store)}".strip()
 
 
 class _Work:
@@ -135,8 +135,8 @@ class _Work:
         said.append(count(self.store, self.store.hunt(self.number)))
         if not stop:
             looker = Looker(self.store, panel, self.ground, self.cut)
-            looks, stop, trouble = self._looks(looker)
-            said += [f"{looks} second looks."] if looks else []
+            looks, stop, trouble = self._looks(looker, facts)
+            said += [f"{looks} second looks, coin tosses included."] if looks else []
             said.append(trouble if trouble not in said else "")
         if not stop:
             for name in (self.file, f"{self.file}.lock"):
@@ -193,7 +193,7 @@ class _Work:
             add_series(self.file, series)
         self.store.write_search(found)
 
-    def _looks(self, looker: Looker) -> tuple[int, str, str]:
+    def _looks(self, looker: Looker, facts: dict) -> tuple[int, str, str]:
         chosen = self._chosen()
         trouble = count_looks(self.store, self.store.hunt(self.number))
         done = 0
@@ -210,6 +210,7 @@ class _Work:
                 return done, stop, trouble
             looker.toss(row) if row["maker"] == TOSS else looker.look(row)
             done += 1
+        self.store.set_hunt(self.number, facts=json.dumps(facts | {"effects": looker.effects()}))
         return done, "", trouble
 
     def _chosen(self) -> list[int]:
