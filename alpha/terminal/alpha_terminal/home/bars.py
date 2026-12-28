@@ -37,13 +37,16 @@ from datetime import UTC, datetime
 import pandas as pd
 
 from alpha_terminal.home.universe import WEEKEND_DROPPED, Market
-from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # The plan allows 60 calls a minute for the owner's key, and the terminal itself (the chart, the
 # widgets) uses the same key. The scan keeps to 40 so the owner's screen still loads.
 CALLS_PER_MINUTE = 40
 # The most rows one request gives; the plan's 120 months of daily bars are fewer.
 ALL_BARS = 5000
+# One slow answer is one market's trouble; this many in a row say that the terminal hangs, and each
+# further market would cost the client's whole time limit.
+SLOW_IN_A_ROW = 3
 # Shorter than this, no reading is made. The crash flag needs two years of bars
 # (`bars_per_year`) and stays empty until it has them.
 MIN_BARS = 300
@@ -157,14 +160,17 @@ class Pacer:
 
 
 def fetch_daily_bars(
-    api: TerminalApi, symbol: str, pacer: Pacer, *, limit: int = ALL_BARS
+    api: TerminalApi, symbol: str, pacer: Pacer, *, limit: int = ALL_BARS, provider: str = "lse"
 ) -> pd.DataFrame:
-    """The newest `limit` bars in one call, in the order the terminal sent them."""
+    """The newest `limit` bars in one call, in the order the terminal sent them.
+
+    `provider` "userdata" reads a file in My Data; there a `limit` of 0 gives the whole file.
+    """
     pacer.wait()
     try:
         answer = api.get(
             "/api/candles",
-            {"provider": "lse", "symbol": symbol, "timeframe": "1d", "limit": limit},
+            {"provider": provider, "symbol": symbol, "timeframe": "1d", "limit": limit},
         )
     finally:
         pacer.done()
@@ -175,6 +181,20 @@ def fetch_daily_bars(
     frame = table[_COLUMNS].astype(float)
     frame.index = pd.to_datetime(table["ts"], unit="s")
     return frame
+
+
+def count_slow(error: TerminalApiError, before: int) -> int:
+    """The slow markets in a row, `before` and this one; 0 when the terminal refused in time.
+
+    Raises `error` when the next market would fail the same way: the terminal is gone, or hangs.
+    """
+    if not error.slow:
+        if error.status is None:
+            raise error
+        return 0
+    if before + 1 >= SLOW_IN_A_ROW:
+        raise error
+    return before + 1
 
 
 @dataclass(frozen=True)

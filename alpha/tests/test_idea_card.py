@@ -13,6 +13,7 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
 import pytest
 from alpha_terminal.alpha_panel import load_tools
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
@@ -433,6 +434,20 @@ def test_a_terminal_that_does_not_answer_leaves_the_card_stored(
     assert "Claim: Gold rises" in text
     assert "The page was not updated." in add_run(NAME, 1, reason="a", api=gone)
     assert [row["type"] for row in lines_in_file()] == ["card", "run"]
+
+
+def test_a_slow_terminal_is_not_called_one_that_does_not_answer(
+    client: TestClient, api: TerminalApi
+) -> None:
+    def slow(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    backtest(client)
+    save_idea(NAME, run=1, api=api)
+    late = httpx.Client(transport=httpx.MockTransport(slow), base_url="http://127.0.0.1")
+    text = idea_card(NAME, claim="Gold rises", api=TerminalApi(client=late))
+    assert "The page was not updated. The terminal is running but did not answer /api/" in text
+    assert "does not answer" not in text
 
 
 def test_a_saved_run_that_left_the_ledger_leaves_the_page(

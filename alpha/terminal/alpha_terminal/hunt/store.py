@@ -32,6 +32,8 @@ from alpha_terminal.paths import state_dir
 
 FOLDER = "hunt"
 WAITING, SEARCHED, LOOKED = "waiting", "searched", "looked at twice"
+# Of a hunt; the three above are of an idea.
+SEARCHING, STOPPED, DONE = "searching", "stopped", "done"
 _WAIT_SECONDS = 30
 # What a hunt is made of, and what a step has done with it.
 _HUNT_COLUMNS = (
