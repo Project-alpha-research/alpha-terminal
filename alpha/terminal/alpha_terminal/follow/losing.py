@@ -44,6 +44,10 @@ from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import cut, day
 
 
+class NotFollowed(RecordedError):
+    """No idea is followed under that name."""
+
+
 def _count(days: int) -> str:
     return f"{days} day{'' if days == 1 else 's'}"
 
@@ -156,7 +160,7 @@ def _find(name: str) -> tuple[Mapping, list[dict], list[str]]:
         said = f'There is no followed idea "{cut(wanted, 80)}"; the ideas followed now: {names}.'
     else:
         said = "No idea is followed yet. Save an idea, then follow it."
-    raise RecordedError(" ".join([said, *problems]))
+    raise NotFollowed(" ".join([said, *problems]))
 
 
 def _again(plan: Mapping, rows: list[dict], problems: list[str], api: TerminalApi) -> PaperRun:
