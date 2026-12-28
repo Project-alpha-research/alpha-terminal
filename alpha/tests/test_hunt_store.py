@@ -144,6 +144,19 @@ def test_a_damaged_file_without_a_copy_is_kept_aside(store: Store, folder: Path)
     assert (folder / "hunt-damaged.db").read_bytes().startswith(b"no database")
 
 
+def test_a_store_from_before_the_flag_gets_the_column_and_keeps_its_rows(
+    store: Store, folder: Path
+) -> None:
+    before = store.ideas().drop(columns="flag")
+    with closing(sqlite3.connect(folder / "hunt.db")) as old, old:
+        old.execute("ALTER TABLE ideas DROP COLUMN flag")
+    again = Store()
+    assert again.idea(1)["flag"] is None
+    assert again.ideas().drop(columns="flag").equals(before)
+    again.set_idea(1, flag="Look-ahead suspected.")
+    assert Store().idea(1)["flag"] == "Look-ahead suspected."
+
+
 def test_a_first_start_says_nothing(folder: Path) -> None:
     first = Store()
     assert first.told == ""

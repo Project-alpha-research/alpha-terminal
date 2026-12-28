@@ -18,7 +18,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.clean import dividend_note
+from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.ledger import market_key
@@ -327,6 +327,8 @@ def read_one_horizon(
         return f"No match of {symbol} has {horizon} bars after it yet."
     ts = df["ts"].to_numpy(dtype=np.int64)
     facts["notes"] += data_flags(df, match_spans(ts, facts["match_bars"], [horizon]))[1]
+    if sentence := contract_note(symbol, df):
+        facts["notes"].append(sentence)
     return OneHorizon(usable, complete, own, facts | {"horizon": horizon})
 
 
@@ -349,7 +351,7 @@ def read_horizons(
     }
     _, flagged = data_flags(df, match_spans(ts, matches, horizons))
     data["notes"] += [*flagged, *horizon_facts(data), *lookahead_facts(data["lookahead"])]
-    if sentence := dividend_note(symbol, df):
+    if sentence := dividend_note(symbol, df) or contract_note(symbol, df):
         data["notes"].append(sentence)
     return data
 

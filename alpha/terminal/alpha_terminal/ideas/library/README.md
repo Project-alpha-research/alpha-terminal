@@ -25,7 +25,8 @@ data we hold for it, and the code for one of `setup_lab`, `panel_test` or `sweep
 code and never runs it. `alpha_terminal.ideas.find` has the two calls that use it: `find_ideas("price only")`
 lists the ideas that fit, those of the shelf too, and which were tried, and `run_idea("moving-average-trend")` runs one; the tool that
 runs it writes the ledger row. Two fields of the table are optional. `family` is `trend`, `ranking`, `setups` or
-`calendar`; under a `calendar` idea `run_idea` also prints on how many separate episodes the result rests. `versions`, for `setup_lab` only, lists numbers or texts, the default first; the rule is then
+`calendar`; under a `calendar` idea `run_idea` also prints on how many separate episodes the result rests,
+and for `setup_lab` in how many calendar years they fall. `versions`, for `setup_lab` only, lists numbers or texts, the default first; the rule is then
 called as `rule(df, version=...)`. `run_idea` prints one line for each version, numbers in the order of size, and for each market when `symbol` is a
 list; with one `version` and one market it prints the full text. Three texts with `any` last are a filter: the first is with it, the second its other side, and under the
 lines `run_idea` prints the difference of the two. A `data_note` that says "all stocks" makes it point to `group="stocks"` when a

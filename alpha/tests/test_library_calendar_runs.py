@@ -118,8 +118,8 @@ def test_two_markets_have_a_line_each(terminal: None) -> None:
 def test_a_setup_on_two_markets_has_a_line_each(terminal: None) -> None:
     text = run_idea("turn-of-the-month", symbol=["SPY", "QQQ"])
     for symbol in ("SPY", "QQQ"):
-        said = f"{symbol}: 14 separate episodes, from 2024-01-30 to 2025-02-27."
-        assert text.count(said) == 1
+        said = "14 separate episodes, from 2024-01-30 to 2025-02-27, in 2 different years."
+        assert text.count(f"{symbol}: {said}") == 1
 
 
 def test_many_markets_keep_the_text_short_enough_to_quote(terminal: None) -> None:
@@ -223,4 +223,5 @@ def test_the_turn_of_the_month_marks_one_bar_before_each_month_end(
     marked = [day(ts)[:7] for ts in bars["ts"][rule_of("turn-of-the-month")[0](bars)]]
     assert marked == [f"{month:%Y-%m}" for month in pd.period_range("2024-01", "2026-02", freq="M")]
     text = run_idea("turn-of-the-month", symbol="SPY")
-    assert "26 separate episodes, from 2024-01-30 to 2026-02-26." in text
+    said = "26 separate episodes, from 2024-01-30 to 2026-02-26, in 3 different years."
+    assert said in text
