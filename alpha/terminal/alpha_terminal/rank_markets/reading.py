@@ -108,6 +108,20 @@ class Series:
         return self.mean() - wide, self.mean() + wide
 
 
+def figures(series: dict[str, Series], horizon: int) -> dict[str, dict]:
+    """The mean of each series, its range, and the mean of its earlier and its recent part."""
+    found = {}
+    for name, one in series.items():
+        earlier, recent = one.parts()
+        found[name] = {
+            "mean": one.mean(),
+            "range": one.range(horizon),
+            "earlier": earlier,
+            "recent": recent,
+        }
+    return found
+
+
 def read_scores(
     scores: np.ndarray, opened: np.ndarray, index: pd.DatetimeIndex, horizon: int, rate: float,
     seed: int,
