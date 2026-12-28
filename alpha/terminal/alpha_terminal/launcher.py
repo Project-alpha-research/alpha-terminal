@@ -99,9 +99,9 @@ class _Root:
         if page == theirs and not self._warned:
             self._warned = True
             log.warning(
-                "Their page no longer loads ./app.js the way ALPHA knows, so ALPHA's page script "
-                "is not in it: there is no ALPHA panel, and the assistant is not set to Claude and "
-                "shows no warning."
+                "Their page no longer loads ./app.js the way ALPHA knows, so ALPHA's page scripts "
+                "are not in it: there is no ALPHA panel, the assistant is not set to Claude and "
+                "shows no warning, and RUN does not warn of future prices or name the costs."
             )
         return Response(page, media_type="text/html", headers={"Cache-Control": "no-cache"})
 

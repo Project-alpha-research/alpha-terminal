@@ -1,4 +1,4 @@
-// Our one script in their page (widgets/ui/ui.js), with a fake `TerminalModels` and page.
+// Our script before their app.js (widgets/ui/ui.js), with a fake `TerminalModels` and page.
 // Why: their `app.js` keeps the chosen assistant to itself, so the script works through the two
 // calls it makes and the rows of its model menu; the fakes stand for those, the list's status and
 // the welcome text of an empty chat.
