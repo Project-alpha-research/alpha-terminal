@@ -140,6 +140,15 @@ def test_no_two_calls_are_listed_under_the_same_question() -> None:
     ) in other_sessions.calls()
 
 
+def test_a_line_names_its_module_once_and_keeps_how_to_call_it() -> None:
+    lines = other_sessions.calls()
+    assert [line for line in lines if line.count("from alpha_terminal") > 1] == []
+    assert (
+        "- Add private pages to my shelf: use main with ['add-shelf', folder], and tell me its "
+        "message. from alpha_terminal.cli import main"
+    ) in lines
+
+
 def test_the_panel_shows_the_whole_text_too(monkeypatch: pytest.MonkeyPatch) -> None:
     many = [f"- Question number {n}?" for n in range(1_000)]
     for lines in (other_sessions.calls(), many):
