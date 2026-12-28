@@ -37,6 +37,7 @@ HOLD = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
 MANY = 'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(20, len(df) - 10, 7)]'
 LEFT = 'trades = [{"entry_i": 0, "exit_i": 516}]'  # in `two_years`, sold on 2022-06-01
 PAGE = "Pictures of run 1 (SPY 1d)"
+ACCOUNT = 6  # the account, its falls and its months, each plain and with notes
 ASK = 'For pictures, ask: "Show me when run 1 made its money."'
 
 
@@ -167,7 +168,7 @@ def test_the_first_bar_has_no_return_so_its_month_and_year_have_no_row() -> None
 def test_a_planted_run_is_told_in_its_notes(api) -> None:
     said = str(show_result(backtest(planted()), api=api))
     page = pages(api)[PAGE]
-    account, falls, months = (notes(picture) for picture in pictures(page)[1::2])
+    account, falls, months = (notes(picture) for picture in pictures(page)[1:ACCOUNT:2])
     assert sorted(account) == sorted(
         [
             "The deepest fall, 20.0%, started on 2021-06-14.",
@@ -194,7 +195,7 @@ def test_a_fall_that_was_regained_names_the_day(api) -> None:
     moves = np.zeros(60)
     moves[[10, 20, 30]] = 0.10, -0.20, 0.30
     show_result(backtest(bars(moves, "2021-01-01")), api=api)
-    account, falls, _ = (notes(picture) for picture in pictures(pages(api)[PAGE])[1::2])
+    account, falls, _ = (notes(picture) for picture in pictures(pages(api)[PAGE])[1:ACCOUNT:2])
     assert "The fall was regained on 2021-01-31." in account
     # The last day at the peak is 20 January.
     assert "The longest time below a peak was 11 days, up to 2021-01-31." in account
@@ -231,7 +232,7 @@ def test_the_years_and_the_best_three_months_are_told(api) -> None:
 
 def test_a_gain_is_blue_and_a_loss_is_red_in_the_grid(api) -> None:
     show_result(backtest(two_years(), LEFT), api=api)
-    for picture in pictures(pages(api)[PAGE])[4:]:
+    for picture in pictures(pages(api)[PAGE])[4:ACCOUNT]:
         nodes = list(picture)
         # The tint of a cell is drawn just before its number.
         tints = {
@@ -257,7 +258,8 @@ def test_a_gain_is_blue_and_a_loss_is_red_in_the_grid(api) -> None:
 def test_the_annotated_picture_has_four_to_seven_notes_and_the_plain_one_none(api) -> None:
     show_result(backtest(walk(), MANY), api=api)
     drawn = pictures(pages(api)[PAGE])
-    assert len(drawn) == 6
+    # Then every entry, the newest trades, worst against best, and the rolling Sharpe.
+    assert len(drawn) == ACCOUNT + 8
     for plain, noted in zip(drawn[::2], drawn[1::2], strict=True):
         assert notes(plain) == []
         assert 4 <= len(notes(noted)) <= 7
@@ -323,7 +325,7 @@ def test_a_script_that_drops_its_first_bars_gets_a_page(api) -> None:
     script = 'df["m"] = df["close"].rolling(50).mean()\ndf.dropna(inplace=True)\n' + HOLD
     show_result(backtest(walk(), script), api=api)
     page = pages(api)[PAGE]
-    assert len(pictures(page)) == 6
+    assert len(pictures(page)) == ACCOUNT + 6
     # Holding began on the first bar of the market, before the first bar the script kept.
     assert "Holding buys at the open of 2017-02-10" in texts(page).replace("\n", " ")
 
@@ -334,7 +336,7 @@ def test_a_long_run_makes_a_small_page_and_a_second_call_changes_nothing(api) ->
     show_result(run, api=api)
     page = pages(api)[PAGE]
     assert page["folder"] == "ALPHA reports"
-    assert len(pictures(page)) == 6
+    assert len(pictures(page)) == ACCOUNT + 8
     assert len(json.dumps(page).encode()) < 1_500_000
     assert "Nothing changed" in str(show_result(run, api=api))
     ((name, again),) = pages(api).items()
@@ -352,7 +354,7 @@ def test_a_page_the_owner_changed_stays(api) -> None:
     said = str(show_result(run, api=api))
     assert f"{PAGE} (page 2)." in said and "Nothing changed" not in said
     assert json.dumps(pages(api)[PAGE]) == kept
-    assert len(pictures(pages(api)[f"{PAGE} (page 2)"])) == 6
+    assert len(pictures(pages(api)[f"{PAGE} (page 2)"])) == ACCOUNT + 6
 
 
 def test_the_reports_leave_the_pictures_alone(api) -> None:
@@ -396,7 +398,13 @@ def test_an_account_that_was_lost_keeps_the_picture_that_can_be_drawn(api, f10) 
     short = 'trades = [{"entry_i": 0, "exit_i": 8, "dir": "short", "qty": 10_000}]'
     said = str(show_result(backtest(gone, short), api=api))
     page = pages(api)[PAGE]
-    plain, noted = pictures(page)
+    names = [block["name"] for block in page["blocks"] if block["type"] == "image"]
+    assert names[::2] == [
+        "Account beside holding",
+        "Trades on the price",
+        "Worst point against best point",
+    ]
+    plain, noted = pictures(page)[:2]
     assert notes(plain) == []
     assert "The account of run 1 was gone on 2020-01-07." in notes(noted)
     lost = "The account was at 0 or below on 2020-01-07, so"
