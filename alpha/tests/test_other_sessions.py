@@ -128,6 +128,18 @@ def test_a_question_is_the_first_sentence_of_a_prompt() -> None:
     assert any(line.endswith("the tool run_backtest") for line in lines)
 
 
+def test_a_line_names_its_module_once_and_keeps_how_to_call_it() -> None:
+    lines = other_sessions.calls()
+    for line in lines:
+        found = re.search(r"from (alpha_terminal\S*) import \w+$", line)
+        if found:
+            assert len(re.findall(rf"from {re.escape(found[1])}(?!\.?\w)", line)) == 1, line
+    assert (
+        "- Put my Home board back: use seed_home with TerminalApi(), and tell me its message. "
+        "from alpha_terminal.home.seed import seed_home"
+    ) in lines
+
+
 def test_no_two_calls_are_listed_under_the_same_question() -> None:
     questions = [
         re.split(r" (?:from alpha_terminal\S* import \w+|the tool \w+)$", line)[0]

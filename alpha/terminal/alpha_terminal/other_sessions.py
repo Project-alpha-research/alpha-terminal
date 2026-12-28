@@ -44,7 +44,7 @@ _LEFT_OUT = (
 )
 
 
-def _question(prompt: str) -> str:
+def _question(prompt: str, module: str) -> str:
     """What the owner wants to know: the first sentence that asks, else the first one.
 
     The first alone would not do: several prompts begin with "Run my last backtest again."
@@ -52,7 +52,9 @@ def _question(prompt: str) -> str:
     sentences = re.split(r"(?<=[.?!])\s", prompt)
     found = next((s for s in sentences if s.endswith("?")), sentences[0])
     # The line ends with the import, so a call named in the sentence would stand there twice.
-    return re.sub(r": (?:use|print) .* from alpha_terminal[\w.]*$", ".", found)
+    found = re.sub(r": (?:use|print) .* from alpha_terminal[\w.]*$", ".", found)
+    # Where the sentence goes on with how to call it, only the module goes: the page has a limit.
+    return re.sub(rf" from {re.escape(module)}(?!\.?\w)", "", found)
 
 
 def _size(text: str) -> int:
@@ -68,7 +70,7 @@ def calls() -> list[str]:
         module, _, function = tool.call.partition(":")
         theirs = THEIR_TOOLS.get(function)
         how = f"the tool {theirs}" if theirs else f"from {module} import {function}"
-        lines.append(f"- {_question(tool.prompt)} {how}")
+        lines.append(f"- {_question(tool.prompt, module)} {how}")
     return lines
 
 
