@@ -255,20 +255,18 @@ def detect_head_shoulders(bars: OHLCV, cfg: HSConfig | None = None) -> list[HSEv
         if not lefts or not rights:
             continue
 
-        best: tuple[float, HSEvent] | None = None
+        best: HSEvent | None = None
         for ls in lefts:
             for rs in rights:
-                built = _try_build(bars, ls, head, rs, necks, cfg, vol_mean, n)
-                if built is None:
-                    continue
-                # Rank by combined price+time asymmetry; lower is more symmetric.
-                score = built.shoulder_asymmetry + (1.0 - built.time_asymmetry)
-                if best is None or score < best[0]:
-                    best = (score, built)
-        if best is not None and (best[1].has_bos or not cfg.require_bos):
-            events.append(best[1])
+                best = _try_build(bars, ls, head, rs, necks, cfg, vol_mean, n, best) or best
+        if best is not None and (best.has_bos or not cfg.require_bos):
+            events.append(best)
 
     return sorted(events, key=lambda e: e.confirmed_index)
+
+
+def _asymmetry_score(event: HSEvent) -> float:
+    return event.shoulder_asymmetry + (1.0 - event.time_asymmetry)
 
 
 def _try_build(
@@ -280,8 +278,9 @@ def _try_build(
     cfg: HSConfig,
     vol_mean: np.ndarray,
     n: int,
+    best: HSEvent | None,
 ) -> HSEvent | None:
-    """Apply the shape constraints to one (LS, head, RS) triple; return an event or None."""
+    """The event of one (LS, head, RS) triple, or None: no such shape, or not better than `best`."""
     if not _shoulder_rule_ok(ls.price, rs.price, cfg):
         return None
     if not _more_extreme(head.price, ls.price, cfg.direction):
@@ -293,13 +292,17 @@ def _try_build(
     head_depth = abs(shoulder_mean - head.price) / abs(shoulder_mean)
     if head_depth <= 0.0:
         return None
-    if abs(ls.price - rs.price) / (abs(shoulder_mean) * head_depth) > cfg.shoulder_tol:
+    asymmetry = abs(ls.price - rs.price) / (abs(shoulder_mean) * head_depth)
+    if asymmetry > cfg.shoulder_tol:
         return None
 
     d1 = head.index - ls.index
     d2 = rs.index - head.index
     time_asym = min(d1, d2) / max(d1, d2)
     if time_asym < cfg.time_symmetry_tol:
+        return None
+    # Rank by combined price+time asymmetry; lower is more symmetric. Asked before the slow part.
+    if best is not None and asymmetry + (1.0 - time_asym) >= _asymmetry_score(best):
         return None
 
     n1 = extreme_between(necks, ls.index, head.index, cfg.neckline_kind)
@@ -375,7 +378,7 @@ def _try_build(
         n2_price=n2.price,
         confirmed_index=confirmed,
         head_depth=head_depth,
-        shoulder_asymmetry=abs(ls.price - rs.price) / (abs(shoulder_mean) * head_depth),
+        shoulder_asymmetry=asymmetry,
         time_asymmetry=time_asym,
         neckline_slope=slope,
         span_bars=rs.index - ls.index,

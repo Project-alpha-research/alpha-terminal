@@ -93,8 +93,8 @@ def bars(seed: int, count: int = BARS) -> pd.DataFrame:
     )
 
 
-def panel(markets: int = 32) -> SimpleNamespace:
-    made = {f"M{i:02d}": bars(i) for i in range(markets)}
+def panel(markets: int = 32, count: int = BARS) -> SimpleNamespace:
+    made = {f"M{i:02d}": bars(i, count) for i in range(markets)}
     days = pd.to_datetime(made["M00"]["ts"], unit="s")
     return SimpleNamespace(
         **{
@@ -130,14 +130,19 @@ def test_the_library_has_code_for_each_way_to_run() -> None:
         "max-daily-return": "panel_test",
         "high-volume-premium": "setup_lab",
     }.items()
-    assert all("our version" in r.run.differs for r in WITH_CODE)
+    assert all("our version" in r.run.differs.lower() for r in WITH_CODE)
 
 
 @pytest.mark.parametrize(
     "record", [r for r in WITH_CODE if r.run.run_with == "panel_test"], ids=lambda r: r.id
 )
 def test_a_market_that_lacks_18_of_252_days_still_has_a_value(record: Record) -> None:
-    data = panel()
+    # Some records read 38 months, and some rank only the calm stocks or the winners: the market
+    # with the gaps is both, so a missing value can only come from the gaps.
+    data = panel(count=1300)
+    for name in ("open", "high", "low", "close"):
+        prices = getattr(data, name)
+        prices["M00"] = prices["M00"] ** 0.3 * np.exp(0.002 * np.arange(1300))
     for name in FIELDS:
         getattr(data, name).iloc[-250:-16:13, 0] = np.nan
     assert data.close.iloc[-252:, 0].isna().sum() == 18
@@ -370,7 +375,15 @@ def test_price_only_that_holds_weeks(only_first) -> None:
         ("lottery, big jump", ["max-daily-return"]),
         ("200-bar average", ["moving-average-trend"]),
         ("stocks, holds months, funding", []),
-        ("ranking", ["52-week-high", "max-daily-return", "short-term-reversal"]),
+        (
+            "ranking",
+            [
+                "52-week-high",
+                "cross-sectional-momentum",
+                "max-daily-return",
+                "short-term-reversal",
+            ],
+        ),
         ("setups", ["high-volume-premium"]),
     ],
 )
@@ -402,7 +415,9 @@ def test_records_with_code_come_first_then_those_not_tested(one_market, only_fir
 
 
 def test_a_line_says_what_the_idea_is_and_what_it_needs() -> None:
-    line = next(x for x in find_ideas("price only").splitlines() if x.startswith("max-daily"))
+    # Asked for by its name: ten ideas are shown, and the library grows.
+    found = find_ideas("price only max-daily")
+    line = next(x for x in found.splitlines() if x.startswith("max-daily"))
     for part in ("weeks to months", "price only", "code: yes", "not tested"):
         assert part in line
     line = next(x for x in find_ideas("accounting adjustments").splitlines() if "|" in x)

@@ -8,7 +8,7 @@ from datetime import UTC
 from alpha_terminal.engine import clean
 from alpha_terminal.journal import JournalError, Line
 from alpha_terminal.notes.market import first_and_last
-from alpha_terminal.notes.write import RELEASE, journal, one_line
+from alpha_terminal.notes.write import PLAN, RELEASE, days_in, journal, one_line
 
 SHOWN = 25
 NAMED = 20  # damaged notes that are named by number
@@ -23,8 +23,26 @@ def _cut(text: str, size: int) -> str:
     return text if len(text) <= size else text[: size - 3] + "..."
 
 
+def leaving(row: Mapping) -> str:
+    """How a plan says the trade is left: the owner's words, then the parts a program can check."""
+    days = days_in(row["exit"])
+    said = (
+        one_line(row["exit"]) if days is None else f"after {days} {'day' if days == 1 else 'days'}"
+    )
+    if row["target"] is not None:
+        said += f", target {row['target']:.10g}"
+    if row["days"] not in (None, days):
+        said += f", at most {row['days']} days"
+    return said
+
+
 def _words(row: Mapping) -> str:
     kind = row["type"]
+    if kind == PLAN:
+        return (
+            f"{row['symbol']} {row['direction']} plan at {row['entry']:.10g}: stop "
+            f"{row['stop']:.10g}, out {leaving(row)}, wrong if {row['wrong_if']}"
+        )
     if kind == "outcome":
         return f"{row['symbol']}, what happened to note {row['note']}: {row['text']}"
     if kind == "catalyst":
@@ -55,8 +73,8 @@ def _state(row: Mapping, answered: set[int], scores: Mapping[int, Mapping], toda
         return _result(scores[row["n"]])
     if row["n"] in answered:
         return "answered"
-    if row["type"] == "catalyst":
-        last = row["until"]
+    if row["type"] in ("catalyst", PLAN):
+        last = row.get("until", "")  # a plan has no last day: only its trade ends it
     else:
         bars = row["bars"] if row["type"] == "call" else row["hold"]
         _, last = first_and_last(row["at"], row["asset_class"], bars)
@@ -72,7 +90,7 @@ def _named(numbers: Sequence[int], one: str, many: str) -> list[str]:
     return [f"Notes {', '.join(map(str, numbers[:NAMED]))}{more} {many}"]
 
 
-def _chain(lines: Sequence[Line]) -> str:
+def chain_state(lines: Sequence[Line]) -> str:
     """Whether the chain is whole, or the number of each line that is changed or missing."""
     kinds = [line.row["type"] for line in lines if line.row is not None]
     scored, releases = kinds.count("score"), kinds.count(RELEASE)
@@ -132,9 +150,9 @@ def notes(symbol: str = "", open_only: bool = False) -> str:
         and ((state := _state(row, answered, scores, today)) == "open" or not open_only)
     ]
     if not found:
-        return f"{_chain(lines)}\nNo note fits what you asked for."
+        return f"{chain_state(lines)}\nNo note fits what you asked for."
     shown = found[:SHOWN]
-    said = [_chain(lines)]
+    said = [chain_state(lines)]
     width = (LIST_CHARS - len(said[0])) // len(shown) - ROW_CHARS
     for row, state in shown:
         room = width - max(0, len(state) - STATE_CHARS)

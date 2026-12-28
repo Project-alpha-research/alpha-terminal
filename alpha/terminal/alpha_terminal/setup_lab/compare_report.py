@@ -13,6 +13,7 @@ from alpha_terminal.setup_lab.report import (
     market_line,
     percent,
     random_dates_line,
+    range_words,
     row_lines,
 )
 from alpha_terminal.text import fit
@@ -37,10 +38,9 @@ def _line(title: str, row: dict, why_left_out: str = "") -> str:
     count = f"{left} match{'' if left == 1 else 'es'} left out ({why_left_out})"
     if not row["n"]:
         return f"{title}: no figure, {count}."
-    low, high = row["range"]
     text = (
         f"{title}: mean {percent(row['mean'])}, setup less this {percent(row['diff'])} "
-        f"({percent(low)} to {percent(high)})."
+        f"({range_words(row['range'])})."
     )
     if left:
         text += f" {count}; the setup's mean over the other {row['n']} is {percent(row['setup'])}."

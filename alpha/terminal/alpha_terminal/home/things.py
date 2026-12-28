@@ -36,8 +36,8 @@ GAP_MULTIPLE = 1.0
 RANGE_BARS = 20
 THING_SENTENCES: dict[int, str] = {
     CRASH_ON: (
-        "{symbol}: crash flag on. Its 24-month return is below zero and its volatility is in its "
-        "top fifth."
+        "{symbol}: crash flag on. Its 24-month return is below zero and its volatility over three "
+        "months is in the top fifth of its last three years."
     ),
     CRASH_NEW: "{symbol}: the crash flag turned on at this bar.",
     VOL_UP: "{symbol}: volatility state went up.",

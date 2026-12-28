@@ -207,7 +207,55 @@ def test_repeated_here_needs_a_run_and_the_same_rows() -> None:
     )
     text = idea_source("Same", SOURCE, **same, run=2)
     assert notes()[-1]["result"] == "repeated here"
-    assert "Result: repeated here. Run 2 shows it with the same four rows." in text
+    assert "Result: repeated here. You say that run 2 repeats it. Run 2 was: SPY, " in text
+
+
+def test_a_result_names_the_market_the_days_and_the_cost_of_its_run() -> None:
+    append_row(
+        {"source": "setup_lab", "kind": "setup_lab", "market": "TEST|1d", "symbol": "TEST"}
+        | {"costs": {"on": True, "pct": 0.1, "from": "default"}}
+        | {"bars_from": 1262304000, "bars_to": 1288137600}
+    )
+    was = (
+        "Run 1 was: TEST, 2010-01-01 to 2010-10-27, commission 0.10% a side. "
+        "Check these against your four rows; ALPHA does not compare them."
+    )
+    repeated = f"Result: repeated here. You say that run 1 repeats it. {was}"
+    rows = {"original": THERE, "ours": THERE}
+    assert repeated in idea_source(NAME, SOURCE, **rows, result="repeated here", run=1)
+    changed = f"Result: changed. Run 1 tested it here, with another result. {was}"
+    assert changed in idea_source("Other", SOURCE, **rows, result="changed", run=1)
+    ledger_path().unlink()
+    assert repeated in idea_source(NAME)
+    assert repeated in idea_card(NAME)
+    assert changed in idea_source("Other")
+
+
+def test_a_run_that_lacks_a_fact_says_so() -> None:
+    append_row({"source": "look", "kind": "look", "market": "TEST|1d", "bars_from": None})
+    text = idea_source(NAME, SOURCE, result="changed", run=1)
+    assert "Run 1 was: TEST, days not on record, commission not on record." in text
+
+
+def test_an_older_note_without_the_facts_shows_none() -> None:
+    note = {"type": "source", "key": NAME.casefold(), "name": NAME, "source": SOURCE, "run": 1}
+    append_note("cards", {**note, "asked": "repeated here", "result": "repeated here"})
+    assert idea_source(NAME).endswith("Result: repeated here. You say that run 1 repeats it.")
+
+
+def test_a_wrong_run_number_leaves_the_stored_run() -> None:
+    ledger_rows(1)
+    rows = {"original": THERE, "ours": THERE}
+    first = idea_source(NAME, SOURCE, **rows, result="repeated here", run=1)
+    before = notes_path("cards").read_bytes()
+    said = "There is no run 99 in the ledger, so run 1 stays."
+    assert idea_source(NAME, run=99) == f"{first}\n{said}"
+    assert idea_source(NAME, result="changed", run=99) == f"{first}\n{said}"
+    assert notes_path("cards").read_bytes() == before
+    assert idea_source(NAME) == first
+    text = idea_source(NAME, passage="Gold went up.", run=99)  # the rest of the call still counts
+    assert "Gold went up." in text and said in text
+    assert notes()[-1]["run"] == 1
 
 
 def test_a_result_follows_a_later_change_of_the_rows() -> None:
@@ -252,7 +300,7 @@ def test_the_passage_is_kept_at_1000_and_shown_at_300() -> None:
 
 def test_links_that_differ_only_in_form_are_one_origin() -> None:
     assert sources() == "No sources yet."
-    idea_source("One", SOURCE, "https://www.example.org/p/?a=1", result="reported")
+    idea_source("One", SOURCE, "https://www.example.org/p/?utm_source=a", result="reported")
     assert sources().split("\n")[-1] == ("1 card rests on 1 origin, so it is one piece of support.")
     idea_source("Two", "Another name", "http://example.org/p")
     idea_source("Three", SOURCE, "HTTPS://Example.org/P#part")
@@ -266,6 +314,39 @@ def test_links_that_differ_only_in_form_are_one_origin() -> None:
     lines = sources().split("\n")
     assert len(lines) == 4
     assert lines[-1] == "5 cards rest on 2 origins, so they are 2 pieces of support."
+
+
+def test_two_papers_on_one_site_are_two_origins() -> None:
+    page = "https://papers.example.org/abstract.cfm?id="
+    idea_source("One", SOURCE, f"{page}1111")
+    idea_source("Two", "Another, Paper, 2020", f"{page}2222")
+    assert sources().split("\n")[-1].startswith("2 cards rest on 2 origins")
+    assert withdraw_source(f"{page}2222", "deleted").split("\n")[1:] == ["Marked: Two."]
+    assert "withdrawn" not in idea_source("One")
+
+
+@pytest.mark.parametrize(
+    ("one", "two", "origins"),
+    [
+        ("/p?utm_source=a&id=1", "/p?id=1", 1),
+        ("/p?fbclid=a&gclid=b&mc_cid=c&mc_eid=d&UTM_Medium=e", "/p", 1),
+        ("/p?a=1&b=2", "/p?b=2&a=1", 1),
+        ("/p/?ID=1#part", "/p?id=1", 1),
+        ("/p?1111", "/p?2222", 2),  # some sites give the paper without a name for the number
+        ("/p?id=1", "/p", 2),
+    ],
+)
+def test_the_part_of_a_link_that_names_the_page_counts(one: str, two: str, origins: int) -> None:
+    idea_source("One", SOURCE, f"https://www.example.org{one}")
+    idea_source("Two", SOURCE, f"http://example.org{two}")
+    assert f"2 cards rest on {origins} origin" in sources()
+
+
+def test_a_link_that_is_no_address_is_still_kept() -> None:
+    assert "Link: https://[x" in idea_source("One", SOURCE, "https://[x")
+    assert "Marked: One." in withdraw_source("https://[x", "deleted")
+    assert "Link: http://http://[x" in idea_source("Two", SOURCE, "http://http://[x")
+    assert sources().split("\n")[-1].startswith("2 cards rest on 2 origins")
 
 
 # --- a withdrawn source --------------------------------------------------------------------------
@@ -343,6 +424,35 @@ def test_a_link_added_later_does_not_lose_the_withdrawal() -> None:
     assert idea_source("One", link=LINK).split("\n")[0] == line
     # Another paper on the same card is another origin.
     assert "withdrawn" not in idea_source("One", "Somebody else, 2021", "https://example.org/r")
+
+
+def test_a_withdrawal_saved_before_the_query_counted_still_marks_its_cards() -> None:
+    page = "https://papers.example.org/abstract.cfm"
+    idea_source("One", SOURCE, f"{page}?id=1111")
+    idea_source("Other", SOURCE, "https://example.org/q?id=1111")
+    note = {"type": "withdrawn", "origin": "link papers.example.org/abstract.cfm", "why": "deleted"}
+    append_note("cards", note, now=datetime(2020, 3, 1, tzinfo=UTC))
+    line = "The source was withdrawn on 2020-03-01: deleted."
+    assert idea_source("One").split("\n")[0] == line
+    assert idea_card("One").split("\n")[0] == line
+    assert "withdrawn" not in idea_source("Other")
+    # A card that joins the paper later has the mark; another paper or the bare page has not.
+    assert idea_source("Two", SOURCE, f"{page}?id=1111").split("\n")[0] == line
+    assert "withdrawn" not in idea_source("Three", SOURCE, f"{page}?id=2222")
+    assert "withdrawn" not in idea_source("Four", SOURCE, page)
+
+
+def test_a_new_withdrawal_of_a_page_does_not_spread_to_its_papers() -> None:
+    idea_source("Paper", "Another, Paper, 2020", f"{LINK}?id=1")
+    idea_source("Page", SOURCE, LINK)
+    assert "Marked: Page." in withdraw_source(LINK, "deleted")
+    assert "withdrawn" not in idea_source("Paper")
+    # The same for a mark that is carried to a link.
+    idea_source("Named", "By name, 2021")
+    idea_source("Q paper", "Another, Paper, 2020", "https://example.org/q?id=1")
+    withdraw_source("By name, 2021", "deleted")
+    assert "withdrawn" in idea_source("Named", link="https://example.org/q")
+    assert "withdrawn" not in idea_source("Q paper")
 
 
 def test_the_saved_page_shows_the_withdrawal_and_an_edited_page_stays(api: TerminalApi) -> None:

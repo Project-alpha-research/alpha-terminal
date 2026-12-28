@@ -23,8 +23,6 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from time import monotonic
 
-import httpx
-
 from alpha_terminal.engine.datastore import _write_atomically
 from alpha_terminal.kept.read import _count, _damage
 from alpha_terminal.kept.store import read_lines
@@ -54,7 +52,7 @@ def keep_headlines(api: TerminalApi, rows: Sequence[Mapping], now: datetime) -> 
     asked = monotonic()
     try:
         feed = api.get("/api/news/feed")
-    except (TerminalApiError, httpx.HTTPError) as error:
+    except TerminalApiError as error:
         return [f"No headlines were kept in this scan: the news feed did not answer ({error})."]
     # The feed can take many seconds, and a headline must not carry a time before it was known.
     received = now.astimezone(UTC) + timedelta(seconds=round(monotonic() - asked))

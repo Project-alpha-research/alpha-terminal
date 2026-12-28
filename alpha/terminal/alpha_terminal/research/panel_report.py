@@ -108,6 +108,8 @@ def notes_of(
         notes.append(NO_READING)
     elif periods < MIN_BARS:
         notes.append(f"Only {periods} periods: its numbers say little.")
+    if whole["mid"] > max(whole["top"], whole["bottom"]):
+        notes.append("The middle third earned the most, so the return does not rise with the rank.")
     return notes + look_notes
 
 

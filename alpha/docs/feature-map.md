@@ -47,7 +47,7 @@ A note that says "phase inferred" means this: the fork plan keeps the part but n
 | `crypto-backfill`: Crypto history download that resumes | Downloads years of exchange history in chunks and resumes. | Retired | — | Download code retires (plan). Its stores stay on disk, read-only. |
 | `retained-coverage`: "Are my daily bars complete?" check | Checks daily bars for missing, doubled or misplaced days. | Carried in Phase 1 | worker (daily job) | The plan carries the data check functions and runs them in the daily jobs. The parts tied to download manifests retire. |
 | `crypto-snapshots`: Freeze crypto data into exact snapshots | Freezes crypto data into one snapshot and checks it later. | Retired | — | Replaced by the engine's data hash (Phase 2). Old frozen panels stay on disk, read-only, for the judge's calibration (Phase 3). |
-| `backtest`: Run a backtest | Simulates a strategy on stored prices with costs. | Carried in Phase 2 | engine plug-in (`python`) | Our engine owns accounting, costs and statistics. A ranking reading across many stocks, funds, coins (also those that left), currencies or futures (`alpha_terminal.research.panel_test`) is in, and so is what a new ranking adds to an old one (`alpha_terminal.research.adds_anything`). Portfolio tests and other cross-sectional tests come in Phase 5 (Nautilus worker). |
+| `backtest`: Run a backtest | Simulates a strategy on stored prices with costs. | Carried in Phase 2 | engine plug-in (`python`) | Our engine owns accounting, costs and statistics. A ranking reading across many stocks, funds, coins (also those that left), currencies or futures (`alpha_terminal.research.panel_test`) is in, and so are what a new ranking adds to an old one (`alpha_terminal.research.adds_anything`) and one paper account that holds the top names of a ranking (`alpha_terminal.research.rank_account`). Other portfolio tests and cross-sectional tests come in Phase 5 (Nautilus worker). |
 | `run-reports`: Reports, figures and run comparison | Re-opens a stored run, exports figures and compares runs. | Carried in Phase 3 | notebook page (report per idea); dashboard widget (Research runs) | The Research-runs widget comes in Phase 2. The report page per idea comes in Phase 3. |
 | `rules-and-scans`: Write trading rules and scan markets | Saves a rule, tests it and scans many markets for it. | Open: needs a decision | — | LSE has strategy scripts but no scanner on your own list. `alpha_terminal.setup_lab.scan_setup` scans the newest list of the bars library, without the small stocks, for a rule through `run_python`. Choice still open: a worker that posts a Home table, or that call plus LSE scripts. |
 | `validation-gauntlet`: Statistical checks on a strategy | Runs walk-forward, random-chance and overfitting checks. | Carried in Phase 2 | engine plug-in (walk-forward and permutation test) | All variants kept, deflated Sharpe, overfitting probability, trial count, permutation test. |
@@ -63,7 +63,7 @@ A note that says "phase inferred" means this: the fork plan keeps the part but n
 | `nightly-run`: Nightly real run | Proves each night that the rule and setup paths still work. | Carried in Phase 6 | worker (nightly job) | The plan names the nightly run in Phase 6. |
 | `home-backup`: Back up and restore the data home | Writes, checks and restores one archive of the data home. | Open: needs a decision | — | The data now lives in LSE's config folder plus our ledger. Choice: carry the backup for those folders, or retire it. |
 | `risk-numbers`: Risk numbers that state their basis | Shows VaR, CVaR and other risk figures with what they measure. | Carried in Phase 2 | engine plug-in | LSE shows VaR and CVaR tiles. Our engine fills them and names its bar range and costs. |
-| `prop-firm-check`: Prop-firm challenge check | Scores a strategy against a trading firm's challenge rules. | Open: needs a decision | — | The plan does not mention it. Choice: carry `propfirm.py` with `alpha-validation` as a reading, or retire it. |
+| `prop-firm-check`: Prop-firm challenge check | Scores a strategy against a trading firm's challenge rules. | Carried in Phase 4 | `run_python` | Phase inferred: the plan does not mention it. `challenge` (`alpha_terminal.challenge`) reads what a recorded run would have made of an offer, with every fee and lost attempt counted. The owner types the rules; the presets of `propfirm.py` are not used. |
 | `price-forecasts`: Price forecasts with Kronos | Asks Kronos for a range of likely prices and checks past forecasts. | Carried in Phase 4 | ML job (our forecast script) | The plan: "Kronos joins as our own forecast script". |
 | `research-cases`: Research cases from idea to decision | Turned an idea into a staged, tracked case. | Retired | — | Owner removed it (2026-11-23). The plan does not carry the research-case machinery. |
 | `quick-screening`: Quick idea screening | Runs a fast, recorded first look at many ideas. | Open: needs a decision | — | The plan does not mention it. Choice: carry it as a recorded trial family in the ledger (Phase 2), or retire it. |
@@ -92,9 +92,9 @@ A note that says "phase inferred" means this: the fork plan keeps the part but n
 | `rule-test`: Test a trading rule on several assets | Turns an idea spec into rule tests, run files and ledger rows. | Carried in Phase 2 | engine plug-in; run ledger | One ledger row per outside call. |
 | `result-diagnostics`: Diagnostic pass and audit on every rule test | Reads facts, benchmarks, sensitivity and audit checks of a rule test. | Carried in Phase 2 | engine plug-in (readings as flat result keys); dashboard widget | Phase 2 names "the honesty readings". |
 | `investigation-tools`: Investigation tools (toolbox checks) | Asks of a rule test where its return comes from and when it changed. | Carried in Phase 3 | notebook page (readings); MCP tool (Phase 5) | Phase inferred. Kept by the plan as "the toolbox checks". |
-| `price-lookalikes`: Has price action like this happened before? | Finds earlier stretches shaped like the latest bars and what followed. | Carried in Phase 4 | indicator plug-in | The plan names lookalike in Phase 4. |
-| `price-novelty`: What is unusual right now? | Scores how unlike all earlier stretches the latest bars are. | Carried in Phase 4 | indicator plug-in; dashboard widget | The plan names "unusual now" in Phase 4, with a Home widget. |
-| `filing-events`: Company filings, earnings dates and insider trades | Reads SEC filings and Form 4 trades as known at a cutoff. | Carried in Phase 4 | provider plug-in | Event studies on earnings and insider clusters. Needs a contact identity for SEC downloads. |
+| `price-lookalikes`: Has price action like this happened before? | Finds earlier stretches shaped like the latest bars and what followed. | Carried in Phase 4 | our own code (`alpha_terminal.shapes.lookalike`, called through `run_python`) | The closest earlier stretches, and what followed after 5, 10 and 20 bars after costs, beside random stretches. It needs no lab. |
+| `price-novelty`: What is unusual right now? | Scores how unlike all earlier stretches the latest bars are. | Carried in Phase 4 | our own code (`alpha_terminal.shapes.unusual_now`, called through `run_python`); dashboard widget | Each Home market against its own past, most unusual first. The daily scan writes the widget's tables. Both need the lab. |
+| `filing-events`: Company filings, earnings dates and insider trades | Reads SEC filings and Form 4 trades as known at a cutoff. | Carried in Phase 4 | our own code (`alpha_terminal.company`, called through `run_python`) | `filings` lists what a company filed, each filing with the moment from which it could be known. Event studies on earnings and insider clusters are not built yet. Needs a contact identity for SEC downloads. |
 | `positioning-short-volume-context`: Futures positioning and short volume | Reads CFTC positioning and FINRA short volume as known. | Open: needs a decision | — | The plan does not mention them. The owner's stored files are read as known by `alpha_terminal.context`. Choice still open: what updates them, provider plug-ins where LSE lacks them or nothing. |
 | `crypto-derivatives-context`: Crypto funding and open interest | Reads exchange funding and open interest as known. | Open: needs a decision | — | The plan lists a later Home widget for crypto funding but no phase. The owner's stored files are read as known by `alpha_terminal.context`. Choice still open: what updates them, a provider plug-in or nothing. |
 | `answer-check`: Check an answer's numbers against the records | Checks drafted numbers and labels against stored facts. | Carried in Phase 2 | our own code (`alpha_terminal.answers.check`, called through `run_python`) | Its number patterns are carried; its citation tags and labels are not. |
@@ -139,9 +139,9 @@ There are 86 entries: 73 capabilities and 13 decision cards.
 | Answer | Capabilities | Decision cards | All |
 |---|---|---|---|
 | LSE has it | 5 | 0 | 5 |
-| Carried | 47 | 4 | 51 |
+| Carried | 48 | 4 | 52 |
 | Retired | 7 | 8 | 15 |
-| Open: needs a decision | 14 | 1 | 15 |
+| Open: needs a decision | 13 | 1 | 14 |
 | **Total** | **73** | **13** | **86** |
 
 Carried, per phase:
@@ -152,7 +152,7 @@ Carried, per phase:
 | 1. Home board | 4 | 0 | 4 |
 | 2. Honest numbers | 14 | 0 | 14 |
 | 3. Judge and reports | 7 | 0 | 7 |
-| 4. Swing toolkit | 8 | 0 | 8 |
+| 4. Swing toolkit | 9 | 0 | 9 |
 | 5. Engines | 9 | 2 | 11 |
 | 6. Forward test | 4 | 0 | 4 |
 | 7. Mac app | 0 | 0 | 0 |

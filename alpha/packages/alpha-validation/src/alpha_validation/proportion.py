@@ -20,14 +20,8 @@ observations are serially correlated they are **not independent**. Treating them
 inflates ``n`` and shrinks every interval, which is how a backtest can count one market episode
 hundreds of times and report false precision.
 
-**Hand-written on purpose (checked against statsmodels, 2026-11-15).** ``statsmodels`` has the
-same Wilson, Newcombe and Benjamini-Hochberg formulas (``proportion_confint``,
-``confint_proportions_2indep``, ``multipletests``). Side by side they agree to about 4e-16 but
-not bit for bit: the library evaluates the same arithmetic in a different order (for example
-``p / (i / m)`` where this module computes ``p * m / i``). These numbers are stored in run
-artefacts and compared with thresholds, so the bits are kept; swapping is an owner decision.
-``tests/unit/test_stats_library_parity.py`` freezes this module's values and holds the library
-to within 1e-15 of them.
+The Wilson and Benjamini-Hochberg formulas are SciPy's; this module adds the checks and the named
+results.
 
 Pure ``numpy``/``scipy``; fails loud (``DataError``) on degenerate input.
 """
@@ -80,12 +74,6 @@ class MultipleTestResult:
     n_rejected: int
 
 
-def _z(confidence: float) -> float:
-    if not 0.0 < confidence < 1.0:
-        raise DataError(f"confidence must be in (0, 1), got {confidence}")
-    return float(stats.norm.ppf(0.5 + confidence / 2.0))
-
-
 def _check_counts(successes: int, trials: int, name: str) -> None:
     if trials <= 0:
         raise DataError(f"{name} needs trials > 0, got {trials}")
@@ -105,19 +93,14 @@ def wilson_interval(successes: int, trials: int, *, confidence: float = 0.95) ->
     toward "no information", which is the behaviour that keeps coverage honest at the extremes.
     """
     _check_counts(successes, trials, "wilson_interval")
-    z = _z(confidence)
-    n = float(trials)
-    p = successes / n
-
-    denom = 1.0 + z * z / n
-    centre = (p + z * z / (2.0 * n)) / denom
-    # Half-width of the score interval; the z^2/4n^2 term is the finite-sample correction.
-    margin = (z / denom) * math.sqrt(p * (1.0 - p) / n + z * z / (4.0 * n * n))
+    if not 0.0 < confidence < 1.0:
+        raise DataError(f"confidence must be in (0, 1), got {confidence}")
+    found = stats.binomtest(successes, trials).proportion_ci(confidence, method="wilson")
 
     return ProportionInterval(
-        point=p,
-        lower=max(0.0, centre - margin),
-        upper=min(1.0, centre + margin),
+        point=successes / trials,
+        lower=float(found.low),
+        upper=float(found.high),
         confidence=confidence,
         successes=successes,
         trials=trials,
@@ -188,17 +171,7 @@ def benjamini_hochberg(pvalues: FloatSeq, *, alpha: float = 0.05) -> MultipleTes
     if not 0.0 < alpha < 1.0:
         raise DataError(f"alpha must be in (0, 1), got {alpha}")
 
-    m = arr.size
-    order = np.argsort(arr, kind="stable")
-    ranks = np.arange(1, m + 1, dtype=np.float64)
-
-    scaled = arr[order] * m / ranks
-    # Enforce monotonicity walking down from the largest, then clip back into [0, 1].
-    monotone = np.minimum.accumulate(scaled[::-1])[::-1]
-    qsorted = np.clip(monotone, 0.0, 1.0)
-
-    qvalues = np.empty(m, dtype=np.float64)
-    qvalues[order] = qsorted
+    qvalues = stats.false_discovery_control(arr, method="bh")
     rejected = qvalues <= alpha
 
     return MultipleTestResult(
@@ -206,7 +179,7 @@ def benjamini_hochberg(pvalues: FloatSeq, *, alpha: float = 0.05) -> MultipleTes
         qvalues=qvalues,
         rejected=rejected,
         alpha=alpha,
-        n_tests=m,
+        n_tests=arr.size,
         n_rejected=int(np.count_nonzero(rejected)),
     )
 
