@@ -1,0 +1,42 @@
+id = "industry-breakout"
+name = "Breakout of an industry"
+tier = "checked"
+year_published = 2024
+market = "us-equities"
+idea = "Buy an industry when it breaks out of its channel, and leave at a stop that only rises."
+mechanism_claimed = "The authors name slow reaction to news that touches a whole industry."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "weeks to months"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "partly - sector funds stand in for the 48 industries."
+notes = ""
+
+[source]
+authors = "Zarattini and Antonacci"
+year = 2024
+title = "A century of profitable industry trends"
+venue = "SSRN 4857230"
+url = "https://doi.org/10.2139/ssrn.4857230"
+
+[run]
+family = "trend"
+rule = "In after a close at or above the band of the bar before: the lower of the highest close of 20 bars and the 20-bar exponential average plus 2.8 times the mean daily move. Out after a close at or under the trailing stop: the highest value since the entry of the higher of the lowest close of 40 bars and the 40-bar average less 2.8 times the mean daily move."
+differs = "Our version, not the author's exact system. The authors hold up to 48 industries in one account and size each by its risk, up to twice the money. Ours holds one sector fund, all in or all out. We know the rules from summaries of the paper."
+run_with = "sweep"
+data_held = "partly"
+data_note = "Each fund is one row; the rows together are not one account. Prices leave dividends and the interest on idle cash out, unless the test runs on the long files."
+markets = ["XLK", "XLF", "XLE", "XLV", "XLI", "XLP", "XLU"]
+code = '''
+import numpy as np
+from alpha_terminal.ideas.steps import hold_after, in_out
+close = df["close"]
+
+def band(n, side):
+    middle = close.ewm(span=n, adjust=False, min_periods=n).mean()
+    return middle + side * 2.8 * close.diff().abs().rolling(n).mean()
+
+upper = np.minimum(close.rolling(20).max(), band(20, 1)).shift(1)
+floor = np.maximum(close.rolling(40).min(), band(40, -1))
+trades = in_out(hold_after(close.to_numpy(), (close >= upper).to_numpy(), floor.to_numpy()))
+'''

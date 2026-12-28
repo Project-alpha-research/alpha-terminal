@@ -23,11 +23,16 @@ def default_url() -> str:
 
 
 class TerminalApiError(RuntimeError):
-    """The terminal did not answer or refused. `status` is None when it did not answer."""
+    """The terminal did not answer or refused. `status` is None when it did not answer.
 
-    def __init__(self, message: str, status: int | None = None) -> None:
+    `slow` is True only when the terminal is there but one answer took too long: the next call may
+    still be answered, so a caller with more to read can go on.
+    """
+
+    def __init__(self, message: str, status: int | None = None, *, slow: bool = False) -> None:
         super().__init__(message)
         self.status = status
+        self.slow = slow
 
 
 class TerminalApi:
@@ -61,11 +66,23 @@ class TerminalApi:
         headers = {"X-LSE-Window": window} if window else None
         try:
             response = self._client.request(method, path, headers=headers, **kwargs)
-        except (httpx.ConnectError, httpx.TimeoutException) as error:
+        except (httpx.ConnectError, httpx.ConnectTimeout) as error:
             base = str(self._client.base_url).rstrip("/")
             raise TerminalApiError(
                 f"ALPHA Terminal does not answer at {base}. "
                 "Start it with alpha-terminal, then run this command again."
+            ) from error
+        except httpx.TimeoutException as error:
+            raise TerminalApiError(
+                f"The terminal is running but did not answer {path} in time. "
+                "Try again in a minute.",
+                slow=True,
+            ) from error
+        except httpx.TransportError as error:
+            # The request may have arrived, so a change can be made although no answer came back.
+            raise TerminalApiError(
+                f"ALPHA Terminal stopped answering during {method} {path}. "
+                "Check whether the change was made before you run it again."
             ) from error
         if response.status_code >= 400:
             raise TerminalApiError(

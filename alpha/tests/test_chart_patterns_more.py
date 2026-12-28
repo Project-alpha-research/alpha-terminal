@@ -6,18 +6,22 @@ was made. The cut test is the look-ahead proof: the first `k` bars alone give th
 
 from __future__ import annotations
 
+import inspect
 import time
 
 import alpha_terminal.chart_patterns  # noqa: F401  (registers the indicators, these ten included)
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal import chart_patterns_more
+from alpha_terminal.alpha_panel import load_tools
 from fastapi.testclient import TestClient
 from lse_terminal.contracts import compute
 from lse_terminal.engine.server import create_app
 
 from alpha_patterns import (
     OHLCV,
+    detect_wedges,
     geometric_brownian_series,
     inject_head_shoulders,
     inject_triple_tap,
@@ -86,14 +90,23 @@ def test_later_bars_move_nothing(name):
 
 
 @pytest.mark.parametrize(
-    "name", ["alpha_flags", "alpha_head_shoulders", "alpha_harmonics", "alpha_wedges",
-             "alpha_triple_tap"]
-)  # fmt: skip
-def test_each_bar_shows_what_was_known_at_its_close(name):
+    ("name", "params"),
+    [
+        ("alpha_flags", {}),
+        ("alpha_head_shoulders", {}),
+        ("alpha_harmonics", {}),
+        ("alpha_wedges", {}),
+        ("alpha_wedges", {"unbroken_only": 1}),
+        ("alpha_triple_tap", {}),
+        ("alpha_triple_tap", {"unbroken_only": 1}),
+    ],
+)
+def test_each_bar_shows_what_was_known_at_its_close(name, params):
     # Cut at every bar: a detector that waits for one more bar, or changes its choice, shows here.
     bars = walk(400, seed=3)
-    full = compute(name, bars)
-    live = [compute(name, bars.iloc[: k + 1]).iloc[-1] for k in range(20, 400)]
+    full = compute(name, bars, **params)
+    assert np.isfinite(full).any().any()
+    live = [compute(name, bars.iloc[: k + 1], **params).iloc[-1] for k in range(20, 400)]
     pd.testing.assert_frame_equal(
         pd.DataFrame(live).reset_index(drop=True),
         full.iloc[20:].reset_index(drop=True),
@@ -199,6 +212,63 @@ def test_three_taps_draw_the_defended_level():
     assert out["triple_tap_bullish"].isna().all()
 
 
+@pytest.mark.parametrize(("between", "drawn_unbroken"), [(97.0, False), (99.0, True)])
+@pytest.mark.parametrize("side", ["bullish", "bearish"])
+def test_a_close_between_the_taps_may_have_broken_the_level(side, between, drawn_unbroken):
+    # Lows of 100 at bars 20, 50 and 80, and one close at bar 35. The third is known at bar 85.
+    closes = 100.0 + np.min([abs(np.arange(100) - tap) for tap in (20, 50, 80)], axis=0)
+    closes[35] = between
+    df, level = closes_only(closes), 100.0
+    if side == "bearish":
+        df, level = mirrored(df), 1 / level
+    column = f"triple_tap_{side}"
+    check_level("alpha_triple_tap", df, column, 85, level)
+    if drawn_unbroken:
+        check_level("alpha_triple_tap", df, column, 85, level, unbroken_only=1)
+    else:
+        assert compute("alpha_triple_tap", df, unbroken_only=1).isna().all().all()
+
+
+# Pivots at bars 30, 70, 110 and 150: the one wedge is known at bar 155, and the bars end there.
+def four_pivots(**shape) -> OHLCV:
+    bars, _ = inject_wedge(kind="symmetrical", n_pivots=4, noise=0.0, **shape)
+    return bars
+
+
+def test_a_wedge_that_price_has_left_is_drawn_unless_asked_not_to():
+    inside = table(four_pivots()).iloc[:156]
+    for unbroken_only in (0, 1):
+        out = compute("alpha_wedges", inside, unbroken_only=unbroken_only)
+        assert np.isfinite(out.iloc[155]).all()
+        assert out.iloc[:155].isna().all().all()
+    left = inside.copy()
+    left.loc[153, ["high", "close"]] = 1.05 * out["wedge_bullish"].iloc[155]
+    pd.testing.assert_frame_equal(compute("alpha_wedges", left), out)
+    assert compute("alpha_wedges", left, unbroken_only=1).isna().all().all()
+
+
+def test_lines_that_crossed_before_the_confirming_bar_are_no_wedge():
+    bars = four_pivots(apex_bar=152, break_bar=153, inset=0.0005).slice(0, 157)
+    (wedge,) = detect_wedges(bars)
+    assert (wedge.end_index, wedge.confirmed_index) == (150, 155)
+    assert 150 < wedge.apex_index < 155
+    assert compute("alpha_wedges", table(bars)).isna().all().all()
+
+
+@pytest.mark.parametrize(
+    ("name", "said"),
+    [
+        ("alpha_triple_tap", "a close may have broken the level between the taps"),
+        ("alpha_wedges", "price may already have left it"),
+        ("alpha_support_resistance", "newer closes count more"),
+    ],
+)
+def test_the_docstring_and_the_list_of_tools_say_what_is_drawn(name, said):
+    tool = next(t for t in load_tools() if t.call.endswith(f":{name}"))
+    assert said in tool.what
+    assert said in inspect.getdoc(getattr(chart_patterns_more, name)).replace("\n", " ").lower()
+
+
 def test_support_and_resistance_are_the_prices_where_closes_gather():
     # Price rests at 100 and at 110 by turns, ten bars each, with one bar at 105 on the way.
     low = [100.0, 100.1, 99.9, 100.0, 100.0, 100.1, 99.9, 100.0, 100.0, 105.0]
@@ -301,7 +371,8 @@ def test_the_terminal_lists_all_fourteen(client):
     assert ours == set(TEN) | first_four
     for name, (title, on_price, _) in TEN.items():
         assert (listed[name]["title"], listed[name]["overlay"]) == (title, on_price)
-        assert 1 <= len(listed[name]["params"]) <= 3
+        most = 4 if name == "alpha_triple_tap" else 3
+        assert 1 <= len(listed[name]["params"]) <= most
 
 
 @pytest.mark.parametrize("name", TEN)

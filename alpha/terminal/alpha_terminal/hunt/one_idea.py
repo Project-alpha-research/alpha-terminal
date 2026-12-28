@@ -10,6 +10,7 @@ import pandas as pd
 
 from alpha_terminal.hunt import summary
 from alpha_terminal.hunt.makers import GROUNDS
+from alpha_terminal.hunt.page import write_page
 from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
 from alpha_terminal.hunt.second import Looker
 from alpha_terminal.hunt.store import WAITING, Store, StoreError
@@ -112,4 +113,4 @@ def _look_now(store: Store, row: dict) -> str:
     trouble = append(hunt, "hunt_look", key, look_row(facts, [row["number"]])) or trouble
     looker.look(row, asked=True)
     store.safe_copy()
-    return trouble
+    return f"{trouble} {write_page(store)}".strip()
