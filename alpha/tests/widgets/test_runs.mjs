@@ -204,6 +204,13 @@ test('22: a closer look is named', async () => {
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Closer look');
 });
 
+test('10p: a savings plan is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: null, k_grow: 1, m_spy: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Savings plan');
+});
+
 test('23: a kind without a number is named by its k_ column', async () => {
   const two = tableOf([
     { time: '2000-01-02', run: 1, kind: null, k_made_up_kind: 1, m_spy: 1 },
