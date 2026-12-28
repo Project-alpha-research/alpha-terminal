@@ -342,6 +342,158 @@ def test_the_lost_first_days_and_a_later_split_change_nothing(
     assert second["return"] == pytest.approx(980.392157 / 103821.568627)
 
 
+# --- a script that writes a trade only after it ended --------------------------------------------
+
+# In when the close is above its 3-day average, out when it is below, each at the next open.
+AT_THE_EXIT = """mean, trades, entry = df.close.rolling(3).mean(), [], None
+for i in range(len(df) - 1):
+    if entry is None and df.close[i] > mean[i]:
+        entry = i + 1
+    elif entry is not None and df.close[i] < mean[i]:
+        trades.append({"entry_i": entry, "exit_i": i + 1})
+        entry = None
+"""
+CLOSES_THE_OPEN = 'if entry is not None: trades.append({"entry_i": entry, "exit_i": len(df) - 1})'
+CLOSES = [10, 10, 10, 12, 13, 14, 9, 9, 9]
+WRITES_LATE = (
+    "This script writes a trade only after it ended, so an open trade is not seen on paper."
+)
+ADD_THIS = (
+    "Add at its end: when a trade is still open, close it on the last bar. "
+    "Test it, save that run and follow it."
+)
+NOT_KNOWN = "Position now: not known. The script writes a trade only after it ended."
+FINISHED_ONLY = "Finished trades only, and not all of their days."
+OLD_REASON = "LSE changed its history, or the script reads later bars"
+NEW_REASON = "the script wrote this trade only after it ended"
+
+
+def on_closes(bars: Bars, *later: float) -> None:
+    """The nine closes and the later ones; each bar opens at the close before it."""
+    close = np.array([*CLOSES, *later], dtype="float64")
+    opened = np.r_[close[0], close[:-1]]
+    bars.frame = pd.DataFrame(
+        {
+            "ts": 1577836800 + np.arange(len(close)) * 86400,
+            "open": opened,
+            "high": np.maximum(opened, close),
+            "low": np.minimum(opened, close),
+            "close": close,
+            "volume": 1000.0,
+        }
+    )
+    bars.shown = len(CLOSES)
+
+
+def test_a_script_that_hides_its_open_trade_is_said_and_never_reads_none(
+    save: Save, bars: Bars, api: TerminalApi, state: Path
+) -> None:
+    on_closes(bars, 12, 13)
+    save(AT_THE_EXIT)
+    ledger = read_rows()
+    said = follow(NAME, api=api)
+    assert "is followed on paper after 2020-01-09" in said
+    assert f"{WRITES_LATE} {ADD_THIS}" in said
+    first = journal(state).read_bytes()
+    # The close of 12 is above its average of 10, so the trade is open from the bar of the 13 on.
+    grow(bars, api, 2)
+    text = followed()
+    assert NOT_KNOWN in text
+    assert f"Paper return +0.00% after costs. {FINISHED_ONLY}" in text
+    assert "Position now: none" not in text
+    assert journal(state).read_bytes().startswith(first)  # later bars leave the finding as it was
+    assert read_rows() == ledger
+
+
+def test_a_script_that_closes_its_open_trade_on_the_last_bar_is_not_flagged(
+    save: Save, bars: Bars, api: TerminalApi, state: Path
+) -> None:
+    on_closes(bars, 12, 13)
+    save(AT_THE_EXIT + CLOSES_THE_OPEN)
+    said = follow(NAME, api=api)
+    assert "is followed on paper" in said and WRITES_LATE not in said
+    grow(bars, api, 2)
+    text = followed()
+    assert "Position now: long (after the close of 2020-01-11)." in text
+    assert FINISHED_ONLY not in text
+
+
+def test_a_challenger_that_hides_its_open_trade_is_said_too(
+    save: Save, bars: Bars, api: TerminalApi
+) -> None:
+    on_closes(bars)
+    late = save(AT_THE_EXIT)
+    save(AT_THE_EXIT + CLOSES_THE_OPEN)
+    assert WRITES_LATE in follow(NAME, challenger=late, api=api)
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        "trades = []",
+        'trades = [{"entry_i": 3, "exit_i": 4}]',  # held for one bar
+        # The rerun up to the entry sees too few bars for this script; the follow starts anyway.
+        "assert len(df) > 6\n" + AT_THE_EXIT,
+    ],
+)
+def test_where_nothing_could_be_checked_nothing_is_said(
+    save: Save, bars: Bars, api: TerminalApi, state: Path, script: str
+) -> None:
+    on_closes(bars, 12)
+    save(script)
+    said = follow(NAME, api=api)
+    assert "is followed on paper" in said and WRITES_LATE not in said
+    assert "hides_open" not in lines(state, "start")[0]
+    grow(bars, api, 1)
+    assert "Position now: none (after the close of 2020-01-10)." in followed()
+
+
+@pytest.mark.parametrize(
+    ("last_line", "hidden"), [("trades = trades if len(df) > 4 else []", True), ("", False)]
+)
+def test_a_trade_from_the_first_bar_of_a_later_start_is_checked(
+    save: Save, bars: Bars, api: TerminalApi, last_line: str, hidden: bool
+) -> None:
+    """The run starts on bar 2, so the script sees seven bars and enters on its first one."""
+    on_closes(bars)
+    script = f'trades = [{{"entry_i": 0, "exit_i": min(4, len(df) - 1)}}]\n{last_line}'
+    save(script, **{"from": "2020-01-03"})
+    said = follow(NAME, api=api)
+    assert "is followed on paper" in said
+    assert (WRITES_LATE in said) is hidden
+
+
+def test_a_day_of_a_trade_written_later_has_its_own_reason(
+    save: Save, bars: Bars, api: TerminalApi, state: Path
+) -> None:
+    on_closes(bars, 12, 13, 14, 9)
+    save(AT_THE_EXIT)
+    follow(NAME, api=api)
+    grow(bars, api, 3)
+    assert lines(state, "changed") == []
+    bars.shown += 1
+    said = " ".join(update_follows(api))  # the close of 9 is below its average of 12
+    changed = lines(state, "changed")
+    assert [row["day"] for row in changed] == ["2020-01-11", "2020-01-12"]
+    text = followed()
+    assert f"2 days read differently later, the newest 2020-01-12: {NEW_REASON}." in text
+    assert NEW_REASON in said
+    assert OLD_REASON not in said + text
+
+
+def test_a_changed_return_with_the_same_position_keeps_the_old_reason(
+    save: Save, bars: Bars, api: TerminalApi
+) -> None:
+    save()
+    follow(NAME, api=api)
+    grow(bars, api, 2)
+    bars.frame.loc[5, "close"] = 105.5
+    said = " ".join(update_follows(api))
+    text = followed()
+    assert OLD_REASON in said and OLD_REASON in text
+    assert NEW_REASON not in said + text
+
+
 # --- the chain -----------------------------------------------------------------------------------
 
 

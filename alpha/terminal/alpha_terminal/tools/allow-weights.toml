@@ -1,0 +1,5 @@
+group = "System"
+name = "Allow the Kronos download"
+what = "Fetches the Kronos weights once, 115 MB from huggingface.co, so that a forecast can run; needs the lab."
+prompt = "How do I allow the Kronos download? Say its size and source. Only after my yes, print allow_weights() from alpha_terminal.forecast, with a run_python timeout of 600."
+call = "alpha_terminal.forecast:allow_weights"

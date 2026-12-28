@@ -33,8 +33,8 @@ from alpha_terminal.setup_lab.eye_check import (
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.many import markets_of
 from alpha_terminal.setup_lab.pictures import chart_svg
-from alpha_terminal.setup_lab.report import skipped_text
 from alpha_terminal.setup_lab.scan import EMPTY, MarketRead, read_library
+from alpha_terminal.setup_lab.scan_report import skipped_text
 from alpha_terminal.setup_lab.study import Rule, complete_returns, forward_returns, generator
 from alpha_terminal.terminal_api import default_url
 from alpha_terminal.text import Reading, day

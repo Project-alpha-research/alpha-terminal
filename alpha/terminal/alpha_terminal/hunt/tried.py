@@ -31,16 +31,19 @@ def idea_of(row: Mapping[str, object]) -> Idea:
     return Idea(**{field.name: row[field.name] for field in fields(Idea)})
 
 
+def table_of(idea: Idea, scores: Scores) -> pd.DataFrame:
+    """What the idea says of each market and day: a value, or True on the day of a match."""
+    if idea.maker == TOSS:
+        return toss_table(idea, scores.panel.close)
+    if idea.maker == PUBLISHED:
+        return library_table(idea, scores.panel)
+    name, side, *switch = idea.body.split("|")
+    return scores.score(name, side, idea.kind, *switch)
+
+
 def money_of(idea: Idea, scores: Scores) -> pd.DataFrame:
     """How much goes into each market at the next open, for each day."""
-    close = scores.panel.close
-    if idea.maker == TOSS:
-        table = toss_table(idea, close)
-    elif idea.maker == PUBLISHED:
-        table = library_table(idea, scores.panel)
-    else:
-        name, side, *switch = idea.body.split("|")
-        table = scores.score(name, side, idea.kind, *switch)
+    table, close = table_of(idea, scores), scores.panel.close
     if idea.kind == "rank":
         return rank_money(table, idea.hold, int(idea.key[:8], 16), close)
     return match_money(table, idea.hold, close)

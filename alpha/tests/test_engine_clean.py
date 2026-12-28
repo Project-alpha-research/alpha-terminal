@@ -401,7 +401,13 @@ def test_eight_threads_agree_and_leave_no_state(lookup_gives) -> None:
     def one(_: int):
         stats = engine.run(S, bars(), "AAPL", "1d").stats
         assert state._CALL.get() is None
-        return {k: v for k, v in stats.items() if k != "alphaRunId"}
+        # A call that starts after another one was recorded names that earlier run.
+        notes, said, repeated = stats["alphaNotes"].partition(
+            "; The same script, settings and market were tested before: run "
+        )
+        assert not said or 1 <= int(repeated.split(" on ")[0]) < stats["alphaRunId"]
+        assert repeated.count(";") == 0  # it is one sentence, and the last one
+        return {k: v for k, v in stats.items() if k != "alphaRunId"} | {"alphaNotes": notes}
 
     with ThreadPoolExecutor(8) as pool:
         results = list(pool.map(one, range(8)))
@@ -421,7 +427,7 @@ def test_the_drop_counts_are_plain_ints_in_valid_json(lookup_gives) -> None:
 def test_the_engine_version_moved_up_one() -> None:
     from alpha_terminal.engine import ENGINE_VERSION
 
-    assert ENGINE_VERSION == 22  # 21 before prove-e-closed-day-bars
+    assert ENGINE_VERSION == 23  # 22 before prove-e-closed-day-bars
 
 
 def test_a_sweep_with_no_pin_cleans_by_the_carried_symbol(lookup_gives) -> None:  # 21

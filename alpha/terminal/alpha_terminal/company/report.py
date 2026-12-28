@@ -3,6 +3,7 @@
 Why it is built this way: a filing counts from the moment at which everyone could read it, so that
 moment stands beside each one. An empty list is "unknown" and never "none", because companies from
 abroad and funds use other forms. It tests nothing, so it writes no ledger row and adds no try.
+`company_numbers` (what the company earned) has its own module and is found here too.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import pandas as pd
 
 from alpha_terminal.company.accepted import time_lines
 from alpha_terminal.company.filings import Filings, is_earnings, load_filings, read_times
+from alpha_terminal.company.numbers_report import company_numbers as company_numbers
 from alpha_terminal.company.sec import CompanyError, SecClient
 from alpha_terminal.text import fit
 

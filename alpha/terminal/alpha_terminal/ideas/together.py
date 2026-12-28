@@ -39,13 +39,18 @@ from alpha_terminal.text import MAX_TEXT, Reading, cut, day, fit, table
 
 DAY = 86400
 FEW_DAYS = 60
-KEEP_RETURNS = (*KINDS, "rank_account", "pair_trade")  # the kinds that store one for each bar
+# The kinds that store one for each bar.
+KEEP_RETURNS = (*KINDS, "rank_account", "pair_trade", "portfolio_test")
 BEST_SETTINGS = "These are the returns of its best settings, chosen on the same bars."
 OPPOSITE = (
     "Ideas that move against each other (correlation near -1) also count as one bet, "
     "but they cancel each other."
 )
 CARRIED = "A return between two common days is counted on the next common day."
+PAPER_SHARPE = (
+    "The Sharpe here is scaled by the common days and uses the newest reading of each day, "
+    "so it can differ from the one in followed()."
+)
 NAME = 30  # characters of a name in the text; `data` holds the whole name
 SAID = 600  # characters for the lines on what was left out
 FIRST_PAIRS = 3  # the pairs that lost together most often stay longer than the ideas do
@@ -328,7 +333,9 @@ def _not_shown(ideas: Sequence[_Idea], total: int, pairs: str) -> str:
     )
 
 
-def _text(ideas: Sequence[_Idea], said: Sequence[str], common: np.ndarray, data: Mapping) -> str:
+def _text(
+    ideas: Sequence[_Idea], said: Sequence[str], common: np.ndarray, data: Mapping, paper: bool
+) -> str:
     few = " (few common days)" if len(common) < FEW_DAYS else ""
     head = (
         f"{len(ideas)} ideas on {len(common):,} common days{few}, "
@@ -367,7 +374,8 @@ def _text(ideas: Sequence[_Idea], said: Sequence[str], common: np.ndarray, data:
         hidden = f"{len(pairs) - len(lost)} of the {len(pairs)} pairs"
         return _not_shown(ideas[len(own) :], len(ideas), hidden)
 
-    return fit([head], items, [*_bets_lines(data), SURVIVORS], left_out=left_out, draw=draw)
+    tail = [*([PAPER_SHARPE] if paper else []), *_bets_lines(data), SURVIVORS]
+    return fit([head], items, tail, left_out=left_out, draw=draw)
 
 
 def ideas_together(runs: Sequence[int] | None = None, *, paper: bool = False) -> Reading:
@@ -384,4 +392,4 @@ def ideas_together(runs: Sequence[int] | None = None, *, paper: bool = False) ->
         return Reading("\n".join([found.too_few, *said_lines(said)]), {"left_out": said})
     common = found.returns.index.as_unit("s").asi8 // DAY
     data = {**_compare(ideas, common, found.returns.to_numpy().T), "left_out": said}
-    return Reading(_text(ideas, said, common, data), data)
+    return Reading(_text(ideas, said, common, data, paper), data)

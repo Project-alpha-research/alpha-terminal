@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import textwrap
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,7 +16,6 @@ from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.home import matches as module
 from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home.bars import clean_daily_bars
-from alpha_terminal.home.brief import WRAP
 from alpha_terminal.home.matches import SetupToday, read_matches
 from alpha_terminal.home.matches_table import TABLE, matches_frame, write_matches_table
 from alpha_terminal.home.scan import scan
@@ -306,7 +304,7 @@ def test_a_scan_runs_each_rule_once_and_leaves_the_ledger_as_it_was(
     lines = tomorrow_lines(api, after(FRIDAY))
     said = [b["text"] for b in api.get(f"/api/notebooks/{report.brief_id}")["blocks"]]
     assert lines[1].startswith("Pullback matches on SPY. ")
-    assert said[-len(lines) - 1 : -1] == [textwrap.fill(line, WRAP) for line in lines]
+    assert said[-len(lines) - 1 : -1] == lines
 
 
 def test_a_scan_goes_on_when_the_ideas_cannot_be_read(state: Path, run_scan) -> None:

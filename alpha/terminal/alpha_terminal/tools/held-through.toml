@@ -1,0 +1,5 @@
+group = "Follow it"
+name = "Trades held through earnings"
+what = "Shows which trades of a test were open while the company told its results, beside the others."
+prompt = "Which trades of my newest backtest did I hold through earnings? Use held_through from alpha_terminal.company.held."
+call = "alpha_terminal.company.held:held_through"

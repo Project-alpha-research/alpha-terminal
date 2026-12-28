@@ -17,7 +17,9 @@ try {
 // alpha_runs is left out: its rows are keyed by run number written as a day in 2000, so its
 // "Last UTC day" would be a date in 2000. alpha_follows and alpha_matches are left out for the same reason.
 // alpha_bars_library and alpha_repeat are left out: each has its own line below.
-const NOT_LISTED = ["alpha_runs", "alpha_follows", "alpha_matches", "alpha_bars_library", "alpha_repeat"];
+// alpha_short_history is left out: "Things to know" says what it holds.
+const NOT_LISTED = ["alpha_runs", "alpha_follows", "alpha_matches", "alpha_bars_library", "alpha_repeat",
+  "alpha_short_history"];
 const tables = (await lse.mydata.list())
   .filter((d) => String(d.name).startsWith("alpha_"))
   .filter((d) => !NOT_LISTED.includes(d.name))
@@ -48,21 +50,26 @@ const FIGURES = ["Sharpe", "net profit", "trades", "largest drawdown %", "profit
 const repeated = await alphaTable(lse, "alpha_repeat");
 const check = repeated && repeated.rows.at(-1);
 if (check) {
+  const figures = (row) => {
+    const shown = (v) => (v == null ? "not defined" : v.toFixed(row.digits));
+    return " (" + FIGURES[row.figure - 1] + " " + shown(row.now) + ", stored " + shown(row.stored) + ").";
+  };
+  // Their text takes no colour, so it is set on the element; "down" is their one warning colour.
+  const warn = (words) => { ui.text(words, { small: true }).style.color = ui.theme.down; };
   const said = "Repeat check: run " + check.run;
   if (check.same === 1) {
     ui.text(said + " gave the same figures", { dim: true, small: true });
   } else if (check.same === 0) {
-    const shown = (v) => (v == null ? "not defined" : v.toFixed(check.digits));
     const reason = check.version === check.stored_version
       ? "The data or the engine changed."
       : "The engine changed from version " + check.stored_version + " to " + check.version + ".";
-    const line = ui.text(said + " gave other figures (" + FIGURES[check.figure - 1] + " " + shown(check.now) +
-      ", stored " + shown(check.stored) + "). " + reason, { small: true });
-    // Their text takes no colour, so it is set on the element; "down" is their one warning colour.
-    line.style.color = ui.theme.down;
+    warn(said + " gave other figures" + figures(check) + " " + reason);
   } else {
     ui.text(said + " could not be repeated. The scan prints the reason.", { small: true });
   }
+  // The rows before the newest: runs that gave other figures at their own last repeat.
+  for (const row of repeated.rows.slice(0, -1)) warn("Still different: run " + row.run + figures(row));
+  if (check.more > 0) warn(check.more + " more.");
 }
 ui.text(ALPHA_NO_EDGE, { small: true });
 ui.text(alphaFooter(universe ? alphaDay(universe.last) : ""), { dim: true, small: true });

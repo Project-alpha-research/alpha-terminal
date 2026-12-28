@@ -25,6 +25,7 @@ from alpha_terminal import files
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.recorded import record_look
 from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.engine.trials import earlier_looks
 from alpha_terminal.launcher import build_app
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.stress import stress
@@ -232,8 +233,9 @@ def test_each_call_says_the_same_sentence_when_the_ledger_is_locked(
 
 @pytest.mark.parametrize("call", ["setup_lab", "panel", "panel error", "stress", "record_look"])
 def test_each_recorded_look_starts_the_refresh_and_names_its_engine(
-    call: str, walk400: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
+    call: str, table_writer: None, walk400: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.delenv("ALPHA_TERMINAL_URL")  # the first run is only the input: it starts no write
     AlphaEngine().run(SCRIPT, walk400, "TEST", "1d", {"commission_pct": 0.1})
     monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
     monkeypatch.setattr(runs_table, "WAIT_SECONDS", 0)
@@ -254,3 +256,19 @@ def test_each_recorded_look_starts_the_refresh_and_names_its_engine(
     assert seen == [2]
     run, look = read_rows()
     assert (look["engine"], look["engine_version"]) == (run["engine"], run["engine_version"])
+
+
+def test_a_setup_asked_again_says_that_it_adds_no_try(walk400: pd.DataFrame) -> None:
+    def ask(bars: pd.DataFrame = walk400, horizons: tuple[int, ...] = (1, 5)) -> tuple[str, tuple]:
+        found = setup_lab(bars, lambda d: d.close > d.open, symbol="SPY", horizons=horizons)
+        return found.text, earlier_looks(read_rows(), "SPY|1d", "")
+
+    first, counted = ask()
+    again, still = ask()
+    assert "Each horizon counted as one try (run 1)." in first
+    assert "The same look was made before, so it adds no try (run 2)." in again
+    assert "counted as one try" not in again
+    assert (counted, counted[0]) == (still, 2)
+    for number, other in ((3, ask(horizons=(1, 3))), (4, ask(bars=walk400.iloc[:-5]))):
+        assert f"Each horizon counted as one try (run {number})." in other[0]
+    assert earlier_looks(read_rows(), "SPY|1d", "")[0] == 6

@@ -122,10 +122,39 @@ test('a repeat that failed says so', async () => {
   assert.equal(line.args[0], 'Repeat check: run 12 could not be repeated. The scan prints the reason.');
 });
 
-test('the tables with a line or a key date of their own are not listed', async () => {
+const older = (run, now, more = 0) => ({ time: `2000-01-0${run + 1}`, run, same: 0, figure: 1, digits: 2, now,
+  stored: -1.7, version: 19, stored_version: 19, more });
+const repeatLines = async (rows) => {
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_repeat/rows': tableOf(rows) }), code);
+  assert.equal(error, null);
+  return draws.filter((d) => /^(Repeat check|Still different|\d+ more)/.test(String(d.args[0])));
+};
+const newest = { time: '2026-12-08', run: 2, same: 1, version: 19, stored_version: 19, more: 0 };
+
+test('a run that still differs keeps its line under the newest repeat', async () => {
+  const lines = await repeatLines([older(1, -1.66), newest]);
+  assert.deepEqual(lines.map((d) => d.args[0]),
+    ['Repeat check: run 2 gave the same figures', 'Still different: run 1 (Sharpe -1.66, stored -1.70).']);
+  assert.equal(lines[0].el.style.color, undefined);
+  assert.equal(lines[1].el.style.color, 'the down colour');
+});
+
+test('the runs that are left out are counted once, after the last of them', async () => {
+  const lines = await repeatLines([older(1, -1.66, 3), older(3, null, 3), { ...newest, more: 3 }]);
+  assert.deepEqual(lines.slice(1).map((d) => d.args[0]), ['Still different: run 1 (Sharpe -1.66, stored -1.70).',
+    'Still different: run 3 (Sharpe not defined, stored -1.70).', '3 more.']);
+});
+
+test('one row gives the line of today only', async () => {
+  const lines = await repeatLines([newest]);
+  assert.deepEqual(lines.map((d) => d.args[0]), ['Repeat check: run 2 gave the same figures']);
+});
+
+test('the tables with a line, a key date or a widget of their own are not listed', async () => {
   const entry = (name) => ({ symbol: name, name, kind: 'series', rows: 1, first_ts: 946771200,
     last_ts: 946771200, folder: 'ALPHA Home' });
-  const data = { ...answers, '/api/data': [...answers['/api/data'], entry('alpha_follows'), entry('alpha_matches'), entry('alpha_repeat')] };
+  const data = { ...answers, '/api/data': [...answers['/api/data'], entry('alpha_follows'), entry('alpha_matches'),
+    entry('alpha_repeat'), entry('alpha_short_history')] };
   const { draws, error } = await runWidget(loadDash(data), code);
   assert.equal(error, null);
   const [table] = draws.filter((d) => d.kind === 'table');

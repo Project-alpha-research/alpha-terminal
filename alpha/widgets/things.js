@@ -6,8 +6,11 @@ const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frida
 const things = await alphaTable(lse, "alpha_things");
 const check = await alphaTable(lse, "alpha_data_check");
 const universe = await alphaTable(lse, "alpha_universe");
+const short = await alphaTable(lse, "alpha_short_history");
 if (!things && !check) {
   ui.text("Nothing to know yet. Run: alpha-terminal scan", { dim: true });
+} else {
+  alphaAge(ui, (things || check).rows.at(-1)?.time);
 }
 
 const fieldsOf = (table) => (table ? table.fields.map((f) => f.name).filter((n) => n !== "time") : []);
@@ -30,9 +33,19 @@ const thingSentences = latest
   .filter((m) => m.day === groupDay[m.group])
   .flatMap((m) => alphaSentences(m.value, ALPHA_THINGS, m.name.toUpperCase()));
 
+// The scan counts the bars of a market that has too few; without a count the general sentence stands.
+// The builder fills the token with that finding's bit and its sentence with {symbol}, {needed}, {bars}.
+const ALPHA_SHORT = __ALPHA_SHORT__;
+const wordsFor = (name) => {
+  const bars = short && alphaLatest(short, name);
+  if (!bars) return ALPHA_FINDINGS;
+  const counted = ALPHA_SHORT.sentence
+    .replace("{needed}", alphaLatest(short, "needed").value).replace("{bars}", bars.value);
+  return { ...ALPHA_FINDINGS, [ALPHA_SHORT.bit]: counted };
+};
 const findingSentences = fieldsOf(check).flatMap((name) => {
   const found = alphaLatest(check, name);
-  return found && found.value > 0 ? alphaSentences(found.value, ALPHA_FINDINGS, name.toUpperCase()) : [];
+  return found && found.value > 0 ? alphaSentences(found.value, wordsFor(name), name.toUpperCase()) : [];
 });
 
 const today = new Date().toISOString().slice(0, 10);

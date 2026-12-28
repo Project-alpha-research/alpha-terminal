@@ -22,9 +22,12 @@ def api(state: Path) -> TerminalApi:
     return TerminalApi(client=TestClient(build_app(), base_url="http://127.0.0.1"))
 
 
-def start(number: str, name: str, symbol: str, *, pct: float = 0.1, result: str = "") -> None:
+def start(
+    number: str, name: str, symbol: str, *, pct: float = 0.1, result: str = "", **more: object
+) -> None:
     plan = {"follow": number, "name": name, "symbol": symbol, "result_sha256": result}
     line = {"type": "start", **plan, "options": {"commission_pct": pct}, "start": "2026-12-01"}
+    line |= more
     journal().add(lambda _rows: [line])
 
 
@@ -77,6 +80,16 @@ def test_a_day_that_reads_differently_later_gives_the_newest_position(api: Termi
     assert first["n_1_turn_of_the_month"] == 1
     assert second["position"] is None
     assert second["paper_pct"] == pytest.approx(1.0)  # the paper account keeps what it made
+
+
+def test_a_script_that_hides_its_open_trade_has_no_position_on_home(api: TerminalApi) -> None:
+    start("a", "Gap fade", "AAPL", hides_open=True)
+    start("b", "Turn of the month", "SPY")
+    seen("a", "2026-12-02", "none", 0.0)
+    seen("b", "2026-12-02", "none", 0.0)
+    late, plain = rows_of(api)
+    assert (late["position"], late["days"]) == (None, 1)
+    assert plain["position"] == 0
 
 
 def test_the_last_unfollow_leaves_one_row_that_follows_nothing(api: TerminalApi) -> None:

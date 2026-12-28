@@ -9,7 +9,7 @@ the planned one still counts as it.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 
 import numpy as np
 
@@ -107,8 +107,7 @@ def late_lines(
             and (closed is None or written_at(row) <= closed)
         }
         late |= mine
-        midnight = datetime.fromtimestamp(trade.opened.timestamp()).time() == time(0)
-        at_midnight |= bool(mine) and midnight
+        at_midnight |= bool(mine) and trade.opened == trade.opened.floor("D")
     if not late:
         return []
     said = (
