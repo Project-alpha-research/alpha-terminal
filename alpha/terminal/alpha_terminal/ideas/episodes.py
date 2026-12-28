@@ -1,4 +1,4 @@
-"""How many separate episodes a calendar idea rests on, and from which day to which.
+"""How many separate episodes a calendar idea rests on, from which day to which, in how many years.
 
 Why it is built this way: a calendar idea can hold thousands of days and still be about thirty
 events, and only the events count when one asks whether it was luck. The number is read from the
@@ -21,9 +21,15 @@ from alpha_terminal.text import day
 FAMILY = "calendar"
 
 
-def _sentence(count: int, first: float, last: float) -> str:
+def _sentence(count: int, first: float, last: float, years: str = "") -> str:
     word = "episode" if count == 1 else "episodes"
-    return f"{count} separate {word}, from {day(first)} to {day(last)}."
+    return f"{count} separate {word}, from {day(first)} to {day(last)}{years}."
+
+
+def _years(days: Sequence[float]) -> str:
+    """Matches come in clusters, so many of them in few years are fewer events than they look."""
+    years = len({day(ts)[:4] for ts in days})
+    return f", in {years} different years" if years > 1 else ", in one year"
 
 
 def of_setup(run: Run, results: Sequence[tuple[str, pd.DataFrame, Mapping]]) -> list[str]:
@@ -38,7 +44,7 @@ def of_setup(run: Run, results: Sequence[tuple[str, pd.DataFrame, Mapping]]) -> 
     for name, df, data in results:
         days = df["ts"].to_numpy()[data["match_bars"]]
         if len(days):
-            said = _sentence(len(days), days[0], days[-1])
+            said = _sentence(len(days), days[0], days[-1], _years(days))
             lines.append(said if len(results) == 1 else f"{name}: {said}")
     return lines
 
