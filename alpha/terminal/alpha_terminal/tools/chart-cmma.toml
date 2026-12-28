@@ -1,6 +1,6 @@
 group = "Find an idea"
 name = "ALPHA CMMA"
-what = "Shows how far the close is from its average, measured in usual bar ranges; in Indicators."
+what = "Shows how far the close is from its average, in usual bar ranges; add it from Indicators."
 prompt = "How far is SPY from its average on daily bars, in usual bar ranges? Use alpha_cmma from alpha_terminal.chart_patterns_more."
 call = "alpha_terminal.chart_patterns_more:alpha_cmma"
 place = 270

@@ -1,6 +1,6 @@
 group = "Find an idea"
 name = "Markets that match a setup now"
-what = "Names library markets (no small stocks) that show a setup on the newest completed day, each beside its own past; survivors only."
+what = "Names library markets that show a setup on the newest completed day, each beside its own past; stocks are survivors only."
 prompt = "Which markets have closed down three days in a row now? Use scan_setup from alpha_terminal.setup_lab and print its text."
 call = "alpha_terminal.setup_lab:scan_setup"
 place = 160

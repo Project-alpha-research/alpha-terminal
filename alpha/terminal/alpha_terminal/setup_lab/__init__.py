@@ -13,11 +13,13 @@ them: it shows what a rule of named conditions marks and just misses, with the o
 such a rule one at a time, to show which of them do any work. `eye_test` shows pairs of charts of a
 setup without name or date, and the owner picks the better one; `eye_score` says how those picks did
 beside a coin and four simple rules.
+`candle_table` tests 18 common candles as one family, corrected for their number.
 """
 
 from __future__ import annotations
 
 from alpha_terminal.setup_lab.apart import take_apart
+from alpha_terminal.setup_lab.candle_table import candle_table
 from alpha_terminal.setup_lab.compare import compare_setup
 from alpha_terminal.setup_lab.confirm import confirm_setup
 from alpha_terminal.setup_lab.confirm_answers import answer_setup
@@ -37,6 +39,7 @@ __all__ = [
     "SetupLabError",
     "SetupLabResult",
     "answer_setup",
+    "candle_table",
     "compare_setup",
     "confirm_setup",
     "event_days",

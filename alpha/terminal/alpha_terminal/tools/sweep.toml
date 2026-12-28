@@ -1,6 +1,6 @@
 group = "Test it"
 name = "Many markets"
-what = "Tests one idea on many markets, one row for each; survivors only."
+what = "Tests one idea on many markets, one row for each; stocks are survivors only."
 prompt = "Test the last idea I backtested on all my Home markets with the sweep."
 call = "alpha_terminal.sweep:sweep"
 place = 550
