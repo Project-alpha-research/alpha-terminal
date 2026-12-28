@@ -15,10 +15,10 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import LedgerError, read_rows
-from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
-from alpha_terminal.reports.words import FORBIDDEN_WORDS, KIND_WORDS
-from alpha_terminal.research import panel_test as panel_module
+from alpha_terminal.engine.runs_table import runs_frame
+from alpha_terminal.reports.words import FORBIDDEN_WORDS, kind_words
 from alpha_terminal.research.adds_anything import adds_anything
 from alpha_terminal.research.panel_test import PanelTestError, panel_test
 from scipy.stats import spearmanr
@@ -312,7 +312,7 @@ def test_a_row_that_cannot_be_written_is_said_and_withholds_nothing(
     def broken(values: dict) -> dict:
         raise LedgerError("x" * 5000)
 
-    monkeypatch.setattr(panel_module, "append_row", broken)
+    monkeypatch.setattr(looks, "append_row", broken)
     _, old, opened = made(1, own=0.002)
     long = {"name": "n" * 500, "old_name": "o" * 500}
     text = str(ask(tomorrow, tomorrow, opened, **long))
@@ -370,7 +370,5 @@ def test_the_nine_groups_stand_with_the_old_third_down() -> None:
 def test_the_run_has_its_name() -> None:
     new, old, opened = made(1, own=0.002)
     ask(known(new), known(old), opened)
-    code = KIND_CODES["adds_anything"]
-    assert list(KIND_CODES.values()).count(code) == 1
-    assert list(runs_frame(read_rows())["kind"]) == [code]
-    assert KIND_WORDS["adds_anything"] == "Adds anything?"
+    assert list(runs_frame(read_rows())["k_adds_anything"]) == [1.0]
+    assert kind_words("adds_anything") == "Adds anything"

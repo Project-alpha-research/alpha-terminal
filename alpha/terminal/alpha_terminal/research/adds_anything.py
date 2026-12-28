@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine import trials
+from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.montecarlo import mean_block
 from alpha_terminal.home.bars import DAY_DEFINITION
 from alpha_terminal.reports.words import NOT_DEFINED
@@ -43,7 +44,6 @@ from alpha_terminal.research.panel_test import (
     first_run,
     ledger_rows,
     read_panel,
-    write_row,
 )
 from alpha_terminal.text import Reading, cut, table
 from alpha_validation.bootstrap import stationary_bootstrap_indices
@@ -211,7 +211,7 @@ def _record(
         "readings": {"alphaTrialCount": so_far, "alphaLookaheadFlags": flags},
         "labels": [trials.SUSPECT] if flags else [],
     }
-    run_id, lost = write_row(row)
+    run_id, lost = write_look(row)
     return run_id, so_far, lost
 
 

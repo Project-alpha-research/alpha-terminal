@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Research runs"
+what = "Writes the table of your tests that Home shows; each test also does this by itself."
+prompt = "Write my Research runs table again: use write_runs_table from alpha_terminal.engine.runs_table with TerminalApi()."
+call = "alpha_terminal.engine.runs_table:write_runs_table"
+place = 1080

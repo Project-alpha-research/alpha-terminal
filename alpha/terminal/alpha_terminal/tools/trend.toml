@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Trend"
+what = "Gives each market one trend number from -20 to +20, and the share of markets in an uptrend."
+prompt = "Which of my markets have the strongest and the weakest trend? Read my tables alpha_trend and alpha_trend_breadth."
+call = "alpha_terminal.home.trend:trend_tables"
+place = 30

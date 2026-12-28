@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Setup beside comparisons"
+what = "Puts five fair comparisons beside a setup, such as shuffled histories and the same entries sold short."
+prompt = "Is this my signal, or was everything going up: SPY after three down days in a row? Use compare_setup from alpha_terminal.setup_lab, with a run_python timeout of 600."
+call = "alpha_terminal.setup_lab:compare_setup"
+place = 440
