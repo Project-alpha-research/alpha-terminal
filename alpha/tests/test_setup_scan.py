@@ -6,8 +6,9 @@ are the files the nightly job writes.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from datetime import date
+import re
+from collections.abc import Callable, Mapping
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -19,8 +20,8 @@ from alpha_terminal.home.bars import CleanBars, Pacer
 from alpha_terminal.home.universe import Market
 from alpha_terminal.reports.words import headline_lines
 from alpha_terminal.research.bars_store import refresh
-from alpha_terminal.setup_lab import SetupLabError, scan_setup, setup_lab
-from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.setup_lab import SetupLabError, scan_setup, setup_lab, setup_many
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 BARS = 40
 DAYS = pd.date_range(end="2026-12-07", periods=BARS)
@@ -168,7 +169,7 @@ def test_the_most_recent_come_first_then_the_most_traded_and_the_rest_are_counte
     text = str(result)
     shown = sum(" bars ago" in line for line in text.splitlines())
     assert 15 <= shown <= 25
-    assert f"{31 - shown} more markets match and are not shown." in text
+    assert f"{31 - shown} more markets match: LONGNAME" in text
     assert len(text) < 3000
 
 
@@ -176,7 +177,7 @@ def test_twenty_five_short_names_all_fit() -> None:
     fill({f"M{n:02}": market(5, 20, 39) for n in range(26)})
     text = str(scan_setup(rule, name="pullback"))
     assert text.count(" bars ago") == 25
-    assert "1 more market matches and is not shown." in text
+    assert "\n1 more market matches: M25.\n" in text
     assert len(text) < 3000
 
 
@@ -388,3 +389,142 @@ def test_only_the_earlier_matches_say_that_a_match_was_open_on_a_jump() -> None:
     said = {name: text.split(f"\n{name} ")[1].splitlines()[2] for name in ("BEFORE", "NOW")}
     move = f"  Largest one-day move +60% on {DAYS[22]:%Y-%m-%d}"
     assert said == {"BEFORE": f"{move}, a match was open.", "NOW": f"{move}."}
+
+
+def names_in(text: str) -> tuple[list[str], list[str], int]:
+    """The markets with a block, those named in the sentence, and the count after "and"."""
+    blocks = re.findall(r"^(\S+) \d{4}-\d\d-\d\d close ", text, re.MULTILINE)
+    (said,) = re.findall(r"^\d+ more markets match: (.*)\.$", text, re.MULTILINE)
+    named, _, rest = said.partition(" and ")
+    return blocks, named.split(", "), int(rest.split()[0]) if rest else 0
+
+
+def test_every_one_of_64_matches_is_named_once() -> None:
+    fill({f"M{n:02}": market(5, 20, 39) for n in range(64)})
+    result = scan_setup(rule)
+    blocks, named, more = names_in(result.text)
+    assert blocks + named == [m["symbol"] for m in result.data["matches"]]
+    assert (len(set(blocks + named)), more) == (64, 0)
+    assert f"\n{len(named)} more markets match: {named[0]}, {named[1]}, " in result.text
+    assert len(result.text) < 3000
+
+
+def test_of_400_matches_those_without_a_name_are_counted() -> None:
+    fill({f"M{n:03}": market(5, 20, 39) for n in range(400)})
+    result = scan_setup(rule)
+    blocks, named, more = names_in(result.text)
+    assert more > 0
+    assert len(blocks) + len(named) + more == len(result.data["matches"]) == 400
+    assert blocks + named == [m["symbol"] for m in result.data["matches"]][:-more]
+    assert f" and {more} more; all are in the result's data, under matches.\n" in result.text
+    (said,) = re.findall(r"more markets match: (.*)", result.text)
+    assert 1100 < len(said) <= 1200
+    assert len(result.text) < 3000
+
+
+def test_when_every_match_has_a_block_no_more_are_named() -> None:
+    fill({f"M{n}": market(5, 20, 39) for n in range(5)})
+    text = scan_setup(rule).text
+    assert text.count(" bars ago") == 5
+    assert " more market" not in text
+
+
+NOW = datetime(2026, 12, 28, 15, tzinfo=UTC)
+
+
+def test_a_library_that_is_26_days_old_says_so_first_and_withholds_nothing() -> None:
+    fill({"A": ends("2026-12-02")}, date(2026, 12, 3))
+    result = scan_setup(rule, now=NOW)
+    assert result.text.splitlines()[0] == (
+        "The library's bars end on 2026-12-02, 26 days ago, so this is not a scan of today. "
+        "Run alpha-terminal scan first."
+    )
+    assert "\nA 2026-12-02 close 100, 0 bars ago\n" in result.text
+
+
+@pytest.mark.parametrize(("last", "old"), [("2026-12-24", False), ("2026-12-23", True)])
+def test_four_days_pass_as_a_long_weekend(last: str, old: bool) -> None:
+    fill({"A": ends(last)}, date.fromisoformat(last) + timedelta(days=1))
+    text = scan_setup(rule, now=NOW).text
+    assert ("not a scan of today" in text) is old
+    assert text.startswith("Setup scan ") is not old
+
+
+class Refusing(TerminalApi):
+    """Gives no bars. Without a status it did not answer, and a refresh stops there."""
+
+    def __init__(self, status: int | None) -> None:
+        super().__init__()
+        self.status = status
+
+    def get(self, path: str, params=None, **_more):
+        raise TerminalApiError("no bars", self.status)
+
+
+def next_scan(api: TerminalApi, stocks: list[str], given: Mapping[str, pd.DataFrame]) -> None:
+    """The scan of 29 December on the whole list, where only `given` has new bars."""
+    known = {Market(s, "stock"): CleanBars(frame, 0, {}) for s, frame in given.items()}
+    markets = [Market(symbol, "stock") for symbol in stocks]
+    refresh(api, markets, Pacer(), today=date(2026, 12, 29), known=known)
+
+
+def test_after_a_scan_that_broke_off_the_bars_it_did_not_reach_are_old() -> None:
+    stocks = [f"S{n}" for n in range(10)]
+    quiet = market(days=pd.date_range(end="2026-12-23", periods=BARS))
+    before = {symbol: quiet for symbol in stocks} | {"S7": ends("2026-12-23")}
+    fill(before, date(2026, 12, 24), **dict.fromkeys(stocks, "stock"))
+    with pytest.raises(TerminalApiError):
+        next_scan(Refusing(None), stocks, {s: ends("2026-12-28") for s in stocks[:4]})
+
+    result = scan_setup(rule, now=datetime(2026, 12, 29, tzinfo=UTC))
+
+    assert [m["symbol"] for m in result.data["old"]] == ["S7"]
+    assert result.data["behind"] == 6
+    assert [m["symbol"] for m in result.data["matches"]] == stocks[:4]
+    assert "S7, bars end 2026-12-23 (its class: 2026-12-28)." in result.text
+
+
+def test_a_market_that_lse_failed_to_give_in_the_last_scan_is_behind() -> None:
+    stocks = ["A", "B", "C"]
+    fill(
+        dict.fromkeys(stocks, ends("2026-12-23")),
+        date(2026, 12, 24),
+        **dict.fromkeys(stocks, "stock"),
+    )
+    next_scan(Refusing(502), stocks, {s: ends("2026-12-28") for s in ("A", "C")})
+    data = scan_setup(rule).data
+    assert [m["symbol"] for m in data["matches"]] == ["A", "C"]
+    assert ([m["symbol"] for m in data["old"]], data["behind"]) == (["B"], 1)
+
+
+def fill_with_small(count: int) -> None:
+    """Three daily stocks and `count` small ones; a small stock is read on one day of the week."""
+    markets = [Market(f"BIG{n}", "stock") for n in range(3)]
+    markets += [Market(f"TINY{n}", "stock", "small") for n in range(count)]
+    known = {m: CleanBars(market(5, 39), 0, {}) for m in markets}
+    for n in range(7):
+        refresh(TerminalApi(), markets, Pacer(), today=date(2026, 12, 8 + n), known=known)
+
+
+@pytest.mark.parametrize("ask", [scan_setup, setup_many])
+def test_the_small_stocks_that_are_not_read_are_counted(ask: Callable) -> None:
+    fill_with_small(4)
+    text = ask(rule).text
+    said = "Not read: 4 small stocks, because their bars can be a week old."
+    assert f"\nMarkets read: 3. Skipped: none. {said}\n" in text
+    assert "TINY" not in text
+
+
+@pytest.mark.parametrize("ask", [scan_setup, setup_many])
+def test_without_small_stocks_nothing_is_said_of_them(ask: Callable) -> None:
+    fill_with_small(0)
+    assert "\nMarkets read: 3. Skipped: none.\n" in ask(rule).text
+
+
+def test_a_question_on_coins_alone_says_nothing_of_small_stocks() -> None:
+    fill_with_small(4)
+    coin = Market("COIN", "crypto")
+    known = {coin: CleanBars(market(5, 39), 0, {})}
+    refresh(TerminalApi(), [coin], Pacer(), today=date(2026, 12, 15), known=known)
+    assert "small stock" not in setup_many(rule, group="coins").text
+    assert "Not read: 4 small stocks" in setup_many(rule, group="stocks").text
