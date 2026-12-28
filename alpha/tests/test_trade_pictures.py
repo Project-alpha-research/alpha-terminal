@@ -393,14 +393,18 @@ def test_a_trade_that_held_nothing_is_left_out(shown_run) -> None:
 ENTRIES = "Every entry on the price"
 
 
-def followed(results: list[float], sizes: list[int] | None) -> int:
-    """Trades that follow one another, each in at 100 and out a bar later, on 10,000 of capital."""
+def followed(results: list[float], sizes: list[int] | None, last_close: float = 100.0) -> int:
+    """Trades that follow one another, each in at 100 and out a bar later, on 10,000 of capital.
+
+    `last_close` is the close of the bar on which the last trade begins.
+    """
     bars = walk(3 * len(results) + 3).assign(open=100.0, high=100.0, low=100.0, close=100.0)
     leave = [100.0 + made for made in results]
     out = 3 * np.arange(len(results)) + 2
     bars.loc[out, "open"] = leave
     bars.loc[out, "high"] = np.maximum(leave, 100.0)
     bars.loc[out, "low"] = np.minimum(leave, 100.0)
+    bars.loc[out[-1] - 1, ["low", "close"]] = last_close
     spans = [{"entry_i": int(i) - 1, "exit_i": int(i)} for i in out]
     if sizes:
         spans = [{**span, "qty": size} for span, size in zip(spans, sizes, strict=True)]
@@ -440,6 +444,19 @@ def test_the_trade_that_cost_the_account_most_is_drawn_and_named(shown_run) -> N
     notes = shown.notes(DOTS)
     assert f"Largest loss: -10.00%, in on {days_of(run, 20)[0]}." in notes
     assert cost in notes
+
+
+@pytest.mark.parametrize("last_close", [100.0, 50.0])
+def test_the_cost_is_a_share_of_the_account_before_the_entry(shown_run, last_close: float) -> None:
+    """Trade 1 brings the account to 15,000, trade 2 loses 10 of it and trade 3 loses 300.
+
+    300 of 14,990 is 2.0%. Of the capital it is 3.0%, and so it is of the 9,990 that stand in the
+    account when the entry bar of trade 3 closes at 50, which nobody knew at the entry.
+    """
+    run = followed([50.0, -10.0, -3.0], [100, 1, 100], last_close)
+    large = " to ".join(days_of(run, 3))
+    cost = f"Cost the account most: -2.0% of the account, {large}."
+    assert cost in str(shown_run(run).said)
 
 
 def test_every_note_stands_inside_the_picture(shown_run) -> None:
