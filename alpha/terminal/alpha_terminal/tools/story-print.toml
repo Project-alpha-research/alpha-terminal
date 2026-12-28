@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "The story as a PDF"
+what = "Makes a page of an idea's story that your browser prints or saves as a PDF."
+prompt = "Give me the story of this idea as a PDF: print idea_story(name) from alpha_terminal.ideas.story. Use my newest saved idea, and give me the address to open."
+call = "alpha_terminal.ideas.story:idea_story"
+place = 1067
