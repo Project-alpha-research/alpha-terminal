@@ -51,6 +51,7 @@ from alpha_terminal.reports.words import (
     streaks_line,
     text_table,
 )
+from alpha_terminal.return_source import page_parts
 
 MAX_TABLE_RUNS = 50
 NO_FINISHED_RUN = "No run of this idea finished without an error."
@@ -204,6 +205,17 @@ def _more(newest: Mapping) -> list[Line]:
     return [head, *table, *(Line(text) for text in found.remarks)]
 
 
+def _source(newest: Mapping) -> list[Line]:
+    """Where the return of the shown run comes from, from its stored result and bars alone."""
+    lines = [Line(f"Where the return comes from{_whose(newest)}", 18, bold=True)]
+    for title, said in page_parts(newest):
+        lines += [Line(title, bold=True)] if title else []
+        for text in said:
+            table = "\n" in text  # only a table has line breaks of its own
+            lines.append(Line(text if table else textwrap.fill(text, WRAP), mono=table))
+    return lines
+
+
 def idea_lines(stated: Sequence[str]) -> list[Line]:
     """The block "The idea" with the lines of the idea's card; nothing without a card."""
     if not stated:
@@ -233,6 +245,7 @@ def _deep(
     if newest is not None:
         lines += _checks(newest)
         lines += _more(newest)
+        lines += _source(newest)
         lines.append(Line(f"All readings of run {newest.get('run_index')}", 18, bold=True))
         lines += [Line(text) for text in reading_lines(newest.get("readings") or {})]
         notes = _notes(newest.get("readings") or {})

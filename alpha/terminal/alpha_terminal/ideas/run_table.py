@@ -1,0 +1,96 @@
+"""The short table of `run_idea`: one line for each version and market of a setup.
+
+Why it is built this way: several runs of one setup are read side by side, so that a good one is
+never seen without the others. This module only draws; `run.py` makes the runs, and each figure
+comes from the data of the run itself.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+
+from alpha_terminal.setup_lab.report import percent
+from alpha_terminal.text import table
+
+NAMED = 20  # runs named in one sentence before the rest is only counted
+
+
+@dataclass
+class Table:
+    """The runs of one table: those made, those that failed and those left out."""
+
+    done: list[tuple[str, object, dict]] = field(default_factory=list)  # market, version, data
+    failed: dict[str, list] = field(default_factory=dict)  # the runs or markets of each reason
+    left: list[str] = field(default_factory=list)
+
+
+def _name(symbol: str, version: object) -> str:
+    return symbol if version is None else f"{symbol} {version}"
+
+
+def names_of(runs: Sequence[tuple[str, object]]) -> str:
+    more = f" and {len(runs) - NAMED} more" if len(runs) > NAMED else ""
+    return ", ".join(_name(*run) for run in runs[:NAMED]) + more
+
+
+def _bare(value: float | None) -> str:
+    return percent(value).rstrip("%")
+
+
+def _cells(row: dict) -> list[str]:
+    """The figures of one horizon; the head of the table says that they are percents."""
+    if not row["n"]:
+        return ["no match", "", "", "", ""]
+    # The reason stands once under the table: here it would widen every line and push runs out.
+    limits = "no range"
+    if row["range"] is not None:
+        limits = " to ".join(_bare(end) for end in row["range"])
+    return [
+        _bare(row["mean"]),
+        _bare(row["random_mean"]),
+        f"{_bare(row['diff'])} ({limits})",
+        _bare(row["earlier"]["mean"]),
+        _bare(row["recent"]["mean"]),
+    ]
+
+
+def table_text(made: Table) -> str:
+    first = made.done[0][2]
+    head = ["market", "version", "matches"]
+    for horizon in first["horizons"]:
+        head += [f"h={horizon} mean", "random", "difference (95% range)", "earlier", "recent"]
+    rows = [
+        [
+            symbol,
+            "-" if version is None else str(version),
+            str(len(data["match_bars"])),
+            *(cell for row in data["horizons"].values() for cell in _cells(row)),
+        ]
+        for symbol, version, data in made.done
+    ]
+    after = "after costs" if first["commission_pct"] > 0 else "not after costs"
+    title = f"Setup Lab, daily bars. Mean % {after}, h bars after each separate match."
+    return f"{title}\n{table([head, *rows])}"
+
+
+def lookahead_lines(made: Table) -> list[str]:
+    """The two sentences of the look-ahead check, each with every run it is true for."""
+    flagged, unchecked = [], []
+    for symbol, version, data in made.done:
+        check = data["lookahead"]
+        for count, runs in ((len(check["flags"]), flagged), (check["errors"], unchecked)):
+            if count:
+                runs.append(f"{_name(symbol, version)} ({count} of {check['checked']})")
+    lines = []
+    if flagged:
+        lines.append(
+            f"Look-ahead suspected in {', '.join(flagged)}: the rule gave a different answer at "
+            "that many of the bars checked when later bars were removed."
+        )
+    if unchecked:
+        lines.append(
+            f"Look-ahead not checked everywhere in {', '.join(unchecked)}: the rule raised an "
+            "error on that many cut copies of the bars."
+        )
+    return lines

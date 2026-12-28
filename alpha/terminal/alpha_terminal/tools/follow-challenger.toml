@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Follow a newer version beside an idea"
+what = "Follows another run beside an idea on the same new days, on paper; the followed idea stays as it is."
+prompt = "Follow a newer version beside one of my followed ideas: ask me which run, then use follow with challenger= from alpha_terminal.follow."
+call = "alpha_terminal.follow:follow"
+place = 903

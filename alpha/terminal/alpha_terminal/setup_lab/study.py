@@ -198,8 +198,8 @@ def record(
 
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
     markets, a setup trade, `when_it_works`, `compare_setup`, `event_days`, `take_apart`,
-    `eye_score` and `candle_table` send no `readings`: they cannot be saved as an idea, so no page
-    is drawn from them.
+    `eye_score`, `candle_table` and `correlations` send no `readings`: they cannot be saved as an
+    idea, so no page is drawn from them.
     """
     pct = data["commission_pct"]
     row = {

@@ -37,7 +37,10 @@ from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import call, current
 from alpha_terminal.engine.trials import look_key
 from alpha_terminal.reports.words import NOT_DEFINED, day, kind_words, market_parts, text_table
+from alpha_terminal.return_source import where_from
 from alpha_terminal.text import cut
+
+__all__ = ["stress", "where_from"]  # both look at one recorded run; each has its own module
 
 COPIES = 50
 MAX_SETTINGS = 6  # two reruns each, so at most 12
