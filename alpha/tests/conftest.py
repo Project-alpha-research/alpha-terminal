@@ -85,16 +85,24 @@ def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture(autouse=True)
 def clean_seams(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Replaces the two outside inputs of our bar cleaning: `clean.lookup` and `clean.clock`.
+    """Replaces the lab, and the inputs of our bar cleaning: `clean.lookup` and `clean.clock`.
 
     `lookup` asks the running terminal for a market's class; here it knows none, and a test that
     needs a class sets its own. `clock` is fixed, so the same bars are cleaned the same way on any
-    day. Their app's own start-up work is replaced in `offline_app`.
+    day. `unusual.run_lab` would start the real engine in each scan on a computer that has the lab;
+    here it raises, and a test that needs an answer sets its own. Their app's own start-up work is
+    replaced in `offline_app`.
     """
     from alpha_terminal.engine import clean
+    from alpha_terminal.lab import LabError
+    from alpha_terminal.shapes import unusual
+
+    def no_lab(*_args: object) -> dict:
+        raise LabError("The lab is not used in this test.")
 
     monkeypatch.setattr(clean, "lookup", lambda symbol: None)
     monkeypatch.setattr(clean, "clock", lambda: datetime(2026, 12, 9, 12, tzinfo=UTC))
+    monkeypatch.setattr(unusual, "run_lab", no_lab)
 
 
 @pytest.fixture(autouse=True)

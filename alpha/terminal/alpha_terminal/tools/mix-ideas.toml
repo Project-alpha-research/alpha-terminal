@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Split my account between ideas"
+what = "Splits one account between your saved ideas in four ways, with equal parts always beside the others."
+prompt = "How should I split my account between my ideas? Print mix_ideas() from alpha_terminal.ideas.mix and explain it in plain words."
+call = "alpha_terminal.ideas.mix:mix_ideas"
+place = 885

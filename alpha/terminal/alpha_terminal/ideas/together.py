@@ -24,6 +24,7 @@ from functools import reduce
 from itertools import combinations
 
 import numpy as np
+import pandas as pd
 
 from alpha_terminal.engine.recorded import SURVIVORS, RecordedError, find_row, warnings_of
 from alpha_terminal.engine.run_store import RunStoreError, load_result
@@ -39,6 +40,7 @@ from alpha_terminal.text import MAX_TEXT, Reading, cut, day, fit, table
 
 DAY = 86400
 FEW_DAYS = 60
+KEEP_RETURNS = (*KINDS, "rank_account", "pair_trade")  # the kinds that store one for each bar
 STILL = 1e-12  # a spread below this is rounding: the series does not move
 BEST_SETTINGS = "These are the returns of its best settings, chosen on the same bars."
 OPPOSITE = (
@@ -60,6 +62,8 @@ class _LeftOut(ValueError):
 @dataclass(frozen=True)
 class _Idea:
     name: str
+    run: int
+    symbol: str
     about: str  # the run, the market, the commission and what must be said beside them
     doubts: tuple[str, ...]  # what `about` says against the figures
     pct: float  # the commission a side
@@ -75,6 +79,16 @@ class _Idea:
         return growth - 1
 
 
+@dataclass(frozen=True)
+class Joined:
+    """The chosen ideas on the days they share."""
+
+    ideas: list[_Idea]
+    left_out: list[str]  # one line for each idea that is left out, with the reason
+    returns: pd.DataFrame  # one column an idea, one row a common UTC day; empty with `too_few`
+    too_few: str = ""  # why these ideas cannot be compared
+
+
 # --- the ideas ------------------------------------------------------------------------------------
 
 
@@ -82,7 +96,7 @@ def _stored(name: str, run: int) -> _Idea:
     """The idea of a recorded run, with the returns the run stored."""
     row = find_row(run)
     kind = row.get("kind")
-    if kind not in KINDS:
+    if kind not in KEEP_RETURNS:
         raise _LeftOut(f"a run of the kind {kind_words(kind)} keeps no daily returns.")
     if "error" in (row.get("labels") or []):
         raise _LeftOut("the run ended with an error, so it has no returns.")
@@ -90,13 +104,14 @@ def _stored(name: str, run: int) -> _Idea:
     if not result["returns"]:
         raise _LeftOut("the run has no returns.")
     pct = float((row.get("costs") or {}).get("pct") or 0.0)
-    market = " ".join(market_parts(row)).strip()
+    symbol, frame = market_parts(row)
+    market = f"{symbol} {frame}".strip()
     known = "" if name == f"run {run}" else f"run {run}, "
     doubts = (*warnings_of(row), *([BEST_SETTINGS] if kind == "walkforward" else []))
     about = " ".join([f"{known}{market}, {cost_words(pct)}.", *doubts])
     days = np.array(result["ts"], dtype="int64") // DAY
     returns = np.array(result["returns"], dtype="float64")
-    return _Idea(name, about, doubts, pct, days, returns)
+    return _Idea(name, run, symbol, about, doubts, pct, days, returns)
 
 
 def _paper(rows: Sequence[Mapping], plan: Mapping) -> _Idea:
@@ -112,16 +127,31 @@ def _paper(rows: Sequence[Mapping], plan: Mapping) -> _Idea:
     )
     days = np.array(list(seen), dtype="datetime64[D]").astype("int64")
     returns = np.array([value.ret for value in seen.values()])
-    return _Idea(plan["name"], about, (), pct, days, returns)
+    return _Idea(plan["name"], plan["run"], plan["symbol"], about, (), pct, days, returns)
 
 
-def _recorded_ideas(runs: Sequence[int] | None) -> tuple[list[_Idea], list[str]]:
+def _named[T](
+    asked: list[tuple[str, T]], names: Sequence[str] | None, why: str
+) -> tuple[list[tuple[str, T]], list[str]]:
+    """The pairs with one of these names, and a line for each name without one; None takes all."""
+    if names is None:
+        return asked, []
+    wanted = [" ".join(name.split()) for name in ([names] if isinstance(names, str) else names)]
+    known = [name for name, _ in asked]
+    said = [f"Left out: {cut(n, NAME)}: {why}" for n in dict.fromkeys(wanted) if n not in known]
+    return [pair for pair in asked if pair[0] in wanted], said
+
+
+def _recorded_ideas(
+    names: Sequence[str] | None, runs: Sequence[int] | None
+) -> tuple[list[_Idea], list[str]]:
     """The usable ideas, and one line for each that is left out."""
     if runs is None:
         asked = [(idea["name"], idea["run"]) for idea in load_ideas()]
     else:
         asked = [(f"run {run}", run) for run in dict.fromkeys(runs)]
-    ideas, left_out = [], []
+    asked, left_out = _named(asked, names, "no idea is saved as this.")
+    ideas = []
     for name, run in asked:
         try:
             ideas.append(_stored(name, run))
@@ -130,7 +160,9 @@ def _recorded_ideas(runs: Sequence[int] | None) -> tuple[list[_Idea], list[str]]
     return ideas, left_out
 
 
-def _paper_ideas(runs: Sequence[int] | None) -> tuple[list[_Idea], list[str]]:
+def _paper_ideas(
+    names: Sequence[str] | None, runs: Sequence[int] | None
+) -> tuple[list[_Idea], list[str]]:
     """The same for the followed ideas; what is wrong with the journal is said with them."""
     rows, said = journal().read()
     plans = active(rows)
@@ -142,13 +174,40 @@ def _paper_ideas(runs: Sequence[int] | None) -> tuple[list[_Idea], list[str]]:
             if run not in followed
         ]
         plans = [plan for plan in plans if plan["run"] in runs]
+    known = [(plan["name"], plan) for plan in plans]
+    pairs, unknown = _named(known, names, "it is not followed on paper.")
+    said += unknown
     ideas = []
-    for plan in plans:
+    for _, plan in pairs:
         try:
             ideas.append(_paper(rows, plan))
         except _LeftOut as error:
             said.append(f"Left out: {cut(plan['name'], NAME)}: {error}")
     return ideas, said
+
+
+def joined_returns(
+    names: Sequence[str] | None = None, runs: Sequence[int] | None = None, paper: bool = False
+) -> Joined:
+    """The saved ideas, or these runs, or the followed ideas' paper days, on their common days."""
+    ideas, said = _paper_ideas(names, runs) if paper else _recorded_ideas(names, runs)
+    if len(ideas) < 2:
+        kind = "followed ideas with days on paper" if paper else "ideas with daily returns"
+        need = f"This needs at least two {kind}, and here the number is {len(ideas)}."
+        return Joined(ideas, said, pd.DataFrame(), need)
+    common = reduce(np.intersect1d, [idea.days for idea in ideas])
+    if len(common) < 2:
+        need = (
+            "This needs at least two days on which every idea has data, and here the number is "
+            f"{len(common)}; choose runs over the same years with runs=."
+        )
+        return Joined(ideas, said, pd.DataFrame(), need)
+    returns = pd.DataFrame(
+        np.column_stack([idea.on(common) for idea in ideas]),
+        index=pd.to_datetime(common * DAY, unit="s"),
+        columns=[idea.name for idea in ideas],
+    )
+    return Joined(ideas, said, returns)
 
 
 # --- the figures ----------------------------------------------------------------------------------
@@ -179,8 +238,7 @@ def _figures(common: np.ndarray, returns: np.ndarray) -> dict:
     }
 
 
-def _compare(ideas: Sequence[_Idea], common: np.ndarray) -> dict:
-    returns = np.array([idea.on(common) for idea in ideas])
+def _compare(ideas: Sequence[_Idea], common: np.ndarray, returns: np.ndarray) -> dict:
     correlations, moves = _correlations(returns)
     pairs = list(combinations(range(len(ideas)), 2))
     defined = [correlations[a, b] for a, b in pairs if moves[a] and moves[b]]
@@ -255,13 +313,13 @@ def _bets_lines(data: Mapping) -> list[str]:
     return lines
 
 
-def _said_lines(said: Sequence[str]) -> list[str]:
+def said_lines(said: Sequence[str], limit: int = SAID) -> list[str]:
     """What was left out and why; a long list is cut, and the rest is counted."""
 
     def left_out(count: int) -> str:
         return f"Lines like these that are not shown: {count}." if count else ""
 
-    return [fit([], said, [], left_out=left_out, limit=SAID)] if said else []
+    return [fit([], said, [], left_out=left_out, limit=limit)] if said else []
 
 
 def _not_shown(ideas: Sequence[_Idea], total: int, pairs: str) -> str:
@@ -300,7 +358,7 @@ def _text(ideas: Sequence[_Idea], said: Sequence[str], common: np.ndarray, data:
         own, lost = split(shown)
         return [
             *(f"{k}. {cut(idea.name, NAME)}: {idea.about}" for k, idea in enumerate(own, start=1)),
-            *_said_lines(said),
+            *said_lines(said),
             "Correlation of the returns:",
             _correlation_table(data, len(own)),
             f"Average correlation of the pairs: {_shown(data['average_correlation'])}.",
@@ -330,19 +388,12 @@ def ideas_together(runs: Sequence[int] | None = None, *, paper: bool = False) ->
     With `paper=True` it reads the days the followed ideas made on paper instead of their tests.
     """
     try:
-        ideas, said = _paper_ideas(runs) if paper else _recorded_ideas(runs)
+        found = joined_returns(runs=runs, paper=paper)
     except (SavedIdeaError, JournalError) as error:
         return Reading(str(error), {})
-    if len(ideas) < 2:
-        kind = "followed ideas with days on paper" if paper else "ideas with daily returns"
-        need = f"This needs at least two {kind}, and here the number is {len(ideas)}."
-        return Reading("\n".join([need, *_said_lines(said)]), {"left_out": said})
-    common = reduce(np.intersect1d, [idea.days for idea in ideas])
-    if len(common) < 2:
-        need = (
-            "This needs at least two days on which every idea has data, and here the number is "
-            f"{len(common)}; choose runs over the same years with runs=."
-        )
-        return Reading("\n".join([need, *_said_lines(said)]), {"left_out": said})
-    data = {**_compare(ideas, common), "left_out": said}
+    ideas, said = found.ideas, found.left_out
+    if found.too_few:
+        return Reading("\n".join([found.too_few, *said_lines(said)]), {"left_out": said})
+    common = found.returns.index.as_unit("s").asi8 // DAY
+    data = {**_compare(ideas, common, found.returns.to_numpy().T), "left_out": said}
     return Reading(_text(ideas, said, common, data), data)

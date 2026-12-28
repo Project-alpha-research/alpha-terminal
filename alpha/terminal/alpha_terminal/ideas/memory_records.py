@@ -29,8 +29,8 @@ NOT_COMPARED = "data not compared"
 SHOWN_RUNS = 4
 
 
-# A scan of the library and a ranking of a whole class are no one market.
-NO_MARKET = ("", "LIBRARY", "UNKNOWN")
+# A scan of the library, a mix of ideas and a ranking of a whole class are no one market.
+NO_MARKET = ("", "LIBRARY", "MIX", "UNKNOWN")
 
 
 def is_market(symbol: str) -> bool:

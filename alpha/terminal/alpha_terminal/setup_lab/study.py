@@ -192,13 +192,17 @@ def record(
     look_key: str | None,
     source: str | None = None,
     readings: dict | None = None,
+    variant_sharpes: Sequence[float] = (),
+    result_sha256: str | None = None,
 ) -> None:
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
     markets, a setup trade, `when_it_works`, `compare_setup`, `event_days`, `take_apart`,
     `eye_score`, `candle_table`, `correlations`, `character` and `character_table` send no
-    `readings`: they cannot be saved as an idea, so no page is drawn from them.
+    `readings`: they cannot be saved as an idea, so no page is drawn from them. `variant_sharpes`
+    holds the defined Sharpe a bar of each try, and `result_sha256` names the stored result of a
+    call that keeps one.
     """
     pct = data["commission_pct"]
     row = {
@@ -218,7 +222,7 @@ def record(
         },
         "costs": {"on": pct > 0, "pct": pct, "from": data["commission_from"]},
         "variants": variants,
-        "variant_sharpes": [],
+        "variant_sharpes": list(variant_sharpes),
         # `labels` stays without a look-ahead label: `engine.trials` reads the labels, and one would
         # change later backtests.
         "labels": [] if pct > 0 else ["costs-off"],
@@ -227,6 +231,8 @@ def record(
     }
     if readings is not None:
         row["readings"] = readings
+    if result_sha256 is not None:
+        row["result_sha256"] = result_sha256
     data["run_id"], problem = write_look(row)
     if problem:
         data["notes"].insert(0, problem)
