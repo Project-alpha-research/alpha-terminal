@@ -1,0 +1,6 @@
+group = "Learn"
+name = "Terminal walkthrough"
+what = "Opens the guide to the terminal's own pages."
+prompt = ""
+call = "page:guide"
+place = 1120

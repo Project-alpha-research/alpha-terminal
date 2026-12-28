@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Event days"
+what = "Shows what a market did around Fed, inflation and jobs days, beside random dates, and how far it moved then."
+prompt = "What does SPY do around Fed days? Use event_days from alpha_terminal.setup_lab with the event fed."
+call = "alpha_terminal.setup_lab:event_days"
+place = 470

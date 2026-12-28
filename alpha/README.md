@@ -10,7 +10,7 @@ everything outside this folder, and it stays as upstream wrote it. Our code is t
 | `terminal/alpha_terminal/text.py` | Days, tables, cut lines and `fit`: use it for every text a call prints, so that it stays under 3,000 characters. |
 | `packages/` | Parts carried from Project-ALPHA, byte for byte, with their tests. |
 | `widgets/` | The Home board and its dashboard widgets. |
-| `workers/` | Heavy engines in their own environments. |
+| `workers/` | Heavy engines in their own environments. `workers/rdagent/` is RD-Agent ([README](workers/rdagent/README.md)); make its environment with `uv sync --project alpha/workers/rdagent`. |
 | `tests/` | Our tests: unit tests, oracles, look-ahead guards. |
 | `scripts/gate.py` | The one check. |
 | `UPSTREAM_BASE` | The commit of their last merged release. |
@@ -32,7 +32,7 @@ uv run --project alpha alpha-terminal seed-rules   # put ALPHA's research rules 
 uv run --project alpha alpha-terminal seed-library  # write the published ideas as pages in the workspace folder alpha-library (--tier all: the imported ones too; a page you changed stays, --refresh rewrites all)
 uv run --project alpha alpha-terminal add-shelf FOLDER  # put your private pages (creators/, studies/, ideas/) on your shelf in the state folder and in the workspace folder alpha-shelf (a workspace page you changed stays, --refresh rewrites all)
 uv run --project alpha alpha-terminal check-shelf  # look for sentences of your shelf in the files git tracks here
-uv run --project alpha alpha-terminal scan   # read the markets, keep the day's screener values, write the Home tables, the day's Notebook page with the saved setups and releases to watch next (--no-brief: no day page) and the report pages, add the new days of the ideas you follow on paper, and repeat one recorded backtest to see that it gives the same figures
+uv run --project alpha alpha-terminal scan   # read the markets, keep the day's screener values, write the Home tables, the day's Notebook page with the saved setups, releases and noted news to watch next (--no-brief: no day page) and the report pages, add the new days of the ideas you follow on paper, and repeat one recorded backtest to see that it gives the same figures
 uv run --project alpha alpha-terminal runs-table   # write the Research runs table (the run ledger) for Home
 uv run --project alpha alpha-terminal report   # write one Notebook page per tested idea (--idea ID: one only)
 uv sync --frozen --project alpha/workers/lab   # make the lab (about 2 GB): unusual markets, forecasts and the other heavy engines
@@ -40,9 +40,9 @@ uv sync --frozen --project alpha/workers/lab   # make the lab (about 2 GB): unus
 
 ## The ALPHA panel
 
-The ALPHA button in the terminal's top bar lists everything ALPHA can do. The list is
-`terminal/alpha_terminal/tools.toml`: a change that adds something the owner can use adds its entry
-there. Two environment variables, read by the terminal, feed the System part of the panel:
+The ALPHA button in the terminal's top bar lists everything ALPHA can do. Each tool is one small file
+in `terminal/alpha_terminal/tools/`, named after its id: a change that adds something the owner can
+use adds its file there. Two environment variables, read by the terminal, feed the System part of the panel:
 
 | Variable | What it names |
 |---|---|
@@ -50,6 +50,10 @@ there. Two environment variables, read by the terminal, feed the System part of 
 | `ALPHA_OPS` | The program that "Scan now" and "Back up now" start, with the one argument `scan` or `backup`. An exit code other than 0 means that the job failed; the panel then names `scan.log` or `backup.log`, which the program writes. |
 
 Without them the panel says that the system part is not set up here.
+
+The System part also has a field for the name and email address that the SEC asks of every program.
+They stay in `owner-settings.json` in the terminal's state folder, readable for this user alone, and
+the panel shows only whether they are set.
 
 ## How their releases arrive
 

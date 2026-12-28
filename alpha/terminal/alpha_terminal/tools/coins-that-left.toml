@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Coins that left"
+what = "Shows how many coins left Binance, when, and how far each had fallen; pairs begun after August 2020 are missing."
+prompt = "Which coins left Binance, and how far had they fallen? Use coins from alpha_terminal.research.coins."
+call = "alpha_terminal.research.coins:coins"
+place = 110

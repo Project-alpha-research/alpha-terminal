@@ -41,6 +41,9 @@ jobs:
       - name: Install our environment (locked)
         run: uv sync --project alpha --locked
       - name: The one check
+        env:
+          # One test worker for each core of GitHub's runner: 4 on Linux, 3 on a Mac.
+          ALPHA_GATE_WORKERS: ${{ matrix.os == 'macos-latest' && '3' || '4' }}
         run: uv run --project alpha python alpha/scripts/gate.py check
 
   theirs:

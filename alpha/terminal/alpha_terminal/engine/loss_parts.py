@@ -12,18 +12,20 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 
 import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.montecarlo import mean_block
-from alpha_terminal.engine.recorded import Recorded
+from alpha_terminal.engine.recorded import Recorded, RecordedError
 from alpha_terminal.engine.run_series import (
     equity_by_bar,
     exposure_by_bar,
     market_by_bar,
     returns_by_bar,
 )
+from alpha_terminal.text import cut, day
 from alpha_validation.bootstrap import stationary_bootstrap_indices
 from alpha_validation.metrics import drawdown_episodes
 
@@ -31,6 +33,7 @@ WORST_TRADES = 3
 HALF = 0.5
 CLOSE = 0.10  # two shares nearer than this are not told apart
 DRAWS = 1000
+DAY = 86400
 _CHUNK = 100  # redrawn histories held at once
 
 
@@ -61,6 +64,45 @@ def deepest_fall(equity: pd.Series) -> Stretch | None:
         return None
     at = equity.index
     return Stretch(int(at[found[0].peak_index]), int(at[found[0].trough_index]))
+
+
+def midnight(given: object) -> int:
+    try:
+        found = date.fromisoformat(str(given))
+    except ValueError:
+        raise RecordedError(f"Write each day as YYYY-MM-DD, not {cut(given, 40)}.") from None
+    return int(datetime(found.year, found.month, found.day, tzinfo=UTC).timestamp())
+
+
+def pick_stretch(who: str, equity: pd.Series, start: object, end: object) -> Stretch:
+    """The bars asked for, or the deepest fall; RecordedError when `who` did not lose there."""
+    fall = deepest_fall(equity)
+    if start is None and end is None:
+        if fall is None:
+            raise RecordedError(f"{who} never closed below an earlier high: no loss to explain.")
+        return fall
+    ts = equity.index.to_numpy()
+    first = int(ts[0]) if start is None else midnight(start)
+    last = int(ts[-1]) if end is None else midnight(end)
+    if None not in (start, end) and last < first:
+        raise RecordedError(f"The end {day(last)} is before the start {day(first)}. Swap them.")
+    before = max(int(np.searchsorted(ts, first)) - 1, 0)
+    until = int(np.searchsorted(ts, last + DAY)) - 1
+    if until <= before:
+        raise RecordedError(
+            f"{who} has no return from {day(first)} to {day(last)}. "
+            f"Its bars go from {day(ts[0])} to {day(ts[-1])}."
+        )
+    made = equity.iloc[until] / equity.iloc[before] - 1
+    if made > -1e-12:
+        said = f"gained {made:.1%}" if made > 1e-12 else "neither gained nor lost"
+        deepest = (
+            f"Its deepest fall was from {day(fall.start)} to {day(fall.end)}."
+            if fall
+            else "It never closed below an earlier high."
+        )
+        raise RecordedError(f"{who} {said} in these days. {deepest}")
+    return Stretch(int(ts[before]), int(ts[until]))
 
 
 def trades_inside(

@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Notebooks"
+what = "Opens your Notebooks, with the report pages and the page that each scan writes for the day."
+prompt = ""
+call = "page:workspace/sub-ws-notebooks"
+place = 1090
