@@ -269,6 +269,50 @@ def test_each_setup_lab_story_holds_its_own_run(walk400: pd.DataFrame, api: Term
         assert last.items[0].text == rules[name]
 
 
+def saved_rule(frame: pd.DataFrame, api: TerminalApi, text: str) -> list:
+    """What "The rule" says about a Setup Lab rule saved with this text."""
+    space: dict = {}
+    exec(text, space)
+    setup_lab(frame, space["rule"], symbol="SPY")
+    save_idea(NAME, run=len(read_rows()), code=text, api=api)
+    return part("The rule")
+
+
+def test_the_docstring_of_a_setup_lab_rule_is_quoted(
+    walk400: pd.DataFrame, api: TerminalApi
+) -> None:
+    text = 'def rule(df):\n    """Buy a close above the open."""\n    return df.close > df.open'
+    rule = saved_rule(walk400, api, text)
+    assert rule[-2:] == ["The script's own words:", Code("Buy a close above the open.")]
+
+
+def test_docstrings_are_quoted_in_the_order_of_the_script(
+    walk400: pd.DataFrame, api: TerminalApi
+) -> None:
+    held = "\n    ".join(f"Line {number}." for number in range(1, 10))
+    text = (
+        '"""Up days."""\n'
+        "class Day:\n"
+        '    """One day."""\n'
+        "    def up(self, df):\n"
+        '        """Its close is above its open."""\n'
+        "        return df.close > df.open\n"
+        "def rule(df):\n"
+        f'    """{held}"""\n'
+        "    return Day().up(df)  # no line of its own"
+    )
+    lines = saved_rule(walk400, api, text)[-1].text.split("\n")
+    assert lines[:3] == ["Up days.", "One day.", "Its close is above its open."]
+    assert lines[3:] == [f"Line {number}." for number in range(1, 8)]  # ten lines in all
+
+
+def test_a_rule_without_a_docstring_or_a_comment_line_says_so(
+    walk400: pd.DataFrame, api: TerminalApi
+) -> None:
+    rule = saved_rule(walk400, api, "def rule(df):\n    return df.close > df.open")
+    assert rule[-1].startswith("The script has no docstring and no comment line to quote;")
+
+
 def test_sixty_runs_show_forty_steps(walk400: pd.DataFrame, api: TerminalApi) -> None:
     add_run(NAME, quick(walk400))
     row = read_rows()[0]

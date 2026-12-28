@@ -66,7 +66,11 @@ __all__ = ["Code", "Part", "Table", "idea_story", "story_parts"]
 
 WRAP = 100  # characters in a line of the page
 QUOTED_LINES = 10  # of the script's own words
+DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 NO_CARD = "No card was written."
+NO_WORDS = (
+    "The script has no docstring and no comment line to quote; it stands at the end of this story."
+)
 NOT_LOOKED_AT = "not looked at"
 # What can keep a story from being told; each says in a sentence what to do.
 PROBLEMS = (StoryError, LedgerError, RecordsError, SavedIdeaError)
@@ -94,12 +98,17 @@ def _rule_text(records: Records) -> tuple[str, str | None]:
 
 
 def own_words(script: str) -> list[str]:
-    """What the script says about itself: its docstring, then its comment lines, word for word."""
+    """What the script says about itself: its docstrings, then its comment lines, word for word.
+
+    A Setup Lab rule is saved as a function, so its words stand in the function's docstring.
+    """
     try:
-        said = (ast.get_docstring(ast.parse(script)) or "").splitlines()
+        nodes = [node for node in ast.walk(ast.parse(script)) if isinstance(node, DOCUMENTED)]
         tokens = list(tokenize.generate_tokens(io.StringIO(script).readline))
     except (SyntaxError, ValueError, tokenize.TokenError):
         return []
+    nodes.sort(key=lambda node: getattr(node, "lineno", 0))  # the module has no line and is first
+    said = [line for node in nodes for line in (ast.get_docstring(node) or "").splitlines()]
     said += [
         token.string
         for token in tokens
@@ -119,7 +128,7 @@ def _rule(records: Records) -> list[Item]:
         return [*said, "The rule is not on record."]
     if words := own_words(text):
         return [*said, "The script's own words:", Code("\n".join(words))]
-    return [*said, "The script holds no words of its own; it stands at the end of this story."]
+    return [*said, NO_WORDS]
 
 
 def _data(records: Records) -> list[Item]:
