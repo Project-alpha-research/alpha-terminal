@@ -136,7 +136,14 @@ test('10l: a row of a candle table is named', async () => {
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Candle table');
 });
 
-test('10m: a market study row is named', async () => {
+test('10m: a row that asks what a new ranking adds is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: null, k_adds_anything: 1, m_panel_stock: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Adds anything');
+});
+
+test('10n: a market study row is named', async () => {
   const one = tableOf([{ time: '2000-01-02', run: 1, kind: null, k_market_study: 1, m_spy_gld: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
   assert.equal(error, null);
