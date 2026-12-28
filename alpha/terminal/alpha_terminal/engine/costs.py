@@ -17,6 +17,7 @@ from alpha_terminal.engine.state import note
 # The owner chose a simple flat cost on 2026-12-08 (swing trading, not high frequency); a working
 # assumption, not a verified quote.
 DEFAULT_COMMISSION_PCT = 0.10
+SHORT_COST = "The cost of borrowing the shares for a short trade is not counted."
 
 
 def cost_pct(options: Mapping) -> tuple[float, str]:
