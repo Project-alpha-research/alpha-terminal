@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Matches today"
+what = "Shows on Home which saved setups match on the newest completed bar; a match is not a reason to buy."
+prompt = "Which of my setups match today? Print tomorrow() from alpha_terminal.home.tomorrow and read me the part on my setups."
+call = "alpha_terminal.home.tomorrow:tomorrow"
+place = 1065

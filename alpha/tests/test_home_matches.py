@@ -1,0 +1,317 @@
+"""The saved setups on the newest bar: rules worked out by hand on made-up bars."""
+
+from __future__ import annotations
+
+import json
+import textwrap
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+from alpha_terminal.engine import state as engine_state
+from alpha_terminal.engine.ledger import ledger_path
+from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.home import matches as module
+from alpha_terminal.home import scan as scan_module
+from alpha_terminal.home.bars import clean_daily_bars
+from alpha_terminal.home.brief import WRAP
+from alpha_terminal.home.matches import SetupToday, read_matches
+from alpha_terminal.home.matches_table import TABLE, matches_frame, write_matches_table
+from alpha_terminal.home.scan import scan
+from alpha_terminal.home.tomorrow import tomorrow_lines
+from alpha_terminal.home.universe import Market
+from alpha_terminal.ideas.saved import SavedIdeaError
+from alpha_terminal.launcher import build_app
+from alpha_terminal.notes import market
+from alpha_terminal.setup_lab import load
+from alpha_terminal.terminal_api import TerminalApi
+from fastapi.testclient import TestClient
+
+FRIDAY = pd.Timestamp("2026-12-04")
+SATURDAY, SUNDAY, MONDAY = (FRIDAY + pd.Timedelta(days=n) for n in (1, 2, 3))
+UP = "def rule(df):\n    return df.close > df.close.shift(1)"
+DOWN = "def rule(df):\n    return df.close < df.close.shift(1)"
+BROKEN = "def rule(df):\n    raise ValueError('no such column')"
+
+
+def bars_until(day: pd.Timestamp, count: int = 40, *, weekend: bool = False) -> pd.DataFrame:
+    """Bars that rise by 1 a day; the last one is `day`."""
+    made = pd.date_range if weekend else pd.bdate_range
+    index = made(end=day, periods=count)
+    close = 100.0 + np.arange(count)
+    columns = {"open": close - 1, "high": close + 1, "low": close - 2, "close": close}
+    return pd.DataFrame({**columns, "volume": 1.0}, index=index)
+
+
+class Bars(TerminalApi):
+    """The real app, with the bars and the class of a market answered here."""
+
+    def __init__(self, bars: dict[str, pd.DataFrame]) -> None:
+        super().__init__(client=TestClient(build_app(), base_url="http://127.0.0.1"))
+        self.bars = bars
+
+    def get(self, path: str, params=None, *, window: str | None = None):
+        if path == "/api/candles":
+            frame = self.bars[params["symbol"]]
+            rows = zip(frame.index, frame.to_numpy().tolist(), strict=True)
+            return {"candles": [[day.timestamp(), *values] for day, values in rows]}
+        return super().get(path, params, window=window)
+
+
+@pytest.fixture(autouse=True)
+def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    folder = tmp_path / "state"
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
+    classes = lambda _api, symbol: "crypto" if "/" in symbol else "etf"  # noqa: E731
+    monkeypatch.setattr(market, "classify", classes)
+    monkeypatch.setattr(load, "classify", classes)
+    return folder
+
+
+@pytest.fixture()
+def save(state: Path) -> Callable[..., None]:
+    """Put ideas in the owner's list as `save_idea` stores them, each newer than the last."""
+
+    def put(*ideas: tuple[str, str, str], kind: str = "setup_lab") -> None:
+        path = state / "saved-ideas.json"
+        old = json.loads(path.read_text()) if path.exists() else []
+        for name, symbol, code in ideas:
+            number = len(old) + 1
+            old.append(
+                {
+                    "id": f"saved-{number}",
+                    "name": name,
+                    "why": "",
+                    "run": number,
+                    "kind": kind,
+                    "symbol": symbol,
+                    "timeframe": "1d",
+                    "code": code,
+                    "saved_at": f"2026-11-{number:02}T00:00:00+00:00",
+                }
+            )
+        state.mkdir(exist_ok=True)
+        path.write_text(json.dumps(old))
+
+    return put
+
+
+def after(day: pd.Timestamp) -> datetime:
+    """Half an hour into the day after `day`, when the daily scan of `day` runs."""
+    return (day + pd.Timedelta(days=1, minutes=30)).to_pydatetime().replace(tzinfo=UTC)
+
+
+def read(api: TerminalApi, day: pd.Timestamp = FRIDAY) -> list[SetupToday]:
+    return read_matches(api, day, after(day))[0]
+
+
+def test_a_match_no_match_and_an_error_are_plain_data(save) -> None:
+    save(("Pullback", "SPY", UP), ("Falling", "SPY", DOWN), ("Broken", "BTC/USD", BROKEN))
+    api = Bars({"SPY": bars_until(FRIDAY), "BTC/USD": bars_until(FRIDAY, weekend=True)})
+    broken, falling, pullback = read(api)  # the newest idea first
+    assert (pullback.id, pullback.name, pullback.symbol, pullback.run) == (
+        "saved-1",
+        "Pullback",
+        "SPY",
+        1,
+    )
+    assert (pullback.match, pullback.bar_day, pullback.stale, pullback.error) == (
+        True,
+        "2026-12-04",
+        False,
+        "",
+    )
+    assert (falling.match, falling.error) == (False, "")
+    assert "no such column" in broken.error
+    assert broken.match is False
+    assert not ledger_path().exists()
+
+
+def test_the_rule_sees_every_completed_bar_and_never_the_added_one(save) -> None:
+    looks = (
+        "def rule(df):\n"
+        "    if len(df) != 40 or df.volume.iloc[-1] != 1.0:\n"
+        "        raise ValueError(f'{len(df)} bars')\n"
+        "    return pd.Series([False] * 39 + [True])"
+    )
+    save(("Looks", "SPY", looks))
+    (one,) = read(Bars({"SPY": bars_until(FRIDAY)}))
+    assert (one.match, one.error) == (True, "")
+
+
+def test_a_later_bar_changes_nothing(save) -> None:
+    save(("Up", "BTC/USD", UP), ("Down", "BTC/USD", DOWN))
+    rising = bars_until(FRIDAY, weekend=True)
+    longer = bars_until(SUNDAY, 42, weekend=True)
+    assert longer.iloc[:40].equals(rising)
+    longer.iloc[40:] = 1.0  # two days of a crash
+    before = matches_frame(read(Bars({"BTC/USD": rising})))
+    # The scan of Friday, run again on Monday, when the source has the later bars.
+    again, _ = read_matches(Bars({"BTC/USD": longer}), FRIDAY, after(SUNDAY))
+    pd.testing.assert_frame_equal(matches_frame(again), before)
+
+
+@pytest.mark.parametrize(
+    ("symbol", "day", "stale"),
+    [
+        ("SPY", FRIDAY, False),
+        ("SPY", SATURDAY, False),
+        ("SPY", SUNDAY, False),
+        ("SPY", MONDAY, True),
+        ("BTC/USD", FRIDAY, False),
+        ("BTC/USD", SATURDAY, True),
+    ],
+)
+def test_a_friday_bar_is_old_only_when_its_market_traded_since(
+    save, symbol: str, day: pd.Timestamp, stale: bool
+) -> None:
+    save(("Up", symbol, UP))
+    (one,) = read(Bars({symbol: bars_until(FRIDAY)}), day)
+    assert (one.match, one.stale, one.bar_day) == (True, stale, "2026-12-04")
+
+
+def test_the_library_is_read_before_the_terminal_is_asked(
+    save, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    save(("Up", "SPY", UP))
+    frame = bars_until(FRIDAY).reset_index(names="ts")
+    frame["ts"] = frame["ts"].astype("datetime64[s]").astype("int64")
+    monkeypatch.setattr(module, "stored_bars", lambda _symbol: frame)
+    held = [{"symbol": "SPY", "asset_class": "etf"}]
+    for reader in (module, market):
+        monkeypatch.setattr(reader, "rows_or_copy", lambda: (held, False))
+    monkeypatch.setattr(market, "classify", lambda *_a: pytest.fail("asked for a known class"))
+    (one,) = read(Bars({}))
+    assert (one.match, one.error) == (True, "")
+
+
+def test_what_cannot_be_read_is_one_line_and_the_others_go_on(save) -> None:
+    save(
+        ("Good", "SPY", UP),
+        ("Not a rule", "SPY", "x = 1"),
+        ("Wrong size", "SPY", "rule = lambda df: [True]"),
+        ("Stops", "SPY", "def rule(df):\n    raise SystemExit"),
+        ("No bars", "QQQ", UP),
+    )
+    api = Bars({"SPY": bars_until(FRIDAY), "QQQ": bars_until(FRIDAY).iloc[:0]})
+    errors = {one.name: one.error for one in read(api)}
+    assert errors["Good"] == ""
+    assert errors["Not a rule"] == "NameError: name 'rule' is not defined (line 4)"
+    assert errors["Wrong size"] == "IndexError: list index out of range (line 5)"
+    assert errors["Stops"]
+    assert "QQQ" in errors["No bars"]
+    assert all("\n" not in text for text in errors.values())
+
+
+def test_only_setups_with_a_rule_and_the_twenty_newest_are_run(save) -> None:
+    save(("Script", "SPY", "trades = []"), kind="run")
+    save(("Empty", "SPY", ""))
+    save(*[(f"Up {n}", "SPY", UP) for n in range(22)])
+    api = Bars({"SPY": bars_until(FRIDAY)})
+    found, older = read_matches(api, FRIDAY, after(FRIDAY))
+    assert older == 2
+    assert [one.name for one in found] == [f"Up {n}" for n in range(21, 1, -1)]
+
+
+def test_a_damaged_list_of_ideas_is_said(state: Path) -> None:
+    state.mkdir()
+    (state / "saved-ideas.json").write_text("not json")
+    with pytest.raises(SavedIdeaError):
+        read(Bars({}))
+
+
+# --- the table ----------------------------------------------------------------------------------
+
+
+def marked(row: dict) -> set[str]:
+    return {name for name, value in row.items() if name[:2] in ("n_", "m_") and value == 1}
+
+
+def test_the_table_keeps_names_and_markets_as_columns_matches_first() -> None:
+    one = SetupToday("a", "Broken", "SPY", 1, error="no")
+    two = SetupToday("b", "Quiet", "BTC/USD", 2, "2026-12-04")
+    three = SetupToday("c", "Pullback", "SPY", 3, "2026-12-01", match=True, stale=True)
+    four = SetupToday("d", "pull-back", "SPY", 4, "2026-12-04", match=True)
+    api = Bars({})
+    receipt = write_matches_table(api, [one, two, three, four])
+    assert receipt.name == TABLE == "alpha_matches"
+    rows = api.get(f"/api/data/{TABLE}/rows")["rows"]
+    assert [row["ideas"] for row in rows] == [4] * 4
+    assert [row["matches"] for row in rows] == [1, 1, 0, -1]
+    assert [row["stale"] for row in rows] == [0, 1, 0, 0]
+    assert rows[0]["bar_day"] == pd.Timestamp("2026-12-04").timestamp()
+    assert rows[3]["bar_day"] is None
+    assert [marked(row) for row in rows] == [
+        {"n_1_pull_back", "m_spy"},
+        {"n_2_pullback", "m_spy"},
+        {"n_3_quiet", "m_btc_usd"},
+        {"n_4_broken", "m_spy"},
+    ]
+
+
+def test_a_name_the_library_cannot_spell_keeps_its_number() -> None:
+    api = Bars({})
+    write_matches_table(api, [SetupToday("a", "突破", "SPY", 1, "2026-12-04", match=True)])
+    (row,) = api.get(f"/api/data/{TABLE}/rows")["rows"]
+    assert marked(row) == {"n_1", "m_spy"}
+
+
+def test_no_saved_setup_is_one_row_that_takes_the_place_of_the_old_one() -> None:
+    api = Bars({})
+    write_matches_table(api, [SetupToday("a", "Up", "SPY", 1, "2026-12-04", match=True)])
+    write_matches_table(api, [])
+    (row,) = api.get(f"/api/data/{TABLE}/rows")["rows"]
+    assert {name: value for name, value in row.items() if name != "time"} == {"ideas": 0}
+
+
+# --- the scan -----------------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def run_scan(monkeypatch: pytest.MonkeyPatch) -> Callable:
+    raw = bars_until(FRIDAY, 320)
+    cleaned = {Market("SPY", "etf"): clean_daily_bars(raw, "etf", after(FRIDAY))}
+    monkeypatch.setattr(scan_module, "_read_bars", lambda *_a: (cleaned, []))
+    return lambda api, **more: scan(api, now=after(FRIDAY), **more)
+
+
+def test_a_scan_runs_each_rule_once_and_leaves_the_ledger_as_it_was(
+    save, run_scan, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    save(("Pullback", "SPY", UP), ("Falling", "SPY", DOWN), ("Broken", "SPY", BROKEN))
+    inner: list[str] = []
+    real = AlphaEngine.run
+
+    def counting(self, script, *args, **options):
+        inner.append(engine_state.current().kind)
+        return real(self, script, *args, **options)
+
+    monkeypatch.setattr(AlphaEngine, "run", counting)
+    api = Bars({"SPY": bars_until(FRIDAY, 320)})
+    report = run_scan(api)
+    assert inner == ["brief"] * 3
+    assert not ledger_path().exists()
+    assert not [note for note in report.unwritten if "atches" in note]
+    rows = api.get(f"/api/data/{TABLE}/rows")["rows"]
+    assert [(row["matches"], marked(row)) for row in rows] == [
+        (1, {"n_1_pullback", "m_spy"}),
+        (0, {"n_2_falling", "m_spy"}),
+        (-1, {"n_3_broken", "m_spy"}),
+    ]
+    # The brief words the same answers, as it does when it runs the rules itself.
+    lines = tomorrow_lines(api, after(FRIDAY))
+    said = [b["text"] for b in api.get(f"/api/notebooks/{report.brief_id}")["blocks"]]
+    assert lines[1].startswith("Pullback matches on SPY. ")
+    assert said[-len(lines) - 1 : -1] == [textwrap.fill(line, WRAP) for line in lines]
+
+
+def test_a_scan_goes_on_when_the_ideas_cannot_be_read(state: Path, run_scan) -> None:
+    state.mkdir()
+    (state / "saved-ideas.json").write_text("not json")
+    report = run_scan(Bars({}))
+    (note,) = [note for note in report.unwritten if note.startswith("Saved setups: ")]
+    assert "saved-ideas.json" in note
+    assert report.brief_id
