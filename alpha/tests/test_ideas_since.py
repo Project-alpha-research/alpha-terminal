@@ -46,7 +46,7 @@ venue = "V"
 url = "https://example.org"
 
 [run]
-rule = "r"
+rule = "{rule}"
 differs = "our version is made up."
 run_with = "{way}"
 data_held = "yes"
@@ -105,8 +105,8 @@ def add(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(library, "PUBLISHED_DIR", folder)
     monkeypatch.setattr(library, "IMPORTED_DIR", tmp_path / "imported")
 
-    def one(way: str, code: str, more: str = "") -> None:
-        text = RECORD.format(way=way, code=code, more=more)
+    def one(way: str, code: str, more: str = "", rule: str = "r") -> None:
+        text = RECORD.format(way=way, code=code, more=more, rule=rule)
         (folder / "my-idea.toml").write_text(text, encoding="utf-8")
 
     return one
@@ -139,6 +139,16 @@ def test_a_script_runs_on_the_long_file_with_dividends(add, state: Path) -> None
     assert "Run 1; 1 try on this market." in text
     assert "Commission: 0.1% a side." in text
     assert len(text) < 3000
+
+
+def test_a_long_rule_never_costs_the_words_on_survivors(add) -> None:
+    add("sweep", SWEEP, 'markets = ["AAA"]', rule="long rule " * 180)
+    text = run_idea("my-idea", since=SINCE)
+    assert len(text) < 3000
+    assert "of the result were cut." in text or "of the result was cut." in text
+    assert "This name exists today; names that failed are not in these files." in text
+    assert "Commission: 0.1% a side." in text
+    assert "Run 1; 1 try on this market." in text
 
 
 def test_the_market_named_wins_and_the_rest_of_a_list_is_named(add) -> None:

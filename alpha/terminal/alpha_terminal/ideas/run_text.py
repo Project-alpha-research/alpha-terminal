@@ -19,7 +19,8 @@ TOP_LINE = 300  # characters of a line of the head when nothing else is left to 
 PAGE_REST = "The page of this idea holds the rest."
 # A line of a tool's text that is never cut.
 _KEPT = re.compile(
-    r"look-ahead|not recorded|\brun \d|^commission|survivors only|were used up", re.IGNORECASE
+    r"look-ahead|not recorded|\brun \d|^commission|survivors only|names that failed|were used up",
+    re.IGNORECASE,
 )
 
 
