@@ -18,3 +18,20 @@ year = 2007
 title = "A quantitative approach to tactical asset allocation"
 venue = "Journal of Wealth Management 9(4)"
 url = "https://doi.org/10.3905/jwm.2007.674809"
+
+[run]
+family = "trend"
+rule = "Hold in a month when the last close of the month before is above the mean of the last ten month closes, else cash."
+differs = "Our version, not the author's exact system. The author holds five asset classes with a fifth of the money each and counts dividends; ours tests one fund at a time. A month's end is seen on the first bar of the next month, so ours acts one session later."
+run_with = "sweep"
+data_held = "yes"
+data_note = "Prices leave dividends and the interest on idle cash out, unless the test runs on the long files."
+markets = ["SPY", "EFA", "IEF", "GLD"]
+code = '''
+import pandas as pd
+from alpha_terminal.ideas.steps import in_out
+months = pd.to_datetime(df["ts"], unit="s").dt.to_period("M")
+closes = df["close"].groupby(months).last()
+above = (closes > closes.rolling(10).mean()).shift(1, fill_value=False)
+trades = in_out(months.map(above).to_numpy())
+'''

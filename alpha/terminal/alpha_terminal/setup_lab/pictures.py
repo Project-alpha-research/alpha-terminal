@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import textwrap
 
-import httpx
 import numpy as np
 import pandas as pd
 
@@ -218,7 +217,7 @@ def show_setup(
     try:
         title = f"Setup: {name} on {shown}"
         page = write_named_page(title, title, blocks, api).name
-    except (ReportError, TerminalApiError, httpx.HTTPError, OSError) as error:
+    except (ReportError, TerminalApiError, OSError) as error:
         return f"The page was not written. {error}\n{result.text}"
     return (
         f"Charts drawn: {drawn}. Open Workspace, Notebook, {REPORT_FOLDER}, {page}.\n{result.text}"

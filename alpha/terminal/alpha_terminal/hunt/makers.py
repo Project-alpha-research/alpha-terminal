@@ -12,14 +12,17 @@ from __future__ import annotations
 import zlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from itertools import product
 
 import numpy as np
 import pandas as pd
 from scipy.signal import lfilter
 
+from alpha_terminal.hunt.published import PUBLISHED, library_ideas
 from alpha_terminal.hunt.reading import HOLDS, LOW_COST
 from alpha_terminal.hunt.signals import NONE, SIDES, SIGNALS, begins, other_side_of
 from alpha_terminal.hunt.store import Idea
+from alpha_terminal.hunt.switches import ALWAYS, SWITCHES, usable
 from alpha_terminal.research import bars_store
 
 TOSSES = 100
@@ -27,7 +30,9 @@ TOSS, TOSS_FAMILY = "coin tosses", "coin toss"
 _TOSS_START = pd.Timestamp("2000-01-01")
 _KEEPS = 0.97  # of yesterday's value: slow, like the signals a swing trader can follow
 _MATCH_FROM = 1.8
-MORE = "known formulas, shapes and numbers from outside the price"
+# What no maker makes yet: said when all ideas are searched, and shown as empty rows of the map.
+NOT_YET = ("known formulas", "shapes", "numbers from outside the price")
+MORE = f"{', '.join(NOT_YET[:-1])} and {NOT_YET[-1]}"
 
 
 @dataclass(frozen=True)
@@ -39,6 +44,7 @@ class Ground:
     split_markets: bool
     cost: float = LOW_COST  # percent a side
     against: dict[str, str] = field(default_factory=lambda: {"rank": "day", "when": "day"})
+    library: tuple[str, ...] = ("us-equities", "multi")  # the markets of the records that fit
 
     @property
     def market(self) -> str:
@@ -71,27 +77,35 @@ GROUNDS = {
     # The rule for halves would put all bond funds in one of them, so a bond idea could never be
     # looked at twice. With so few markets a moment is read against their average.
     "funds": Ground(
-        "funds", "etf", split_markets=False, against={"rank": "day", "when": "average"}
+        "funds",
+        "etf",
+        split_markets=False,
+        against={"rank": "day", "when": "average"},
+        library=("multi", "futures"),
     ),
 }
 
 
-def _signal_name(name: str, side: str, kind: str, hold: int) -> str:
+def _signal_name(name: str, side: str, kind: str, hold: int, switch: str) -> str:
+    more = f", {SWITCHES[switch]}" if switch != ALWAYS else ""
     if kind == "rank":
-        return f"{name}, {side}est third, {hold} days"
+        return f"{name}, {side}est third, {hold} days{more}"
     place = "top" if side == "high" else "lowest"
-    return f"{name} enters its own {place} tenth of a year, {hold} days"
+    return f"{name} enters its own {place} tenth of a year, {hold} days{more}"
 
 
 def signal_ideas(ground: Ground, view: pd.DataFrame) -> Iterator[Idea]:
-    for name, signal in SIGNALS.items():
-        for kind in ("rank", "when"):
-            for side in SIDES:
-                for hold in HOLDS:
+    # The ideas without a switch come first: a hunt with a last day has read those at least.
+    for switch in (ALWAYS, *usable()[0]):
+        # Without a switch the body stays as it was before there were any, and so does the key.
+        more = f"|{switch}" if switch != ALWAYS else ""
+        for name, signal in SIGNALS.items():
+            for kind in ("rank", "when"):
+                for side, hold in product(SIDES, HOLDS):
                     yield Idea(
-                        name=_signal_name(name, side, kind, hold),
+                        name=_signal_name(name, side, kind, hold, switch),
                         kind=kind,
-                        body=f"{name}|{side}",
+                        body=f"{name}|{side}{more}",
                         ground=ground.name,
                         family=signal.family,
                         hold=hold,
@@ -123,6 +137,7 @@ def coin_tosses(ground: Ground, view: pd.DataFrame) -> Iterator[Idea]:
 
 MAKERS: dict[str, Callable[[Ground, pd.DataFrame], Iterator[Idea]]] = {
     "signals": signal_ideas,
+    PUBLISHED: library_ideas,
     TOSS: coin_tosses,
 }
 
