@@ -22,6 +22,7 @@ from alpha_patterns import (
     inject_head_shoulders,
     inject_triple_tap,
     inject_wedge,
+    support_resistance_levels,
 )
 
 NAN = np.nan
@@ -275,6 +276,20 @@ def test_too_few_bars_draw_an_empty_line(name, size):
     assert list(out.columns) == TEN[name][2]
     assert len(out) == size
     assert out.isna().all().all()
+
+
+@pytest.mark.parametrize(("lookback", "atr_mult"), [(120, 3.0), (120, 0.5), (10, 3.0)])
+def test_support_and_resistance_are_the_carried_functions_levels(lookback, atr_mult):
+    bars = geometric_brownian_series(600, start=100.0, vol_per_bar=0.02, seed=7)
+    out = compute("alpha_support_resistance", table(bars), lookback=lookback, atr_mult=atr_mult)
+    carried = support_resistance_levels(bars, lookback=lookback, atr_mult=atr_mult)
+    below, above = np.full(600, NAN), np.full(600, NAN)
+    for i in range(lookback, 600):
+        levels, close = carried[i], bars.close[i]
+        below[i] = max(levels[levels <= close], default=NAN)
+        above[i] = min(levels[levels > close], default=NAN)
+    np.testing.assert_array_equal(out["support"], below)
+    np.testing.assert_array_equal(out["resistance"], above)
 
 
 @pytest.mark.parametrize("name", TEN)
