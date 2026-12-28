@@ -248,6 +248,27 @@ def test_a_dead_terminal_stops_and_keeps_what_was_written(state: Path) -> None:
     assert [row["symbol"] for row in index()] == ["A"]
 
 
+def test_a_slow_market_is_reported_and_the_rest_are_stored(state: Path) -> None:
+    summary, asked = fill(candles={"A": STOCK, "B": httpx.ReadTimeout("slow"), "C": COIN})
+
+    assert asked == ["A", "B", "C"]
+    assert summary.written == ("A", "C")
+    assert "did not answer /api/candles in time" in summary.failed["B"]
+
+
+def test_the_third_slow_market_in_a_row_stops_and_keeps_what_was_written(state: Path) -> None:
+    slow = httpx.ReadTimeout("slow")
+    markets = [Market(name, "stock") for name in "ABCDEFG"]
+    # B is slow and C answers, so the row of three starts at D; G is never asked.
+    candles = dict.fromkeys("BDEFG", slow) | dict.fromkeys("AC", STOCK)
+    api, asked = terminal(candles)
+    with pytest.raises(TerminalApiError, match="did not answer /api/candles in time"):
+        refresh(api, markets, quiet(), today=TODAY)
+
+    assert asked == list("ABCDEF")
+    assert [row["symbol"] for row in index()] == ["A", "C"]
+
+
 def test_bars_the_caller_has_are_written_without_a_second_call(new_state) -> None:
     fetched = new_state("fetched")
     fill()

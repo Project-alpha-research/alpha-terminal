@@ -18,8 +18,6 @@ import json
 import re
 from pathlib import Path
 
-import httpx
-
 from alpha_terminal.ai_rules import RULES_END, RULES_START, rules_block
 from alpha_terminal.alpha_panel import load_tools
 from alpha_terminal.notebook import Line, layout
@@ -118,7 +116,7 @@ def _write(text: str, api: TerminalApi | None) -> str:
     client = api or TerminalApi()
     try:
         action = keep_page(client, state_dir() / INDEX, "page", NAME, FOLDER, blocks(text))
-    except (ReportError, TerminalApiError, httpx.HTTPError, OSError) as error:
+    except (ReportError, TerminalApiError, OSError) as error:
         return f"The page was not written. {str(error)[:300]}"
     finally:
         if api is None:
