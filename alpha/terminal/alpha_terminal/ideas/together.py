@@ -39,7 +39,8 @@ from alpha_terminal.text import MAX_TEXT, Reading, cut, day, fit, table
 
 DAY = 86400
 FEW_DAYS = 60
-KEEP_RETURNS = (*KINDS, "rank_account", "pair_trade")  # the kinds that store one for each bar
+# The kinds that store one for each bar.
+KEEP_RETURNS = (*KINDS, "rank_account", "pair_trade", "portfolio_test")
 BEST_SETTINGS = "These are the returns of its best settings, chosen on the same bars."
 OPPOSITE = (
     "Ideas that move against each other (correlation near -1) also count as one bet, "
