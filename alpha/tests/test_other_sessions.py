@@ -134,9 +134,14 @@ def test_a_line_names_its_module_once_and_keeps_how_to_call_it() -> None:
         found = re.search(r"from (alpha_terminal\S*) import \w+$", line)
         if found:
             assert len(re.findall(rf"from {re.escape(found[1])}(?!\.?\w)", line)) == 1, line
+    assert [line for line in lines if line.count("from alpha_terminal") > 1] == []
     assert (
         "- Put my Home board back: use seed_home with TerminalApi(), and tell me its message. "
         "from alpha_terminal.home.seed import seed_home"
+    ) in lines
+    assert (
+        "- Add private pages to my shelf: use main with ['add-shelf', folder], and tell me its "
+        "message. from alpha_terminal.cli import main"
     ) in lines
 
 
