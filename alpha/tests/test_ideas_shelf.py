@@ -20,7 +20,7 @@ from alpha_terminal.cli import main
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.ideas import shelf_add
 from alpha_terminal.ideas.find import find_ideas, run_idea
-from alpha_terminal.ideas.library import PUBLISHED_DIR, load_records
+from alpha_terminal.ideas.library import PUBLISHED_DIR, find_record, load_records
 from alpha_terminal.ideas.shelf import load_shelf, shelf
 from alpha_terminal.launcher import build_app
 from alpha_terminal.terminal_api import TerminalApi
@@ -163,11 +163,15 @@ def test_without_a_folder_every_call_answers_as_before() -> None:
     assert shelf() == shelf("teacher a") == EMPTY
     assert "studied" not in find_ideas("flag")
     assert set(ids(find_ideas(limit=50))) <= {r.id for r in load_records()}
-    assert run_idea("up-day") == (
-        "No library record named up-day. "
-        "Run alpha-terminal seed-library --tier all and read the pages in alpha-library/."
-    )
+    assert run_idea("up-day") == ("No library record named up-day. Use find_ideas to search.")
     assert find_ideas(creator="teacher a") == EMPTY
+
+
+def test_a_private_id_comes_before_the_name_of_a_library_record(state: Path, one_market) -> None:
+    assert find_record("customermomentum").id == "osap-customermomentum"
+    page = IDEA.format(id="customermomentum", name="My own", more="")
+    put(state / "shelf", {"ideas/customermomentum": page + RUN.format(rule="My own rule.")})
+    assert "My own rule." in run_idea("customermomentum", symbol="SPY")
 
 
 @pytest.mark.parametrize("name", ["teacher a", "teacher-a", "CHER A", " Teacher  A "])
