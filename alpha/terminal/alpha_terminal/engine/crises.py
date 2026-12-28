@@ -72,9 +72,10 @@ class Replay:
     out: bool = False  # no trade was open at any time in the window
 
     def line(self) -> str:
+        dates = f"{self.window.first} to {self.window.last}"
+        name = f"{self.window.name} ({'; '.join(filter(None, (dates, self.part)))})"
         if self.why_not:
-            return f"{self.window.name}: {self.why_not}."
-        name = f"{self.window.name} ({self.part})" if self.part else self.window.name
+            return f"{name}: {self.why_not}."
         held = "no position" if self.out else f"a position on {self.held:.0%} of bars"
         return (
             f"{name}: market {_pct(self.market)}, strategy {_pct(self.strategy)}, "
