@@ -19,7 +19,8 @@ computed number.
 an assistant on LSE's servers is chosen, adds the ALPHA button with its panel to the top bar, and
 puts five start buttons above the message box of an empty chat. The panel's list is
 the folder `alpha/terminal/alpha_terminal/tools/` and its routes are in `alpha_panel.py` beside it. A click
-fills the message box and never sends.
+fills the message box and never sends. An entry with `page:` opens a page of theirs; with
+`page:/api/alpha/` it opens a page of ours in a new tab.
 
 ## Numbers and times
 

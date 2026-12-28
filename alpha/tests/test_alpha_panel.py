@@ -106,8 +106,11 @@ def test_the_tools_are_served_by_group_then_place_then_id(
 def test_every_call_exists() -> None:
     page = (STATIC / "index.html").read_text(encoding="utf-8")
     script = (STATIC / "app.js").read_text(encoding="utf-8")
+    ours = {route.path for route in build_app().routes}
     for tool in load_tools():
-        if tool.call.startswith("page:"):
+        if tool.call.startswith("page:/"):
+            assert tool.call.removeprefix("page:") in ours, tool.id
+        elif tool.call.startswith("page:"):
             section, _, sub = tool.call.removeprefix("page:").partition("/")
             assert f'id="rail-{section}"' in page, tool.id
             # Their page draws the second row of tabs from this list in app.js.

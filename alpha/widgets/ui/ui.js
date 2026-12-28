@@ -306,6 +306,10 @@
       if (!tool.call.startsWith('page:')) {
         dialog.close();
         fill(tool.prompt);
+      } else if (tool.call.startsWith('page:/api/alpha/')) {
+        // A page of ours stands in a tab of its own: their page has no place for it.
+        window.open(tool.call.slice('page:'.length), '_blank', 'noopener');
+        dialog.close();
       } else if (viewOpen(tool.call.slice('page:'.length))) dialog.close(); // `viewOpen` is in app.js
       else note.textContent = `The page ${tool.name} could not be opened in this window.`;
     };
