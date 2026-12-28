@@ -120,8 +120,10 @@ def test_the_released_figures_change_nothing() -> None:
         terminal.calendar = [{**row, **figures} for row in terminal.calendar]
         texts.append(terminal.ask().text)
         assert all("released" not in asked for asked in terminal.asked)
-    numbered = [text.replace("run 2", "run 1").replace("run 3", "run 1") for text in texts]
-    assert numbered[0] == numbered[1] == numbered[2]
+    first = "Each horizon counted as one try (run 1)."
+    again = "The same look was made before, so it adds no try (run {})."
+    assert texts == [texts[0], *(texts[0].replace(first, again.format(run)) for run in (2, 3))]
+    assert first in texts[0]
 
 
 def test_later_bars_and_releases_do_not_move_earlier_matches() -> None:

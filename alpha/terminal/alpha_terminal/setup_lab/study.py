@@ -22,7 +22,7 @@ from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.ledger import market_key
-from alpha_terminal.engine.looks import write_look
+from alpha_terminal.engine.looks import made_before, write_look
 from alpha_terminal.engine.state import call
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.setup_lab.controls import (
@@ -203,8 +203,10 @@ def record(
     readings: dict | None = None,
     variant_sharpes: Sequence[float] = (),
     result_sha256: str | None = None,
-) -> None:
+) -> bool:
     """Write the ledger row and number the result; a ledger that fails never withholds it.
+
+    The answer is True when the same look was recorded before, so that this one adds no try.
 
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
     markets, a setup trade, `when_it_works`, `compare_setup`, `event_days`, `take_apart`,
@@ -242,9 +244,11 @@ def record(
         row["readings"] = readings
     if result_sha256 is not None:
         row["result_sha256"] = result_sha256
+    again = made_before(row["market"], look_key)
     data["run_id"], problem = write_look(row)
     if problem:
         data["notes"].insert(0, problem)
+    return again
 
 
 def read_market(
@@ -387,5 +391,5 @@ def setup_lab(
     matches = data["match_bars"]
     key = look_key(df, [symbol, matches, list(horizons), data["commission_pct"], warmup, seed])
     options = {"horizons": list(horizons)}
-    record("setup_lab", data, len(horizons), options, key, readings=_readings(data))
-    return SetupLabResult(text=render(data), data=data)
+    again = record("setup_lab", data, len(horizons), options, key, readings=_readings(data))
+    return SetupLabResult(text=render(data, again), data=data)
