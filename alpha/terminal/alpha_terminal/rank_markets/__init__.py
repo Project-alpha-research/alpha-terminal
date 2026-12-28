@@ -1,4 +1,7 @@
-"""Rank markets: a model scores every market of the bars library, read only on unseen years."""
+"""Rank markets: a model scores every market of the bars library, read only on unseen years.
+
+With `models`, several of them stand beside plain momentum on the same days.
+"""
 
 from __future__ import annotations
 
