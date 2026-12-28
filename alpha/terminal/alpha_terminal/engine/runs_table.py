@@ -50,7 +50,8 @@ KIND_CODES = {
     "event_days": 13,
     "take_apart": 14,
     "eye_test": 15,
-    "market_study": 16,
+    "candle_table": 16,
+    "market_study": 17,
 }
 UNIT_MINUTES = {"s": 1 / 60, "m": 1, "h": 60, "d": 1440, "w": 10080}
 WAIT_SECONDS = 2.0  # looks made this close together share one write
