@@ -272,6 +272,12 @@ def test_the_look_key_follows_the_question(state) -> None:
     assert len(set(keys)) == 3
 
 
+def test_the_same_look_again_adds_no_try(state) -> None:
+    first, again = (night_day("SPY", api=Candles(two_sessions()), now=NOW).text for _ in range(2))
+    assert "Recorded as run 1: 2 tries on SPY|30m." in first
+    assert "Recorded as run 2; the same look was made before, so it adds no try." in again
+
+
 def test_the_table_the_ranges_and_the_words(state) -> None:
     bars = pd.concat([many_days(20, "2023-12-01"), many_days(40)], ignore_index=True)
     short = bars.drop(index=[32 + 23]).reset_index(drop=True)  # 4 December has no last half hour

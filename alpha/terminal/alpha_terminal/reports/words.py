@@ -82,15 +82,15 @@ def format_value(key: str, value: object) -> str:
     return str(value)
 
 
-def reading_lines(readings: Mapping[str, object]) -> list[str]:
-    """Every reading as `label: value`; the ones without a label last, under their own key."""
-    lines = [
-        f"{label}: {_shown(key, readings[key])}"
+def reading_rows(readings: Mapping[str, object]) -> list[list[str]]:
+    """Every reading as its label and its value; one without a label is last, under its key."""
+    rows = [
+        [label, _shown(key, readings[key])]
         for key, label in READING_LABELS.items()
         if key in readings and key != "alphaNotes"
     ]
     extra = sorted(k for k in readings if k.startswith("alpha") and k not in READING_LABELS)
-    return lines + [f"{key}: {_shown(key, readings[key])}" for key in extra]
+    return rows + [[key, _shown(key, readings[key])] for key in extra]
 
 
 def _shown(key: str, value: object) -> str:

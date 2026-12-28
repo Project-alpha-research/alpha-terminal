@@ -22,6 +22,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from hashlib import sha256
 
 import numpy as np
 import pandas as pd
@@ -33,7 +34,9 @@ from alpha_terminal.engine import accounting
 from alpha_terminal.engine.run_store import result_payload
 from alpha_terminal.engine.state import current, note
 from alpha_terminal.engine.stats import measured_bars_per_year
-from alpha_terminal.engine.walkforward_inputs import Inputs, read_inputs
+from alpha_terminal.engine.walkforward_folds import Fold, add_days, folds
+from alpha_terminal.engine.walkforward_inputs import Inputs, read_inputs, real_settings
+from alpha_terminal.engine.walkforward_window import on_window
 from alpha_validation.overfitting import probability_of_backtest_overfitting
 
 # Measured on 2026-12-08 on 2,500 bars × 500 variants: 8 blocks (70 splits) took 1.7 s; 16 blocks
@@ -41,7 +44,6 @@ from alpha_validation.overfitting import probability_of_backtest_overfitting
 PBO_BLOCKS = 8
 PBO_MAX_VARIANTS = 500
 
-Fold = tuple[int, int, int, int]  # train_start, train_end, test_start, test_end (bar indexes)
 _NO_BARS = np.array([])
 
 
@@ -59,6 +61,8 @@ class Variant:
     # the shorter one, so the bar on the trade is not always the window's; None reads it as is.
     entry_bars: list[int] | None = None
     cost_total: float = 0.0
+    # What its returns were, kept when the arrays are let go; empty for a variant that failed.
+    mark: bytes = b""
 
     @property
     def entries(self) -> list[int]:
@@ -77,22 +81,6 @@ def sharpe(r: np.ndarray) -> float:
         return 0.0
     spread = float(np.std(r, ddof=1))
     return float(np.mean(r)) / spread if spread > 0.0 else 0.0
-
-
-def folds(n: int, folds: int, train: float) -> list[Fold]:
-    """Their fold geometry; one fold fewer at a time while the bars do not fit; `[]` if none do."""
-    # From the most bars could hold: a huge ask must not be counted down one at a time.
-    for count in range(min(max(int(folds), 0), max(n, 0)), 0, -1):
-        oos_len = math.floor(n * (1.0 - train) / count)
-        if oos_len < 1:
-            continue
-        train_len = math.floor(oos_len * train / (1.0 - train) + 0.5)
-        first_test_start = n - count * oos_len
-        if train_len < 1 or first_test_start < train_len:
-            continue
-        starts = [first_test_start + k * oos_len for k in range(count)]
-        return [(s - train_len, s - 1, s, s + oos_len - 1) for s in starts]
-    return []
 
 
 def returns_of(equity: np.ndarray) -> np.ndarray:
@@ -216,40 +204,12 @@ class _Keeper:
                 gone.trades, gone.entry_bars = [], []
 
 
-def on_bars(times: np.ndarray, values: np.ndarray, window: np.ndarray, before: float) -> np.ndarray:
-    """A curve placed on the bars at the times `window`, matched by time.
-
-    A bar the curve does not have carries its last value, and `before` until its first one.
-    Matching by position would put the values on the wrong bars.
-    """
-    last = np.searchsorted(times, window, side="right") - 1
-    held = values[np.maximum(last, 0)] if len(values) else np.zeros(len(window))
-    return np.where(last >= 0, held, before)
-
-
-def _on_window(result: BacktestResult, window: np.ndarray) -> tuple[np.ndarray, list[int]]:
-    """The equity and the trade entries on the window's bars.
-
-    A script may shorten its frame (`dropna`), and then its curve has fewer bars than the window,
-    by an amount that depends on its parameters. Folds are cut on the window, so a bar the script
-    dropped carries the last equity (the capital before its first bar), and a trade's entry is the
-    window bar with the same time.
-    """
-    stamps = np.array([t for t, _ in result.equity_curve], dtype="int64")
-    values = np.array([e for _, e in result.equity_curve], dtype="float64")
-    if len(stamps) == len(window) and np.array_equal(stamps, window):
-        return values, [accounting._bars(t)[0] for t in result.trades]
-    equity = on_bars(stamps, values, window, float(result.initial_capital))
-    entries = [int(np.searchsorted(window, stamps[accounting._bars(t)[0]])) for t in result.trades]
-    return equity, entries
-
-
 def _variant(
     combo: dict[str, float], result: BacktestResult | None, error: str, window: np.ndarray
 ) -> Variant:
     if result is None:
         return Variant(combo, _NO_BARS, _NO_BARS, [], 0.0, error)
-    curve, entries = _on_window(result, window)
+    curve, entries = on_window(result, window)
     r = returns_of(curve)
     return Variant(
         combo,
@@ -260,6 +220,7 @@ def _variant(
         "",
         entry_bars=entries,
         cost_total=float(result.stats["alphaCostTotal"]),
+        mark=sha256(r.tobytes()).digest(),
     )
 
 
@@ -299,6 +260,17 @@ def _run_all(
     return variants, details, capital
 
 
+def _one_for_each(
+    names: list[str], variants: list[Variant], details: list[dict]
+) -> tuple[list[Variant], list[dict]]:
+    """The first variant of each combination of `names`; the others had the same returns."""
+    kept: dict[tuple, tuple[Variant, dict]] = {}
+    for v, detail in zip(variants, details, strict=True):
+        v.params = {name: v.params[name] for name in names}
+        kept.setdefault(tuple(v.params.values()), (v, {**detail, "params": dict(v.params)}))
+    return [v for v, _ in kept.values()], [detail for _, detail in kept.values()]
+
+
 def _best(variants: list[Variant]) -> Variant:
     best = None
     for v in variants:
@@ -316,8 +288,12 @@ def _overfit(variants: list[Variant]) -> tuple[float | None, int]:
         reason = f"more than {PBO_MAX_VARIANTS} variants"
     elif len(ran) < 2:
         reason = "fewer than two variants"
+    elif any(v.dropped for v in variants):  # of a larger grid, cut to its real settings
+        reason = f"more than {PBO_MAX_VARIANTS} variants were run"
     elif len(ran[0].returns) < PBO_BLOCKS:
         reason = f"fewer than {PBO_BLOCKS} returns"
+    elif all(np.array_equal(v.returns, ran[0].returns) for v in ran):
+        reason = "all variants made the same returns"
     if not reason:
         try:
             found = probability_of_backtest_overfitting(
@@ -336,6 +312,7 @@ def _name(params: dict[str, float]) -> str:
 
 def sweep(
     run: Callable[[dict], BacktestResult],
+    settings_of: Callable[[dict], dict | None],
     df: pd.DataFrame,
     params: dict | None,
     folds_asked: object,
@@ -344,10 +321,11 @@ def sweep(
 ) -> dict:
     """Run every variant once, choose by Sharpe in each fold and add the readings of the search.
 
-    `run` is one inner run of the script with the combination as its parameters. This sets the
-    call's variants, their Sharpes, the best variant's returns and cost total, and the joined test
-    returns, which the ledger row, the deflated Sharpe and the Sharpe range read; it never opens
-    the call or writes the row.
+    `run` is one inner run of the script with the combination as its parameters, and `settings_of`
+    is the settings such a run reads, None when it failed. This sets the call's variants, their
+    Sharpes, the best variant's returns and cost total, and the joined test returns, which the
+    ledger row, the deflated Sharpe and the Sharpe range read; it never opens the call or writes
+    the row.
     """
     plan = read_inputs(params, folds_asked, train_asked, metric)
     if len(plan.combos) > PBO_MAX_VARIANTS:
@@ -363,13 +341,19 @@ def sweep(
         note(f"Only {len(geometry)} of {plan.folds} folds fit in {n} bars.")
     window = df["ts"].to_numpy(dtype="int64")
     per_year = measured_bars_per_year(window) or 0.0
-    variants, details, capital = _run_all(run, plan, geometry, window, per_year)
+    runs, details, capital = _run_all(run, plan, geometry, window, per_year)
+    if all(v.error for v in runs):
+        raise BacktestError(f"Every variant failed. The last error: {runs[-1].error}")
+    variants = runs
+    names = real_settings(plan.combos, [v.mark for v in runs], settings_of)
+    if len(names) < len(plan.combos[0]):
+        variants, details = _one_for_each(names, runs, details)
     failed = [v for v in variants if v.error]
-    if len(failed) == len(variants):
-        raise BacktestError(f"Every variant failed. The last error: {failed[-1].error}")
     answer = walk_forward(variants, geometry, per_year, capital)
+    add_days(answer["folds"], window)
     best = _best(variants)
     state = current()
+    state.best_place = next(k for k, v in enumerate(runs) if v is best)
     state.variants = len(variants)
     state.variant_sharpes = [v.per_bar_sharpe for v in variants if not v.error]
     state.returns = best.returns

@@ -1,10 +1,10 @@
 """The pictures of a recorded run's account: beside holding, its falls, its calendar.
 
 Why it is built this way: a picture and the sentences on it must show the same figure, so both read
-it from one `Drawn`, and so do the pictures of its trades in `trade_pictures.py`. `Drawn` takes each
-figure from tested code and from what the run stored. The drawing only places it. A figure that is
-not defined for the run raises `NoPicture` with the reason, so that the page can say it and still
-draw the others.
+it from one `Drawn`, and so do the pictures of its trades in `trade_pictures.py` and
+`trade_dots.py`. `Drawn` takes each figure from tested code and from what the run stored. The
+drawing only places it. A figure that is not defined for the run raises `NoPicture` with the reason,
+so that the page can say it and still draw the others.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 from numpy.lib.stride_tricks import sliding_window_view
 
+from alpha_terminal.account_cost import AccountCost, other_worst
 from alpha_terminal.anatomy import Excursion, excursions
 from alpha_terminal.engine.crises import Replay
 from alpha_terminal.engine.held import held_trades
@@ -145,6 +146,11 @@ class Drawn:
     @cached_property
     def excursions(self) -> list[Excursion]:
         return excursions(self.trades, self.rec.bars)
+
+    @cached_property
+    def account_cost(self) -> AccountCost | None:
+        """The trade that cost the account most, when it is not the largest loss."""
+        return other_worst(self.rec, self.trades, self.equity)
 
     @cached_property
     def known_falls(self) -> list[Replay]:

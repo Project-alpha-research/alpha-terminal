@@ -156,6 +156,21 @@ def test_put_sends_the_body_as_json_with_the_window() -> None:
     assert seen[0].headers["X-LSE-Window"] == "w2"
 
 
+def test_a_test_that_sets_nothing_asks_an_address_where_nothing_answers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[str] = []
+
+    def refuse(_transport: httpx.HTTPTransport, request: httpx.Request) -> httpx.Response:
+        asked.append(str(request.url))
+        raise httpx.ConnectError("refused", request=request)
+
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", refuse)
+    with pytest.raises(TerminalApiError):
+        TerminalApi().get("/api/x")
+    assert asked == ["http://127.0.0.1:9/api/x"]
+
+
 def test_default_url_follows_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9999")
     assert default_url() == "http://127.0.0.1:9999"

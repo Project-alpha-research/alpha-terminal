@@ -197,7 +197,8 @@ def _range_line(ranges: Mapping) -> str:
     return f"95% range of the mean, from whole weeks drawn again: {', '.join(shown)}."
 
 
-def _text(data: Mapping, lead: Sequence[str]) -> str:
+def _text(data: Mapping, lead: Sequence[str], again: bool) -> str:
+    """`again` is the answer of `record`: the same look was recorded before."""
     symbol, pct = data["symbol"], data["commission_pct"]
     net = data["after_costs"]
     lines = [_range_line(data["ranges"]), cost_note(pct, data["commission_from"])]
@@ -213,7 +214,11 @@ def _text(data: Mapping, lead: Sequence[str]) -> str:
     if "/" not in symbol and not symbol.upper().endswith(".F"):
         lines.append(DIVIDEND)
     lines += [CLOCK, *data["notes"]]
-    if data["run_id"]:
+    if data["run_id"] and again:
+        lines.append(
+            f"Recorded as run {data['run_id']}; the same look was made before, so it adds no try."
+        )
+    elif data["run_id"]:
         market = market_key(symbol, data["timeframe"])
         lines.append(f"Recorded as run {data['run_id']}: 2 tries on {market}.")
     head = [
@@ -278,5 +283,5 @@ def night_day(
     pct = data["commission_pct"]
     data["after_costs"] = {half: float(moves[half].mean()) - 2 * pct for half in moves}
     key = json.dumps([KIND, symbol, timeframe, data["bars_to"], pct])
-    record(KIND, data, 2, {}, hashlib.sha256(key.encode()).hexdigest())
-    return Reading(_text(data, lead), data)
+    again = record(KIND, data, 2, {}, hashlib.sha256(key.encode()).hexdigest())
+    return Reading(_text(data, lead, again), data)

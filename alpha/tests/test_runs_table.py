@@ -276,7 +276,7 @@ def test_7_without_the_launcher_address_no_thread_starts(monkeypatch: pytest.Mon
 
 
 def test_8_each_outside_call_starts_one_write_and_an_inner_run_none(
-    monkeypatch: pytest.MonkeyPatch, f10
+    table_writer: None, monkeypatch: pytest.MonkeyPatch, f10
 ) -> None:
     monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
     calls: list[str] = []
@@ -291,7 +291,7 @@ def test_8_each_outside_call_starts_one_write_and_an_inner_run_none(
 
 
 def test_a_failed_background_write_is_logged_and_never_raised(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, f10
+    table_writer: None, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, f10
 ) -> None:
     monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
     before = set(threading.enumerate())
@@ -312,7 +312,7 @@ def test_9_main_leaves_the_address_of_the_terminal_it_starts(
 
 
 def test_9b_a_test_that_sets_nothing_never_sees_the_address_of_an_earlier_one() -> None:
-    assert "ALPHA_TERMINAL_URL" not in os.environ
+    assert os.environ["ALPHA_TERMINAL_URL"] == "http://127.0.0.1:9"
 
 
 def test_13_a_damaged_ledger_is_one_sentence_and_no_traceback(

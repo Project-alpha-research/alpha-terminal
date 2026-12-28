@@ -91,12 +91,38 @@ def put_in_place(monkeypatch, folder, panel, whole: bool = False) -> None:
     monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
     monkeypatch.setattr(makers.Ground, "load", lambda ground: panel)
     monkeypatch.setattr(makers.Ground, "symbols", lambda ground: list(panel.close.columns))
+    monkeypatch.setattr(makers.Ground, "days", lambda ground: panel.close.index)
     monkeypatch.setattr(ask, "_start_program", lambda: None)
     monkeypatch.setattr(work, "free_memory", lambda: None)
     monkeypatch.setattr(work.os, "nice", lambda more: 10)
     if not whole:
         monkeypatch.setattr(makers, "usable", lambda: ([], ""))
-        monkeypatch.delitem(makers.MAKERS, makers.PUBLISHED, raising=False)
+        for more in (makers.PUBLISHED, makers.OUTSIDE_MAKER):
+            monkeypatch.delitem(makers.MAKERS, more, raising=False)
+
+
+class Library:
+    """A bars library that shows one more day at a time. `folder` is that of `put_in_place`."""
+
+    def __init__(self, monkeypatch, folder, panel, hidden: int) -> None:
+        from alpha_terminal.hunt import makers
+
+        put_in_place(monkeypatch, folder, panel)
+        self.panel, self.hidden = panel, hidden
+        monkeypatch.setattr(makers.Ground, "load", lambda ground: self.shown())
+        monkeypatch.setattr(makers, "TOSSES", 0)
+
+    def shown(self):
+        days = len(self.panel.close) - self.hidden
+        frames = ("open", "high", "low", "close", "volume")
+        return SimpleNamespace(**{name: getattr(self.panel, name).iloc[:days] for name in frames})
+
+    def add_days(self, count: int = 1) -> list[str]:
+        """Show more days, run the daily update, and give back what it said."""
+        from alpha_terminal.follow import update_follows
+
+        self.hidden -= count
+        return update_follows(None)
 
 
 def fear(days: int = DAYS, block: int = 50) -> pd.Series:

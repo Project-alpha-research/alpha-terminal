@@ -11,6 +11,7 @@ from collections.abc import Sequence
 
 import pandas as pd
 
+from alpha_terminal.engine.clean import CONTRACTS_JOINED
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT as COMMISSION_PCT
 from alpha_terminal.engine.split import MIN_BARS
 from alpha_terminal.home.bars import DAY_DEFINITION
@@ -34,10 +35,7 @@ _CLASS_SENTENCES = {
         "Interest between the two currencies is left out. The pairs are made of about 20 "
         "currencies, so many of them rise and fall together.",
     ),
-    "futures": (
-        "How LSE joins one contract to the next is not known; a jump at a change of contract can "
-        "be in these returns.",
-    ),
+    "futures": (CONTRACTS_JOINED,),
     WIDE: (
         "{markets} coins, {left} of them left Binance.",
         "Only pairs that began on Binance by August 2020; coins born later are missing.",

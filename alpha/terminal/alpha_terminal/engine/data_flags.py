@@ -22,23 +22,54 @@ def _largest(faults: Sequence[Fault]) -> Fault:
     return max(faults, key=lambda fault: abs(fault.size))
 
 
-def _open_then(jumps: Sequence[Fault], spans: Sequence[Span]) -> str:
-    """The sentence on the largest jump a trade was open on; empty when there is none."""
+def _open_jump(jumps: Sequence[Fault], spans: Sequence[Span]) -> Fault | None:
+    """The largest jump a trade was open on."""
     crossed = [
         jump
         for jump in jumps
         if any(first <= jump.day.timestamp() <= last for first, last in spans)
     ]
-    if not crossed:
+    return _largest(crossed) if crossed else None
+
+
+def _open_then(jumps: Sequence[Fault], spans: Sequence[Span]) -> str:
+    """The sentence on the largest jump a trade was open on; empty when there is none."""
+    crossed = _open_jump(jumps, spans)
+    if crossed is None:
         return ""
-    if _largest(jumps) in crossed:
+    if crossed == _largest(jumps):
         return " A trade was open on that day."
-    return f" A trade was open on the jump of {_largest(crossed).day:%Y-%m-%d}."
+    return f" A trade was open on the jump of {crossed.day:%Y-%m-%d}."
+
+
+def _found(candles: pd.DataFrame) -> tuple[list[Fault], list[Fault]]:
+    return gaps_and_jumps(candles.set_axis(pd.to_datetime(candles["ts"], unit="s")))
+
+
+def largest_faults(candles: pd.DataFrame, trades: Iterable[Span]) -> dict[str, dict]:
+    """The largest jump and the longest gap, for an answer on many markets with a line for all.
+
+    A kind that was not found has no key. `open_on` is the day of the largest jump a trade was open
+    on, or empty.
+    """
+    gaps, jumps = _found(candles)
+    faults: dict[str, dict] = {}
+    if jumps:
+        top, crossed = _largest(jumps), _open_jump(jumps, list(trades))
+        faults["jump"] = {
+            "size": top.size,
+            "day": f"{top.day:%Y-%m-%d}",
+            "open_on": f"{crossed.day:%Y-%m-%d}" if crossed else "",
+        }
+    if gaps:
+        top = _largest(gaps)
+        faults["gap"] = {"size": top.size, "day": f"{top.day:%Y-%m-%d}"}
+    return faults
 
 
 def data_flags(candles: pd.DataFrame, trades: Iterable[Span]) -> tuple[dict[str, int], list[str]]:
     """The two counts and one sentence per kind found, for clean daily bars with a `ts` column."""
-    gaps, jumps = gaps_and_jumps(candles.set_axis(pd.to_datetime(candles["ts"], unit="s")))
+    gaps, jumps = _found(candles)
     sentences = []
     if jumps:
         top, one = _largest(jumps), len(jumps) == 1

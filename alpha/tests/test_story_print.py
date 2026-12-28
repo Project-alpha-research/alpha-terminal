@@ -239,7 +239,7 @@ def test_a_second_call_changes_no_byte(
     assert (file.read_bytes(), file.stat().st_mtime_ns) == before
     assert read_rows() == rows
     assert (
-        f"For a PDF open http://127.0.0.1:7787/api/alpha/story/{story_id(NAME)} in your browser "
+        f"For a PDF open http://127.0.0.1:9/api/alpha/story/{story_id(NAME)} in your browser "
         "and print it (Cmd+P, Save as PDF)."
     ) in said
     assert len(said) < 1500

@@ -20,6 +20,7 @@ from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.run_store import load_script, store_result
 from alpha_terminal.engine.state import call
 from alpha_terminal.follow.book import (
+    HUNT,
     PROBLEMS,
     active,
     challenger_of,
@@ -316,16 +317,23 @@ def follow(
 
 def unfollow(name: str) -> str:
     """End the follow of the saved idea `name` and its challenger; their lines stay."""
-    wanted = _same_name(name)
+    wanted, of_hunt = _same_name(name), False
 
     def end(rows: list[dict]) -> list[dict]:
+        nonlocal of_hunt
         ideas = [plan for plan in active(rows) if plan["name"] == wanted]
+        of_hunt = any(plan.get("kind") == HUNT for plan in ideas)
         beside = [challenger_of(rows, plan) for plan in ideas]
         return [{"type": "end", **own_fields(plan)} for plan in (*beside, *ideas) if plan]
 
     try:
-        if journal().add(end):
-            return f'"{wanted}" is no longer followed. Its lines stay in the journal.'
-        return f'"{wanted}" is not followed.'
+        if not journal().add(end):
+            return f'"{wanted}" is not followed.'
     except JournalError as error:
         return str(error)
+    said = f'"{wanted}" is no longer followed. Its lines stay in the journal.'
+    if of_hunt:
+        from alpha_terminal.hunt.page import refresh_page
+
+        said = f"{said} {refresh_page()}".strip()  # its page counts the followed ideas
+    return said
