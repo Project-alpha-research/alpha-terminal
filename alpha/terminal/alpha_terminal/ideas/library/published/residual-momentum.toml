@@ -1,0 +1,36 @@
+id = "residual-momentum"
+name = "Momentum left after market and sector"
+tier = "checked"
+year_published = 2011
+market = "us-equities"
+idea = "Rank by the part of the past return that the market and the sector do not explain."
+mechanism_claimed = "The authors say it keeps the slow reaction to a company's own news and drops the bets on market and style."
+data_needed = ["daily prices for a wide stock universe"]
+direction = "long-short"
+holding_clock = "months"
+decay_evidence = "McLean and Pontiff (2016, Journal of Finance 71(1), doi 10.1111/jofi.12365) report that, across many published stock characteristics, average returns were lower after publication than in the original sample."
+can_test_today = "yes - the bars library holds about 300 large US stocks for ten years."
+notes = ""
+
+[source]
+authors = "Blitz, Huij and Martens"
+year = 2011
+title = "Residual momentum"
+venue = "Journal of Empirical Finance 18(3)"
+url = "https://doi.org/10.1016/j.jempfin.2011.01.003"
+
+[run]
+family = "ranking"
+rule = "Fit 36 monthly returns on the mean of all stocks of the panel and on the sector fund that moved most like the stock in the same months. The value is the sum of what is left in months t-12 to t-2 over its standard deviation."
+differs = "Instead of at each month's end, our version ranks every 21 bars, holds the best third equally, and never sells short. The paper fits on the three factors of Fama and French. Ours uses market and sector, and picks the sector by its past correlation, because the sector names we hold are today's."
+run_with = "panel_test"
+data_held = "yes"
+data_note = "Stocks that exist today only: names that failed are missing. The first value needs 38 months. It uses the sector funds that the library holds; with none, only the market is taken out."
+markets = []
+horizon = 21
+code = '''
+from alpha_terminal.ideas.ranks import residual_momentum
+
+def factor(p):
+    return residual_momentum(p)
+'''

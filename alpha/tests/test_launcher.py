@@ -120,7 +120,8 @@ def test_root_with_a_view_or_window_is_their_page(client: TestClient, query: str
     assert res.status_code == 200
     ours = b'<script src="/api/alpha/ui.js"></script>\n'
     theirs = b'<script src="./app.js"></script>'
-    assert res.content == INDEX.replace(theirs, ours + theirs)
+    after = b'\n<script src="/api/alpha/after.js"></script>'
+    assert res.content == INDEX.replace(theirs, ours + theirs + after)
 
 
 def test_their_static_files_still_pass(client: TestClient) -> None:

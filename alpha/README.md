@@ -8,7 +8,7 @@ everything outside this folder, and it stays as upstream wrote it. Our code is t
 | `pyproject.toml`, `uv.lock` | Our environment: their terminal (installed in place) plus our packages. Python 3.12. |
 | `terminal/alpha_terminal/` | The glue package: launcher, plug-ins, daily jobs, our routes. |
 | `terminal/alpha_terminal/text.py` | Days, tables, cut lines and `fit`: use it for every text a call prints, so that it stays under 3,000 characters. |
-| `packages/` | Parts carried from Project-ALPHA, byte for byte, with their tests. |
+| `packages/` | Parts carried from Project-ALPHA. A part that a package does as well is replaced by a call of that package. |
 | `widgets/` | The Home board and its dashboard widgets. |
 | `workers/` | Heavy engines in their own environments. `workers/rdagent/` is RD-Agent ([README](workers/rdagent/README.md)); make its environment with `uv sync --project alpha/workers/rdagent`. |
 | `tests/` | Our tests: unit tests, oracles, look-ahead guards. |

@@ -10,6 +10,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+import pandas as pd
+
 from alpha_terminal.setup_lab.report import percent
 from alpha_terminal.text import table
 
@@ -23,6 +25,7 @@ class Table:
     done: list[tuple[str, object, dict]] = field(default_factory=list)  # market, version, data
     failed: dict[str, list] = field(default_factory=dict)  # the runs or markets of each reason
     left: list[str] = field(default_factory=list)
+    bars: dict[str, pd.DataFrame | None] = field(default_factory=dict)  # None: they did not load
 
 
 def _name(symbol: str, version: object) -> str:
@@ -42,11 +45,14 @@ def _cells(row: dict) -> list[str]:
     """The figures of one horizon; the head of the table says that they are percents."""
     if not row["n"]:
         return ["no match", "", "", "", ""]
-    low, high = row["range"]
+    # The reason stands once under the table: here it would widen every line and push runs out.
+    limits = "no range"
+    if row["range"] is not None:
+        limits = " to ".join(_bare(end) for end in row["range"])
     return [
         _bare(row["mean"]),
         _bare(row["random_mean"]),
-        f"{_bare(row['diff'])} ({_bare(low)} to {_bare(high)})",
+        f"{_bare(row['diff'])} ({limits})",
         _bare(row["earlier"]["mean"]),
         _bare(row["recent"]["mean"]),
     ]
