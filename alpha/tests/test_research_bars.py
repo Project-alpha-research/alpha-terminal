@@ -156,7 +156,8 @@ def test_the_research_list_is_home_then_the_most_traded_us_stocks(
 
     markets, notes = research_markets(api, home)
 
-    assert markets == [*home, Market("X", "stock"), Market("Y", "stock"), *NEW_GROUPS]
+    daily = [*home, Market("X", "stock"), Market("Y", "stock"), *NEW_GROUPS]
+    assert markets == [*daily, Market("Z", "stock", "small")]
     assert notes == []
 
 

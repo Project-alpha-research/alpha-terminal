@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Markets that move together"
+what = "Compares 2 to 12 markets on calm and on falling days."
+prompt = "Do gold, stocks and Bitcoin move together, also in a falling market? Print correlations(['GLD', 'SPY', 'BTC/USD']) from alpha_terminal.research.correlations."
+call = "alpha_terminal.research.correlations:correlations"

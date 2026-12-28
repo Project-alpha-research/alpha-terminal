@@ -38,6 +38,7 @@ NO_ENTRY = {
     "saved_idea": "one saved idea as data; follow reads it",
     "update_follows": "the daily scan calls it",
     "write_page_again": "the idea card calls it after a change",
+    "card_names": "the names of the cards as data; idea_story reads them",
     "page_card": "the page of a saved idea calls it",
     "reason_lines": "the page of a saved idea calls it",
     "runs_of": "the runs of a card as data; idea_card prints them",
@@ -135,14 +136,18 @@ def test_every_prompt_is_short_and_unique() -> None:
 
 
 def test_every_function_the_rules_name_has_an_entry() -> None:
+    rules = RULES.read_text(encoding="utf-8")
     named = {
         pkgutil.resolve_name(f"{module}:{name.strip()}")
-        for module, names in re.findall(
-            r"from (alpha_terminal[\w.]*) import ([\w, ]+)", RULES.read_text(encoding="utf-8")
-        )
+        for module, names in re.findall(r"from (alpha_terminal[\w.]*) import ([\w, ]+)", rules)
         for name in names.split(",")
     }
     assert named  # the pattern above still finds the calls in the rules
+    # A rule may import a module and call its functions; each of those needs the entry then.
+    for module in {thing for thing in named if inspect.ismodule(thing)}:
+        called = re.findall(rf"\b{module.__name__.rpartition('.')[2]}\.(\w+)\(", rules)
+        assert called, module.__name__
+        named = named - {module} | {getattr(module, name) for name in called}
     calls = [t.call for t in load_tools() if not t.call.startswith("page:")]
     assert named <= {pkgutil.resolve_name(call) for call in calls}
 

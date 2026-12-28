@@ -22,7 +22,8 @@ import pandas as pd
 from alpha_terminal.files import locked, write_whole
 from alpha_terminal.notebook import REPORT_FOLDER, Line, layout
 from alpha_terminal.paths import state_dir
-from alpha_terminal.reports.write import ReportError
+from alpha_terminal.reports.svg import one_line, svg_text
+from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.setup_lab.conditions import Conditions, evaluate, rule_of, sentence
 from alpha_terminal.setup_lab.confirm_answers import (
     MATCH,
@@ -39,10 +40,7 @@ from alpha_terminal.setup_lab.pictures import (
     PAGE_WIDTH,
     WRAP,
     chart_svg,
-    one_line,
     place_charts,
-    svg_text,
-    write_charts,
 )
 from alpha_terminal.setup_lab.report import market_line, matches_line
 from alpha_terminal.setup_lab.study import (
@@ -315,7 +313,8 @@ def confirm_setup(
     on_page = [stated, *(suspicion_line(*each) for each in suspected), *single]
     blocks = _document(df, marks, on_page, name, shown, groups)
     try:
-        page = write_charts(f"Is this what you meant? {name} on {shown}", blocks, api)
+        title = f"Is this what you meant? {name} on {shown}"
+        page = write_named_page(title, title, blocks, api).name
     except (ReportError, TerminalApiError, OSError) as error:
         end = [f"The page was not written. {error}"]
     else:

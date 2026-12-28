@@ -35,6 +35,7 @@ from alpha_terminal.ideas.shelf_add import ShelfError, add_shelf, check_shelf
 from alpha_terminal.ideas.workspace_pages import seed_library
 from alpha_terminal.launcher import EngineState, build_app
 from alpha_terminal.reports.write import ReportError, write_reports
+from alpha_terminal.research import agent
 from alpha_terminal.research.bars_store import BarsStoreError
 from alpha_terminal.research.universe import UNIVERSE_NOTE
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError, default_url
@@ -168,6 +169,19 @@ def _report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _hunt_step(args: argparse.Namespace) -> int:
+    from alpha_terminal.hunt.store import StoreError
+    from alpha_terminal.hunt.work import step, steps
+
+    try:
+        for said in steps() if args.all else [step()]:
+            print(said, flush=True)
+    except StoreError as err:
+        print(err, file=sys.stderr)
+        return 1
+    return 0
+
+
 def _say_engine_state(state: EngineState) -> None:
     """Print the engine line, or the warnings, before the server starts."""
     # The message is empty only when all is well, so the two kinds of line never both appear.
@@ -217,6 +231,7 @@ COMMANDS = {
     "scan": _scan,
     "runs-table": _runs_table,
     "report": _report,
+    "hunt-step": _hunt_step,
 }
 
 
@@ -264,6 +279,8 @@ def main(argv: list[str] | None = None) -> int:
     report = commands.add_parser("report", help="write one Notebook page per tested idea")
     report.add_argument("--idea", help="write only this idea, for example script-1a2b3c4d")
     report.add_argument("--url", default=default_url(), help="where the terminal answers")
+    hunt = commands.add_parser("hunt-step", help="do one step of the edge hunt")
+    hunt.add_argument("--all", action="store_true", help="go on until the hunt has nothing to do")
     args = ap.parse_args(argv)
     if args.command:
         try:
@@ -295,5 +312,13 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_browser:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     print(f"ALPHA Terminal -> {url}")
+    # A research job outlives the terminal; one that a restart of the Mac cut off goes on here.
+    try:
+        said = agent.resume()
+    except (OSError, ValueError) as err:  # a full disk or a damaged job file
+        said = ""
+        print(f"WARNING: the research agent could not go on: {err}", file=sys.stderr)
+    if said:
+        print(f"Research agent: {said}")
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
     return 0

@@ -336,3 +336,42 @@ def test_the_share_is_the_middle_size_and_the_largest_size_is_after_the_scaling(
     assert found["share"] == pytest.approx(0.2, abs=0.01)
     rows = {row["rule"]: row for row in found["rows"]}
     assert rows[STEADY]["largest_size"] == pytest.approx(found["share"])
+
+
+def with_stop(made: Trade, stop: float) -> Trade:
+    made._stop = stop
+    return made
+
+
+def test_the_stop_of_the_trade_itself_sets_its_weight() -> None:
+    frame = walk(count=70)
+    trades = [
+        with_stop(trade(30, 35, 0.01), 95.0),
+        with_stop(trade(40, 45, 0.01), 90.0),
+        with_stop(trade(50, 55, 0.01, "short"), 104.0),
+        trade(60, 65, 0.01),
+    ]
+    weights = rules(trades, frame)[STOP].weights
+    assert list(weights[:3]) == pytest.approx([20.0, 10.0, 25.0])
+    assert weights[3] == rules([trade(60, 65, 0.01)], frame)[STOP].weights[0]
+    frame.loc[50:, ["open", "high", "low", "close"]] *= 1.7
+    assert list(rules(trades, frame)[STOP].weights[:3]) == list(weights[:3])
+
+
+def test_a_run_with_stops_uses_them_and_says_how_many() -> None:
+    def looked(stop: str) -> tuple[dict, str]:
+        script = EVERY_20.replace("i + 7}", f"i + 7, 'stop': {stop}}}")
+        reading = compare_sizes(backtest(walk(), script))
+        return {row.pop("rule"): row for row in reading.data["rows"]}, str(reading)
+
+    # The same distance for each trade is the same weight for each, so the row same share.
+    rows, text = looked("df.open[i] * 0.95")
+    assert rows[STOP] == pytest.approx(rows[SAME])
+    assert "19 of 19 trades have a stop of their own" in text and "assumed" not in text
+    mixed, text = looked("df.open[i] * 0.95 if i < 100 else None")
+    assert "4 of 19 trades have a stop of their own" in text
+    assert "for the others a stop at 2 average ranges is assumed" in text
+    none, text = looked("None")
+    assert "the run keeps no stop, so a stop at 2 average ranges is assumed" in text
+    assert len({rows[STOP]["year_pct"], mixed[STOP]["year_pct"], none[STOP]["year_pct"]}) == 3
+    assert all(rows[rule] == mixed[rule] == none[rule] for rule in RULES if rule != STOP)

@@ -1,0 +1,5 @@
+group = "Follow it"
+name = "What we learned"
+what = "Lists your lessons and says which are old, because the engine or the earlier prices have changed since."
+prompt = "What have we learned so far, and does it still hold? Print lessons() from alpha_terminal.ideas.memory."
+call = "alpha_terminal.ideas.memory:lessons"

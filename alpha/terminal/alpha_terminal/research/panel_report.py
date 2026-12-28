@@ -14,10 +14,13 @@ import pandas as pd
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT as COMMISSION_PCT
 from alpha_terminal.engine.split import MIN_BARS
 from alpha_terminal.home.bars import DAY_DEFINITION
+from alpha_terminal.home.universe import SMALL
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research import panel_stats
+from alpha_terminal.research.small_stocks import group_sentence
 
-_NO_FILLS = "A panel reading: no order fills were simulated."
+NO_FILLS = "A panel reading: no order fills were simulated."
+NO_READING = "No day had enough markets, so no reading was made."
 _SURVIVORS = "{} lists hold survivors only: delisted names are absent."
 _NO_DIVIDENDS = "Prices leave dividends out."
 WIDE = "crypto-wide"  # the coins with those that left
@@ -49,7 +52,7 @@ _FIXED_NOTES = (
     "of all periods multiplied together and brought to one year; top third minus all markets is "
     "the difference of two such figures.",
     DAY_DEFINITION,
-    _NO_FILLS,
+    NO_FILLS,
     "The luck number reads the top third after costs less all markets, not the top third's own "
     "return: a rising market is no skill.",
 )
@@ -57,19 +60,33 @@ _FIXED_NOTES = (
 
 def class_sentences(call: dict) -> tuple[str, ...]:
     """The sentences on the markets of this class; the first line and the notes both carry them."""
+    if call["asset_class"] == SMALL:
+        return group_sentence(call["first_list_day"]), _NO_DIVIDENDS
     return tuple(s.format_map(call) for s in _CLASS_SENTENCES.get(call["asset_class"], ()))
+
+
+def list_sentences(call: dict) -> list[str]:
+    """That the markets are today's; none for all coins, which come from files, not from a list."""
+    if call["asset_class"] == WIDE:
+        return []
+    since = f" since {call['first_list_day']}" if call["first_list_day"] else ""
+    return [
+        f"The markets are those on ALPHA's lists{since}, chosen with hindsight, "
+        "not the list that existed on each past day."
+    ]
 
 
 def _fixed_notes(call: dict) -> list[str]:
     history = f"The history is from {call['first']} to {call['last']}."
-    if call["asset_class"] == WIDE:  # its coins come from files and not from ALPHA's lists
-        return [*class_sentences(call), history, *_FIXED_NOTES]
-    since = f" since {call['first_list_day']}" if call["first_list_day"] else ""
-    hindsight = (
-        f"The markets are those on ALPHA's lists{since}, chosen with hindsight, "
-        "not the list that existed on each past day."
-    )
-    return [*class_sentences(call), hindsight, history, *_FIXED_NOTES]
+    return [*class_sentences(call), *list_sentences(call), history, *_FIXED_NOTES]
+
+
+def counted_line(call: dict, run_id: int, so_far: int) -> str:
+    """How many tries the call added, and how many there are at its group of markets now."""
+    if not run_id:
+        return "Not recorded; not counted as a try."
+    tries = "one try" if call["variants"] == 1 else f"{call['variants']} tries"
+    return f"Counted as {tries} at {call['market']} (run {run_id}; {so_far} tries so far)."
 
 
 def notes_of(
@@ -88,7 +105,7 @@ def notes_of(
             "across markets."
         )
     if not periods:
-        notes.append("No day had enough markets, so no reading was made.")
+        notes.append(NO_READING)
     elif periods < MIN_BARS:
         notes.append(f"Only {periods} periods: its numbers say little.")
     return notes + look_notes
@@ -162,11 +179,34 @@ def _side(readings: dict, side: str) -> str:
     )
 
 
+def _second_cost(readings: dict) -> list[str]:
+    """The line on the higher commission, for a group whose readings hold one."""
+    if "alphaPanelSecondCostPct" not in readings:
+        return []
+    return [
+        f"After costs of {readings['alphaPanelSecondCostPct']:.2f}% a side: "
+        f"top third {_a_year(readings['alphaPanelSecondTopReturnPerYearPct'])}; top third minus "
+        f"all markets {_a_year(readings['alphaPanelSecondTopMinusAllPerYearPct'])}. "
+        "It is the same try, so it adds none."
+    ]
+
+
 def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = ()) -> str:
     """The whole text; `more` are the lines of a class that has readings of its own."""
     r = {key.removeprefix("alphaPanel"): value for key, value in readings.items()}
     first, last, split, h = call["first"], call["last"], r["SplitDate"], call["horizon"]
     skipped = f" {r['DaysSkipped']} days skipped." if r["DaysSkipped"] else ""
+    head = [
+        f"Panel test: {call['name']}. {call['markets']} {call['asset_class']} markets, "
+        f"{call['days']} UTC days " + " ".join([f"({first} to {last}).", *class_sentences(call)]),
+        f"Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
+        f"{h} days later. Every {h}th day, so periods do not overlap. "
+        f"Commission {COMMISSION_PCT:.2f}% a side.",
+    ]
+    counted = counted_line(call, readings["alphaRunId"], readings["alphaTrialCount"])
+    end = f"{NO_FILLS} {counted}"
+    if not r["Periods"]:
+        return "\n".join([*head, NO_READING, end])  # its readings are 0, and 0 is not a result
     if split:
         parts = (
             f"Earlier part ({first} to {split}): {_side(readings, 'Earlier')}. "
@@ -174,20 +214,9 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         )
     else:
         parts = f"Earlier part only: {_side(readings, 'Earlier')}."
-    tries = "one try" if call["variants"] == 1 else f"{call['variants']} tries"
-    counted = (
-        f"Counted as {tries} at {call['market']} (run {readings['alphaRunId']}; "
-        f"{readings['alphaTrialCount']} tries so far)."
-        if readings["alphaRunId"]
-        else "Not recorded; not counted as a try."
-    )
     fixed = _fixed_notes(call)
     lines = [
-        f"Panel test: {call['name']}. {call['markets']} {call['asset_class']} markets, "
-        f"{call['days']} UTC days " + " ".join([f"({first} to {last}).", *class_sentences(call)]),
-        f"Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
-        f"{h} days later. Every {h}th day, so periods do not overlap. "
-        f"Commission {COMMISSION_PCT:.2f}% a side.",
+        *head,
         f"Rank correlation of factor with the next return: mean {r['IcMean']:.3f}, "
         f"spread {r['IcStd']:.3f}, above 0 on {r['IcPositiveShare']:.0%} of {r['IcDays']} days."
         f"{skipped}",
@@ -198,9 +227,10 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         f"top third {_a_year(r['TopReturnPerYearPct'])}; "
         f"top third minus all markets {_a_year(r['TopMinusAllPerYearPct'])}; "
         f"the same markets held equally {_a_year(r['AllPerYearPct'])}, without costs.",
+        *_second_cost(readings),
         parts,
         *more,
         *(note for note in notes if note not in fixed),
-        f"{_NO_FILLS} {counted}",
+        end,
     ]
     return "\n".join(lines)

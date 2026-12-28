@@ -108,7 +108,7 @@ class Fake:
         return self.now
 
 
-def run(fake: Fake, symbols: list[str] | None, script: str = "x", **kwargs) -> dict:
+def run(fake: Fake, symbols: str | list[str] | None, script: str = "x", **kwargs) -> dict:
     kwargs.setdefault("pacer", Counter(fake.log))
     return sweep(script, symbols, api=fake, clock=fake.clock, **kwargs)
 
@@ -212,6 +212,13 @@ def test_one_market_posts_the_pinned_script_to_the_backtest_route() -> None:
     assert body["script"].startswith("# run: AAA 1d\n# run: SPY 1d")
     assert body["options"]["extended_stats"] is True
     assert body["options"]["commission_pct"] == 0
+
+
+def test_one_market_may_be_a_plain_text() -> None:
+    fake = Fake()
+    result = run(fake, "COST")
+    assert [body["symbol"] for _, body, _ in fake.calls] == ["COST"]
+    assert (result["summary"]["markets"], result["left"]) == (1, [])
 
 
 def test_a_market_the_terminal_refuses_gets_a_row_and_the_others_go_on() -> None:

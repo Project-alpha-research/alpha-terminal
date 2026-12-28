@@ -28,11 +28,13 @@ Counts of instruments per asset class:
 | commodity | 11 | candles |
 | volatility | 1 | candles |
 
-The bars library reads these groups each day. The counts are those of the catalogue on 2026-12-27:
+The bars library reads these groups each day, and the small stocks once a week. The counts are those
+of the catalogue on 2026-12-27:
 
 | Group | Markets | Chosen by |
 |---|---|---|
 | stocks | 300, and those on Home | money traded in a day, from the screener |
+| small stocks | the next 1,000, without those on Home or the fund list | the same ranking, ranks 301 to 1,300 |
 | funds | 21, and those on Home (18 on the shipped list) | `research/funds.csv` |
 | coins | 54 of 56 | the whole catalogue, without USDC/USD and FDUSD/USD: they are made to stay at one dollar |
 | currency pairs | 54 | the whole catalogue; made of about 20 currencies |
@@ -40,6 +42,15 @@ The bars library reads these groups each day. The counts are those of the catalo
 | commodities | 11 | the whole catalogue; a ranking needs 20 markets |
 
 - The groups after the stocks cost about 165 calls a day.
+- A small stock is read on one day of the week, about 143 a day: near 6 minutes at 25 calls a
+  minute. The first full week fills the group, and the scan says how many are held.
+- Its bars can be a week old. So `index()`, `listed()`, a setup scan, `setup_many` and
+  `load_panel("stock")` leave the group out; `index(group="small")` and `load_panel("small")` give
+  it. That panel ends on the newest day that at least 90% of its markets still trading have.
+- The small list is today's list. Stocks that failed before the first day it was kept are missing,
+  and that flatters small stocks most. Their gap between buyer and seller is wider, so a ranking
+  gives its figures after costs at 0.10% and at 0.50% a side. The 0.50% is a choice, not a measured
+  cost.
 - The catalogue comes in one call: `/api/instruments` with `provider=lse`, an empty `query` and
   `all_current=true`.
 - A market that leaves the list is read once a week and keeps its file. The list of each day is
@@ -72,6 +83,25 @@ The bars library reads these groups each day. The counts are those of the catalo
 - A Sunday bar of a currency, a future or a commodity is real trading: 10 Sunday bars in the newest
   60 daily bars of each. An index and a volatility index have none.
 - The newest bar is still forming: its day, hour, week or month has not ended.
+
+## Bars inside a day
+
+`day_sessions("SPY", "30m")` (`alpha_terminal.intraday.report`) shows a market's New York sessions,
+and `load_intraday` (`alpha_terminal.intraday.load`) reads and keeps the bars.
+
+- LSE's stock bars run from 04:00 to 20:00 New York time. The session is 09:30 to 16:00, or to
+  13:00 on a short day. The days and hours come from a rule (`intraday/hours.py`) that agreed with
+  the daily bars of SPY on every day from 2016 to November 2026.
+- One-hour bars begin on the full hour, so the bar of 09:00 mixes half an hour before the open with
+  half an hour after it. It is left out: with `1h` a session begins at 10:00. `30m` is exact and is
+  the default.
+- One-hour bars were seen back to December 2016 for SPY and AAPL and to August 2017 for BTC/USD, and
+  30m bars of SPY back to December 2016. How far back 5m and 15m go was never measured: each call
+  prints the first bar it got.
+- A first read goes back 10 years for 30m and 1h, 5 for 15m and 2 for 5m, at most 40 calls a minute.
+  The next one reads the newest days only. When they do not agree with the kept bars, a split moved
+  the old prices, and all of it is read again.
+- The bar that is still forming is left out.
 
 ## Long history on the owner's Mac
 
@@ -163,6 +193,17 @@ The files end, and nothing updates them yet: FRED, the futures report and short 
 the end day, once the last value is too old. `recession` has no end day: it keeps its last value.
 
 The data hash of a ledger row covers the bars only. The notes of the test name the outside data.
+
+## Published effects on the owner's Mac
+
+These returns come from a file on the owner's Mac, not from LSE. `published("momentum")`
+(`alpha_terminal.ideas.published_returns`) reads the newest release in `main/context/osap/portfolios`.
+
+- The monthly long-short returns of 212 published effects, 1926 to 2025, rebuilt by Chen and
+  Zimmermann (Open Source Asset Pricing). They are before costs.
+- 16 signals miss months. The call counts them and fills none.
+- They are rebuilt from today's version of the history, so they are background and never a signal
+  inside a test: `known_on` does not know them.
 
 ## Screener
 
