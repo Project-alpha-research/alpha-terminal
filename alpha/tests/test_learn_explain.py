@@ -1,5 +1,5 @@
-"""`explain`: the right card for the owner's words, the figures of the owner's run as the
-report prints them, and a page in the Notebook that stays the owner's once it was changed."""
+"""`explain`: the right card for the owner's words, and the figures of the owner's run as the
+report prints them."""
 
 from __future__ import annotations
 
@@ -8,22 +8,12 @@ import tomllib
 from importlib.resources import files
 from pathlib import Path
 
-import filelock
-import httpx
-import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal import own_pages
 from alpha_terminal.checks import shown, table
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.home import scan as scan_module
-from alpha_terminal.home import universe as universe_module
-from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.universe import Market
-from alpha_terminal.launcher import build_app
-from alpha_terminal.learn import card_for, cards, explain, write_cards
-from alpha_terminal.learn.pages import CARDS_PAGE, FOLDER
+from alpha_terminal.learn import card_for, cards, explain
 from alpha_terminal.reports.more_numbers import table_of
 from alpha_terminal.reports.page import ASK_LINE, idea_document
 from alpha_terminal.reports.words import (
@@ -32,9 +22,6 @@ from alpha_terminal.reports.words import (
     format_value,
     reading_lines,
 )
-from alpha_terminal.reports.write import ReportError
-from alpha_terminal.terminal_api import TerminalApi
-from fastapi.testclient import TestClient
 
 CROSS = """fast = df.close.rolling(int(params.get("fast", 5))).mean()
 slow = df.close.rolling(int(params.get("slow", 20))).mean()
@@ -50,11 +37,6 @@ def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     folder = tmp_path / "state"
     monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
     return folder
-
-
-@pytest.fixture
-def api() -> TerminalApi:
-    return TerminalApi(client=TestClient(build_app(), base_url="http://127.0.0.1"))
 
 
 def backtest(frame: pd.DataFrame, **options: object) -> int:
@@ -192,6 +174,16 @@ def test_a_run_of_its_number_and_the_newest_one_that_has_the_figure() -> None:
     assert "There is no run 12. The newest run is 5." in str(explain("sharpe", run=12))
 
 
+def test_a_doubt_about_the_run_stands_above_its_figures() -> None:
+    ahead = "Look-ahead suspected in this run: the figures may use future prices."
+    outside = "Some fills of this run lie outside their bar: nobody could trade them."
+    clean = str(explain("sharpe", planted({"sharpeRatio": 4.2})))
+    assert ahead not in clean and outside not in clean
+    planted({"sharpeRatio": 4.2}, labels=["lookahead-suspected", "fills-outside-bar"])
+    said = str(explain("sharpe"))
+    assert f"\n{ahead}\n{outside}\nSharpe ratio, a year: 4.20" in said
+
+
 def test_a_run_where_an_extra_number_is_not_defined_is_passed_over(walk400) -> None:
     run = backtest(walk400)
     AlphaEngine().run("trades = []", walk400, "TEST", "1d", {})
@@ -275,7 +267,8 @@ def test_every_text_is_short_and_plain_and_nothing_is_recorded(walk400: pd.DataF
     run = backtest(walk400)
     notes = ["a long note of the run " * 20] * 3
     long = {**dict.fromkeys(READING_LABELS, 123456.789), "alphaNotes": notes, "alphaDetail": "d "}
-    full = planted({**long, "alphaDetail": "detail " * 80, "alphaDataHash": "f" * 64})
+    long |= {"alphaDetail": "detail " * 80, "alphaDataHash": "f" * 64}
+    full = planted(long, labels=["lookahead-suspected", "fills-outside-bar"])
     before = ledger_path().read_bytes()
     texts = [str(explain(card.id, n)) for card in cards() for n in (run, full, None)]
     for text in [*texts, str(explain()), str(explain("asdf"))]:
@@ -300,98 +293,3 @@ def test_the_report_page_says_how_to_ask(walk400: pd.DataFrame) -> None:
     assert shown_lines.count(ASK_LINE) == 1
     assert shown_lines.index(ASK_LINE) == len(shown_lines) - 2  # above the line on the bars
     assert all(card_for(line) for line in reading_lines(read_rows()[0]["readings"]))
-
-
-# --- the page "Reading a result" ------------------------------------------------------------------
-
-
-def learn_pages(api: TerminalApi) -> list[dict]:
-    found = [p for p in api.get("/api/notebooks") if p["folder"] == FOLDER]
-    return [api.get(f"/api/notebooks/{p['id']}") for p in found]
-
-
-def test_two_writings_make_one_page_with_every_card(api: TerminalApi) -> None:
-    said = "It stands in your Notebook, in the folder Learn, as Reading a result."
-    assert write_cards(api) == write_cards(api) == said
-    (page,) = learn_pages(api)
-    assert page["name"] == CARDS_PAGE
-    said = " ".join(block["text"].replace("\n", " ") for block in page["blocks"])
-    for card in cards():
-        assert all(part in said for part in (card.title, card.asks, card.read, card.fools))
-
-
-def test_a_new_text_replaces_our_page_and_never_the_owners(
-    api: TerminalApi, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from alpha_terminal.learn import pages
-
-    write_cards(api)
-    (page,) = learn_pages(api)
-    first = pages.card_blocks()
-    monkeypatch.setattr(pages, "card_blocks", lambda: first[:3])
-    write_cards(api)
-    (page,) = learn_pages(api)
-    assert len(page["blocks"]) == 3
-    page["blocks"][0]["text"] = "My own page"
-    api.put(f"/api/notebooks/{page['id']}", page)
-    said = "You changed or deleted the page Reading a result, so it stays as you left it."
-    assert write_cards(api) == said  # our text is the old one, and the answer is still true
-    monkeypatch.setattr(pages, "card_blocks", lambda: first[:4])
-    assert write_cards(api) == write_cards(api) == said
-    (page,) = learn_pages(api)
-    assert page["blocks"][0]["text"] == "My own page"
-
-
-def test_a_deleted_page_is_not_said_to_stand_there(api: TerminalApi) -> None:
-    write_cards(api)
-    (page,) = learn_pages(api)
-    api._send("DELETE", f"/api/notebooks/{page['id']}")
-    assert write_cards(api).startswith("You changed or deleted the page")
-    assert learn_pages(api) == []
-
-
-def scan_once(api: TerminalApi, monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """One scan of a market whose bars are made up; the answer is what it could not write."""
-    days = pd.bdate_range(end="2026-12-07", periods=320)
-    close = 100 * np.exp(np.cumsum(np.random.default_rng(1).normal(0, 0.01, 320)))
-    prices = {"open": close, "high": close * 1.01, "low": close * 0.99, "close": close}
-    raw = pd.DataFrame({**prices, "volume": 1.0}, index=days)
-    monkeypatch.setattr(universe_module, "default_markets", lambda: [Market("AAA", "stock")])
-    monkeypatch.setattr(scan_module, "fetch_daily_bars", lambda api, symbol, pacer: raw)
-    now = pd.Timestamp("2026-12-08 00:30", tz="UTC").to_pydatetime()
-    pacer = Pacer(clock=lambda: 0.0, sleep=lambda _s: None)
-    return scan_module.scan(api, now=now, pacer=pacer).unwritten
-
-
-@pytest.mark.parametrize("problem", [ReportError, httpx.ReadError])
-def test_two_scans_write_one_page_and_a_failure_is_one_note(
-    api: TerminalApi, monkeypatch: pytest.MonkeyPatch, problem: type[Exception]
-) -> None:
-    scan_once(api, monkeypatch)
-    scan_once(api, monkeypatch)
-    assert [page["name"] for page in learn_pages(api)].count(CARDS_PAGE) == 1
-
-    def refuse(api: TerminalApi) -> None:
-        raise problem("The list of pages is broken.")
-
-    monkeypatch.setattr(scan_module, "write_cards", refuse)
-    notes = [note for note in scan_once(api, monkeypatch) if note.startswith("Learn pages")]
-    assert notes == ["Learn pages: not written. The list of pages is broken."]
-
-
-def test_a_broken_or_held_list_of_pages_is_one_sentence(
-    api: TerminalApi, state: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    state.mkdir()
-    index = state / "learn-pages.json"
-    index.write_text("no json")
-    with pytest.raises(ReportError, match="cannot be used"):
-        write_cards(api)
-    index.unlink()
-    monkeypatch.setattr(own_pages, "LOCK_TIMEOUT", 0.05)
-    with (
-        filelock.FileLock(f"{index}.lock"),
-        pytest.raises(ReportError, match="held by another program"),
-    ):
-        write_cards(api)
-    assert learn_pages(api) == []

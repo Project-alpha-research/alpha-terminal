@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 
 from alpha_terminal.checks import Check, shown
 from alpha_terminal.engine.ledger import LedgerError, read_rows
-from alpha_terminal.engine.recorded import RERUN_KINDS, RecordedError, find_row
+from alpha_terminal.engine.recorded import RERUN_KINDS, RecordedError, find_row, warnings_of
 from alpha_terminal.learn.cards import Card, card_for, cards
 from alpha_terminal.reports.more_numbers import table_of
 from alpha_terminal.reports.words import (
@@ -129,7 +129,7 @@ def _own(card: Card, row: Mapping, figures: Sequence[str]) -> list[str]:
         cost = "its commission was not recorded"
     made = str(row.get("recorded_at") or "")[:10]
     head = f"Your own numbers, run {row['run_index']}: {kind}, {market}, made on {made}, {cost}."
-    return [head, *figures, *_best_of_many(card, row)]
+    return [head, *warnings_of(row), *figures, *_best_of_many(card, row)]
 
 
 def _best_of_many(card: Card, row: Mapping) -> list[str]:
