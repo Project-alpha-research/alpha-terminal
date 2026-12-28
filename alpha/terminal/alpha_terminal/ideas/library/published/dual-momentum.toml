@@ -1,0 +1,39 @@
+id = "dual-momentum"
+name = "Dual momentum"
+tier = "checked"
+year_published = 2012
+market = "multi"
+idea = "Hold the stock market that did better over the last year, but only when it also rose; else hold bonds or cash."
+mechanism_claimed = "The author combines two known effects: the stronger of two goes on, and a falling market goes on falling."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "months"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Antonacci"
+year = 2012
+title = "Risk premia harvesting through dual momentum"
+venue = "SSRN 2042750"
+url = "https://doi.org/10.2139/ssrn.2042750"
+
+[run]
+family = "trend"
+rule = "At the end of each month compare the 12-month return of this market with that of its rival (EFA). Hold this market for the next month when its return is the higher one and above zero, else cash."
+differs = "Our version, not the author's exact system. The author goes to the rival or to bonds; ours shows one leg and holds cash in the other months. For the other leg test EFA with params rival SPY. He compares with Treasury bills, ours with zero. A month's end is seen on the first bar of the next month, so ours acts one session later."
+run_with = "sweep"
+data_held = "yes"
+data_note = "Prices leave dividends and the interest on idle cash out, unless the test runs on the long files. The return of a year has no dividends in it, for both markets."
+markets = ["SPY"]
+code = '''
+import pandas as pd
+from alpha_terminal.ideas.steps import closes_of, in_out
+months = pd.to_datetime(df["ts"], unit="s").dt.to_period("M")
+own = df["close"].groupby(months).last()
+rival = closes_of(params.get("rival", "EFA"), df).groupby(months).last()
+own_year, rival_year = own / own.shift(12) - 1, rival / rival.shift(12) - 1
+better = ((own_year > rival_year) & (own_year > 0)).shift(1, fill_value=False)
+trades = in_out(months.map(better).to_numpy())
+'''

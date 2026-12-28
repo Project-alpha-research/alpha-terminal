@@ -1,0 +1,36 @@
+id = "spring"
+name = "Spring: a false break under a flat range"
+tier = "checked"
+year_published = 2003
+market = "multi"
+idea = "A flat range breaks down for a moment and closes back inside."
+mechanism_claimed = "Large buyers are said to take the last sell orders under the range."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days to weeks"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars are held."
+notes = ""
+
+[source]
+authors = "Osler"
+year = 2003
+title = "Currency orders and exchange rate dynamics: an explanation for the predictive success of technical analysis"
+venue = "Journal of Finance 58(5)"
+url = "https://doi.org/10.1111/1540-6261.00588"
+
+[run]
+family = "setups"
+rule = "The 40 bars before this one form a range that is at most 8 average true ranges high. The low goes under it and the close is back inside. A spring."
+differs = "This is our version of a setup that goes back to Richard Wyckoff. The 40 bars and the 8 ranges are ours; the source is about stop orders. The rule has many readings; a result belongs to these words alone."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "LSE's daily bars are UTC days with the hours before and after the market; the shape of a bar differs from a chart of regular hours."
+markets = ["SPY", "GLD"]
+warmup = 55
+code = '''
+from alpha_terminal.ideas.shapes import range_break
+
+def rule(df):
+    return range_break(df, "under")
+'''

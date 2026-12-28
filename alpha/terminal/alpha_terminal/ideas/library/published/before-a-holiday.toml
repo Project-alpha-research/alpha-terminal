@@ -1,0 +1,36 @@
+id = "before-a-holiday"
+name = "The session before a holiday"
+tier = "checked"
+year_published = 1990
+market = "us-equities"
+idea = "Stocks were said to rise on the last session before the exchange closes for a holiday."
+mechanism_claimed = "The author rules out several causes and settles none."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days"
+decay_evidence = "Plastun, Sibande, Gupta and Wohar (2019, North American Journal of Economics and Finance 49, doi 10.1016/j.najef.2019.04.011) follow calendar effects in the Dow Jones over a century and find that most of them have faded."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Ariel"
+year = 1990
+title = "High stock returns before holidays: existence and evidence on possible causes"
+venue = "Journal of Finance 45(5)"
+url = "https://doi.org/10.1111/j.1540-6261.1990.tb03731.x"
+
+[run]
+family = "calendar"
+rule = "Hold from the open of the last session before a planned holiday to the open of the first session after it."
+differs = "This is our version. The paper measures from the close before to the close of that session. Ours starts at its open and has the holiday itself in it."
+run_with = "sweep"
+data_held = "yes"
+data_note = "Nine or ten episodes a year. Sessions come from a fixed calendar of the US exchanges, not from later bars. LSE holds a thin bar on about two closed days a year; the long files do not."
+markets = ["SPY"]
+code = '''
+import numpy as np
+from alpha_terminal.ideas.steps import in_out
+from alpha_terminal.research.us_calendar import next_session
+first, second = next_session(df), next_session(df, 2)
+trades = in_out(np.busday_count(first.values.astype("datetime64[D]"), second.values.astype("datetime64[D]")) > 1)
+'''

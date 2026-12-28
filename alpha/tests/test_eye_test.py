@@ -23,7 +23,7 @@ from alpha_terminal.home.bars import CleanBars, Pacer
 from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
 from alpha_terminal.research.bars_store import refresh
-from alpha_terminal.setup_lab import SetupLabError, eye_test
+from alpha_terminal.setup_lab import SetupLabError, eye_score, eye_test
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
@@ -272,6 +272,125 @@ def test_a_rule_that_fails_is_said_without_the_market() -> None:
     text = str(eye_test(broken, name="pullback"))
     assert "skipped markets: 6 where the rule raised an error" in text
     assert "QZ" not in text
+
+
+def three_down(df: pd.DataFrame) -> pd.Series:
+    down = df.close < df.close.shift()
+    return down & down.shift(1, fill_value=False) & down.shift(2, fill_value=False)
+
+
+def new_high(df: pd.DataFrame) -> pd.Series:
+    return df.close > df.close.shift().rolling(50).max()
+
+
+def nope(df: pd.DataFrame) -> pd.Series:
+    return df.nope > 1
+
+
+def future(df: pd.DataFrame) -> pd.Series:
+    return df.close.shift(-5) > df.close * 1.05
+
+
+NO_NOPE = "The first error: 'DataFrame' object has no attribute 'nope' (AttributeError)."
+
+
+def test_an_earlier_test_says_how_many_charts_do_not_fit_another_rule(state: Path) -> None:
+    fill(library())
+    first = eye_test(three_down, name="x", pairs=12)
+    before = files(state, first.data["id"])
+    again = eye_test(new_high, name="x", pairs=20)
+    assert again.data["id"] == first.data["id"]
+    assert (
+        "24 of 24 charts in this test do not fit the rule you sent. This is the earlier test with "
+        "this name: use another name, or new=True."
+    ) in str(again)
+    assert (
+        "20 pairs were asked for; this test was made for 12. new=True makes another one."
+    ) in str(again)
+    assert "QZ" not in str(again)
+    assert str(eye_test(three_down, name="x", pairs=12)) == str(first)
+    assert files(state, first.data["id"]) == before
+
+
+def test_only_the_charts_that_do_not_fit_are_counted(state: Path) -> None:
+    fill(library())
+    _, key = files(state, eye_test(three_down, name="x", pairs=12).data["id"])
+    charts = [pair[side] for pair in key["pairs"] for side in ("left", "right")]
+    late = max(chart["ts"] for chart in charts)
+    wrong = sum(chart["ts"] == late for chart in charts)
+    text = str(eye_test(lambda df: three_down(df) & (df.ts != late), name="x", pairs=12))
+    assert f"{wrong} of 24 charts in this test do" in text
+
+
+def test_a_rule_that_fails_on_an_earlier_test_is_said_and_the_test_comes_back() -> None:
+    fill(library())
+    first = run(pairs=12)
+    again = eye_test(nope, name="pullback", pairs=12)
+    assert again.data == first.data
+    assert NO_NOPE in str(again)
+    assert "do not fit" not in str(again)
+    assert "QZ" not in str(again)
+
+
+def test_an_older_key_file_says_nothing_of_the_pairs_or_the_check(state: Path) -> None:
+    fill(library())
+    first = run(pairs=12)
+    file = state / "eye-tests" / f"{first.data['id']}.key.json"
+    key = json.loads(file.read_text())
+    del key["pairs_asked"], key["lookahead"]
+    file.write_text(json.dumps(key))
+    assert str(run(pairs=20)) == str(first)
+
+
+def test_a_rule_that_looks_ahead_is_said_and_never_on_the_page(state: Path, client) -> None:
+    fill(library())
+    first = eye_test(future, name="future")
+    said = (
+        "Look-ahead suspected: with later bars removed, the rule gave another answer on 24 of 24 "
+        "checked matches. The charts may have been picked with days that you cannot see."
+    )
+    assert said in str(first)
+    assert said in str(eye_test(future, name="future"))
+    assert "QZ" not in str(first)
+    assert not re.search(r"\d{4}-\d{2}-\d{2}", str(first))
+    test_id = first.data["id"]
+    assert files(state, test_id)[1]["lookahead"] == {"checked": 24, "flagged": 24, "errors": 0}
+    source = client.get(path(test_id)).text
+    assert "ahead" not in source.casefold()
+    answered = answer(client, test_id, 1, "L").json()
+    assert set(answered) == {"answered", "of"}
+    assert said in str(eye_score("future", stop=True))
+    assert "QZ" not in str(eye_score("future"))
+
+
+def test_an_honest_rule_gives_no_look_ahead_sentence(state: Path, client) -> None:
+    fill(library())
+    first = eye_test(three_down, name="x")
+    assert files(state, first.data["id"])[1]["lookahead"]["checked"] > 0
+    answer(client, first.data["id"], 1, "L")
+    for text in (first, eye_score("x", stop=True)):
+        assert "ahead" not in str(text)
+
+
+def test_the_first_error_of_a_rule_is_named_without_its_market() -> None:
+    fill(library())
+    text = str(eye_test(nope, name="a"))
+    assert "6 where the rule raised an error" in text
+    assert text.endswith(NO_NOPE)
+    assert "QZ" not in text
+
+    def on_some(df: pd.DataFrame) -> pd.Series:
+        return nope(df) if df.close.iloc[0] < 100 else rule(df)
+
+    result = eye_test(on_some, name="b", pairs=5)
+    assert result.data["pairs"] == 5
+    assert NO_NOPE in str(result)
+    assert "QZ" not in str(result)
+
+
+def test_a_name_in_other_capitals_is_the_same_test() -> None:
+    fill(library())
+    assert run(name="PullBack").data == run().data
 
 
 def damage(state: Path, unreadable: list[str], zero_open: list[str]) -> None:

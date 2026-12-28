@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS
-from alpha_terminal.setup_lab.load import SetupLabError, load_bars
+from alpha_terminal.setup_lab.load import SetupLabError, read_bars
 from alpha_terminal.setup_lab.report import day_text, render
 from alpha_terminal.setup_lab.study import SetupLabResult, look_key, read_horizons, record
 from alpha_terminal.terminal_api import TerminalApi
@@ -190,12 +190,14 @@ def event_days(
     *,
     commission_pct: float | None = None,
     seed: int = 7,
+    my_data: bool = False,
     api: TerminalApi | None = None,
     now: datetime | None = None,
 ) -> SetupLabResult:
     """What `symbol` did after the bar before each release, beside random dates.
 
     `event` is `fed`, `cpi`, `jobs`, or words from a title of the US economic calendar.
+    With `my_data` the bars come from the file named `symbol` in My Data.
     """
     event = event.strip().casefold()
     if not event:
@@ -206,7 +208,8 @@ def event_days(
     releases = release_days(api, event, now)
     if not len(releases):
         return SetupLabResult(text=_nothing_found(api, event), data=nothing)
-    df = load_bars(symbol, api=api, now=now)
+    file_call = f'event_days("{symbol}", "{event}", my_data=True)'
+    df = read_bars(symbol, my_data=my_data, api=api, now=now, call=file_call)
     bar_days = df["ts"].to_numpy(dtype=np.int64) // DAY_SECONDS
     epoch = date(1970, 1, 1)
     unforeseen = [(day - epoch).days for day in UNFORESEEN] if event == "fed" else []

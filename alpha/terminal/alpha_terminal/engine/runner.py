@@ -39,6 +39,7 @@ from alpha_terminal.engine.costs import cost_note, cost_pct, cost_readings, deta
 from alpha_terminal.engine.datastore import RecordedDatasets
 from alpha_terminal.engine.montecarlo import monte_carlo, permutations_asked
 from alpha_terminal.engine.recording import record
+from alpha_terminal.engine.run_lines import run_lines
 from alpha_terminal.engine.run_store import result_payload
 from alpha_terminal.engine.runs_table import refresh_in_background
 from alpha_terminal.engine.split import split_reading
@@ -131,7 +132,11 @@ class AlphaEngine(PythonRunner):
                 _single_variant(state)
             return result
 
-        return _outside("run", script, symbol, timeframe, options, work)
+        result = _outside("run", script, symbol, timeframe, options, work)
+        # Only the outside run has its number, and only after its row was written or was not.
+        if "alphaRunId" in result.stats:
+            result.alpha["alphaRunLines"] = run_lines(result.stats)
+        return result
 
     def _run(
         self,
