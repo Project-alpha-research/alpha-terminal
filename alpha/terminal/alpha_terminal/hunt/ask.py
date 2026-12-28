@@ -19,6 +19,7 @@ import pandas as pd
 from alpha_terminal.hunt import summary
 from alpha_terminal.hunt.makers import GROUNDS, MORE, TOSS, Ground, make_ideas
 from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
+from alpha_terminal.hunt.published import WRITTEN_FAMILY
 from alpha_terminal.hunt.reading import CUT, MIN_MARKETS, half
 from alpha_terminal.hunt.signals import FAMILIES as SIGNAL_FAMILIES
 from alpha_terminal.hunt.store import (
@@ -36,7 +37,7 @@ from alpha_terminal.research.bars_store import BarsStoreError
 
 AT_ONCE_MINUTES = 30
 SHOWN = 10
-FAMILIES = (*SIGNAL_FAMILIES, PUBLISHED_FAMILY)
+FAMILIES = (*SIGNAL_FAMILIES, PUBLISHED_FAMILY, WRITTEN_FAMILY)
 PAGE_LINE = "The page: ALPHA panel, Edge hunt."
 # Seconds for one idea on one market and day, with its share of the second looks; and to begin.
 _SECONDS_A_CELL, _SECONDS_TO_BEGIN = 3e-7, 20.0
@@ -146,21 +147,43 @@ def _hunt_for(
         if h["ground"] == ground.name and h["chosen"] is not None and store.waiting(h["hunt"], 1)
     ]
     if going is None and (fresh or left):
-        going = store.new_hunt(
-            ground=ground.name,
-            families=json.dumps(families),
-            until=until,
-            cut=f"{cut:%Y-%m-%d}",
-            split_markets=int(ground.split_markets),
-            night=0,
-            made=datetime.now().isoformat(timespec="minutes"),
-            state=SEARCHING,
-        )
+        going = _new_hunt(store, ground, families, until, cut, SEARCHING)
     for old in left:
         store.hand_over(old, going)
     if fresh or left:
         return going, store.put(fresh, going)
     return (open_ones[0]["hunt"] if open_ones else None), 0
+
+
+def _new_hunt(
+    store: Store,
+    ground: Ground,
+    families: tuple[str, ...] | None,
+    until: str | None,
+    cut: pd.Timestamp,
+    state: str,
+) -> int:
+    return store.new_hunt(
+        ground=ground.name,
+        families=json.dumps(families),
+        until=until,
+        cut=f"{cut:%Y-%m-%d}",
+        split_markets=int(ground.split_markets),
+        night=0,
+        made=datetime.now().isoformat(timespec="minutes"),
+        state=state,
+    )
+
+
+def hunt_for_more(store: Store, ground: Ground, cut: pd.Timestamp) -> int:
+    """The hunt that one more idea goes into; a new one waits until `start` lets it work.
+
+    Else each of 15 ideas added one by one would be a hunt, and its best would get a second look.
+    """
+    for hunt in store.hunts():
+        if hunt["ground"] == ground.name and hunt["state"] != DONE and hunt["chosen"] is None:
+            return hunt["hunt"]
+    return _new_hunt(store, ground, None, None, cut, STOPPED)
 
 
 def _start_program() -> None:

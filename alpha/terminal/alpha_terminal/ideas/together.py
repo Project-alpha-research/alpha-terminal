@@ -31,7 +31,7 @@ from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year
 from alpha_terminal.engine.walkforward import sharpe
-from alpha_terminal.follow.book import GONE, active, cost_words, journal, newest_seen
+from alpha_terminal.follow.book import GONE, active, cost_words, journal, newest_seen, tested_as
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.ideas import KINDS
@@ -122,7 +122,7 @@ def _paper(rows: Sequence[Mapping], plan: Mapping) -> _Idea:
         raise _LeftOut("it has no completed day on paper yet.")
     pct = float(plan["options"]["commission_pct"])
     about = (
-        f"paper days after {plan['start']}, run {plan['run']}, {plan['symbol']} 1d, "
+        f"paper days after {plan['start']}, {tested_as(plan)}, {plan['symbol']} 1d, "
         f"{cost_words(pct)}."
     )
     days = np.array(list(seen), dtype="datetime64[D]").astype("int64")

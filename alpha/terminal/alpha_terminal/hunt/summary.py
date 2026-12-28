@@ -17,7 +17,7 @@ from alpha_terminal.hunt.correct import chance, corrected
 from alpha_terminal.hunt.makers import TOSS
 from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
 from alpha_terminal.hunt.signals import NONE
-from alpha_terminal.hunt.store import DONE, SEARCHING, STOPPED, WAITING
+from alpha_terminal.hunt.store import DONE, FOLLOWED, SEARCHING, STOPPED, WAITING
 from alpha_terminal.text import fit
 
 SIZES = (0.5, 0.8, 1.2)
@@ -57,7 +57,8 @@ def ranked(ideas: pd.DataFrame) -> pd.DataFrame:
     """
     found = ideas[ideas["maker"] != TOSS].copy()
     looked = found["look_p"].notna()
-    found["error"] = found["error"].astype(object).where(found["error"].notna(), "")
+    for words in ("error", "flag"):
+        found[words] = found[words].astype(object).where(found[words].notna(), "")
     found["corrected"] = np.nan
     found.loc[looked, "corrected"] = corrected(
         found.loc[looked, "look_p"].astype(float), found.loc[looked, "clean"].astype(bool)
@@ -83,7 +84,7 @@ def funnel(ideas: pd.DataFrame, hunts: Sequence[Mapping]) -> dict[str, int]:
         "searched": int((real["state"] != WAITING).sum()),
         "groups of look-alikes": sum(int(hunt["alike"] or 0) for hunt in hunts),
         "second looks": int(real["look_p"].notna().sum()),
-        "followed": int((real["state"] == "followed").sum()),
+        "followed": int((real["state"] == FOLLOWED).sum()),
     }
 
 

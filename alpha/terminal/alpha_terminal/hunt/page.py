@@ -19,6 +19,7 @@ from alpha_terminal.files import write_whole
 from alpha_terminal.hunt import summary
 from alpha_terminal.hunt.makers import GROUNDS, MORE, NOT_YET, TOSS
 from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
+from alpha_terminal.hunt.published import WRITTEN_FAMILY
 from alpha_terminal.hunt.reading import HIGH_COST, MIN_MARKETS
 from alpha_terminal.hunt.signals import FAMILIES
 from alpha_terminal.hunt.store import WAITING, Store, hunt_folder
@@ -45,7 +46,8 @@ MEANING = (
 HOW_READ = (
     "The search and the second look say what an idea earned beside its own group of markets. The "
     "corrected number reads only the part of the second look that four known effects do not "
-    "explain, so a high sum can stand beside a high number."
+    "explain, so a high sum can stand beside a high number. An idea that you follow counts as "
+    "known for the looks that come after it."
 )
 LIMITS = (
     "Small edges: most of them are too small to be seen in the years we have.",
@@ -148,7 +150,7 @@ def _row(idea: Mapping) -> list[object]:
     return [
         idea["number"],
         f"{idea['name']} ({idea['ground']})",
-        f"{idea['why']} {summary.nobody_takes(idea)}",
+        f"{idea['why']} {summary.nobody_takes(idea)} {idea['flag']}".strip(),
         _search(idea),
         _second(idea),
         corrected,
@@ -198,7 +200,7 @@ def _long_check() -> list[str]:
 
 def the_map(ideas: pd.DataFrame) -> pd.DataFrame:
     """Kinds of idea down, grounds across: the tries and the last day read, or what is missing."""
-    rows, grounds = [*FAMILIES, PUBLISHED_FAMILY, *NOT_YET], list(GROUNDS)
+    rows, grounds = [*FAMILIES, PUBLISHED_FAMILY, WRITTEN_FAMILY, *NOT_YET], list(GROUNDS)
     done = ideas[(ideas["maker"] != TOSS) & ideas["search_days"].notna()]
     last = done["look_last"].fillna(done["search_last"]).astype(str)
     count = pd.crosstab(done["family"], done["ground"]).reindex(

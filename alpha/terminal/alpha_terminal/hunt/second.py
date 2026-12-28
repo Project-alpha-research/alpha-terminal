@@ -21,10 +21,11 @@ import pandas as pd
 from alpha_terminal.files import locked, write_whole
 from alpha_terminal.hunt import correct
 from alpha_terminal.hunt.makers import TOSS, Ground
-from alpha_terminal.hunt.reading import days_a_year, part
+from alpha_terminal.hunt.paper import followed_now
+from alpha_terminal.hunt.reading import Reading, days_a_year, part
 from alpha_terminal.hunt.signals import Scores
-from alpha_terminal.hunt.store import Store, StoreError, hunt_folder
-from alpha_terminal.hunt.tried import Tried, beside, idea_of, known_columns, try_idea
+from alpha_terminal.hunt.store import Idea, Store, StoreError, hunt_folder
+from alpha_terminal.hunt.tried import FAILURES, Tried, beside, idea_of, known_columns, try_idea
 
 SHARE, AT_LEAST = 0.04, 4
 # The end of each known effect that is said to pay, and the words for it.
@@ -45,6 +46,12 @@ def read_series(name: str) -> pd.DataFrame:
         return pd.DataFrame()
     found = pd.read_parquet(path)
     return found.set_axis([int(column) for column in found.columns], axis=1)
+
+
+def looked_series(number: int) -> pd.Series:
+    """The daily series of an idea with a second look, after costs; empty when it is gone."""
+    found = read_series(_LOOKS)
+    return found[number].astype(float) if number in found.columns else pd.Series(dtype=float)
 
 
 def add_series(name: str, series: dict[int, pd.Series]) -> pd.DataFrame:
@@ -88,6 +95,15 @@ def choose(store: Store, hunt: int, ground: str, series: pd.DataFrame) -> tuple[
     return count, chosen[: max(AT_LEAST, math.ceil(SHARE * count))]
 
 
+def _left(found: Reading, known: pd.DataFrame, held: pd.DataFrame) -> correct.Line:
+    """What the columns leave. They are before costs, so a copy of a held idea is found there."""
+    if len(held.columns):
+        copy = correct.line(found.gross, held)
+        if copy.explained >= 1:
+            return copy
+    return correct.line(found.net, pd.concat([known, held], axis=1))
+
+
 class Looker:
     """Second looks on one ground; the known effects are worked out once for a hold."""
 
@@ -96,11 +112,32 @@ class Looker:
         self.scores = Scores(part(panel, "look", ground.split_markets, cut))
         self.searched = Scores(part(panel, "search", ground.split_markets, cut))
         self._known: dict[int, pd.DataFrame] = {}
+        self._held = [plan for plan in followed_now().values() if plan["symbol"] == ground.name]
+        self._held_series: dict[int, pd.Series] = {}
 
     def _known_at(self, hold: int) -> pd.DataFrame:
         if hold not in self._known:
             self._known[hold] = known_columns(self.scores, hold)
         return self._known[hold]
+
+    def _followed(self, number: int, days: pd.Index) -> dict[str, pd.Series]:
+        """The ideas held on paper, before costs, so that a new find must add something to them."""
+        for plan in self._held:
+            if plan["number"] not in self._held_series:
+                # An idea whose code fails now is a column of nothing, and the look still counts.
+                try:
+                    found = try_idea(Idea(**plan["of_hunt"]), self.scores, self.cut, cost=0.0)
+                    series = found.reading.gross
+                except FAILURES:
+                    series = pd.Series(dtype=float)
+                self._held_series[plan["number"]] = series
+        return {
+            f"{plan['name']} (idea {plan['number']}, followed)": self._held_series[plan["number"]]
+            .reindex(days)
+            .fillna(0.0)
+            for plan in self._held
+            if plan["number"] != number
+        }
 
     def effects(self) -> dict[str, float]:
         """What the known effects earned a year on the days since the cut, before costs."""
@@ -120,15 +157,17 @@ class Looker:
         """The one second look of an idea; False when it had one, and then nothing changes."""
         idea = idea_of(row)
         found = try_idea(idea, self.scores, after=self.cut)
-        known = self._known_at(idea.hold).reindex(found.reading.net.index)
+        days = found.reading.net.index
+        known = self._known_at(idea.hold).reindex(days)
+        held = pd.DataFrame(self._followed(row["number"], days), index=days)
         group = beside(idea, found.reading)
         if group is not None:
             known = pd.concat([known, group], axis=1)
-        left = found.line if found.sharpe is None else correct.line(found.reading.net, known)
+        left = found.line if found.sharpe is None else _left(found.reading, known, held)
         # The series goes first: a kill between the two leaves a look to do again, not a gap.
         whole = [try_idea(idea, self.searched).reading.net, found.reading.net]
         add_series(_LOOKS, {row["number"]: pd.concat(whole)})
-        return self._write(row, found, left, list(known.columns), asked)
+        return self._write(row, found, left, [*known.columns, *held.columns], asked)
 
     def _write(
         self, row: dict, found: Tried, left: correct.Line, known: list[str], asked: bool = False

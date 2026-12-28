@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Your own ideas for the hunt"
+what = "Adds an idea you and the assistant wrote to the edge hunt, with its reason and why nobody takes it."
+prompt = "Think of 15 new ideas for funds with me and add them to the edge hunt. Use add from alpha_terminal.hunt."
+call = "alpha_terminal.hunt:add"

@@ -184,16 +184,16 @@ def _write_research(api: TerminalApi) -> list[str]:
     return notes
 
 
-def _follow_and_repeat(api: TerminalApi, pacer: Pacer) -> list[str]:
-    """The new days of the followed ideas with their Home table, then one recorded test again."""
-    notes = update_follows(api, pacer)
+def _follow(api: TerminalApi, pacer: Pacer, hunt: bool) -> list[str]:
+    """The new days of the followed ideas, those of the edge hunt or the others, for Home too."""
+    notes = update_follows(api, pacer, hunt)
     try:
         write_follows_table(api)
     except JournalError:
         pass  # `update_follows` has just said it
     except TableError as error:
         notes.append(f"Followed ideas: table not written. {error}")
-    return notes + repeat_oldest(api, pacer)
+    return notes
 
 
 def _write_brief(
@@ -258,14 +258,16 @@ def scan(
     tables |= written
     notes += _write_research(api)
     # After the Home tables: a slow script of an idea must not hold them back.
-    notes += _follow_and_repeat(api, pacer)
+    notes += _follow(api, pacer, hunt=False) + repeat_oldest(api, pacer)
     summary = None
     if library:
         summary, more = _fill_library(api, universe.markets, cleaned, now, pacer)
         notes += more
         if summary is not None:
             notes += write_breadth(api, TABLE_ROWS)
-        notes += score_notes(api, pacer, now)  # it reads the bars that were just stored
+        # Both read the bars that were just stored. What is wrong with the journal is said once.
+        notes += [note for note in _follow(api, pacer, hunt=True) if note not in notes]
+        notes += score_notes(api, pacer, now)
     if brief:  # `--no-brief` asks for no page of ours beside the reports
         notes += _write_learn(api)
     # Written last: the page is a record of the tables above, so it never holds a half-made scan.

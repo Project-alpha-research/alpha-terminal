@@ -9,17 +9,22 @@ from __future__ import annotations
 import pandas as pd
 
 from alpha_terminal.hunt import summary
+from alpha_terminal.hunt.account import account_lines
 from alpha_terminal.hunt.makers import GROUNDS
 from alpha_terminal.hunt.page import write_page
 from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
 from alpha_terminal.hunt.second import Looker
-from alpha_terminal.hunt.store import WAITING, Store, StoreError
-from alpha_terminal.hunt.tried import FAILURES
+from alpha_terminal.hunt.store import FOLLOWED, WAITING, Store, StoreError
+from alpha_terminal.hunt.tried import FAILURES, idea_of
 from alpha_terminal.hunt.tries import append, count, facts_of, hash_of, look_row
 from alpha_terminal.research.bars_store import BarsStoreError
+from alpha_terminal.text import cut
+
+REASON = 300  # characters; an idea of the owner can have a long one, and its page shows it whole
+MARKED = "Written after second looks were known; paper days are the clean test."
 
 
-def _find(store: Store, number: object) -> dict | str:
+def find(store: Store, number: object) -> dict | str:
     try:
         number = int(number)
     except (TypeError, ValueError):
@@ -37,20 +42,23 @@ def idea(number: int) -> str:
     """All that is stored about one idea, and why it stands where it stands."""
     try:
         store = Store()
-        row = _find(store, number)
+        row = find(store, number)
     except StoreError as error:
         return str(error)
-    return row if isinstance(row, str) else summary.whole([store.told, *_idea_lines(row)])
+    if isinstance(row, str):
+        return row
+    return summary.whole([store.told, *_idea_lines(row), *_as_account(row)])
 
 
 def _idea_lines(row: dict) -> list[str]:
     kind = "a ranking" if row["kind"] == "rank" else "a moment"
     lines = [
         f"Idea {row['number']} of the edge hunt: {row['name']}, {row['ground']}, {kind}.",
-        f"Why it may work: {row['why']}",
-        summary.nobody_takes(row),
+        f"Why it may work: {cut(row['why'], REASON)}",
+        cut(summary.nobody_takes(row), REASON),
         summary.standing(row, row["of"]),
     ]
+    lines += filter(None, [row["flag"], "" if row["clean"] else MARKED])
     if row["state"] == WAITING or row["error"]:
         return lines
     lines += [
@@ -66,9 +74,21 @@ def _idea_lines(row: dict) -> list[str]:
             f"Corrected number, on what is left: {summary.number(row['corrected'])}. "
             "Of ideas with this number or a lower one, about that share is luck.",
         ]
-    if not row["clean"]:
-        lines.append("Written after second looks were known; paper days are the clean test.")
+    if row["state"] == FOLLOWED:
+        lines.append('It was picked to follow on paper. Ask: "What do my followed ideas do?"')
     return lines
+
+
+def _as_account(row: dict) -> list[str]:
+    """The idea as one small account, worked out now; a sentence when it cannot be."""
+    if row["state"] == WAITING or row["error"]:
+        return []
+    try:
+        return account_lines(idea_of(row), GROUNDS[row["ground"]].load())
+    except BarsStoreError as error:
+        return [str(error)]
+    except FAILURES as error:
+        return [f"As a small account: its code raised {type(error).__name__}: {error}."]
 
 
 def _stage_line(title: str, row: dict, stage: str) -> str:
@@ -85,7 +105,7 @@ def look(number: int) -> str:
     """Give one idea its second look now. An idea has one for ever; a repeat shows the first."""
     try:
         store = Store()
-        row = _find(store, number)
+        row = find(store, number)
         if isinstance(row, str):
             return row
         if pd.notna(row["look_p"]):
@@ -95,7 +115,7 @@ def look(number: int) -> str:
             why = "Its code raised an error" if row["error"] else "There is no search number yet"
             return summary.whole([f"{why}, so there is no second look.", *_idea_lines(row)])
         trouble = _look_now(store, row)
-        return summary.whole([trouble, *_idea_lines(_find(store, number))])
+        return summary.whole([trouble, *_idea_lines(find(store, number))])
     except (StoreError, BarsStoreError) as error:
         return str(error)
     except FAILURES as error:

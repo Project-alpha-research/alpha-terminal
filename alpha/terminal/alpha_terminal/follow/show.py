@@ -17,12 +17,14 @@ from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.walkforward import sharpe
 from alpha_terminal.follow.book import (
+    HUNT,
     active,
     challenger_of,
     cost_words,
     journal,
     newest_seen,
     paper_returns,
+    tested_as,
 )
 from alpha_terminal.journal import JournalError
 from alpha_terminal.own_trades.beside import plan_from_start
@@ -61,6 +63,10 @@ def _days(count: int) -> str:
 
 def _beside(plan: Mapping, returns: list[float]) -> list[str]:
     """The Sharpe so far and the backtest's own range; both need the stored result."""
+    hunted = plan.get("kind") == HUNT
+    if hunted and not plan["result_sha256"]:
+        return ["There is no range beside it: the idea had no second look when it was picked."]
+    whose = "Its second look's own range" if hunted else "Backtest's own range"
     try:
         result = load_result(plan["result_sha256"] or "")
     except RunStoreError as error:
@@ -70,12 +76,11 @@ def _beside(plan: Mapping, returns: list[float]) -> list[str]:
     lines = [f"Sharpe so far {f'{yearly:.2f} a year' if varies and yearly else 'not defined'}."]
     found = usual_range(result["returns"], len(returns))
     if found is None:
-        return [*lines, "Backtest's own range: not computed; it has fewer than two returns."]
+        return [*lines, f"{whose}: not computed; it has fewer than two returns."]
     low, high = found
     return [
         *lines,
-        f"Backtest's own range for {_days(len(returns))}: {_pct(low)} to {_pct(high)} "
-        "(5th to 95th percentile).",
+        f"{whose} for {_days(len(returns))}: {_pct(low)} to {_pct(high)} (5th to 95th percentile).",
     ]
 
 
@@ -86,9 +91,10 @@ def _figures(rows: Sequence[Mapping], plan: Mapping) -> list[str]:
     paid = plan["options"]["commission_pct"] > 0
     few = ": too few days to tell" if len(returns) < FEW_DAYS else ""
     made = math.prod(1 + ret for ret in returns) - 1
+    group = ", beside the same money in its whole group" if plan.get("kind") == HUNT else ""
     lines = [
         f"{_days(len(returns))} followed{few}.",
-        f"Paper return {_pct(made)} {'after costs' if paid else '(not after costs)'}.",
+        f"Paper return {_pct(made)} {'after costs' if paid else '(not after costs)'}{group}.",
         *_beside(plan, returns),
     ]
     day, seen = list(newest_seen(rows, plan["follow"]).items())[-1]
@@ -99,8 +105,12 @@ def _figures(rows: Sequence[Mapping], plan: Mapping) -> list[str]:
 def _block(rows: Sequence[Mapping], plan: Mapping, noted: Sequence[Mapping]) -> str:
     mine = [row for row in rows if row["follow"] == plan["follow"]]
     hold = f", each match held for {plan['hold']} bars" if plan["hold"] else ""
+    where = f"{plan['symbol']} daily bars, {tested_as(plan)}"
+    if plan.get("kind") == HUNT:
+        where = f"{tested_as(plan)}, {len(plan['markets'])} {plan['symbol']}"
+        hold = f", each purchase held for {plan['hold']} days"
     lines = [
-        f"{plan['name']}: {plan['symbol']} daily bars, run {plan['run']}, "
+        f"{plan['name']}: {where}, "
         f"{cost_words(plan['options']['commission_pct'])}{hold}. Followed since {plan['start']}.",
         *_figures(rows, plan),
     ]

@@ -33,6 +33,7 @@ from alpha_terminal.hunt.signals import Scores
 from alpha_terminal.hunt.store import DONE, SEARCHING, Store, hunt_folder
 from alpha_terminal.hunt.tried import FAILURES, idea_of, try_idea
 from alpha_terminal.hunt.tries import count, count_again, count_looks, facts_of
+from alpha_terminal.journal import JournalError
 from alpha_terminal.research.bars_store import BarsStoreError
 from alpha_terminal.text import cut
 
@@ -104,7 +105,7 @@ def _step(deadline: float) -> str:
     work = _Work(store, ready[0], deadline)
     try:
         said = work.run()
-    except BarsStoreError as error:
+    except (BarsStoreError, JournalError) as error:  # the looks read what is followed
         said = str(error)
     said = f"{store.told} {said}".strip()
     now = datetime.now().isoformat(timespec="minutes")

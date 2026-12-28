@@ -54,7 +54,7 @@ def _values(rows: Sequence[Mapping], plan: Mapping) -> dict[str, float]:
     day, seen = list(newest_seen(rows, plan["follow"]).items())[-1]
     low, high = _range(plan, len(returns))
     return values | {
-        "position": POSITION_CODES.get(seen.position, math.nan),
+        "position": 1.0 if seen.names else POSITION_CODES.get(seen.position, math.nan),
         "paper_pct": (math.prod(1 + ret for ret in returns) - 1) * 100,
         "low_pct": low * 100,
         "high_pct": high * 100,

@@ -27,6 +27,7 @@ from alpha_terminal.engine.recorded import Recorded, RecordedError, find_row, wa
 from alpha_terminal.engine.run_series import equity_by_bar
 from alpha_terminal.follow.book import (
     GONE,
+    HUNT,
     PROBLEMS,
     ROUNDING,
     active,
@@ -161,6 +162,11 @@ def _find(name: str) -> tuple[Mapping, list[dict], list[str]]:
 
 def _again(plan: Mapping, rows: list[dict], problems: list[str], api: TerminalApi) -> PaperRun:
     """The rerun in the shape of a recorded run, beside the lines of the journal."""
+    if plan.get("kind") == HUNT:
+        raise RecordedError(
+            f'"{plan["name"]}" is an idea of the edge hunt. It holds many markets and has no list '
+            "of trades to read here. Its paper days are in followed() from alpha_terminal.follow."
+        )
     row = find_row(plan["run"])
     try:
         files = data_files()
