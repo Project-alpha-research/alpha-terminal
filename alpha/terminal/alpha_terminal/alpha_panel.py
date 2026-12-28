@@ -1,4 +1,4 @@
-"""What the ALPHA panel in the page shows and starts: the tools, the system status, two jobs.
+"""What the ALPHA panel shows, starts and keeps: the tools, the status, two jobs, one setting.
 
 Why it is built this way: the terminal is the owner's only interface, so the list of what ALPHA can
 do is a folder with one small file for each tool, and a test proves that every entry leads to real
@@ -11,6 +11,7 @@ terminal restarts.
 Who may use a route of ours that writes is decided in one place, `write_guards`, with their own rule
 for a request from the terminal's window, taken from their app and not copied, so that it changes
 when theirs does.
+The contact for the SEC goes in but never comes out: an answer says only whether one is stored.
 """
 
 from __future__ import annotations
@@ -24,8 +25,11 @@ from pathlib import Path
 from typing import Literal, get_args
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
+
+from alpha_terminal import owner_settings
 
 TOOLS = Path(__file__).parent / "tools"
 Group = Literal[
@@ -34,6 +38,7 @@ Group = Literal[
 GROUPS = get_args(Group)
 ACTIONS = ("scan", "backup")
 PROMPT_LIMIT = 200
+SETTINGS = "/api/alpha/owner-settings"
 NOT_SET_UP = "System status is not set up here."
 _PAGE = "page:"
 _WINDOW_RULE = "own_origin_only"
@@ -123,6 +128,33 @@ def _system() -> dict:
     return status
 
 
+async def _json_body(request: Request) -> dict:
+    """The body as an object; anything else is empty, and each route says what it wanted."""
+    try:
+        body = json.loads(await request.body())
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def _settings() -> dict:
+    return {"sec_contact": owner_settings.has_sec_contact()}
+
+
+async def _save_settings(request: Request) -> dict:
+    text = (await _json_body(request)).get("sec_contact")
+    if not isinstance(text, str):
+        raise HTTPException(400, 'Send {"sec_contact": "<text>"}; an empty text removes it.')
+    try:
+        # Off the event loop: the save waits for a file lock.
+        await run_in_threadpool(owner_settings.save_sec_contact, text)
+    except owner_settings.OwnerSettingError as error:
+        raise HTTPException(400, str(error)) from None
+    except OSError as error:
+        raise HTTPException(500, f"The contact was not stored: {error.strerror}.") from None
+    return _settings()
+
+
 class _Runs:
     """Starts a job, one run of each at a time. It runs on the server's one event loop, with no
     wait between the look and the start, so two clicks cannot both start it."""
@@ -131,11 +163,7 @@ class _Runs:
         self._started: dict[str, subprocess.Popen] = {}
 
     async def __call__(self, request: Request) -> dict:
-        try:
-            body = json.loads(await request.body())
-        except ValueError:
-            body = None
-        action = body.get("action") if isinstance(body, dict) else None
+        action = (await _json_body(request)).get("action")
         if action not in ACTIONS:
             raise HTTPException(400, 'The action must be "scan" or "backup".')
         program = os.environ.get("ALPHA_OPS")
@@ -197,10 +225,12 @@ def write_guards(app: FastAPI) -> list:
 
 
 def front_routes(app: FastAPI) -> list[APIRoute]:
-    """The three routes of the panel, to put at the front of the router."""
-    runs = _Runs()
+    """The routes of the panel, to put at the front of the router."""
+    runs, guards = _Runs(), write_guards(app)
     return [
         APIRoute("/api/alpha/tools", _tools, methods=["GET"]),
         APIRoute("/api/alpha/system", runs.system, methods=["GET"]),
-        APIRoute("/api/alpha/system/run", runs, methods=["POST"], dependencies=write_guards(app)),
+        APIRoute("/api/alpha/system/run", runs, methods=["POST"], dependencies=guards),
+        APIRoute(SETTINGS, _settings, methods=["GET"]),
+        APIRoute(SETTINGS, _save_settings, methods=["POST"], dependencies=guards),
     ]
