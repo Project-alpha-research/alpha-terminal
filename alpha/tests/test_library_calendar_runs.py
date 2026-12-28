@@ -102,8 +102,8 @@ def test_two_markets_have_a_line_each(terminal: None) -> None:
 def test_a_setup_on_two_markets_has_a_line_each(terminal: None) -> None:
     text = run_idea("turn-of-the-month", symbol=["SPY", "QQQ"])
     for symbol in ("SPY", "QQQ"):
-        said = f"{symbol}: 14 separate episodes, from 2024-01-30 to 2025-02-27."
-        assert text.count(said) == 1
+        said = "14 separate episodes, from 2024-01-30 to 2025-02-27, in 2 different years."
+        assert text.count(f"{symbol}: {said}") == 1
 
 
 def test_many_markets_keep_the_text_short_enough_to_quote(terminal: None) -> None:

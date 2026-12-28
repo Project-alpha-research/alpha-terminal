@@ -1,0 +1,36 @@
+id = "even-weeks-after-the-fed"
+name = "Even weeks after a Fed decision"
+tier = "checked"
+year_published = 2019
+market = "us-equities"
+idea = "Over the planned meeting cycle the whole gain of stocks was said to come in weeks 0, 2, 4 and 6."
+mechanism_claimed = "The authors point to news that leaves the Fed in its own two-week rhythm."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days to weeks"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Cieslak, Morse and Vissing-Jorgensen"
+year = 2019
+title = "Stock returns over the FOMC cycle"
+venue = "Journal of Finance 74(5)"
+url = "https://doi.org/10.1111/jofi.12818"
+
+[run]
+family = "calendar"
+rule = "Day 0 is a planned decision day. Hold in the sessions -1 to 3, 9 to 13, 19 to 23 and 29 to 33 counted from it, else cash."
+differs = "Our version. Same days as the paper, but from open to open, counted in sessions of the exchange."
+run_with = "sweep"
+data_held = "yes"
+data_note = "About 26 stretches a year. Only decisions planned ahead count, from 1994 on; the dates are the Fed's own."
+markets = ["SPY"]
+code = '''
+import numpy as np
+from alpha_terminal.ideas.steps import in_out
+from alpha_terminal.research.us_calendar import fed_cycle_day, next_session
+day = fed_cycle_day(next_session(df))
+trades = in_out((day >= -1) & (day <= 33) & np.isin(day % 10, (9, 0, 1, 2, 3)))
+'''
