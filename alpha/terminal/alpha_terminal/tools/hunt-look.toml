@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "A second look"
+what = "Reads one idea of the edge hunt on the later years, once for ever, and counts it."
+prompt = "Give idea 12 of the edge hunt a second look. Use look from alpha_terminal.hunt and quote the answer word for word."
+call = "alpha_terminal.hunt:look"
