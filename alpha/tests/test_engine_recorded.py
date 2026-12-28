@@ -132,7 +132,7 @@ def test_a_damaged_side_copy_is_one_plain_sentence(
         load_run(1)
 
 
-# The payload is part of the test's name: without a fixed time, two workers name it differently.
+# `mtime`: the bytes are in the test's name, and parallel workers must all collect the same name.
 @pytest.mark.parametrize("payload", [b"not a copy", gzip.compress(b"ts,open\n1,2\n", mtime=0)])
 def test_a_damaged_bars_copy_is_one_plain_sentence(walk400, state: Path, payload: bytes) -> None:
     backtest(walk400)

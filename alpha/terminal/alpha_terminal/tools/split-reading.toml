@@ -1,0 +1,6 @@
+group = "Can I trust it?"
+name = "Earlier and recent years"
+what = "Shows a test's earlier years beside its recent years."
+prompt = "Run my last backtest again and show its earlier years beside its recent years."
+call = "alpha_terminal.engine.split:split_reading"
+place = 630

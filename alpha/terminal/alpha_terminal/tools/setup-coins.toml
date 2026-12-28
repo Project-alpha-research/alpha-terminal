@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Setup on all coins"
+what = "Reads a setup on all coins, also those that left, beside coins that trade and a total loss."
+prompt = "Does this setup still work on coins when the dead ones count: three down days in a row? Use setup_many from alpha_terminal.setup_lab, group crypto-wide, with a run_python timeout of 600."
+call = "alpha_terminal.setup_lab:setup_many"
+place = 430

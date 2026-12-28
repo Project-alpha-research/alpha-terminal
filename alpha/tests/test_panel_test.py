@@ -17,6 +17,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
 from alpha_terminal.home.bars import DAY_DEFINITION
@@ -331,7 +332,7 @@ def test_15_no_ledger_and_a_slow_factor(monkeypatch: pytest.MonkeyPatch) -> None
         raise LedgerError("x")
 
     with monkeypatch.context() as patch:
-        patch.setattr(entry, "append_row", broken)
+        patch.setattr(looks, "append_row", broken)
         lost = entry.panel_test(momentum, name="m", panel=rw(60, 600, 2))
     assert lost["readings"]["alphaNotes"].startswith("Not recorded; not in the try count")
     assert lost["runId"] == 0

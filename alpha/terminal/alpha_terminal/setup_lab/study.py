@@ -17,11 +17,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
 from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
-from alpha_terminal.engine.ledger import LedgerError, append_row, market_key
+from alpha_terminal.engine.ledger import market_key
+from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.state import call
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.setup_lab.controls import (
@@ -191,8 +191,6 @@ def record(
     row = {
         "source": source or kind,
         "kind": kind,
-        "engine": ENGINE_NAME,
-        "engine_version": ENGINE_VERSION,
         "symbol": data["symbol"],
         "timeframe": "1d",
         "market": market_key(data["symbol"], "1d"),
@@ -216,13 +214,9 @@ def record(
     }
     if readings is not None:
         row["readings"] = readings
-    try:
-        data["run_id"] = append_row(row)["run_index"]
-    except LedgerError as error:
-        data["run_id"] = 0
-        data["notes"].insert(
-            0, f"Not recorded; not in the try count. The run ledger could not be written: {error}"
-        )
+    data["run_id"], problem = write_look(row)
+    if problem:
+        data["notes"].insert(0, problem)
 
 
 def read_market(

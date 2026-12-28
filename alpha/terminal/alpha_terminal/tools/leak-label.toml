@@ -1,0 +1,6 @@
+group = "Can I trust it?"
+name = "Leak check of one script"
+what = "Says for one Machine Learning script whether test data leaks into its training."
+prompt = "Does test data leak into the training of the LSTM Price Forecast? Print leak_label('LSTM Price Forecast') from alpha_terminal.ml_leaks."
+call = "alpha_terminal.ml_leaks:leak_label"
+place = 690

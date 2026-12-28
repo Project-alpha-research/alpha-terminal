@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Long history"
+what = "Puts daily bars of one of 29 US names, some since 1990, from files on this computer into My Data; survivors only."
+prompt = "Test this on SPY since 1993: buy when the close is above its 200-day average, sell when it is below. First run import_long from alpha_terminal.long_import."
+call = "alpha_terminal.long_import:import_long"
+place = 500

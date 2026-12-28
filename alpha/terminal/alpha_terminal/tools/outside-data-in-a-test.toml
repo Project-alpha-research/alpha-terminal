@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Outside data in a backtest"
+what = "Lets a trading rule use outside data, and names it in the notes of the test."
+prompt = "Backtest this on SPY, daily bars: hold it while the VIX is below 20. In the script, get the VIX with known from alpha_terminal.context.in_script."
+call = "alpha_terminal.context.in_script:known"
+place = 530

@@ -58,7 +58,8 @@ class Event {
   stopPropagation() { this.stopped = true; }
 }
 
-function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }], viewOpen = () => true } = {}) {
+function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }],
+  contact = [200, { sec_contact: false }], viewOpen = () => true } = {}) {
   const page = { focused: null, watched: [], changed(node) { for (const w of this.watched) if (w.node === node) w.fn(); } };
   const make = (tag, id = '', className = '') => Object.assign(new Node(tag, page), { id, className });
   const body = make('body'), head = make('head'), bar = make('div', 'topline');
@@ -81,6 +82,7 @@ function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }]
     '/api/alpha/tools': [200, tools],
     '/api/alpha/system': status === null ? [404, { detail: 'System status is not set up here.' }] : [200, status],
     '/api/alpha/system/run': run,
+    '/api/alpha/owner-settings': contact,
   };
   const warnings = [];
   vm.runInNewContext(code, {
@@ -102,7 +104,7 @@ function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }]
   const buttons = (text) => body.all().filter((n) => n.tag === 'button' && n.textContent.includes(text));
   const shown = (node) => { for (let n = node; n; n = n.parent) if (n.hidden) return false; return true; };
   const welcome = (on) => msgs.replaceChildren(make('div', on ? 'air-welcome' : ''));
-  return { page, make, find, input, rail, chat, requests, views, sent, heard, warnings, buttons, shown, welcome,
+  return { page, make, find, answers, input, rail, chat, requests, views, sent, heard, warnings, buttons, shown, welcome,
     panel: () => find('alpha-panel') };
 }
 const settle = () => new Promise((done) => setTimeout(done, 5));
@@ -285,6 +287,44 @@ test('the two buttons ask for their job and show the answer', async () => {
   await settle();
   assert.equal(busy.find('alpha-ran').textContent, 'A scan is already running.');
   assert.equal(busy.buttons('Scan now')[0].disabled, false);
+});
+
+const SETTINGS = '/api/alpha/owner-settings';
+const saves = (it) => it.requests.filter(([url, body]) => url === SETTINGS && body !== undefined);
+const contactField = (it) => it.find('alpha-contact').all().find((n) => n.tag === 'input');
+
+test('a saved contact is sent once, the field is emptied and the line says set', async () => {
+  const it = await opened();
+  const state = it.find('alpha-contact-state'), field = contactField(it);
+  assert.equal(state.textContent, 'SEC contact: not set');
+  assert.equal(field.placeholder, 'Firstname Lastname name@example.com');
+  it.buttons('Save')[0].click();
+  await settle();
+  assert.deepEqual(saves(it), [], 'an empty field sends nothing');
+  field.value = 'Test Person test@example.invalid';
+  it.answers[SETTINGS] = [200, { sec_contact: true }];
+  it.buttons('Save')[0].click();
+  await settle();
+  assert.deepEqual(saves(it), [[SETTINGS, '{"sec_contact":"Test Person test@example.invalid"}']]);
+  assert.equal(field.value, '');
+  assert.equal(state.textContent, 'SEC contact: set');
+  assert.ok(it.find('alpha-contact').textContent.includes('The SEC asks every program for a name and an ' +
+    'email address. It is stored on this Mac and sent to the SEC only.'));
+  it.answers[SETTINGS] = [200, { sec_contact: false }];
+  it.buttons('Remove')[0].click();
+  await settle();
+  assert.equal(saves(it).at(-1)[1], '{"sec_contact":""}');
+  assert.equal(state.textContent, 'SEC contact: not set');
+});
+
+test('a contact that is refused keeps the field and shows the sentence as text', async () => {
+  const it = await opened({ contact: [400, { detail: 'Type a name <b>without</b> accents.' }] });
+  const field = contactField(it);
+  field.value = 'Zo\u00eb';
+  it.buttons('Save')[0].click();
+  await settle();
+  assert.equal(it.find('alpha-contact-state').textContent, 'Type a name <b>without</b> accents.');
+  assert.equal(field.value, 'Zo\u00eb');
 });
 
 test('a list that cannot be read says so and leaves the system part', async () => {
