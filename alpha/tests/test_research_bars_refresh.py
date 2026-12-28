@@ -17,8 +17,8 @@ import httpx
 import pandas as pd
 import pytest
 from alpha_terminal import cli
+from alpha_terminal.daily_scan import ScanReport
 from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.scan import ScanReport
 from alpha_terminal.home.universe import Market
 from alpha_terminal.research.bars_store import RefreshSummary, index, refresh, stored_bars
 from alpha_terminal.terminal_api import TerminalApi

@@ -16,15 +16,15 @@ import httpx
 import pandas as pd
 import pytest
 from alpha_terminal import cli
+from alpha_terminal import daily_scan as scan_module
 from alpha_terminal.cli import main
+from alpha_terminal.daily_scan import ScanError, last_completed_day, scan
 from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.follow import follow, followed, unfollow
-from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home import universe as universe_module
 from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.scan import ScanError, last_completed_day, scan
 from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app

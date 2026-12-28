@@ -9,9 +9,10 @@ import httpx
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal import daily_scan as scan_module
+from alpha_terminal.daily_scan import scan
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.home import breadth as breadth_module
-from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home.bars import MIN_BARS, Pacer, clean_daily_bars
 from alpha_terminal.home.breadth import (
     LOSERS_LINE,
@@ -22,7 +23,6 @@ from alpha_terminal.home.breadth import (
     place,
     write_breadth,
 )
-from alpha_terminal.home.scan import scan
 from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
 from alpha_terminal.research import bars_store
