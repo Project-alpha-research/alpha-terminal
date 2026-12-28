@@ -12,9 +12,9 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-from alpha_terminal.home import scan as scan_module
+from alpha_terminal import daily_scan as scan_module
+from alpha_terminal.daily_scan import ScanReport, scan
 from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.scan import ScanReport, scan
 from alpha_terminal.home.universe import Market
 from alpha_terminal.kept import kept_on, kept_since
 from alpha_terminal.kept.store import keep_rows

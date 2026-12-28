@@ -24,10 +24,10 @@ from fastapi.testclient import TestClient
 from lse_terminal.cli import _enable_user_packages
 
 from alpha_terminal.ai_rules import RulesError, seed_rules
+from alpha_terminal.daily_scan import ScanError, scan
 from alpha_terminal.engine.ledger import LedgerError
 from alpha_terminal.engine.runs_table import write_runs_table
 from alpha_terminal.home.board import BoardError
-from alpha_terminal.home.scan import ScanError, scan
 from alpha_terminal.home.seed import SeedError, seed_home
 from alpha_terminal.home.tables import TableError, write_table
 from alpha_terminal.ideas.library import LibraryError
