@@ -23,6 +23,7 @@ from alpha_terminal.engine.checks import (
     sharpe_kit,
     trade_streaks,
 )
+from alpha_terminal.engine.recorded import RERUN_KINDS
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.notebook import Line, ink_line, layout
 from alpha_terminal.reports.beside import comparison_table, random_line
@@ -50,6 +51,7 @@ from alpha_terminal.reports.words import (
     streaks_line,
     text_table,
 )
+from alpha_terminal.return_source import page_parts
 
 MAX_TABLE_RUNS = 50
 NO_FINISHED_RUN = "No run of this idea finished without an error."
@@ -189,7 +191,7 @@ def _checks(newest: Mapping) -> list[Line]:
     sentences = [
         *kit_lines(kit, newest.get("bar_count") or len(returns) + 1),
         streaks_line(streaks),
-        concentration_line(concentration(pnls)),
+        concentration_line(concentration(pnls), newest.get("readings") or {}),
         break_even_line(_break_even(newest)),
     ]
     return lines + [Line(text) for text in sentences]
@@ -201,6 +203,17 @@ def _more(newest: Mapping) -> list[Line]:
     table = [Line(found.table, mono=True)] if found.table else []
     head = Line("More numbers", 18, bold=True)
     return [head, *table, *(Line(text) for text in found.remarks)]
+
+
+def _source(newest: Mapping) -> list[Line]:
+    """Where the return of the shown run comes from, from its stored result and bars alone."""
+    lines = [Line(f"Where the return comes from{_whose(newest)}", 18, bold=True)]
+    for title, said in page_parts(newest):
+        lines += [Line(title, bold=True)] if title else []
+        for text in said:
+            table = "\n" in text  # only a table has line breaks of its own
+            lines.append(Line(text if table else textwrap.fill(text, WRAP), mono=table))
+    return lines
 
 
 def idea_lines(stated: Sequence[str]) -> list[Line]:
@@ -232,6 +245,7 @@ def _deep(
     if newest is not None:
         lines += _checks(newest)
         lines += _more(newest)
+        lines += _source(newest)
         lines.append(Line(f"All readings of run {newest.get('run_index')}", 18, bold=True))
         lines += [Line(text) for text in reading_lines(newest.get("readings") or {})]
         notes = _notes(newest.get("readings") or {})
@@ -253,6 +267,9 @@ def _document(
     if shown is not None:
         drawn, y, _ = _equity(shown, len(blocks) + 1, y)
         blocks += drawn
+        if shown.get("kind") in RERUN_KINDS and shown.get("result_sha256"):
+            ask = f'For pictures, ask: "Show me when run {shown["run_index"]} made its money."'
+            after = [Line(ask), *after]
         after = [*(Line(text) for text in plain_reading(shown)), *after]
     lines = [*after, *_deep(rows, shown, reasons), Line(last)]
     return blocks + layout(lines, y=y, first_id=len(blocks) + 1)[0]

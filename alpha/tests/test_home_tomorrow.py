@@ -7,7 +7,7 @@ reads the lines and the notes file. 2026-12-25 is a Friday and 2026-12-28 a Mond
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -17,10 +17,12 @@ from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.brief import brief_lines
 from alpha_terminal.home.tomorrow import tomorrow, tomorrow_lines
+from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.notes import my_call, my_score, notes, what_happened
 from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
+from alpha_terminal.research.bars_store import index, refresh
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
@@ -178,6 +180,22 @@ def test_an_old_newest_bar_is_dated_on_a_weekday_and_each_day_for_crypto(api: Te
     assert dated.format("2026-12-28") in tomorrow_lines(api, tuesday)
     api.category = "Crypto"
     assert dated.format("2026-12-26") in tomorrow_lines(api, sunday)
+
+
+def test_a_held_small_stock_is_judged_on_the_terminals_newest_bar(api: Terminal) -> None:
+    api.last = "2026-12-18"
+    for ago in range(7):  # a small stock is read on one day of the week
+        today = date(2026, 12, 19) + timedelta(days=ago)
+        refresh(api, [Market("TINY", "stock", "small")], Pacer(), today=today)
+    assert [held["last"] for held in index(group="small")] == ["2026-12-18"]
+    api.last = "2026-12-25"
+    for name, day in (("Fresh", "2026-12-25"), ("Stale", "2026-12-18")):
+        only_then = f"def rule(df):\n    return df['ts'] == pd.Timestamp('{day}').timestamp()"
+        save(api, name, only_then, symbol="TINY")
+    lines = tomorrow_lines(api, SATURDAY)
+    (match,) = [line for line in lines if " matches on " in line]
+    assert match.startswith("Fresh matches on TINY.")
+    assert not [line for line in lines if "Newest bar older than" in line]
 
 
 def test_the_newest_twenty_ideas_are_looked_at(api: Terminal) -> None:

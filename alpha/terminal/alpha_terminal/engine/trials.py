@@ -91,8 +91,9 @@ def own_rows(rows: list[dict]) -> list[dict]:
     return [row for row in rows if row.get("kind") != HUNT]
 
 
-def _holds(row: dict, market: str) -> bool:
+def is_at_market(row: Mapping, market: str) -> bool:
     """Whether the row is a look at this market; the hunt reads daily bars of all its `symbols`."""
+    market = _compared_market(market)
     if _compared_market(row.get("market")) == market:
         return True
     if row.get("kind") != HUNT:
@@ -107,9 +108,9 @@ def earlier_looks(rows: list[dict], market: str, own_key: str) -> tuple[int, lis
     seen: set[str | None] = set()
     variants = suspect = 0
     sharpes: list[float] = []
-    market, own_key = _compared_market(market), _compared(own_key)
+    own_key = _compared(own_key)
     for row in rows:
-        if not _holds(row, market) or "error" in row.get("labels", []):
+        if not is_at_market(row, market) or "error" in row.get("labels", []):
             continue
         key = _compared(row.get("look_key"))
         if key == own_key or key in seen:

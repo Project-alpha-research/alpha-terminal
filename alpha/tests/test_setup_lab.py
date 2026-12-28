@@ -389,3 +389,11 @@ def test_the_ledger_row_keeps_what_was_printed() -> None:
     assert (kept["match_days"], kept["matches"]) == (2, 2)
     assert kept["horizons"]["1"]["mean"] == pytest.approx(0.023)
     assert kept["horizons"]["1"]["recent"]["n"] == 1
+
+
+def test_one_horizon_may_be_a_plain_number() -> None:
+    one, many = (
+        setup_lab(seeded(300), above_its_mean, symbol="SPY", horizons=h) for h in (5, (5,))
+    )
+    assert one.data["horizons"] == many.data["horizons"]
+    assert one.text.replace("run 1", "run 2") == many.text

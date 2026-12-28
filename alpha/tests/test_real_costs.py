@@ -313,3 +313,10 @@ def test_the_row_with_jumped_stops_pays_the_cost_of_the_run() -> None:
     # All the money in at 100 and out at 90, 0.5% of the value on each side.
     wanted = (0.9 - 0.005 * 1.9 - 1) * 100
     assert real_costs(run).data["gap"]["return_pct"] == pytest.approx(wanted)
+
+
+def test_a_run_with_a_short_trade_says_that_borrowed_shares_are_not_counted(f10) -> None:
+    said = "The cost of borrowing the shares for a short trade is not counted."
+    both = [{"entry_i": 2, "exit_i": 4}, {"entry_i": 5, "exit_i": 7, "side": "short"}]
+    assert said in str(real_costs(backtest(f10(), both)))
+    assert "borrow" not in str(real_costs(backtest(f10(), both[:1])))

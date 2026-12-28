@@ -89,6 +89,17 @@ def test_a_flagged_factor_stands_apart_and_counts_as_a_try() -> None:
     assert "Best of 3 factors." in text
 
 
+def test_a_job_on_all_coins_speaks_of_its_coins() -> None:
+    job = make_job({"a": factor(0.03), "b": factor(0.01)})
+    files.write_json(
+        job / "job.json", {**files.read_json(job / "job.json"), "asset_class": "crypto-wide"}
+    )
+    files.write_json(job / "panel" / "coins.json", {"coins": {}, "words": ["9 coins, 4 left."]})
+    text = agent.best()
+    assert "9 coins, 4 left. Each recorded factor counted as 4 tries." in text
+    assert "Stock lists" not in text
+
+
 def test_one_factor_has_no_luck_number() -> None:
     make_job({"only": factor(0.03), "gone": {"error": "no values"}})
     text = agent.best()

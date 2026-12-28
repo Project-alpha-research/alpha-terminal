@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Research agent on coins, dead ones included"
+what = "Lets RD-Agent look for signals on the coin table that also holds the coins that left Binance; it works for hours and spends model money."
+prompt = "Let the research agent look for signals among coins, dead ones included. Use agent.start from alpha_terminal.research with asset_class crypto-wide and horizon 7."
+call = "alpha_terminal.research.agent:start"

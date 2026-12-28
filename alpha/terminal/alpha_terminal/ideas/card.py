@@ -273,6 +273,11 @@ def page_card(name: str) -> tuple[list[str], dict[int, str]]:
     return (marked + _stated(card, FIELD_LIMITS[0]), card.runs) if card.name else (marked, {})
 
 
+def card_names() -> list[str]:
+    """The name of each idea that has a card, the last changed at the end."""
+    return [card.name for card in _read()[0].values() if card.name]
+
+
 def cards() -> str:
     """One line for each card, the last changed first, as text to print."""
     try:

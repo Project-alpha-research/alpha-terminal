@@ -6,7 +6,7 @@ reads the lines of the brief. 2026-12-25 is a Friday; a brief of a day is writte
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -19,7 +19,7 @@ from alpha_terminal.home.universe import Market
 from alpha_terminal.notes import catalyst, my_call, what_happened, write
 from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
-from alpha_terminal.research.bars_store import refresh
+from alpha_terminal.research.bars_store import index, refresh
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 MONDAY_NOTE = datetime(2026, 12, 21, 15, tzinfo=UTC)
@@ -164,6 +164,17 @@ def test_the_move_starts_at_the_last_close_before_the_note_and_ends_at_the_day(
         return
     api.closes[symbol] |= {f"2026-12-{day}": 900.0 for day in range(26, 32)}
     assert brief(api, "2026-12-25") == before
+
+
+def test_the_move_of_a_small_stock_ends_at_the_terminals_newest_close(api: Terminal) -> None:
+    catalyst("NVDA", "news", kind="fact", expected="up", until="2026-12-25")
+    quiet = Pacer(clock=lambda: 0.0, sleep=lambda _seconds: None)
+    for ago in range(7):  # a small stock is read on one day of the week, here before the 25th
+        today = date(2026, 12, 19) + timedelta(days=ago)
+        refresh(api, [Market("NVDA", "stock", "small")], quiet, today=today)
+    assert [row["symbol"] for row in index(group="small")] == ["NVDA"]
+    api.closes["NVDA"] = {"2026-12-18": 200.0, "2026-12-25": 195.8}
+    assert brief(api, "2026-12-25").endswith(FELL)
 
 
 def test_without_a_close_since_the_note_no_move_is_given(

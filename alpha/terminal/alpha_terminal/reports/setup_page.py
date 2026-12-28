@@ -58,7 +58,8 @@ def _tables(horizons: Mapping[str, Mapping]) -> list[Line]:
     ]
 
 
-def _results(row: Mapping) -> list[Line]:
+def results_lines(row: Mapping) -> list[Line]:
+    """What a Setup Lab run printed: its notes, its matches and its tables."""
     readings = row.get("readings") or {}
     if "horizons" not in readings:
         return [Line(NO_TABLE)]
@@ -84,7 +85,7 @@ def setup_document(
         Line(run_line(row, SAVED_RUN)),
         Line(market_line(row)),
         Line(costs_line(costs["pct"], costs["from"])),
-        *(_results(row) if failure is None else [Line(failure)]),
+        *(results_lines(row) if failure is None else [Line(failure)]),
         *(Line(text) for text in remarks),
         Line("Rule", 18, bold=True),
         Line(code.strip("\n"), mono=True),

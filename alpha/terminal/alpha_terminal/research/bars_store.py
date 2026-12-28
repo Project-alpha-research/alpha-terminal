@@ -16,6 +16,9 @@ vendor's history window rolls, so the file keeps the bars that have left it.
 
 A market never leaves the library. One that is no longer on the day's list is read once a week, so
 its file does not look as if the market had ended; one that did end keeps its file and says so.
+
+A small stock (`research.universe`) is read once a week too, so its bars can be a week old. A caller
+that does not ask for the group `small` therefore never gets one.
 """
 
 from __future__ import annotations
@@ -44,10 +47,18 @@ from alpha_terminal.home.bars import (
     clean_daily_bars,
     fetch_daily_bars,
 )
-from alpha_terminal.home.universe import Market
+from alpha_terminal.home.universe import DAILY, SMALL, Market
 from alpha_terminal.paths import state_dir
+from alpha_terminal.research.market_lists import (
+    due_today,
+    group_field,
+    in_group,
+    refreshed_on,
+    whole_due,
+    write_list,
+)
 from alpha_terminal.research.market_lists import list_on as list_on  # read from here by callers
-from alpha_terminal.research.market_lists import off_list_due, refreshed_on, write_list
+from alpha_terminal.research.small_stocks import end_together
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 FOLDER = "bars"
@@ -56,7 +67,6 @@ INDEX_COPY = "index-copy.json"
 MIN_DAYS = 250
 NOTE_LIMIT = 10
 NEWEST_BARS = 40
-WHOLE_READ_DAYS = 30
 # A market whose newest bar is older than this many days has ended; a long holiday is shorter.
 ENDED_AFTER_DAYS = 10
 # Below Home's rate, and with a rest after a slow call: this part is long and nobody waits for it.
@@ -79,6 +89,7 @@ class RefreshSummary:
     failed: Mapping[str, str]
     extended: tuple[str, ...] = ()  # the written markets that needed their newest bars only
     index_damaged: bool = False
+    small: tuple[int, int] = (0, 0)  # small stocks held, and on the list
 
     def reads(self) -> str:
         whole = len(self.written) - len(self.extended)
@@ -95,6 +106,12 @@ class RefreshSummary:
         lines += [f"{symbol}: not stored ({reason})." for symbol, reason in named]
         if len(self.failed) > NOTE_LIMIT:
             lines.append(f"{len(self.failed) - NOTE_LIMIT} more markets failed.")
+        held, on_list = self.small
+        if on_list:
+            lines.append(
+                f"Small stocks: {held} of the {on_list} on the list are held; "
+                "each is read once a week."
+            )
         return lines
 
 
@@ -112,8 +129,12 @@ class ResearchPanel:
     short: tuple[str, ...]
 
 
-def index(name: str = INDEX_NAME) -> list[dict]:
-    """One row per market held, sorted by symbol."""
+def index(group: str = DAILY) -> list[dict]:
+    """One row per market held of this group, sorted by symbol."""
+    return in_group(_all_rows(INDEX_NAME), group)
+
+
+def _all_rows(name: str) -> list[dict]:
     path = state_dir() / FOLDER / name
     if not path.exists():
         return []
@@ -133,16 +154,16 @@ def index(name: str = INDEX_NAME) -> list[dict]:
 
 
 def rows_or_copy() -> tuple[list[dict], bool]:
-    """The rows of the index, or those of its copy, and whether the index is damaged."""
+    """The rows of the index, small stocks too, or those of its copy, and whether it is damaged."""
     for name in (INDEX_NAME, INDEX_COPY):
         with contextlib.suppress(BarsStoreError):
-            return index(name), name == INDEX_COPY
+            return _all_rows(name), name == INDEX_COPY
     return [], True
 
 
-def listed(rows: Sequence[dict] | None = None) -> list[dict]:
+def listed(rows: Sequence[dict] | None = None, group: str = DAILY) -> list[dict]:
     """The rows of `index` that were on the newest list; a row of before that field counts too."""
-    rows = index() if rows is None else rows
+    rows = in_group(_all_rows(INDEX_NAME) if rows is None else rows, group)
     newest = max((row["listed"] for row in rows if "listed" in row), default=None)
     return [row for row in rows if row.get("listed", newest) == newest]
 
@@ -157,14 +178,14 @@ def refresh(
 ) -> RefreshSummary:
     """Store each market's bars up to the day before `today`; `known` saves a second call.
 
-    `markets` is the list of the day. The held markets that are not on it are read after it, each
-    on its own day.
+    `markets` is the list of the day. A small stock, and a held market that is not on the list, is
+    read on its own day of the week only.
     """
     found, damaged = rows_or_copy()
     # The copy keeps the markets that left the list; without a day of reading each is read whole.
     rows = {row["symbol"]: row | ({"refreshed_at": ""} if damaged else {}) for row in found}
     write_list(today, markets)
-    off_list = off_list_due(rows, markets, today)
+    due = due_today(rows, markets, today)
     pacer = pacer.at(CALLS_PER_MINUTE, rest_after=SLOW_CALL_SECONDS)
     # Midnight, so the answer does not depend on the hour the job runs.
     now = datetime.combine(today, time(0), UTC)
@@ -173,7 +194,7 @@ def refresh(
     failed: dict[str, str] = {}
     extended: list[str] = []
     try:
-        for market in [*markets, *off_list]:
+        for market in due:
             symbol = market.symbol
             held = _held_bars(symbol)
             refreshed = refreshed_on(rows.get(symbol))
@@ -184,7 +205,7 @@ def refresh(
             cleaned = (known or {}).get(market)
             if cleaned is None:
                 try:
-                    if held is not None and refreshed and not _whole_due(symbol, refreshed, today):
+                    if held is not None and refreshed and not whole_due(symbol, refreshed, today):
                         faults = rows[symbol]["findings"]
                         newest = fetch_daily_bars(api, symbol, pacer, limit=NEWEST_BARS)
                         grown = _extended(held, faults, newest, market, now)
@@ -211,7 +232,9 @@ def refresh(
             written.append(symbol)
     finally:
         _write_index(rows)
-    return RefreshSummary(tuple(written), tuple(skipped), failed, tuple(extended), damaged)
+    small = [market.symbol in rows for market in markets if market.group == SMALL]
+    counts = (sum(small), len(small))
+    return RefreshSummary(tuple(written), tuple(skipped), failed, tuple(extended), damaged, counts)
 
 
 def _held_bars(symbol: str) -> pd.DataFrame | None:
@@ -220,14 +243,6 @@ def _held_bars(symbol: str) -> pd.DataFrame | None:
         return _read_bars(symbol)
     except BarsStoreError:
         return None
-
-
-def _whole_due(symbol: str, refreshed: date, today: date) -> bool:
-    """Has the market's day come since its last refresh? A day with no scan is not lost so."""
-    # Not `hash`: Python changes it from one run to the next.
-    offset = zlib.crc32(symbol.encode()) % WHOLE_READ_DAYS
-    periods = [(day.toordinal() - offset) // WHOLE_READ_DAYS for day in (refreshed, today)]
-    return periods[1] > periods[0]
 
 
 def _same(left: pd.DataFrame, right: pd.DataFrame) -> bool:
@@ -298,6 +313,7 @@ def _index_row(market: Market, cleaned: CleanBars, today: date, before: Mapping 
         # A market without a row is new, and only the list of today brings one.
         "listed": before["listed"] if before else today.isoformat(),
         "ended": last if (today - days[-1].date()).days > ENDED_AFTER_DAYS else "",
+        **group_field(market),
     }
 
 
@@ -314,7 +330,9 @@ def load_panel(
     *,
     min_days: int = MIN_DAYS,
 ) -> ResearchPanel:
-    held = {row["symbol"]: row for row in index()}
+    """The held markets of one class, or of the group `small`, which end together."""
+    group = SMALL if asset_class == SMALL else DAILY
+    held = {row["symbol"]: row for row in index(group)}
     asked = list(held) if symbols is None else list(dict.fromkeys(symbols))
     bars: dict[str, pd.DataFrame] = {}
     missing: list[str] = []
@@ -323,7 +341,7 @@ def load_panel(
         row = held.get(symbol)
         if row is None:
             missing.append(symbol)
-        elif asset_class is not None and row["asset_class"] != asset_class:
+        elif asset_class not in (None, SMALL, row["asset_class"]):
             continue
         elif row["rows"] < min_days:
             short.append(symbol)
@@ -331,9 +349,11 @@ def load_panel(
             missing.append(symbol)
         else:
             bars[symbol] = _read_bars(symbol)
+    if group == SMALL:
+        bars = end_together(bars, [symbol for symbol in bars if not held[symbol].get("ended")])
     return ResearchPanel(
         **{name: _wide(bars, name) for name in _FIELDS},
-        markets=tuple(Market(s, held[s]["asset_class"]) for s in bars),
+        markets=tuple(Market(s, held[s]["asset_class"], group) for s in bars),
         missing=tuple(missing),
         short=tuple(short),
     )

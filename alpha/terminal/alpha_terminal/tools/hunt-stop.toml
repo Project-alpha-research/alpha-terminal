@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Stop the hunt"
+what = "Stops the edge hunt after the ideas it works on now; what is done stays, and it can go on later."
+prompt = "Stop the edge hunt. Use stop from alpha_terminal.hunt and tell me its message."
+call = "alpha_terminal.hunt:stop"

@@ -121,7 +121,7 @@ def trade_streaks(pnls: Sequence[float]) -> dict | None:
 
 
 def concentration(pnls: Sequence[float]) -> dict | None:
-    """How much of the net profit the best tenth of the trades made."""
+    """How much of the trades' summed profit the best tenth of them made."""
     n = len(pnls)
     net = float(sum(pnls))
     if n == 0 or not net > 0:

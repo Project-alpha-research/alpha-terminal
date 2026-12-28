@@ -21,7 +21,7 @@ import pandas as pd
 from alpha_terminal.notebook import safe_text
 from alpha_terminal.research import agent_files as files
 from alpha_terminal.research.agent_files import AgentError, read_json
-from alpha_terminal.research.agent_report import FIXED
+from alpha_terminal.research.agent_report import fixed_words
 from alpha_terminal.text import cut, fit
 from alpha_validation.dsr import expected_max_sharpe
 
@@ -162,7 +162,7 @@ def best(count: int = 5) -> str:
     end = [_luck(ranked, len(factors)), UNSEEN]
     if without:
         end.append(f"{_count(without, 'factor')} gave no values and {_is(without)} not counted.")
-    end += [FIXED, "All factors, the newest first: agent.status()."]
+    end += [fixed_words(job), "All factors, the newest first: agent.status()."]
     return _fitted(_head(job), ranked, apart, count, end)
 
 

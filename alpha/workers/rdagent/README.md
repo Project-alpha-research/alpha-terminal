@@ -14,6 +14,8 @@ The assistant uses it through `run_python`:
 from alpha_terminal.research import agent
 
 print(agent.start("calm stocks that recover after a sharp fall"))  # up to 10 runs in a row
+# or, on all coins, those that left too:
+# agent.start("coins that calm down after a crash", asset_class="crypto-wide", horizon=7)
 print(agent.status())
 print(agent.best())  # the best few, beside what luck alone gives
 print(agent.stop())
@@ -30,13 +32,15 @@ highest that may be paid; OpenRouter is told to use no dearer provider. Embeddin
 | `worker.py` | Starts RD-Agent's loop, or goes on from its last checkpoint. |
 | `loop.py` | The loop with whole checkpoints; the model client that ends the process at a cap. |
 | `plugins.py` | The four classes RD-Agent loads: scenario, coder, runner, feedback. |
+| `market_words.py` | What RD-Agent is told about who is in the panel: survivors, or also the coins that left. |
 | `factor_data.py` | `daily_pv.h5` for the factor code, and the look-ahead check (a flag). |
 | `sandbox.py`, `factor.sb` | Runs factor code as one process with no network, no key and no other file (macOS). |
 | `serve_gateway.py`, `gateway/` | The one process with the key: 60 calls and 10 USD a run, 50 USD a month. `gateway/` is carried from Project-ALPHA byte for byte. |
 | `parent.py` | Ends a process when the one that started it is gone. |
 
 The other half is in `alpha/terminal/alpha_terminal/research/`: `agent.py` (start, status, stop),
-`agent_best.py`, `agent_supervisor.py`, `agent_judge.py`, `agent_report.py`, `agent_files.py`.
+`agent_best.py`, `agent_supervisor.py`, `agent_judge.py`, `agent_markets.py`, `agent_report.py`,
+`agent_files.py`.
 
 ## Facts to keep
 
