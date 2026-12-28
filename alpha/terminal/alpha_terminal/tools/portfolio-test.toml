@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Many markets as one account"
+what = "Trades one strategy on many markets with one shared account, beside holding the same markets equally; stocks are survivors only; needs the lab."
+prompt = "What would one account have done with my last idea on SPY, QQQ and GLD at once? Use portfolio_test from alpha_terminal.portfolio_test."
+call = "alpha_terminal.portfolio_test:portfolio_test"
+place = 555

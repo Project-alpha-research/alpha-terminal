@@ -42,6 +42,7 @@ from alpha_terminal.engine.recording import record
 from alpha_terminal.engine.run_lines import run_lines
 from alpha_terminal.engine.run_store import result_payload
 from alpha_terminal.engine.runs_table import refresh_in_background
+from alpha_terminal.engine.settings_read import recording, settings_seen
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.state import CallState, call, current, note
 from alpha_terminal.engine.stats import bars_readings, honest_stats, measured_bars_per_year
@@ -269,14 +270,14 @@ class AlphaEngine(PythonRunner):
             # The window is cut once, here; folds are built inside it.
             inner = {k: v for k, v in (options or {}).items() if k not in ("from", "to")}
 
-            spent: list[float] = []  # the seconds of each variant's run, in grid order
+            spent: list[float] = []  # the seconds of each run, in grid order
 
-            def one(combo: dict) -> AlphaResult:
+            def one(combo: dict, text: str = script) -> AlphaResult:
                 began = time.monotonic()
                 try:
                     # A copy each time: a script may change the frame it is given.
                     return self.run(
-                        script,
+                        text,
                         df.copy(),
                         symbol="",
                         timeframe="",
@@ -286,7 +287,15 @@ class AlphaEngine(PythonRunner):
                 finally:
                     spent.append(time.monotonic() - began)
 
-            result = sweep(one, df, params, folds, train, metric)
+            def settings_of(combo: dict) -> dict | None:
+                with settings_seen() as seen:
+                    try:
+                        one(combo, recording(script))
+                    except BacktestError:
+                        return None
+                return seen
+
+            result = sweep(one, settings_of, df, params, folds, train, metric)
             state.seconds_used = time.monotonic() - started
             looked = lookahead.read_best(state, one, result, spent)
             return {**result, **looked, **_readings(state)}

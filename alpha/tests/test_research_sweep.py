@@ -349,6 +349,14 @@ def test_small_numbers_keep_the_digits_that_tell_them_apart() -> None:
     assert "median Sharpe 0.45." in summary
 
 
+def test_a_median_of_no_market_has_no_percent_sign() -> None:
+    fake = Fake({"A": TerminalApiError("x", 400), "B": TerminalApiError("x", 400)})
+    text = run(fake, ["A", "B"])["text"]
+    assert "median return/yr none," in text
+    assert "none%" not in text
+    assert "median return/yr 6.0%," in run(Fake(), ["A"])["text"]
+
+
 # --- the client ------------------------------------------------------------------------------
 
 

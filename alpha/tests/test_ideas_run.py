@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,11 +16,13 @@ import alpha_terminal.ideas.library as library
 import alpha_terminal.setup_lab.load as load_module
 import httpx
 import numpy as np
+import pandas as pd
 import pytest
 from alpha_terminal import sweep as sweep_module
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.ideas import run as run_module
 from alpha_terminal.ideas.find import run_idea
+from alpha_terminal.research import bars_store
 from alpha_terminal.setup_lab import load_bars, setup_lab
 from alpha_terminal.terminal_api import TerminalApi
 
@@ -381,3 +384,101 @@ def test_the_split_reading_goes_and_stays_with_its_figures(idea, monkeypatch) ->
         assert ("h=5" in shown) == ("  earlier" in shown)
         seen.add("h=5" in shown)
     assert seen == {True, False}
+
+
+# --- long past studies and a long result -------------------------------------------------------
+
+LOSERS = ["long-loser-rebound", "short-term-reversal", "weekly-reversal-most-traded"]
+STUDIED = "You studied this before: "
+MISSING = [
+    "Names that failed are missing.",
+    "Delisted stocks are absent.",
+    "Survivors only.",
+    "That flatters a rule that buys losers.",
+]
+
+
+@pytest.fixture
+def stocks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A made-up panel in place of the stocks of the bars library."""
+    moves = np.random.default_rng(6).normal(0.0002, 0.015, (1100, 60))
+    close = pd.DataFrame(
+        50 * np.exp(moves.cumsum(axis=0)),
+        index=pd.bdate_range("2018-01-01", periods=1100),
+        columns=[f"T{n}" for n in range(60)],
+    )
+    made = SimpleNamespace(open=close, high=close, low=close, close=close, volume=close * 1000)
+    monkeypatch.setattr(bars_store, "load_panel", lambda **_asked: made)
+
+
+def put_studies(state: Path, count: int) -> None:
+    """Studies on the topics of the three ideas, each with the longest line the shelf prints."""
+    folder = state / "shelf" / "studies"
+    folder.mkdir(parents=True)
+    for n in range(count):
+        (folder / f"s{n}.toml").write_text(
+            f'id = "s{n}"\nquestion = "{"q" * 210}"\nresult = "{"r" * 260}"\n'
+            f'dates = "{"d" * 90}"\nmarkets = "m"\ntried = []\nlimits = []\nwhere = "/"\n'
+            'topics = ["losers", "reversal", "return"]\n',
+            encoding="utf-8",
+        )
+
+
+@pytest.mark.parametrize("name", LOSERS)
+def test_three_long_studies_leave_the_result_and_the_survivor_words(
+    state: Path, stocks: None, name: str
+) -> None:
+    put_studies(state, 3)
+    text = run_idea(name)
+    assert len(text) < 3000
+    for said in (
+        "That flatters a rule that buys losers most of all",
+        "survivors only",
+        "After costs:",
+        "Earlier part",
+        "Recent part",
+    ):
+        assert said in text
+    studied = [line for line in text.splitlines() if line.startswith(STUDIED)]
+    assert len(studied) == 3
+    assert max(map(len, studied)) <= 300
+    assert "of the result were cut" not in text
+
+
+@pytest.mark.parametrize("name", LOSERS)
+def test_one_long_study_stands_whole_above_an_unchanged_text(
+    state: Path, stocks: None, name: str
+) -> None:
+    alone = run_idea(name)
+    shutil.rmtree(state)  # the second run is then run 1 too
+    put_studies(state, 1)
+    line = f"{STUDIED}{'q' * 197}... {'r' * 247}... ({'d' * 77}...)"
+    assert run_idea(name) == f"{line}\n{alone}"
+    for said in ("Source: ", "Data held: ", "What later work found: "):
+        assert said in alone
+
+
+def test_the_studies_are_shortened_before_the_note_on_data_goes(
+    state: Path, idea, monkeypatch
+) -> None:
+    put_studies(state, 3)
+    tool = planted(monkeypatch, 1300)
+    text = run_idea(idea(name="Losers"), version=1)
+    assert tool in text
+    assert "\nData held: yes. Prices only." in text
+    assert "Source: " not in text
+    assert [len(line) for line in text.splitlines()[:3]] == [300] * 3
+
+
+def test_a_result_that_is_too_long_keeps_the_words_on_missing_names(idea, monkeypatch) -> None:
+    tool = planted(monkeypatch, 2800).splitlines()
+    text = run_idea(idea(long=" ".join(MISSING), rule="Buy. " * 60), version=1)
+    assert len(text) < 3000
+    for said in MISSING:
+        assert text.count(said) == 1
+    assert "Prices only" not in text
+    assert "The page of this idea holds the rest." in text
+    left = [line for line in tool if line not in text.splitlines()]
+    assert left
+    assert f"\n{len(left)} lines of the result were cut." in text
+    assert [line for line in tool if line.startswith("note")][-len(left) :] == left

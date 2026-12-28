@@ -12,13 +12,25 @@ from collections.abc import Mapping
 from typing import Any
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
-from alpha_terminal.engine.ledger import LedgerError, append_row
+from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.runs_table import refresh_in_background
+from alpha_terminal.engine.trials import is_repeat
 
 
 def not_recorded(problem: LedgerError) -> str:
     """The one sentence of a look the ledger could not take."""
     return f"Not recorded; not in the try count. The run ledger could not be written: {problem}"
+
+
+def made_before(market: str, look_key: str | None) -> bool:
+    """Whether the same look is recorded already; ask before its own row is written.
+
+    A ledger that cannot be read is answered with no: the write that follows says what is wrong.
+    """
+    try:
+        return is_repeat(read_rows(), market, look_key)
+    except LedgerError:
+        return False
 
 
 def write_look(values: Mapping[str, Any]) -> tuple[int, str]:

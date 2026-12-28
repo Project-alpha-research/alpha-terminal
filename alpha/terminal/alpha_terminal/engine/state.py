@@ -37,6 +37,7 @@ class CallState:
     # (`lookahead.left_out`) and the shuffled histories of a Monte Carlo.
     seconds_used: float = 0.0  # since the start of the call; set once its first runs are made
     script_seconds: float = 0.0  # one run of the script, the latest that was not a rerun
+    best_place: int = 0  # a walk-forward: which of its runs, in grid order, was the best variant's
     runs_after: int = 0  # a Monte Carlo: the script runs of its permutation test
     fed_candles: pd.DataFrame | None = (
         None  # the first windowed frame of the call, as the script saw it

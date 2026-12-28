@@ -4,20 +4,26 @@ Their walk-forward refuses a folds count below 1, a train share outside 0 to 1, 
 an empty or unreadable grid and more than 500 combinations. Here nothing withholds a result, so
 each such input is read as a default and one plain sentence says which. A fractional folds count
 (2.5) is not cut to 2 as theirs is, because that would be a guess at what the user meant.
+
+A name in the grid that the script does not read is no setting: its values run the same rule again,
+which would count tries that nobody made. Only a run can tell, so that is read after the variants.
 """
 
 from __future__ import annotations
 
 import itertools
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from lse_terminal.backtest import research
 
+from alpha_terminal.engine.settings_read import name_list, reads_line
 from alpha_terminal.engine.state import note
 
 DEFAULT_FOLDS = 4
 DEFAULT_TRAIN = 0.7
+_NO_GRID = "No parameter grid: one variant was run, so the overfitting probability is not computed."
 
 
 @dataclass(frozen=True)
@@ -60,15 +66,50 @@ def _read_grid(params: dict | None) -> list[dict[str, float]]:
         except ValueError as error:
             note(f"The grid for {name} could not be read ({error}); that name was left out.")
     if not params:
-        note(
-            "No parameter grid: one variant was run, so the overfitting probability is not "
-            "computed."
-        )
+        note(_NO_GRID)
     names = [name for name, _ in grids]
     return [
         dict(zip(names, values, strict=True))
         for values in itertools.product(*(v for _, v in grids))
     ]
+
+
+def _changes_nothing(name: str, combos: list[dict[str, float]], marks: list[bytes]) -> bool:
+    """Whether no two variants that differ only in `name` have different returns."""
+    found: dict[tuple, bytes] = {}
+    return all(
+        found.setdefault(tuple(v for k, v in combo.items() if k != name), mark) == mark
+        for combo, mark in zip(combos, marks, strict=True)
+    )
+
+
+def real_settings(
+    combos: list[dict[str, float]],
+    marks: list[bytes],
+    settings_of: Callable[[dict], dict | None],
+) -> list[str]:
+    """The names of the grid without those the script does not read, which one note names.
+
+    `marks` tells the returns of the variants apart and is empty for one that failed; one or more
+    ran. The script runs once more only when a name changed nothing: a real setting can do that too.
+    That run is of the first variant that ran, because a failed one may stop before it reads all.
+    """
+    names = list(combos[0])
+    suspect = [name for name in names if _changes_nothing(name, combos, marks)]
+    if not suspect:
+        return names
+    seen = settings_of(next(c for c, mark in zip(combos, marks, strict=True) if mark))
+    if seen is None or not (unread := [name for name in suspect if name not in seen]):
+        return names
+    real = [name for name in names if name not in unread]
+    whose = "its" if len(unread) == 1 else "their"
+    note(
+        f"The script has no setting named {name_list(unread)}, so {whose} values were left out. "
+        f"{reads_line(dict.fromkeys([*seen, *real]))}"
+    )
+    if not real:
+        note(_NO_GRID)
+    return real
 
 
 def read_inputs(params: dict | None, folds: object, train: object, metric: object) -> Inputs:

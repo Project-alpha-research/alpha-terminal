@@ -9,8 +9,9 @@ would each look like a profit or a loss, so they are put right here, once:
 3. LUNA after May 2022 is another coin than LUNA before it, so it has a column of its own.
 
 A pair that left Binance is not always worthless: Monero left and still trades elsewhere. So a coin
-is marked `left`, never `dead`. The 10,653 monthly files are joined once into one file in the bars
-folder, which the daily backup leaves out because it can be made again.
+is marked `left`, never `dead`. Three more columns say who traded: `TRADES`. The 10,653 monthly
+files are joined once into one file in the bars folder, which the daily backup leaves out because it
+can be made again.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+import numpy as np
 import pandas as pd
 
 from alpha_terminal.files import write_whole
@@ -29,8 +31,10 @@ from alpha_terminal.research.bars_store import ResearchPanel
 
 FOLDER = "crypto-wide"
 ADDITIONS = "UNIVERSE-ADDITIONS-2026-11-17.json"
-JOINED = "crypto-wide.parquet"
+JOINED = "crypto-wide-trades.parquet"
 FIELDS = ("open", "high", "low", "close", "volume")
+# Who traded: dollars, a plain count and dollars, so a new name or unit of a coin changes none.
+TRADES = ("quote_volume", "trade_count", "taker_buy_quote_volume")
 # An old price times this is the price in the new coin's unit (1 when it is not here). Checked
 # against the last old close and the first new open of each pair.
 NEW_UNIT = {
@@ -68,6 +72,20 @@ class Coin:
 @dataclass(frozen=True)
 class WidePanel(ResearchPanel):
     coins: Mapping[str, Coin]
+    # In dollars, as a count, and what impatient buyers paid; None when the files do not have it.
+    quote_volume: pd.DataFrame | None = None
+    trade_count: pd.DataFrame | None = None
+    taker_buy_quote_volume: pd.DataFrame | None = None
+
+
+@dataclass(frozen=True)
+class WideFacts:
+    """What the files hold, without the prices."""
+
+    names: tuple[str, ...]
+    days: pd.DatetimeIndex
+    left: int
+    trades: tuple[str, ...]  # which of `TRADES` they have
 
 
 def _links() -> dict[str, str]:
@@ -96,11 +114,10 @@ def _monthly_files() -> pd.DataFrame:
             if told["artifact_kind"] == "normalized":
                 pairs[told["artifact_key"]] = told["dataset"]["instrument"]
         for key, pair in pairs.items():
-            table = pd.read_parquet(
-                root / "bulk" / key,
-                columns=["open_time", "open", "high", "low", "close", "base_volume"],
-            )
-            frames.append(table.assign(pair=pair))
+            table = pd.read_parquet(root / "bulk" / key)
+            wanted = ["open_time", "open", "high", "low", "close", "base_volume"]
+            trades = [name for name in TRADES if name in table.columns]
+            frames.append(table[[*wanted, *trades]].assign(pair=pair))
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise LocalDataError(f"The crypto files in {root} cannot be read: {error}.") from None
     if not frames:
@@ -130,7 +147,9 @@ def join_names(bars: pd.DataFrame, links: Mapping[str, str]) -> pd.DataFrame:
     starts = bars[~is_old].groupby("coin")["day"].min()
     late = is_old & (bars["day"] >= bars["coin"].map(starts))
     kept = bars[~late].sort_values(["coin", "day"], kind="stable")
-    return kept[["coin", "pair", "day", *FIELDS]].reset_index(drop=True)
+    trades = [name for name in TRADES if name in kept.columns]
+    kept = kept.astype(dict.fromkeys(trades, float))
+    return kept[["coin", "pair", "day", *FIELDS, *trades]].reset_index(drop=True)
 
 
 def _joined() -> pd.DataFrame:
@@ -156,11 +175,25 @@ def _coins(bars: pd.DataFrame) -> dict[str, Coin]:
     return coins
 
 
+def _trades(bars: pd.DataFrame) -> tuple[str, ...]:
+    return tuple(name for name in TRADES if name in bars.columns and bars[name].notna().any())
+
+
+def wide_facts() -> WideFacts:
+    bars = _joined()
+    left = sum(coin.state == LEFT for coin in _coins(bars).values())
+    days = pd.DatetimeIndex(np.sort(bars["day"].unique()))
+    return WideFacts(tuple(sorted(bars["coin"].unique())), days, left, _trades(bars))
+
+
 def wide_panel() -> WidePanel:
     """The panel of `bars_store.load_panel`, one column for each coin; no bar on a day is NaN."""
     bars = _joined()
     coins = _coins(bars)
-    wide = {name: bars.pivot(index="day", columns="coin", values=name) for name in FIELDS}
+    wide = {
+        name: bars.pivot(index="day", columns="coin", values=name)
+        for name in (*FIELDS, *_trades(bars))
+    }
     for frame in wide.values():
         frame.index.name = frame.columns.name = None
     return WidePanel(

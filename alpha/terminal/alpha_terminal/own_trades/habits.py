@@ -40,15 +40,16 @@ def account_return(
 ) -> float | None:
     """The account's return in percent without deposits: each result over the money before it.
 
-    A deposit changes the money that the next result is divided by, and is itself no return. None
-    when the money was ever used up.
+    A deposit or withdrawal is itself no return. It changes the money that a result is divided by
+    only when it came before that trade was opened, or at that moment: a trade did not work with
+    money that came later. None when the money a result is divided by is 0 or less.
     """
-    events = [(t.closed, 1, t.money) for t in trades] + [(at, 0, m) for at, m in moves]
     money, growth = float(start), 1.0
-    for _, kind, amount in sorted(events, key=lambda e: (e[0], e[1])):
-        if kind:
-            if money <= 0:
-                return None
-            growth *= 1 + amount / money
-        money += amount
+    for trade in sorted(trades, key=lambda t: t.closed):
+        # The moves up to the opening, and the results of the trades closed before this one.
+        base = money + sum(amount for at, amount in moves if at <= trade.opened)
+        if base <= 0:
+            return None
+        growth *= 1 + trade.money / base
+        money += trade.money
     return 100.0 * (growth - 1)
