@@ -29,6 +29,7 @@ from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
 from alpha_terminal.notes import my_call, my_score, notes, write
+from alpha_terminal.research import agent_files
 from alpha_terminal.shapes import unusual
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
@@ -668,3 +669,28 @@ def test_when_the_part_tomorrow_raises_the_brief_is_written_without_it(
         "Daily brief: written without the part Tomorrow. ValueError: no such day"
         in report.unwritten
     )
+
+
+def test_the_brief_names_a_finished_research_job_on_one_day_only(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    api, _ = terminal(http, lambda _s: weekday_rows())
+
+    def lines(now: datetime = NOW) -> tuple[list[str], list[str]]:
+        report = scan(api, now=now, state=state, pacer=Quiet().pacer())
+        return brief_texts(api, report.brief_id), report.unwritten
+
+    before, _ = lines()
+    asked = {"theme": "calm stocks", "asset_class": "stock", "horizon": 5, "runs": 1}
+    job = agent_files.new_job({**asked, "rounds": None})
+    assert lines()[0] == before  # it still runs
+    agent_files.write_json(job / "state.json", {"state": "finished", "run": 1, "reason": "x"})
+    told = "Research agent: 0 factors on 'calm stocks'. Ask: what did the research agent find?"
+    assert lines()[0] == [*before[:-1], told, before[-1]]
+    assert lines()[0] == [*before[:-1], told, before[-1]]
+    assert told not in lines(NOW + timedelta(days=1))[0]
+    (agent_files.root() / "told.json").write_text("not json")
+    said, notes = lines()
+    assert said == before
+    assert [note for note in notes if note.startswith("Research agent: not in the brief. ")]

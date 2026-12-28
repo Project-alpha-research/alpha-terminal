@@ -1,0 +1,36 @@
+id = "weekly-reversal-most-traded"
+name = "Weekly reversal in the most traded stocks"
+tier = "checked"
+year_published = 1990
+market = "us-equities"
+idea = "Last week's losers are said to beat last week's winners over the next week."
+mechanism_claimed = "The author names overreaction and the price of trading at once. Later work reads it as pay for those who take the other side."
+data_needed = ["daily prices for a wide stock universe", "volume"]
+direction = "long-short"
+holding_clock = "days to weeks"
+decay_evidence = "Medhat and Schmeling (2022, Review of Financial Studies 35(3), doi 10.1093/rfs/hhab055) find the opposite among stocks with the highest turnover: last month's winners go on."
+can_test_today = "yes - the bars library holds about 300 large US stocks for ten years."
+notes = ""
+
+[source]
+authors = "Lehmann"
+year = 1990
+title = "Fads, martingales, and market efficiency"
+venue = "Quarterly Journal of Economics 105(1)"
+url = "https://doi.org/10.2307/2937816"
+
+[run]
+family = "ranking"
+rule = "Among the third of the stocks with the highest mean dollar volume of 21 bars, rank by minus the return of the last 5 bars; hold 5 bars."
+differs = "Our version, not the author's exact system. He weighs all stocks by their distance from the mean. Ours keeps to the most traded, where costs are smallest, and leaves the newest close to next open out."
+run_with = "panel_test"
+data_held = "yes"
+data_note = "Stocks that exist today only: names that failed are missing. That flatters a rule that buys losers most of all, because the losers that never came back are not here."
+markets = []
+horizon = 5
+code = '''
+def factor(p):
+    traded = (p.close * p.volume).rolling(21, min_periods=15).mean()
+    most = traded.rank(axis=1, pct=True) > 2 / 3
+    return -p.close.pct_change(5, fill_method=None).where(most)
+'''

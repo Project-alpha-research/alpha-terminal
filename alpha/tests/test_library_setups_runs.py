@@ -56,7 +56,7 @@ def rule_of(record: Record, version: object):
     return space["rule"] if version is None else lambda df: space["rule"](df, version=version)
 
 
-def test_the_seven_setups_and_the_first_one_are_in_this_test() -> None:
+def test_the_setups_are_in_this_test() -> None:
     assert {r.id for r in SETUPS} >= {
         "high-volume-premium",
         "sweep-of-low",
@@ -66,6 +66,13 @@ def test_the_seven_setups_and_the_first_one_are_in_this_test() -> None:
         "order-block-return",
         "pullback-to-average-since-low",
         "round-number-cross",
+        "bounce-after-a-fall",
+        "breakout-with-trend-strength",
+        "big-move-by-volume",
+        "step-up-by-usual-range",
+        "jump-on-heavy-volume",
+        "high-tight-flag",
+        "trend-template",
     }
 
 

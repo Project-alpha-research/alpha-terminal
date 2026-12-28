@@ -1,0 +1,38 @@
+id = "jump-on-heavy-volume"
+name = "Jump on heavy volume after news"
+tier = "checked"
+year_published = 2010
+market = "us-equities"
+idea = "A stock jumps on news and trades many times its usual volume."
+mechanism_claimed = "Funds need days or weeks to buy what the news calls for."
+data_needed = ["daily prices", "volume"]
+direction = "long"
+holding_clock = "weeks"
+decay_evidence = "Chan (2003, Journal of Financial Economics 70(2), doi 10.1016/S0304-405X(03)00146-6) finds that large moves with news go on, and those without news turn back."
+can_test_today = "yes - daily bars are held."
+notes = ""
+
+[source]
+authors = "Morales and Kacher"
+year = 2010
+title = "Trade Like an O'Neil Disciple"
+venue = "Wiley"
+url = "https://openlibrary.org/isbn/9780470616536"
+
+[run]
+family = "setups"
+rule = "The close is at least 8% above the close two bars before, the volume of this bar is at least 3 times its mean of the 50 bars that end two bars before, and the close is in the upper half of the bar."
+differs = "Our version. Traders buy the opening gap on the day itself and read the news. LSE's daily bar holds the hours after the market, so a gap after a report lies partly in the bar before; that is why ours looks at two bars and names it a jump."
+run_with = "setup_lab"
+data_held = "partly"
+data_note = "Rare in one stock, so ask for all stocks at once. It is said to be strongest in small stocks, which the library does not hold yet. Survivors only: stocks that jumped and later failed are missing."
+markets = ["NVDA"]
+warmup = 52
+horizon = 20
+code = '''
+def rule(df):
+    jump = df["close"] >= 1.08 * df["close"].shift(2)
+    usual = df["volume"].rolling(50).mean().shift(2)
+    strong = df["close"] >= (df["high"] + df["low"]) / 2
+    return jump & (df["volume"] >= 3 * usual) & strong
+'''

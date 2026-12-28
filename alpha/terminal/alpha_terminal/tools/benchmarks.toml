@@ -3,4 +3,5 @@ name = "Beside the market and random dates"
 what = "Sets a backtest beside holding the market and the same trades on random dates."
 prompt = "Run my last backtest again. How did it do beside holding the market and beside the same trades on random dates?"
 call = "alpha_terminal.engine.benchmarks:compare"
+way = "in the answer of every new backtest: alphaHoldReturnPerYearPct, alphaHoldSharpe, alphaRandomReturnPerYearPct and alphaRandomBeatPct"
 place = 620

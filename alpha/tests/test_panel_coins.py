@@ -318,7 +318,7 @@ STOCK_TEXT = (
     "Panel test: made up. 30 stock markets, 100 UTC days (2021-01-01 to 2021-04-10). Stock "
     "lists hold survivors only: delisted names are absent. Prices leave dividends out.\n"
     "Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
-    "5 days later. Every 5th day, so periods do not overlap. Commission 0.10% a side.\n"
+    "5 days later. Every 5 bars, so periods do not overlap. Commission 0.10% a side.\n"
     "Rank correlation of factor with the next return: mean 0.000, spread 0.000, above 0 on "
     "0% of 0 days.\n"
     "Return per period before costs: top third +0.00%, middle third +0.00%, bottom third "

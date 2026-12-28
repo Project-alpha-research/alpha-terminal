@@ -1,0 +1,40 @@
+id = "three-down-closes"
+name = "Three lower closes in an up-trend"
+tier = "checked"
+year_published = 2009
+market = "us-equities"
+idea = "After three falling days in an up-trend a bounce is said to follow."
+mechanism_claimed = "Short-term sellers push the price too far."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars are held."
+notes = ""
+
+[source]
+authors = "Connors and Alvarez"
+year = 2009
+title = "Short Term Trading Strategies That Work"
+venue = "TradingMarkets"
+url = "https://openlibrary.org/isbn/9780981923901"
+
+[run]
+family = "setups"
+rule = "In after three lower closes in a row while the close is above its 200-bar average; out after the first close above the 5-bar average."
+differs = "Our version. The authors buy at the close; ours buys at the next open. It is run as a strategy, because matches lie too close together for Setup Lab."
+run_with = "sweep"
+data_held = "yes"
+data_note = "Many small trades: the commission decides. Prices leave dividends and the interest on idle cash out, unless the test runs on the long files."
+markets = ["SPY", "QQQ"]
+code = '''
+from alpha_terminal.ideas.steps import in_out
+close = df["close"]
+enter = ((close.diff() < 0).rolling(3).sum() == 3) & (close > close.rolling(200).mean())
+leave = close > close.rolling(5).mean()
+inside, held = [], False
+for go, stop in zip(enter, leave):
+    held = bool(go) if not held else not bool(stop)
+    inside.append(held)
+trades = in_out(inside)
+'''
