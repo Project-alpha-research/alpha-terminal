@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
+from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.home.bars import CleanBars, Pacer
 from alpha_terminal.home.universe import Market
 from alpha_terminal.reports.words import FORBIDDEN_WORDS, headline_lines
@@ -201,8 +201,7 @@ def test_one_ledger_row_that_is_no_try() -> None:
     assert (row["kind"], row["variants"], row["market"]) == ("market_study", 0, "SPY+TWIN|1d")
     assert row["bar_count"] == 1000
     assert "Recorded as run 1" in str(result)
-    assert runs_frame([row])["kind"].tolist() == [17]
-    assert list(KIND_CODES.values()).count(17) == 1
+    assert runs_frame([row])["k_market_study"].tolist() == [1.0]
     assert headline_lines(row)[0] == "Last run: run 1, Market study, SPY+TWIN 1d."
     assert AlphaEngine().run(HOLD, bars, "SPY", "1d", {}).stats["alphaTrialCount"] == tries
     correlations(["SPY", "TWIN"])
