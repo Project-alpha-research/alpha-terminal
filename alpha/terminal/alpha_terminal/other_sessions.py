@@ -42,7 +42,7 @@ _LEFT_OUT = (
 )
 
 
-def _question(prompt: str) -> str:
+def _question(prompt: str, module: str) -> str:
     """What the owner wants to know: the first sentence that asks, else the first one.
 
     The first alone would not do: several prompts begin with "Run my last backtest again."
@@ -50,7 +50,9 @@ def _question(prompt: str) -> str:
     sentences = re.split(r"(?<=[.?!])\s", prompt)
     found = next((s for s in sentences if s.endswith("?")), sentences[0])
     # The line ends with the import, so a call named in the sentence would stand there twice.
-    return re.sub(r": (?:use|print) .* from alpha_terminal[\w.]*$", ".", found)
+    found = re.sub(r": (?:use|print) .* from alpha_terminal[\w.]*$", ".", found)
+    # Where the sentence goes on with how to call it, only the module goes: the page has a limit.
+    return re.sub(rf" from {re.escape(module)}(?!\.?\w)", "", found)
 
 
 def _size(text: str) -> int:
@@ -66,20 +68,20 @@ def calls() -> list[str]:
         module, _, function = tool.call.partition(":")
         theirs = THEIR_TOOLS.get(function)
         how = f"the tool {theirs}" if theirs else f"from {module} import {function}"
-        lines.append(f"- {_question(tool.prompt)} {how}")
+        lines.append(f"- {_question(tool.prompt, module)} {how}")
     return lines
 
 
-def _with_calls(text: str) -> str:
+def _with_calls(text: str, limit: int = LIMIT) -> str:
     """`text` and as many lines of `calls` below it as the limit leaves room for."""
     found = calls()
     whole = "\n".join([text, *found])
-    if _size(whole) <= LIMIT:
+    if _size(whole) <= limit:
         return whole
     lines, size = [], _size(f"{text}\n{_LEFT_OUT.format(count=len(found))}")
     for line in found:
         size += _size(f"{line}\n") - 2  # without the quotes around it
-        if size > LIMIT:
+        if size > limit:
             break
         lines.append(line)
     return "\n".join([text, *lines, _LEFT_OUT.format(count=len(found) - len(lines))])
@@ -98,9 +100,11 @@ def rules() -> str:
 def page(as_page: bool = False, *, api: TerminalApi | None = None) -> str:
     """How to connect another session. `as_page` also writes it as a page of the Notebook."""
     text = Path(__file__).with_suffix(".md").read_text(encoding="utf-8").strip() + "\n"
-    shown = _with_calls(text)
+    if not as_page:
+        return _with_calls(text)
     # The limit is that of an answer. A page of the Notebook has none, so it holds every call.
-    return f"{shown}\n\n{_write('\n'.join([text, *calls()]), api)}" if as_page else shown
+    ending = "\n\n" + _write("\n".join([text, *calls()]), api)
+    return _with_calls(text, LIMIT - _size(ending)) + ending
 
 
 def blocks(text: str) -> list[dict]:

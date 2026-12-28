@@ -45,11 +45,14 @@ def _cells(row: dict) -> list[str]:
     """The figures of one horizon; the head of the table says that they are percents."""
     if not row["n"]:
         return ["no match", "", "", "", ""]
-    low, high = row["range"]
+    # The reason stands once under the table: here it would widen every line and push runs out.
+    limits = "no range"
+    if row["range"] is not None:
+        limits = " to ".join(_bare(end) for end in row["range"])
     return [
         _bare(row["mean"]),
         _bare(row["random_mean"]),
-        f"{_bare(row['diff'])} ({_bare(low)} to {_bare(high)})",
+        f"{_bare(row['diff'])} ({limits})",
         _bare(row["earlier"]["mean"]),
         _bare(row["recent"]["mean"]),
     ]

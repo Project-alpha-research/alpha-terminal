@@ -1,0 +1,5 @@
+group = "Learn"
+name = "Before any real money"
+what = "Shows the list of what must be in place before any real money, with empty lines for your own limits."
+prompt = "What must be in place before I use real money? Print before_real_money() from alpha_terminal.real_money."
+call = "alpha_terminal.real_money:before_real_money"

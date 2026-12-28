@@ -208,4 +208,8 @@ def test_the_tables_hold_one_table_named_alpha_things() -> None:
 def test_the_sentences_are_fixed_and_name_the_symbol() -> None:
     assert sorted(THING_SENTENCES) == [1, 2, 4, 8, 16, 32, 64, 128]
     assert all(s.startswith("{symbol}: ") for s in THING_SENTENCES.values())
+    assert THING_SENTENCES[1] == (
+        "{symbol}: crash flag on. Its 24-month return is below zero and its volatility over three "
+        "months is in the top fifth of its last three years."
+    )
     assert THING_SENTENCES[2] == "{symbol}: the crash flag turned on at this bar."
