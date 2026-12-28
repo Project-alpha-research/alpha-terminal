@@ -1,0 +1,6 @@
+group = "System"
+name = "Privacy check"
+what = "Looks for sentences of your private shelf in the program's public folder and names each file that holds one."
+prompt = "Is any sentence of my private shelf in the public folder? Use main from alpha_terminal.cli with ['check-shelf'], and tell me its message."
+call = "alpha_terminal.cli:main"
+place = 1180

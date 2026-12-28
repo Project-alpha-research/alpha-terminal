@@ -1,11 +1,13 @@
 """What the ALPHA panel in the page shows and starts: the tools, the system status, two jobs.
 
 Why it is built this way: the terminal is the owner's only interface, so the list of what ALPHA can
-do is a data file that each new feature adds to, and a test proves that every entry leads to real
-code. The assistant reads the same list (`tool_lines`), so it knows what the panel knows. The jobs
-themselves belong to the program named by `ALPHA_OPS`, outside this repository: we
-only start it with one of two fixed words, never through a shell, and we read the status file it
-keeps. How a job ended is known only for one started here, and only until the terminal restarts.
+do is a folder with one small file for each tool, and a test proves that every entry leads to real
+code. One file each, because features built side by side all changed the end of one long list, and
+each clash cost a build and a review. The assistant reads the same list (`tool_lines`), so it knows
+what the panel knows. The jobs themselves belong to the program named by `ALPHA_OPS`, outside this
+repository: we only start it with one of two fixed words, never through a shell, and we read the
+status file it keeps. How a job ended is known only for one started here, and only until the
+terminal restarts.
 Who may use a route of ours that writes is decided in one place, `write_guards`, with their own rule
 for a request from the terminal's window, taken from their app and not copied, so that it changes
 when theirs does.
@@ -19,13 +21,17 @@ import subprocess
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
 
-TOOLS_FILE = Path(__file__).parent / "tools.toml"
+TOOLS = Path(__file__).parent / "tools"
+Group = Literal[
+    "Find an idea", "Test it", "Can I trust it?", "Trade plan", "Follow it", "Learn", "System"
+]
+GROUPS = get_args(Group)
 ACTIONS = ("scan", "backup")
 PROMPT_LIMIT = 200
 NOT_SET_UP = "System status is not set up here."
@@ -41,19 +47,12 @@ class Tool(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     id: str
-    group: Literal[
-        "Find an idea",
-        "Test it",
-        "Can I trust it?",
-        "Trade plan",
-        "Follow it",
-        "Learn",
-        "System",
-    ]
+    group: Group
     name: str
     what: str
     prompt: str
     call: str
+    place: int = 100_000  # within its group; a new tool needs none and stands at the end, by id
 
     @field_validator("id", "name", "what", "call")
     @classmethod
@@ -71,18 +70,18 @@ class Tool(BaseModel):
         return self
 
 
-def load_tools(path: Path = TOOLS_FILE) -> list[Tool]:
-    """The entries in file order."""
-    try:
-        entries = tomllib.loads(path.read_text(encoding="utf-8")).get("tool", [])
-        tools = [Tool.model_validate(entry) for entry in entries]
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, ValidationError) as error:
-        raise ToolsError(f"The list of tools {path} cannot be read: {error}") from error
-    ids = [tool.id for tool in tools]
-    twice = sorted({i for i in ids if ids.count(i) > 1})
-    if twice:
-        raise ToolsError(f"The list of tools {path} names these ids twice: {', '.join(twice)}.")
-    return tools
+def load_tools(folder: Path = TOOLS) -> list[Tool]:
+    """The entries by group, then `place`, then id. The name of a file is the id of its tool."""
+    tools = []
+    for path in sorted(folder.glob("*.toml")):
+        try:
+            entry = tomllib.loads(path.read_text(encoding="utf-8"))
+            tools.append(Tool.model_validate({**entry, "id": path.stem}))
+        except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError, ValidationError) as error:
+            raise ToolsError(f"The tool {path} cannot be read: {error}") from error
+    if not tools:
+        raise ToolsError(f"There are no tools in {folder}.")
+    return sorted(tools, key=lambda tool: (GROUPS.index(tool.group), tool.place, tool.id))
 
 
 def assistant_tools() -> list[Tool]:
@@ -103,7 +102,7 @@ def tool_lines() -> str:
 
 def _tools() -> list[dict]:
     try:
-        return [tool.model_dump() for tool in load_tools()]
+        return [tool.model_dump(exclude={"place"}) for tool in load_tools()]
     except ToolsError as error:
         raise HTTPException(500, str(error)) from error
 

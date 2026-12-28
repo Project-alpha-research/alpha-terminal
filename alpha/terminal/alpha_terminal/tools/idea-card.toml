@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Idea card"
+what = "Writes down what an idea claims and what would show it wrong, before you test it; always optional."
+prompt = "Write a card for this idea, then test it: use idea_card from alpha_terminal.ideas.card."
+call = "alpha_terminal.ideas.card:idea_card"
+place = 310

@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Setup Lab"
+what = "Shows what happened after each match of a setup, beside random dates on the same market."
+prompt = "What happened in SPY after three down days in a row? Use the Setup Lab on daily bars."
+call = "alpha_terminal.setup_lab:setup_lab"
+place = 360
