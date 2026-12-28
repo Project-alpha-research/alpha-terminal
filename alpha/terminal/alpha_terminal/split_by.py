@@ -50,6 +50,10 @@ _BEFORE = (
     "The return into a bar belongs to the value known at the close of the bar before. Returns are "
     "means a year; the recent part is the last third of the time."
 )
+_MARKET_ALONE = (
+    "The market's returns leave dividends and interest out; the run's returns hold the ones it "
+    "was tested with."
+)
 _NEW_IDEA = (
     "The groups were looked at after the run was known. A rule made from one is a new idea and "
     "needs its own test."
@@ -301,10 +305,12 @@ def split_by(
         # Another coin gives other groups, so it is another look and its tries count too.
         settings["symbol"] = symbol
     recorded = record_look(rec.row, "split_by", settings, variants=len(groups))
+    income = {"alphaDividends", "alphaCashInterest"} & set(rec.row.get("readings") or {})
     head = [
         rec.headline(),
         *_series_lines(str(series), read, known.attrs["known"][0], names),
         _BEFORE,
+        *([_MARKET_ALONE] if income else []),
     ]
     middle = [_trades_line(split), _base_line(whole, fall, within)]
     lines = {}

@@ -22,7 +22,9 @@ from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.state import call
 from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_test import long_test
-from alpha_terminal.sizing import bet_size
+from alpha_terminal.luck import luck_check
+from alpha_terminal.sizing import bet_size, compare_sizes
+from alpha_terminal.split_by import split_by
 
 DAYS = pd.bdate_range("2020-01-01", periods=120)
 HOLD_ON = 'trades = [{"entry_i": 5, "exit_i": 110}]'
@@ -286,3 +288,57 @@ def test_a_trade_that_held_nothing_is_not_counted_with_interest(store) -> None:
     first, second = bet_size(1), bet_size(2)
     assert (second.data["trades"], second.data["empty"]) == (9, 9)
     assert second.data["rows"] == first.data["rows"]
+
+
+LEFT_OUT = "Dividends and interest are left out of every row."
+MARKET_ALONE = (
+    "The market's returns leave dividends and interest out; the run's returns hold the ones it "
+    "was tested with."
+)
+
+
+def test_comparing_sizes_leaves_the_income_out_and_says_so(store) -> None:
+    store(rate=50.0, prices=moving())
+    script = 'trades = [{"entry_i": i, "exit_i": i + 6} for i in range(29, 110, 9)]'
+    tested = long_test(script, "AAA", commission_pct=0.1)
+    assert min(tested.data["dividends"], tested.data["interest"]) > 500
+    found = compare_sizes(1)
+    same, alone = found.data["rows"][0], tested.data["rows"]["strategy without"]
+    assert same["rule"] == "same share"
+    assert same["year_pct"] == pytest.approx(alone["return_per_year_pct"], rel=1e-9)
+    assert same["sharpe"] == pytest.approx(alone["sharpe"], rel=1e-9)
+    assert same["worst_fall_pct"] == pytest.approx(alone["worst_fall_pct"], rel=1e-9)
+    assert LEFT_OUT in found.text.splitlines()
+    long_test(script, "AAA", dividends=False, cash=False, commission_pct=0.1)
+    plain = compare_sizes(3)
+    assert plain.data["rows"] == found.data["rows"]
+    assert LEFT_OUT not in plain.text
+
+
+def test_the_profit_concentration_names_the_trades_when_cash_earned_interest(store) -> None:
+    def script(first: float, second: float) -> str:
+        return (
+            'df["high"], df["low"] = 110.0, 90.0\n'
+            f'trades = [{{"entry_i": 5, "exit_i": 9, "exit": {first}, "qty": 100}}, '
+            f'{{"entry_i": 20, "exit_i": 25, "exit": {second}, "qty": 100}}]'
+        )
+
+    store(rate=5.0)
+    long_test(script(110.0, 105.0), "AAA", commission_pct=0)
+    assert (
+        "the best 1 of 2 trades made 67% of the trades' profit; without the single best trade "
+        "that profit would be 500." in luck_check(1).text
+    )
+    # The interest makes a net profit here, although the trades lose.
+    lost = long_test(script(99.0, 98.0), "AAA", commission_pct=0)
+    assert lost.data["rows"]["strategy with"]["final_equity"] > 100_000
+    assert "not computed (no trades, or the trades made no profit)." in luck_check(3).text
+    long_test(script(110.0, 105.0), "AAA", cash=False, commission_pct=0)
+    assert "made 67% of the net profit; " in luck_check(5).text
+
+
+def test_a_split_says_that_the_market_beside_the_run_has_no_income(store) -> None:
+    long_test(HOLD_ON, "AAA")
+    long_test(HOLD_ON, "AAA", dividends=False, cash=False)
+    assert MARKET_ALONE in split_by(1, "DFF", edges=[1]).text
+    assert MARKET_ALONE not in split_by(2, "DFF", edges=[1]).text

@@ -876,6 +876,12 @@ def test_the_checks_say_what_the_stored_result_holds(f10) -> None:
         "Profit concentration: the best 2 of 11 trades made 60% of the net profit; "
         "without the single best trade the net would be 20." in shown
     )
+    earning = {**row, "readings": {**row["readings"], "alphaCashInterest": 70.0}}
+    assert (
+        "Profit concentration: the best 2 of 11 trades made 60% of the trades' profit; "
+        "without the single best trade that profit would be 20."
+        in drawn_texts(idea_document("idea", [earning]))
+    )
     assert (
         "Break-even cost: above about 0.30% a side, this run's profit would be gone "
         "(costs taken to scale with the rate)." in shown
