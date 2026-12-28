@@ -38,7 +38,7 @@ from alpha_validation.dsr import expected_max_sharpe, probabilistic_sharpe_ratio
 
 SUSPECT = "lookahead-suspected"
 HUNT = "hunt"
-TRIAL_NOTE = "lower bound: earlier ALPHA tests are not counted yet"
+TRIAL_NOTE = "lower bound: only the tests recorded in this terminal are counted"
 # The options that change the strategy's returns. Monte Carlo draws, folds and the like do not.
 LOOK_OPTIONS = ("from", "to", "params", "commission_pct", "capital")
 OPTION_DEFAULTS = {"capital": 100_000, "commission_pct": DEFAULT_COMMISSION_PCT}
@@ -122,6 +122,17 @@ def earlier_looks(rows: list[dict], market: str, own_key: str) -> tuple[int, lis
         else:
             sharpes.extend(row.get("variant_sharpes", []))
     return variants, sharpes, suspect
+
+
+def is_repeat(rows: list[dict], market: str, own_key: str | None) -> bool:
+    """Whether an equal look is in the count of this market, so that one more adds no try."""
+    own_key = _compared(own_key)
+    return any(
+        is_at_market(row, market)
+        and "error" not in row.get("labels", [])
+        and _compared(row.get("look_key")) == own_key
+        for row in rows
+    )
 
 
 def _suspect_note(n: int) -> str:

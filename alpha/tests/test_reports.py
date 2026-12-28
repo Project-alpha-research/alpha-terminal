@@ -64,7 +64,7 @@ R1 = {
         "totalTrades": 42,
         "alphaDeflatedSharpe": 0.41,
         "alphaTrialCount": 3,
-        "alphaTrialCountNote": "lower bound: earlier ALPHA tests are not counted yet",
+        "alphaTrialCountNote": "lower bound: only the tests recorded in this terminal are counted",
         "alphaLookaheadFlags": 0,
         "alphaLookaheadChecked": 8,
         "alphaLookaheadReruns": 16,
@@ -106,7 +106,7 @@ def test_1_the_headline_is_six_plain_sentences() -> None:
         "commission 0.1% (default).",
         "Sharpe 0.84 a year, after costs of 0.10% a side.",
         "Deflated Sharpe 41%: the chance this Sharpe beats the best of 3 no-skill tries. "
-        "Lower bound: earlier ALPHA tests are not counted yet.",
+        "Lower bound: only the tests recorded in this terminal are counted.",
         "Trades: 42.",
         "Look-ahead: none found in 16 reruns.",
     ]
