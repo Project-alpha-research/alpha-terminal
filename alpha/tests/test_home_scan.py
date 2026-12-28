@@ -353,6 +353,53 @@ def test_a_scan_stops_when_the_terminal_stops_answering(
     assert asked == ["AAA"]
 
 
+SLOW_ANSWER = httpx.ReadTimeout("slow")
+SLOW_SENTENCE = (
+    "The terminal is running but did not answer /api/candles in time. Try again in a minute."
+)
+
+
+def test_a_slow_market_is_left_out_with_a_note_and_the_next_one_is_read(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    api, asked = terminal(http, {"AAA": weekday_rows(), "BBB": SLOW_ANSWER, "CCC": weekday_rows()})
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert asked == ["AAA", "BBB", "CCC"]
+    assert report.tables["alpha_data_check"].columns == ("aaa", "ccc")
+    (note,) = report.skipped
+    assert note.startswith("BBB: ")
+    assert SLOW_SENTENCE in note
+
+
+def test_the_third_slow_market_in_a_row_ends_the_scan(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    names = ["S0", "S1", "S2", "S3"]
+    monkeypatch.setattr(
+        universe_module, "default_markets", lambda: [Market(s, "stock") for s in names]
+    )
+    api, asked = terminal(http, lambda _s: SLOW_ANSWER)
+    with pytest.raises(TerminalApiError) as error:
+        scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert str(error.value) == SLOW_SENTENCE
+    assert asked == ["S0", "S1", "S2"]
+
+
+@pytest.mark.parametrize("between", [weekday_rows(), 502], ids=["bars", "a refusal"])
+def test_an_answer_in_time_starts_the_count_of_slow_markets_again(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch, between: Answer
+) -> None:
+    answers: dict[str, Answer] = {f"S{n}": SLOW_ANSWER for n in range(5)}
+    answers |= {"S2": between, "S5": weekday_rows()}
+    monkeypatch.setattr(
+        universe_module, "default_markets", lambda: [Market(s, "stock") for s in answers]
+    )
+    api, asked = terminal(http, answers)
+    scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert asked == list(answers)
+
+
 def test_a_scan_writes_the_trend_tables_after_the_data_check(
     http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -483,7 +530,7 @@ def test_a_scan_writes_the_daily_brief_after_the_tables(
     three_markets(monkeypatch)
     api, _ = terminal(http, lambda _s: weekday_rows(320))
     report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
-    pages = api.get("/api/notebooks")
+    pages = [p for p in api.get("/api/notebooks") if p["folder"] != "Learn"]
     assert [(p["id"], p["name"], p["folder"]) for p in pages] == [
         (report.brief_id, "Home brief 2026-12-07", "ALPHA briefs")
     ]
@@ -533,7 +580,7 @@ def test_a_damaged_report_index_leaves_the_brief_out_with_one_note(
     report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
     assert "alpha_trend" in report.tables
     assert report.brief_id is None
-    assert api.get("/api/notebooks") == []
+    assert [page["folder"] for page in api.get("/api/notebooks")] == ["Learn"]  # no brief
     said = [note for note in report.unwritten if note.startswith("Daily brief: not written. ")]
     assert len(said) == 1
     assert "index.json cannot be used" in said[0]
@@ -550,7 +597,7 @@ def test_the_command_names_the_second_page_when_the_owner_wrote_on_the_first(
     monkeypatch.setattr(cli, "TerminalApi", lambda *a, **k: terminal(http, lambda _s: rows)[0])
     assert main(["scan"]) == 0
     api = TerminalApi(client=http)
-    (page,) = api.get("/api/notebooks")
+    (page,) = [p for p in api.get("/api/notebooks") if p["folder"] != "Learn"]
     api.put(f"/api/notebooks/{page['id']}", {"name": page["name"], "blocks": []})
     capsys.readouterr()
     assert main(["scan"]) == 0

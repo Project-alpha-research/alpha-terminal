@@ -128,6 +128,18 @@ def test_a_question_is_the_first_sentence_of_a_prompt() -> None:
     assert any(line.endswith("the tool run_backtest") for line in lines)
 
 
+def test_a_line_names_its_module_once_and_keeps_how_to_call_it() -> None:
+    lines = other_sessions.calls()
+    for line in lines:
+        found = re.search(r"from (alpha_terminal\S*) import \w+$", line)
+        if found:
+            assert len(re.findall(rf"from {re.escape(found[1])}(?!\.?\w)", line)) == 1, line
+    assert (
+        "- Put my Home board back: use seed_home with TerminalApi(), and tell me its message. "
+        "from alpha_terminal.home.seed import seed_home"
+    ) in lines
+
+
 def test_no_two_calls_are_listed_under_the_same_question() -> None:
     questions = [
         re.split(r" (?:from alpha_terminal\S* import \w+|the tool \w+)$", line)[0]
@@ -180,6 +192,20 @@ def test_a_long_list_is_cut_and_the_rules_never_are(monkeypatch: pytest.MonkeyPa
     assert rules().startswith(_RULES_FILE.read_text(encoding="utf-8").strip())
 
 
+def test_the_notebook_page_holds_every_call_also_when_the_answer_is_cut(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    many = [f"- Question number {n}?" for n in range(1_000)]
+    monkeypatch.setattr(other_sessions, "calls", lambda: many)
+    api = TerminalApi(client=client)
+    said = page(as_page=True, api=api)
+    assert many[-1] not in said and "more calls are left out here." in said
+    (stored,) = guide_pages(api)
+    lines = "\n".join(block["text"] for block in stored["blocks"]).split("\n")
+    assert [line for line in lines if line.startswith("- Question number")] == many
+    assert not any("left out here" in line for line in lines)
+
+
 def test_the_page_holds_the_two_commands_and_one_address() -> None:
     assert len(TEXT.split("\n")) <= 80
     said = page()
@@ -217,20 +243,16 @@ def test_two_writings_make_one_page_and_the_owners_change_stays(
     assert stored["blocks"][0]["text"] == "My own words"
 
 
-def test_the_notebook_page_holds_every_call_and_only_the_answer_is_cut(
+def test_the_sentence_on_where_the_page_stands_counts_in_the_limit(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    many = [f"- Question number {n}?" for n in range(1_000)]
-    monkeypatch.setattr(other_sessions, "calls", lambda: many)
-    api = TerminalApi(client=client)
-    printed = page(as_page=True, api=api)
+    monkeypatch.setattr(other_sessions, "calls", lambda: [f"- Number {n}?" for n in range(2_000)])
+    printed = page(as_page=True, api=TerminalApi(client=client))
     assert "more calls are left out here." in printed
     assert printed.endswith(f"as {NAME}.")
+    assert len(json.dumps(printed)) <= other_sessions.LIMIT
     answer = {"exit_code": 0, "stdout": printed + "\n", "stderr": "", "note": ""}
     assert len(json.dumps(answer)) < 20_000
-    (stored,) = guide_pages(api)
-    said = "\n".join(block["text"] for block in stored["blocks"])
-    assert many[-1] in said and "left out here" not in said
 
 
 def test_a_terminal_that_does_not_answer_is_one_sentence(monkeypatch: pytest.MonkeyPatch) -> None:

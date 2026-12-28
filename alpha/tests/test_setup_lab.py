@@ -199,12 +199,12 @@ def test_7_two_matches_beside_random_dates() -> None:
     assert "lost money" not in text
 
 
-def test_7_one_match_has_no_width() -> None:
+def test_7_one_match_has_no_range() -> None:
     # Eleven of the twelve usable bars return -0.002 after costs and bar 0 returns 0.098.
     row = one_day(b13(close_12=100.0), true_at(0)).data["horizons"][1]
     assert row["random_mean"] == pytest.approx(0.0063, abs=0.002)
-    expected = 0.098 - row["random_mean"]
-    assert row["range"] == pytest.approx((expected, expected), abs=1e-9)
+    assert row["diff"] == pytest.approx(0.098 - row["random_mean"], abs=1e-9)
+    assert row["range"] is None
 
 
 def test_7_the_range_holds_zero_in_about_95_of_100_markets_without_an_edge() -> None:

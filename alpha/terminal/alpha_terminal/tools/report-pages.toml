@@ -1,6 +1,6 @@
 group = "Follow it"
 name = "Report pages"
-what = "Writes one Notebook page for each tested idea, with every run."
+what = "Writes one Notebook page for each tested script, with every run."
 prompt = "Update the report pages of my tested ideas: use write_reports from alpha_terminal.reports.write with TerminalApi()."
 call = "alpha_terminal.reports.write:write_reports"
 place = 1070
