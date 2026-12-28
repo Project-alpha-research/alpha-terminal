@@ -1,0 +1,5 @@
+group = "Learn"
+name = "What a company filed"
+what = "Lists what a US company told the SEC, each filing with the moment from which anyone could read it."
+prompt = "What has NVDA filed lately, and when could I have known? Use filings from alpha_terminal.company.report."
+call = "alpha_terminal.company.report:filings"

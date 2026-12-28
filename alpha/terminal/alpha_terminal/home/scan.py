@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
 import pandas as pd
 
 from alpha_terminal.engine.ledger import LedgerError
@@ -47,6 +48,7 @@ from alpha_terminal.journal import JournalError
 from alpha_terminal.kept.headlines import keep_headlines
 from alpha_terminal.kept.store import keep_rows, rows_to_keep
 from alpha_terminal.lab import LabError
+from alpha_terminal.learn import write_cards
 from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.research.bars_store import RefreshSummary, library_frame, refresh
@@ -210,6 +212,15 @@ def _write_brief(
         return None, [*notes, f"Daily brief: not written. {error}"]
 
 
+def _write_learn(api: TerminalApi) -> list[str]:
+    """Bring the page of the folder `Learn` up to date; a failure is one note and stops nothing."""
+    try:
+        write_cards(api)
+    except (ReportError, TerminalApiError, httpx.HTTPError) as error:
+        return [f"Learn pages: not written. {error}"]
+    return []
+
+
 def scan(
     api: TerminalApi,
     *,
@@ -255,6 +266,8 @@ def scan(
         if summary is not None:
             notes += write_breadth(api, TABLE_ROWS)
         notes += score_notes(api, pacer, now)  # it reads the bars that were just stored
+    if brief:  # `--no-brief` asks for no page of ours beside the reports
+        notes += _write_learn(api)
     # Written last: the page is a record of the tables above, so it never holds a half-made scan.
     findings = {m.symbol: c.findings for m, c in cleaned.items() if c.findings}
     brief_id = None

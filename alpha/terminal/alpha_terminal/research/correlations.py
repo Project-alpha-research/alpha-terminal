@@ -31,26 +31,32 @@ from alpha_terminal.text import cut, day, fit, table
 
 KIND = "market_study"
 STOCKS = "SPY"  # its closes say which days are falling ones
+NO_SPY = "SPY cannot be read, so calm and falling days cannot be told apart."
 MOST = 12
 FULL_TABLE = 6  # with more markets the table would be too wide to read
 ENDS = 5
 MIN_RETURNS = 3  # two returns always give a correlation of 1 or -1
 NAME, REASON = 16, 90  # characters in the text; `data` holds the whole
+FALLING_DAY = (
+    "A falling day is one on which SPY stood 10% or more under its high of 252 bars the evening "
+    "before. It can be a day of recovery."
+)
 WORDS = (
     "A correlation says that two markets move on the same days. "
     "It does not say that one moves the other.",
-    "A falling day is one on which SPY stood 10% or more under its high of 252 bars the evening "
-    "before. It can be a day of recovery.",
+    FALLING_DAY,
     "Stocks with their extended hours and coins are both read at the end of the UTC day. "
     "Dividends are left out; survivors only.",
 )
 
 
-def read_closes(symbols: Sequence[str]) -> tuple[dict[str, pd.Series], dict[str, str], list[str]]:
-    """The closes by day, why a market has none, and what must be said of the bars."""
+def read_markets(
+    symbols: Sequence[str],
+) -> tuple[dict[str, pd.DataFrame], dict[str, str], list[str]]:
+    """The opens and closes by day, why a market has none, and what must be said of the bars."""
     # The copy too: a damaged index must not send every market to the terminal without need.
     held = {row["symbol"] for row in rows_or_copy()[0]}
-    closes, unread, said = {}, {}, []
+    frames, unread, said = {}, {}, []
     for symbol in symbols:
         try:
             bars = stored_bars(symbol) if symbol in held else load_bars(symbol)
@@ -59,8 +65,23 @@ def read_closes(symbols: Sequence[str]) -> tuple[dict[str, pd.Series], dict[str,
             continue
         if UNKNOWN_CLASS in bars.attrs.get("note", ""):
             said.append(f"{cut(symbol, NAME)}: {UNKNOWN_CLASS}")
-        closes[symbol] = pd.Series(bars["close"].to_numpy(), pd.to_datetime(bars["ts"], unit="s"))
-    return closes, unread, said
+        frames[symbol] = pd.DataFrame(
+            {name: bars[name].to_numpy() for name in ("open", "close")},
+            index=pd.to_datetime(bars["ts"], unit="s"),
+        )
+    return frames, unread, said
+
+
+def read_closes(symbols: Sequence[str]) -> tuple[dict[str, pd.Series], dict[str, str], list[str]]:
+    """`read_markets` for a caller that needs the closes alone."""
+    frames, unread, said = read_markets(symbols)
+    return {symbol: bars["close"] for symbol, bars in frames.items()}, unread, said
+
+
+def not_read(unread: Mapping[str, str]) -> str:
+    """The markets without bars, each with its reason, as the end of a sentence."""
+    why = "; ".join(f"{cut(s, NAME)} ({cut(e, REASON)})" for s, e in unread.items())
+    return f"Not read: {why}."
 
 
 def _separate(corr: np.ndarray | None) -> float | None:
@@ -68,14 +89,16 @@ def _separate(corr: np.ndarray | None) -> float | None:
     return None if corr is None else float(1 / (corr**2).mean())
 
 
-def _look_key(prices: pd.DataFrame) -> str:
-    digest = hashlib.sha256(json.dumps(["correlations", list(prices.columns)]).encode())
+def prices_key(name: str, prices: pd.DataFrame) -> str:
+    """One identity per look: the same call on the same days and prices is the same look."""
+    digest = hashlib.sha256(json.dumps([name, list(prices.columns)]).encode())
     digest.update(prices.index.as_unit("s").asi8.tobytes())
     digest.update(prices.to_numpy(dtype=np.float64).tobytes())
     return digest.hexdigest()
 
 
-def _figures(prices: pd.DataFrame, spy: pd.Series | None) -> dict:
+def figures(prices: pd.DataFrame, spy: pd.Series | None) -> dict:
+    """What `record` and the text need, from the closes on the common days and SPY's closes."""
     returns = common_returns(dict(prices.items()))
     symbols, days = list(prices.columns), prices.index.as_unit("s").asi8
     if spy is None:
@@ -115,7 +138,7 @@ def _figures(prices: pd.DataFrame, spy: pd.Series | None) -> dict:
 # --- the text -------------------------------------------------------------------------------------
 
 
-def _shown(value: float | None, form: str = "z.2f") -> str:
+def shown(value: float | None, form: str = "z.2f") -> str:
     # nan: a market whose price stood still has no correlation.
     return NOT_DEFINED if value is None or math.isnan(value) else format(value, form)
 
@@ -124,7 +147,7 @@ def _full_table(data: Mapping) -> list[str]:
     names = [cut(symbol, NAME) for symbol in data["symbols"]]
     if len(names) > FULL_TABLE:
         return []
-    rows = [[name, *map(_shown, row)] for name, row in zip(names, data["all"], strict=True)]
+    rows = [[name, *map(shown, row)] for name, row in zip(names, data["all"], strict=True)]
     return ["Correlation over all days:", table([["", *names], *rows])]
 
 
@@ -144,7 +167,7 @@ def _pair_table(data: Mapping, pairs: Sequence[tuple]) -> list[str]:
     first = 3 if few else 2  # the full table already shows the correlation over all days
     head = ["Pair", "calm days", "falling days"] if few else ["Pair", "all days", "calm", "falling"]
     rows = [
-        [f"{cut(pair[0], NAME)} and {cut(pair[1], NAME)}", *map(_shown, pair[first:])]
+        [f"{cut(pair[0], NAME)} and {cut(pair[1], NAME)}", *map(shown, pair[first:])]
         for pair in pairs
     ]
     title = (
@@ -156,14 +179,14 @@ def _pair_table(data: Mapping, pairs: Sequence[tuple]) -> list[str]:
     return [title, table([head, *rows])]
 
 
-def _count(number: int, word: str) -> str:
+def count_of(number: int, word: str) -> str:
     return f"{number:,} {word}{'' if number == 1 else 's'}"
 
 
 def _range_lines(data: Mapping) -> list[str]:
     counts = {"calm": data["calm_days"], "falling": data["falling_days"]}
     few = [
-        f"Only {_count(count, f'{kind} day')}: no range."
+        f"Only {count_of(count, f'{kind} day')}: no range."
         for kind, count in counts.items()
         if count < MIN_DAYS
     ]
@@ -180,7 +203,7 @@ def _range_lines(data: Mapping) -> list[str]:
     return lines
 
 
-def _kind_lines(data: Mapping) -> list[str]:
+def kind_lines(data: Mapping) -> list[str]:
     """What changes in a falling market, for all pairs together."""
     known = data["calm_days"] + data["falling_days"]
     if not known:
@@ -189,15 +212,15 @@ def _kind_lines(data: Mapping) -> list[str]:
     pairs = len(data["pairs"])
     over = "the one pair" if pairs == 1 else f"all {pairs} pairs"
     lines = [
-        f"Mean over {over}: {_shown(means['calm'])} on {_count(data['calm_days'], 'calm day')}, "
-        f"{_shown(means['falling'])} on {_count(data['falling_days'], 'falling day')}.",
+        f"Mean over {over}: {shown(means['calm'])} on {count_of(data['calm_days'], 'calm day')}, "
+        f"{shown(means['falling'])} on {count_of(data['falling_days'], 'falling day')}.",
         *_range_lines(data),
     ]
     if data["falling_days"]:
         come = "day comes" if data["falling_days"] == 1 else "days come"
         source = (
             f"The {data['falling_days']:,} falling {come} from "
-            f"{_count(data['falls'], 'separate fall')}."
+            f"{count_of(data['falls'], 'separate fall')}."
         )
         if data["range"] is not None:
             source += (
@@ -206,10 +229,10 @@ def _kind_lines(data: Mapping) -> list[str]:
             )
         lines.append(source)
     if before := len(data["fell"]) - known:
-        lines.append(f"{_count(before, 'day')} before SPY's first bar: of neither kind.")
+        lines.append(f"{count_of(before, 'day')} before SPY's first bar: of neither kind.")
     lines.append(
-        f"These {len(data['symbols'])} markets behave like about {_shown(separate['calm'], '.1f')} "
-        f"separate ones on calm days and {_shown(separate['falling'], '.1f')} on falling days."
+        f"These {len(data['symbols'])} markets behave like about {shown(separate['calm'], '.1f')} "
+        f"separate ones on calm days and {shown(separate['falling'], '.1f')} on falling days."
     )
     return lines
 
@@ -231,7 +254,7 @@ def _text(data: Mapping) -> str:
     return fit(
         head,
         _printed_pairs(data),
-        [*_kind_lines(data), *WORDS, *data["notes"], *recorded],
+        [*kind_lines(data), *WORDS, *data["notes"], *recorded],
         left_out=lambda count: f"Pairs not shown to keep this short: {count}." if count else "",
         draw=lambda pairs: _pair_table(data, pairs),
     )
@@ -254,8 +277,7 @@ def correlations(symbols: Sequence[str]) -> SetupLabResult:
         )
     closes, unread, said = read_closes(asked)
     if len(closes) < 2:
-        why = "; ".join(f"{cut(s, NAME)} ({cut(e, REASON)})" for s, e in unread.items())
-        return _sentence(f"Fewer than two of these markets can be read. Not read: {why}.")
+        return _sentence(f"Fewer than two of these markets can be read. {not_read(unread)}")
     prices = pd.concat(closes, axis=1, join="inner").dropna()
     if len(prices) <= MIN_RETURNS:
         return _sentence(
@@ -266,9 +288,9 @@ def correlations(symbols: Sequence[str]) -> SetupLabResult:
     if spy is None and STOCKS not in unread:
         found, missing, _ = read_closes([STOCKS])
         spy, unread = found.get(STOCKS), unread | missing
-    data = _figures(prices, spy)
+    data = figures(prices, spy)
     if spy is None:
-        said.append("SPY cannot be read, so calm and falling days cannot be told apart.")
+        said.append(NO_SPY)
     data |= {"left_out": unread, "said": said}
-    record(KIND, data, 0, {"symbols": list(closes)}, _look_key(prices))
+    record(KIND, data, 0, {"symbols": data["symbols"]}, prices_key("correlations", prices))
     return SetupLabResult(text=_text(data), data=data)
