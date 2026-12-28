@@ -98,9 +98,13 @@ def rules() -> str:
 
 
 def page(as_page: bool = False, *, api: TerminalApi | None = None) -> str:
-    """How to connect another session. `as_page` also writes it as a page of the Notebook."""
-    text = _with_calls(Path(__file__).with_suffix(".md").read_text(encoding="utf-8").strip() + "\n")
-    return f"{text}\n\n{_write(text, api)}" if as_page else text
+    """How to connect another session. `as_page` also writes it as a page of the Notebook.
+
+    Only the answer is cut to the limit of `run_python`; the page in the Notebook lists every call.
+    """
+    head = Path(__file__).with_suffix(".md").read_text(encoding="utf-8").strip() + "\n"
+    text = _with_calls(head)
+    return f"{text}\n\n{_write('\n'.join([head, *calls()]), api)}" if as_page else text
 
 
 def blocks(text: str) -> list[dict]:
