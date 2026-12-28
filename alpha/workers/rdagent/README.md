@@ -29,6 +29,7 @@ highest that may be paid; OpenRouter is told to use no dearer provider. Embeddin
 | File | What it is |
 |---|---|
 | `worker.py` | Starts RD-Agent's loop, or goes on from its last checkpoint. |
+| `instruction.py` | The words the loop starts with: the theme, then the job's `handover.txt`. |
 | `loop.py` | The loop with whole checkpoints; the model client that ends the process at a cap. |
 | `plugins.py` | The four classes RD-Agent loads: scenario, coder, runner, feedback. |
 | `market_words.py` | What RD-Agent is told about who is in the panel: survivors, or also the coins that left. |
@@ -38,7 +39,9 @@ highest that may be paid; OpenRouter is told to use no dearer provider. Embeddin
 | `parent.py` | Ends a process when the one that started it is gone. |
 
 The other half is in `alpha/terminal/alpha_terminal/research/`: `agent.py` (start, status, stop),
-`agent_supervisor.py`, `agent_judge.py`, `agent_markets.py`, `agent_report.py`, `agent_files.py`.
+`agent_handover.py` (what a new job is told first; the owner's own notes only with `lessons=True`,
+after his yes), `agent_parts.py` (which parts of RD-Agent are used), `agent_supervisor.py`,
+`agent_judge.py`, `agent_markets.py`, `agent_report.py`, `agent_files.py`.
 
 ## Facts to keep
 

@@ -1,0 +1,5 @@
+group = "Learn"
+name = "Parts of the research agent"
+what = "Shows which parts of RD-Agent are in use, which come later and which are left out, with the reason."
+prompt = "Which parts of RD-Agent are in use, and what comes later? Print agent.parts() from alpha_terminal.research."
+call = "alpha_terminal.research.agent:parts"

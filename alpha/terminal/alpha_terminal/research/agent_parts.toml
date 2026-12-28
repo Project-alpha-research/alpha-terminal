@@ -1,0 +1,47 @@
+# Which parts of RD-Agent the research agent uses. `agent.parts()` prints this table.
+# `state` is one of: used, later, left out. A change to a part changes its row here.
+
+[[part]]
+part = "Factor loop (idea, code, test, feedback)"
+state = "used"
+why = "the core: it works on your theme by itself"
+
+[[part]]
+part = "CoSTEER coder"
+state = "used"
+why = "writes and repairs the code, and remembers code that worked"
+
+[[part]]
+part = "Report reader (factor_from_report)"
+state = "later"
+why = "reads factors out of a paper; comes with the order agent-paper"
+
+[[part]]
+part = "Qlib runner in Docker"
+state = "left out"
+why = "our panel test reads factors: next open, costs, all markets"
+
+[[part]]
+part = "Model loop and combined loop (QuantRDLoop)"
+state = "later"
+why = "needs a second sandbox for training code, and torch in the worker"
+
+[[part]]
+part = "Paper to model (general_model)"
+state = "later"
+why = "needs the same second sandbox and torch"
+
+[[part]]
+part = "Data-science agent (Kaggle)"
+state = "later"
+why = "another kind of task"
+
+[[part]]
+part = "Web page and log viewer"
+state = "left out"
+why = "the terminal shows the result"
+
+[[part]]
+part = "Fine-tuning scenario"
+state = "left out"
+why = "needs graphics cards"

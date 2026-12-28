@@ -20,13 +20,15 @@ from pathlib import Path
 import filelock
 
 from alpha_terminal.research import agent_files as files
+from alpha_terminal.research import agent_handover
 from alpha_terminal.research.agent_files import AgentError, read_json
 from alpha_terminal.research.agent_markets import check_class
+from alpha_terminal.research.agent_parts import parts
 from alpha_terminal.research.agent_report import short_text, write_report
 
 MOST_RUNS = 10  # the owner's answer of 2026-12-09: up to 10 runs in a row on one theme
 
-__all__ = ["AgentError", "resume", "start", "status", "stop"]
+__all__ = ["AgentError", "parts", "resume", "start", "status", "stop"]
 
 
 def start(
@@ -36,12 +38,17 @@ def start(
     horizon: int = 5,
     runs: int = MOST_RUNS,
     rounds: int | None = None,
+    lessons: bool = False,
+    handover: bool = True,
 ) -> str:
     """Start a job, or go on with the last one when it asked the same and is not finished.
 
     `asset_class` is one of the bars library, or "crypto-wide": the coins with those that left.
     `runs` is the count of budgets (60 calls, 10 USD each) in a row. `rounds` ends the job after
     that many ideas in all; left out, the job ends when its runs are used.
+
+    A new job is told first what is known (`agent_handover`). `lessons=True` adds the owner's own
+    notes, which then go to the model provider: only after his yes. `handover=False` tells nothing.
     """
     if not isinstance(theme, str) or not theme.strip():
         raise AgentError('Give a theme in words: agent.start("calm stocks after a sharp fall").')
@@ -51,6 +58,9 @@ def start(
         raise AgentError("The horizon must be a whole number of days from 1 to 60.")
     if rounds is not None and (not isinstance(rounds, int) or rounds < 1):
         raise AgentError("rounds must be a whole number of 1 or more, or left out.")
+    for name, value in (("lessons", lessons), ("handover", handover)):
+        if not isinstance(value, bool):  # a word such as "no" must never count as a yes
+            raise AgentError(f"{name} must be True or False.")
     check_class(asset_class)
     files.worker_python()
     files.route()
@@ -63,10 +73,10 @@ def start(
     }
     # Two calls at the same moment would start two jobs, and `stop` would find only one of them.
     with filelock.FileLock(files.root() / "start.lock"):
-        return _start(asked)
+        return _start(asked, lessons, handover)
 
 
-def _start(asked: dict) -> str:
+def _start(asked: dict, lessons: bool, handover: bool) -> str:
     job = files.latest_job()
     if job and files.is_supervised(job):
         now = read_json(job / "job.json")["theme"]
@@ -74,14 +84,24 @@ def _start(asked: dict) -> str:
     if job and _can_go_on(job, asked):
         (job / "stop").unlink(missing_ok=True)
         _launch(job)
-        return f"Going on with the last job on this theme.\n{short_text(job)}"
+        return (
+            f"Going on with the last job on this theme. {agent_handover.KEEPS}\n{short_text(job)}"
+        )
+    said, text = "Nothing was handed over, as you asked.", ""
+    if handover:
+        # Made before the job exists: a job that stands alone would be started by `resume`.
+        given = agent_handover.handover(asked["theme"], asked["asset_class"], lessons)
+        said, text = agent_handover.said_of(given), given.text
     job = files.new_job(asked)
+    if text:
+        files.write_text(job / agent_handover.FILE, text)
     _launch(job)
     return (
         f"Started. RD-Agent works on '{asked['theme'][:200]}' by itself: up to {asked['runs']} "
         f"runs in a row, each at most {files.RUN_CALLS} model calls and {files.RUN_USD:.0f} USD, "
         f"{files.MONTH_USD:.0f} USD a month for all. It takes hours. Ask agent.status() at any "
-        "time; it also starts the job again if the Mac ended it."
+        "time; it also starts the job again if the Mac ended it.\n"
+        f"{said}"
     )
 
 

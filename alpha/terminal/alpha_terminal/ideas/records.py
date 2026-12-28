@@ -5,7 +5,8 @@ changed after the test reads differently from one that was not. So nothing here 
 deleted: a change is a new line, and a reader takes the newest line and can show the first. One
 JSON object per line, written under a lock and flushed, as the run ledger does. A line that cannot
 be read is counted and left where it is; the lines around it are still used. The text is the
-owner's: it stays in the state folder and is never sent anywhere.
+owner's: it stays in the state folder. Only `agent.start(theme, lessons=True)`, after his yes, sends
+some of it to a model provider.
 """
 
 from __future__ import annotations
