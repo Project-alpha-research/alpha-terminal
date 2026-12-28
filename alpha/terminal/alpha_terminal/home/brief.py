@@ -15,7 +15,6 @@ still counts. Only completed days are in the tables, so nothing here looks ahead
 
 from __future__ import annotations
 
-import textwrap
 from collections.abc import Mapping, Sequence
 
 import pandas as pd
@@ -30,7 +29,6 @@ from alpha_terminal.terminal_api import TerminalApi
 
 BRIEF_FOLDER = "ALPHA briefs"
 TOP = 5
-WRAP = 90  # letters in one line of a block; the lines of "Tomorrow" can be longer than that
 _HIGH_VOLATILITY = (3, 4)
 
 
@@ -121,9 +119,7 @@ def write_daily_brief(
     ahead: Sequence[str] = (),
 ) -> str:
     """Write the page for `day` and return its id; a page the owner wrote on stays as it is."""
-    # A block is as high as its line breaks say, so a long line without them runs into the next.
-    wrapped = [textwrap.fill(line, WRAP) for line in ahead]
-    title, *rest = brief_lines(done, findings, day, wrapped)
+    title, *rest = brief_lines(done, findings, day, ahead)
     blocks, _ = layout([Line(title, size=28, bold=True), *(Line(text) for text in rest)])
     date = day.strftime("%Y-%m-%d")
     receipt = write_page(

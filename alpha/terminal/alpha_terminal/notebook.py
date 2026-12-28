@@ -4,12 +4,15 @@ Why it is built this way: a Notebook `PUT` replaces the whole document, so a pag
 on would be lost. A page is therefore only replaced while it is exactly as we wrote it (its sha256
 equals the one we stored); otherwise the caller writes a new page and the owner's stays as it is.
 Their text blocks render `$...$` as maths with no escape, so no text we write holds a `$`.
+Their page hides what does not fit in a block, so a block is made as large as its text needs.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import math
+import textwrap
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -22,6 +25,10 @@ REPORT_FOLDER = "ALPHA reports"
 SAFE_DOLLAR = "＄"  # full-width dollar sign (U+FF04): looks alike, starts no maths
 _MAX_POINTS = 200
 _VIEW = {"x": 0, "y": 0, "zoom": 1}
+# The width of a letter and the height of a line in their styles, as parts of the font size.
+_LETTER, _MONO_LETTER = 0.55, 0.61
+_LEADING, _MONO_LEADING = 1.45, 1.5
+_PADDING = 8
 
 
 @dataclass(frozen=True)
@@ -36,19 +43,33 @@ def safe_text(text: str) -> str:
     return text.replace("$", SAFE_DOLLAR)
 
 
+def _box(line: Line, w: int) -> tuple[int, int]:
+    """The width and the height that show the whole text; only a `mono` text can widen `w`."""
+    typed = line.text.split("\n")
+    if line.mono:  # their page does not wrap it
+        w = max(w, math.ceil(_MONO_LETTER * line.size * max(map(len, typed)) + _PADDING))
+        count, leading = len(typed), _MONO_LEADING
+    else:
+        letters = max(1, int(w / (_LETTER * line.size)))
+        count = sum(len(textwrap.wrap(text, letters)) or 1 for text in typed)
+        leading = _LEADING
+    least = (60 if line.size >= 28 else 40) + 22 * (len(typed) - 1)
+    return w, max(least, math.ceil(count * line.size * leading + _PADDING))
+
+
 def layout(
     lines: Sequence[Line], *, x: int = 40, y: int = 40, w: int = 720, first_id: int = 1
 ) -> tuple[list[dict], int]:
     """One text block per line, stacked downward; returns the blocks and the y after the last."""
     blocks: list[dict] = []
     for number, line in enumerate(lines, start=first_id):
-        h = (60 if line.size >= 28 else 40) + 22 * line.text.count("\n")
+        width, h = _box(line, w)
         block = {
             "id": f"b{number}",
             "type": "text",
             "x": x,
             "y": y,
-            "w": w,
+            "w": width,
             "h": h,
             "text": safe_text(line.text),
             "size": line.size,

@@ -20,7 +20,7 @@ from alpha_terminal.engine import accounting
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.walkforward import Variant, folds, sharpe, walk_forward
-from alpha_terminal.reports.words import reading_lines
+from alpha_terminal.reports.words import reading_rows
 from lse_terminal.backtest.contract import BacktestError
 
 HOLD = (
@@ -223,7 +223,7 @@ def test_one_variant_has_no_overfitting_probability(f10) -> None:  # 12
     )
     (row,) = read_rows()
     assert row["readings"]["alphaProbOverfit"] is None
-    assert "Probability that the best variant is overfitted: not defined" in reading_lines(
+    assert ["Probability that the best variant is overfitted", "not defined"] in reading_rows(
         row["readings"]
     )
     # Their page formats these keys, so none of them may be missing.
