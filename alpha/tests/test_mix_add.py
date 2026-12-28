@@ -185,6 +185,22 @@ def test_an_idea_that_never_traded_gets_the_sentence_and_the_accounts() -> None:
     assert "each old idea gets less money" not in found.text
 
 
+@pytest.mark.parametrize("way", WAYS)
+def test_less_money_for_each_old_idea_is_said_only_when_it_is_so(way: str) -> None:
+    for one in (noise(1), noise(2), noise(2) * 1.5 + noise(3, 0.001)):
+        recorded(one)
+    alone = mix_ideas(runs=[1, 2]).data["weights"][way].iloc[-1].to_numpy()
+    found = add_to_mix(3, to=[1, 2], way=way)
+    beside = found.data["weights"].iloc[-1].to_numpy()[:-1]
+    # Two ideas that move together share one family's money, so the other old idea gets more.
+    assert (beside[0] > alone[0] + 0.05) == (way == "family")
+    assert beside.sum() < alone.sum()
+    each = "With it, each old idea gets less money: the account stays the same size."
+    together = "With it, the old ideas together get less money: the account stays the same size."
+    assert (each in found.text) == bool((beside < alone).all())
+    assert (together in found.text) == (way == "family")
+
+
 def test_the_one_row_and_the_same_look_again() -> None:
     for seed in (1, 2, 3):
         recorded(noise(seed), pct=0.1 * (seed - 1))

@@ -279,12 +279,14 @@ def _read_added(days: pd.DataFrame, made: Mapping[str, Mix], look_key: str) -> d
     data = _accounts(days, made)
     per_year = measured_bars_per_year(days.index.as_unit("s").asi8) or 0.0
     seed, table = f"add-to-mix:{look_key}", days.to_numpy().T
+    alone, beside = (one.weights.iloc[-1].to_numpy() for one in made.values())
     return {
         **data,
         "own": left_over(days.iloc[:, -1], days.iloc[:, :-1], per_year, seed),
         "beside": sharpe_difference(*data["accounts"].values(), data["per_year"], seed),
         "bets": (separate_bets(table[:-1]), separate_bets(table)),
         "weights": made["with it"].weights,
+        "each_less": bool((beside[:-1] < alone).all()),
         **_by_weather(data["accounts"], data["per_year"]),
     }
 

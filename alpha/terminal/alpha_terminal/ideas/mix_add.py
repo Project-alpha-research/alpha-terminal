@@ -103,10 +103,12 @@ def _place(data: dict) -> list[str]:
             f"Its place now: it did not move in the last {data['past_days']} days, so it gets no "
             "money."
         ]
+    # `family` can move money from a near-copy of the new idea to another old one.
+    who = "each old idea gets" if data["each_less"] else "the old ideas together get"
     return [
         f"Its place now: {weights.iloc[-1]:.0%} of the account, last set for "
         f"{weights.index[-1]:%Y-%m-%d} on.",
-        "With it, each old idea gets less money: the account stays the same size.",
+        f"With it, {who} less money: the account stays the same size.",
     ]
 
 
