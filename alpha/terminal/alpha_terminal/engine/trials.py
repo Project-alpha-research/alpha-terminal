@@ -32,8 +32,9 @@ import numpy as np
 
 from alpha_core import DataError
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
-from alpha_terminal.engine.ledger import market_key
+from alpha_terminal.engine.ledger import _plain, market_key
 from alpha_terminal.engine.state import note
+from alpha_terminal.text import day
 from alpha_validation.dsr import expected_max_sharpe, probabilistic_sharpe_ratio
 
 SUSPECT = "lookahead-suspected"
@@ -133,6 +134,31 @@ def is_repeat(rows: list[dict], market: str, own_key: str | None) -> bool:
         and _compared(row.get("look_key")) == own_key
         for row in rows
     )
+
+
+def _settings(kind: str, script_hash: str, market: str, pct: object, options: Mapping) -> tuple:
+    """What makes two tests the same: a commission that was typed equals the same default."""
+    kept = {k: v for k, v in _plain(options).items() if k != "commission_pct"}
+    return kind, script_hash, market, pct, kept
+
+
+def repeated_note(rows: Sequence[Mapping], **asked: object) -> str:
+    """The sentence that names the newest earlier run of the same test; empty when there is none.
+
+    `asked` holds the arguments of `_settings`, as the ledger row that is about to be written.
+    """
+    wanted = _settings(**asked)
+    for row in reversed(rows):
+        found = (row.get("kind"), row.get("script_hash"), row.get("market"))
+        found += ((row.get("costs") or {}).get("pct"), row.get("options") or {})
+        if row.get("error") or "error" in (row.get("labels") or []) or _settings(*found) != wanted:
+            continue
+        last = f", on bars to {day(row['bars_to'])}" if row.get("bars_to") is not None else ""
+        return (
+            "The same script, settings and market were tested before: "
+            f"run {row['run_index']} on {str(row.get('recorded_at'))[:10]}{last}."
+        )
+    return ""
 
 
 def _suspect_note(n: int) -> str:

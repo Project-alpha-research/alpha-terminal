@@ -6,6 +6,7 @@ if (!trend) {
   ui.text("No trend table yet. Run: alpha-terminal scan", { dim: true });
   return;
 }
+alphaAge(ui, trend.rows.at(-1)?.time);
 const breadth = await alphaTable(lse, "alpha_trend_breadth");
 const universe = await alphaTable(lse, "alpha_universe");
 

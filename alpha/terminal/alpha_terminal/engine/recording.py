@@ -7,7 +7,8 @@ call has no answer to mark, so a ledger failure there is dropped and the caller 
 own error.
 
 It also reads the ledger for the earlier looks at the answer's market, puts the trial readings on
-the answer before the row is written (so the row keeps them), and writes their tested-run record.
+the answer before the row is written (so the row keeps them), names an earlier run of the same
+test, and writes their tested-run record.
 The price jumps and holes of the bars, and the sentence on dividends, go on the answer at the same
 point, for the same reason.
 """
@@ -34,7 +35,7 @@ from alpha_terminal.engine.looks import not_recorded
 from alpha_terminal.engine.state import CallState, note
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.tested_runs import record_tested_run
-from alpha_terminal.engine.trials import look_key, trial_readings
+from alpha_terminal.engine.trials import look_key, repeated_note, trial_readings
 from alpha_terminal.paths import state_dir
 
 # The options that change a number; the row keeps these and no others.
@@ -218,8 +219,13 @@ def _add_data_flags(state: CallState, answer: BacktestResult | dict) -> None:
         note(sentence)
 
 
-def _add_trials(state: CallState, answer: BacktestResult | dict, market: str, own_key: str) -> None:
-    """Put the trial readings on the answer."""
+def _add_trials(
+    state: CallState, answer: BacktestResult | dict, own_key: str, asked: Mapping[str, Any]
+) -> None:
+    """Put the trial readings on the answer, and name an earlier run of the same test.
+
+    `asked` says what was tested, in the terms of `trials.repeated_note`.
+    """
     try:
         rows = read_rows()
     except LedgerError:
@@ -231,12 +237,14 @@ def _add_trials(state: CallState, answer: BacktestResult | dict, market: str, ow
         state.variant_sharpes,
         state.variants,
         rows,
-        market,
+        asked["market"],
         own_key,
     )
     shown = flat(answer)
     shown.update(readings)
     shown.update(_sharpe_range(state))
+    if repeated := repeated_note(rows, **asked):
+        note(repeated)
     shown["alphaNotes"] = "; ".join(state.notes)
 
 
@@ -285,8 +293,14 @@ def record(
         name = (pin or {}).get("symbol") or symbol
         if sentence := dividend_note(name, state.fed_candles, state.data_source):
             note(sentence)
-        market = _market(pin, symbol, timeframe)
-        _add_trials(state, answer, market, key)
+        asked = {
+            "kind": kind,
+            "script_hash": run_pin_hash(script),
+            "market": _market(pin, symbol, timeframe),
+            "pct": state.cost.get("alphaCostPct"),
+            "options": _row_options(options),
+        }
+        _add_trials(state, answer, key, asked)
     row: dict = {}
     if problem is None:
         try:

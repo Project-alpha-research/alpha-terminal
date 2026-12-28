@@ -783,7 +783,9 @@ def test_a_scan_writes_the_report_pages_after_the_runs_table(
     client: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch, two_ideas: tuple[str, str]
 ) -> None:
     api, report = run_scan(client, state, monkeypatch)
-    assert len(listed(api)) == 2
+    # Both ideas ran on AAPL, so its research page is the third page.
+    folders = [page["folder"] for page in listed(api)]
+    assert folders == ["ALPHA research", "ALPHA reports", "ALPHA reports"]
     assert not [text for text in report.unwritten if "Report pages" in text]
 
 

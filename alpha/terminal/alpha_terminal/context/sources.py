@@ -21,11 +21,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from difflib import get_close_matches
 
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.local_data import LocalDataError, read_table
+from alpha_terminal.local_data import LocalDataError, MissingFileError, read_table
 
 FOLDER = "main/context"
 DAY = pd.Timedelta(days=1)
@@ -69,6 +70,13 @@ COT = {
     "euro": "099741",
     "bitcoin": "133741",
     "vix": "1170E1",
+}
+RECESSION = "1 when a US recession had been announced and its end had not"
+SYMBOL_WORDS = {
+    "funding": "Bybit funding over the last 24 hours, %",
+    "funding_binance": "Binance funding over the last 24 hours, %",
+    "open_interest": "open futures on Bybit, in coins",
+    "short_volume": "short sales, % of the volume reported to FINRA (not all volume)",
 }
 COT_STALE = 17
 COT_WINDOW = 156
@@ -152,21 +160,19 @@ def _recession() -> Series:
     rows = pd.DataFrame(
         {"usable": days + DAY, "period": days, "value": [float(v) for _, v in NBER]}
     )
-    return Series(rows, None, "1 when a US recession had been announced and its end had not")
+    return Series(rows, None, RECESSION)
 
 
-def _coin(symbol: str | None) -> str:
+def _coin(name: str, symbol: str | None) -> str:
     if not symbol or "/" not in symbol:
-        raise LocalDataError(
-            'Crypto funding needs the coin: known_on(df, ["funding"], symbol="BTC/USD").'
-        )
+        raise LocalDataError(f'{name} needs the coin: add symbol="BTC/USD".')
     base = symbol.split("/")[0].upper()
     return "SHIB1000USDT" if base == "SHIB" else f"{base}USDT"
 
 
-def _funding(folder: str, words: str) -> Callable[[str | None], Series]:
+def _funding(name: str, folder: str) -> Callable[[str | None], Series]:
     def read(symbol: str | None) -> Series:
-        table = read_table(f"{FOLDER}/{folder}/{_coin(symbol)}.parquet", checked=True)
+        table = read_table(f"{FOLDER}/{folder}/{_coin(name, symbol)}.parquet", checked=True)
         usable = _naive(table["known_from"])
         # Binance stamps a settlement some milliseconds late; the minute puts 24 hours in a window.
         frame = table[["funding_rate", "interval_hours"]].set_index(
@@ -177,15 +183,16 @@ def _funding(folder: str, words: str) -> Callable[[str | None], Series]:
         # A day with a missing settlement has no sum.
         value = (day["funding_rate"] * 100).where(day["interval_hours"] >= 24)
         rows = _rows(usable, usable, value.reset_index(drop=True))
-        return Series(rows, 1, words)
+        return Series(rows, 1, SYMBOL_WORDS[name])
 
     return read
 
 
 def _open_interest(symbol: str | None) -> Series:
-    table = read_table(f"{FOLDER}/bybit/linear/open_interest/{_coin(symbol)}.parquet", checked=True)
+    coin = _coin("open_interest", symbol)
+    table = read_table(f"{FOLDER}/bybit/linear/open_interest/{coin}.parquet", checked=True)
     rows = _rows(_naive(table["known_from"]), _naive(table["ts"]), table["open_interest"])
-    return Series(rows, 1, "open futures on Bybit, in coins")
+    return Series(rows, 1, SYMBOL_WORDS["open_interest"])
 
 
 def _speculators(market: str) -> pd.DataFrame:
@@ -203,41 +210,88 @@ def _speculators(market: str) -> pd.DataFrame:
     return pd.DataFrame({"usable": usable.cummax(), "period": period, "value": share})
 
 
+def _cot_words(market: str, crowding: bool) -> str:
+    if crowding:
+        return f"place of large speculators in {market} futures in their last 3 years, 0 to 100"
+    return f"net position of large speculators in {market} futures, % of open contracts"
+
+
 def _cot(market: str, crowding: bool) -> Series:
     table = _speculators(market)
-    words = f"net position of large speculators in {market} futures, % of open contracts"
     if crowding:
         window = table["value"].rolling(COT_WINDOW, min_periods=2)
         place = (window.rank() - 1) / (window.count() - 1) * 100
         table["value"] = place.where(np.arange(len(table)) >= COT_WINDOW - 1)
-        words = f"place of large speculators in {market} futures in their last 3 years, 0 to 100"
-    return Series(_rows(table["usable"], table["period"], table["value"]), COT_STALE, words)
+    rows = _rows(table["usable"], table["period"], table["value"])
+    return Series(rows, COT_STALE, _cot_words(market, crowding))
 
 
 def _short_volume(symbol: str | None) -> Series:
     if not symbol:
-        raise LocalDataError('Short volume needs the stock: known_on(df, [...], symbol="SPY").')
+        raise LocalDataError('short_volume needs the stock: add symbol="SPY".')
     table = read_table(f"{FOLDER}/finra/short_volume/{symbol.upper()}.parquet", checked=True)
     share = table["short_volume"] / table["total_volume"] * 100
     period = pd.to_datetime(table["trade_date"]).dt.as_unit("us")
-    words = "short sales, % of the volume reported to FINRA (not all volume)"
-    return Series(_rows(_naive(table["known_from"]), period, share), 6, words)
+    rows = _rows(_naive(table["known_from"]), period, share)
+    return Series(rows, 6, SYMBOL_WORDS["short_volume"])
 
 
 BY_SYMBOL: dict[str, Callable[[str | None], Series]] = {
-    "funding": _funding("bybit/linear/funding", "Bybit funding over the last 24 hours, %"),
-    "funding_binance": _funding("binance/um/funding", "Binance funding over the last 24 hours, %"),
+    "funding": _funding("funding", "bybit/linear/funding"),
+    "funding_binance": _funding("funding_binance", "binance/um/funding"),
     "open_interest": _open_interest,
     "short_volume": _short_volume,
 }
 
 
+def _words() -> dict[str, str]:
+    """The words of each series by its code, in the order of the list; no file is read."""
+    found = {code: words for code, (words, _) in FRED.items()}
+    found |= {code: words for code, (*_, words) in CHANGES.items()}
+    found |= {"recession": RECESSION, **SYMBOL_WORDS}
+    for market in COT:
+        found[f"{market}_speculators"] = _cot_words(market, crowding=False)
+        found[f"{market}_crowding"] = _cot_words(market, crowding=True)
+    return found
+
+
 def names() -> list[str]:
-    cot = [f"{market}_{kind}" for market in COT for kind in ("speculators", "crowding")]
-    return [*FRED, *CHANGES, "recession", *BY_SYMBOL, *cot]
+    return list(_words())
+
+
+def _near(asked: str, words: dict[str, str]) -> list[str]:
+    """At most 5 codes: first those that hold the asked text, then those spelled like it."""
+    if not asked:
+        return []
+    holds = [code for code in words if asked in code.casefold()]
+    spelled = {code.casefold(): code for code in words}
+    spelled |= {said.casefold(): code for code, said in words.items()}
+    close = [spelled[text] for text in get_close_matches(asked, spelled, n=5)]
+    return list(dict.fromkeys([*holds, *close]))[:5]
+
+
+def find_series(name: str) -> str:
+    """The code of a series from its code, its code in other capitals, or its words ("VIX")."""
+    words = _words()
+    if name in words:
+        return name
+    asked = name.strip().casefold()
+    for code in words:
+        if code.casefold() == asked:
+            return code
+    for code, said in words.items():
+        if said.casefold() == asked:
+            return code
+    near = ", ".join(f"{code} ({words[code]})" for code in _near(asked, words))
+    raise LocalDataError(
+        f"No outside series named {name.strip()[:30]}. {f'Near it: {near}. ' if near else ''}"
+        "print(outside()) from alpha_terminal.context.overview lists all."
+    )
 
 
 def read_series(name: str, symbol: str | None) -> Series:
+    """The series of a code or of another name that `find_series` knows."""
+    name = find_series(name)
     if name in FRED:
         return _fred(name)
     if name in CHANGES:
@@ -245,8 +299,9 @@ def read_series(name: str, symbol: str | None) -> Series:
     if name == "recession":
         return _recession()
     if name in BY_SYMBOL:
-        return BY_SYMBOL[name](symbol)
+        try:
+            return BY_SYMBOL[name](symbol)
+        except MissingFileError:
+            raise LocalDataError(f"There is no {name} of {symbol} on this computer.") from None
     market, _, kind = name.rpartition("_")
-    if market in COT and kind in ("speculators", "crowding"):
-        return _cot(market, kind == "crowding")
-    raise LocalDataError(f"No outside series named {name}. Names: {', '.join(names())}.")
+    return _cot(market, kind == "crowding")

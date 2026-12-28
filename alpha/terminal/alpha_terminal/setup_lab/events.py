@@ -3,9 +3,12 @@
 The study is Setup Lab's own; this module only finds the days. The match is the last bar before the
 release day, because the day of a scheduled release is known in advance and the entry at the next
 open is then one a person could have made. Only titles and times are read from the calendar, never
-the released figure: the feed corrects figures later, so a rule on them could look ahead.
+the released figure: the feed corrects figures later, so a rule on them could look ahead. The
+events of one company come from its own filings and not from the calendar
+(`alpha_terminal.company.events`).
 
-The assistant uses it for a question like "What does this market do around Fed days?".
+The assistant uses it for a question like "What does this market do around Fed days?" or
+"What does NVDA do after its earnings?".
 """
 
 from __future__ import annotations
@@ -196,9 +199,22 @@ def event_days(
 ) -> SetupLabResult:
     """What `symbol` did after the bar before each release, beside random dates.
 
-    `event` is `fed`, `cpi`, `jobs`, or words from a title of the US economic calendar.
+    `event` is `fed`, `cpi`, `jobs`, or words from a title of the US economic calendar; or
+    `earnings`, the company's own reports, where the match is the bar of the report itself.
     With `my_data` the bars come from the file named `symbol` in My Data.
     """
+    from alpha_terminal.company import events  # here, because it uses Setup Lab itself
+
+    if events.is_company_event(event):
+        return events.company_event_days(
+            symbol,
+            event,
+            commission_pct=commission_pct,
+            seed=seed,
+            my_data=my_data,
+            api=api,
+            now=now,
+        )
     event = event.strip().casefold()
     if not event:
         raise SetupLabError('Name the event: "fed", "cpi", "jobs" or words from a calendar title.')
