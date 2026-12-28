@@ -15,10 +15,10 @@ import httpx
 import pandas as pd
 import pytest
 from alpha_terminal import cli
+from alpha_terminal import daily_scan as scan_module
 from alpha_terminal.cli import main
-from alpha_terminal.home import scan as scan_module
+from alpha_terminal.daily_scan import scan
 from alpha_terminal.home.bars import Pacer, clean_daily_bars, fetch_daily_bars
-from alpha_terminal.home.scan import scan
 from alpha_terminal.home.universe import Market, shipped_markets
 from alpha_terminal.launcher import build_app
 from alpha_terminal.research import universe as research_universe

@@ -234,7 +234,7 @@ def test_tool_lines_hold_every_function_and_no_page() -> None:
     for text in (names, *texts):
         assert "Opens your Home board" not in text
         assert "page:" not in text
-        assert "alpha_terminal.home.scan" not in text
+        assert "alpha_terminal.daily_scan" not in text
         # run_python answers in JSON, and their bridge cuts that answer at 20,000 characters.
         answer = {"exit_code": 0, "stdout": text, "stderr": "", "note": ""}
         assert len(json.dumps(answer)) < 20_000
