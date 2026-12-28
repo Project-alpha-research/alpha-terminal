@@ -1,0 +1,34 @@
+id = "monday"
+name = "Monday"
+tier = "checked"
+year_published = 1980
+market = "us-equities"
+idea = "Stocks were said to fall from Friday's close to Monday's close."
+mechanism_claimed = "The author finds no cause that fits."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days"
+decay_evidence = "Robins and Smith (2016, Critical Finance Review 5(2), doi 10.1561/104.00000038) find no weekend effect after 1975."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "French"
+year = 1980
+title = "Stock returns and the weekend effect"
+venue = "Journal of Financial Economics 8(1)"
+url = "https://doi.org/10.1016/0304-405X(80)90021-5"
+
+[run]
+family = "calendar"
+rule = "Hold from the open of each Monday session to the next session's open."
+differs = "This is our version. The paper's days run from close to close, so it has the weekend itself in Monday; ours buys at Monday's open and leaves the weekend out."
+run_with = "sweep"
+data_held = "yes"
+data_note = "About 47 trades a year: the commission decides. Sessions come from a fixed calendar of the US exchanges, not from later bars. LSE holds a thin bar on about two closed days a year; the long files do not."
+markets = ["SPY"]
+code = '''
+from alpha_terminal.ideas.steps import in_out
+from alpha_terminal.research.us_calendar import next_session
+trades = in_out(next_session(df).day_of_week == 0)
+'''

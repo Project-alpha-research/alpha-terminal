@@ -7,7 +7,8 @@ installed, imports, and keeps its heavy parts out of the default install.
 The extra `lookalike` (stumpy, numba, llvmlite) is not installed: only `lookalike.py` needs it, and
 only inside two functions, so every other module runs without it. The lock holds the extra; a plain
 sync leaves it off. The 35 test files are the ones that need only numpy, scipy, alpha_core,
-alpha_validation and alpha_patterns; the two that need stumpy come with the later lookalike order.
+alpha_validation and alpha_patterns. The two that need stumpy are not carried: `test_unusual.py`
+tests the score through the lab program.
 """
 
 from __future__ import annotations

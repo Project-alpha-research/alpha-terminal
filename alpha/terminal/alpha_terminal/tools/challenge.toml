@@ -1,0 +1,6 @@
+group = "Trade plan"
+name = "Is a trading challenge worth its fee"
+what = "Shows what a test would have made of a firm's trading challenge, with every fee and every lost attempt counted."
+prompt = "Is this challenge worth its fee? Use challenge from alpha_terminal.challenge on my newest backtest, and ask me for each rule on the firm's page."
+call = "alpha_terminal.challenge:challenge"
+place = 845

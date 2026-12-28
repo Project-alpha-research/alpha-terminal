@@ -24,7 +24,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 
-import httpx
 import numpy as np
 import pandas as pd
 
@@ -90,7 +89,7 @@ def _ends(
     for symbol in dict.fromkeys(note["symbol"] for note in waiting):
         try:
             bars = stored_bars(symbol) if symbol in held else _read(symbol, api, pacer, now)
-        except (BarsStoreError, SetupLabError, TerminalApiError, httpx.HTTPError, OSError) as error:
+        except (BarsStoreError, SetupLabError, TerminalApiError, OSError) as error:
             said.append(f"Notes on {symbol}: not scored, they stay open. {error}")
             continue
         for note in waiting:

@@ -17,7 +17,6 @@ import math
 from collections.abc import Mapping, Sequence
 from itertools import combinations
 
-import httpx
 import numpy as np
 import pandas as pd
 
@@ -61,7 +60,7 @@ def read_markets(
     for symbol in symbols:
         try:
             bars = stored_bars(symbol) if symbol in held else load_bars(symbol)
-        except (BarsStoreError, SetupLabError, TerminalApiError, httpx.HTTPError, OSError) as error:
+        except (BarsStoreError, SetupLabError, TerminalApiError, OSError) as error:
             unread[symbol] = str(error)
             continue
         if UNKNOWN_CLASS in bars.attrs.get("note", ""):
@@ -71,6 +70,12 @@ def read_markets(
             index=pd.to_datetime(bars["ts"], unit="s"),
         )
     return frames, unread, said
+
+
+def read_closes(symbols: Sequence[str]) -> tuple[dict[str, pd.Series], dict[str, str], list[str]]:
+    """`read_markets` for a caller that needs the closes alone."""
+    frames, unread, said = read_markets(symbols)
+    return {symbol: bars["close"] for symbol, bars in frames.items()}, unread, said
 
 
 def not_read(unread: Mapping[str, str]) -> str:
@@ -270,21 +275,19 @@ def correlations(symbols: Sequence[str]) -> SetupLabResult:
         return _sentence(
             f"Name 2 to {MOST} different markets to compare; here the number is {len(asked)}."
         )
-    frames, unread, said = read_markets(asked)
-    if len(frames) < 2:
+    closes, unread, said = read_closes(asked)
+    if len(closes) < 2:
         return _sentence(f"Fewer than two of these markets can be read. {not_read(unread)}")
-    prices = pd.concat(
-        {s: bars["close"] for s, bars in frames.items()}, axis=1, join="inner"
-    ).dropna()
+    prices = pd.concat(closes, axis=1, join="inner").dropna()
     if len(prices) <= MIN_RETURNS:
         return _sentence(
             f"These markets have {len(prices)} days in common, too few to compare: "
             "choose markets with bars over the same years."
         )
-    if STOCKS not in frames and STOCKS not in unread:
-        found, missing, _ = read_markets([STOCKS])
-        frames, unread = frames | found, unread | missing
-    spy = frames[STOCKS]["close"] if STOCKS in frames else None
+    spy = closes.get(STOCKS)
+    if spy is None and STOCKS not in unread:
+        found, missing, _ = read_closes([STOCKS])
+        spy, unread = found.get(STOCKS), unread | missing
     data = figures(prices, spy)
     if spy is None:
         said.append(NO_SPY)
