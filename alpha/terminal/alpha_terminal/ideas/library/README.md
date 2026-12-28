@@ -30,4 +30,5 @@ called as `rule(df, version=...)`. `run_idea` prints one line for each version, 
 list; with one `version` and one market it prints the full text. With `since="1993-01-01"` it uses the long files of this computer, and with
 `group="stocks"` it asks one setup of all stocks at once. `alpha/tests/test_library_entries.py` runs the code of every
 record that has some. What the scripts share is in `alpha_terminal.ideas.steps`, and the month tables of the ranking
-ideas are in `alpha_terminal.ideas.ranks`; a script imports them, and any other name beside `pd` and `np`, itself.
+ideas are in `alpha_terminal.ideas.ranks`; a script imports them, and any other name beside `pd` and `np`, itself. `idea_table("trend")` of
+`alpha_terminal.ideas.table` runs all scripts of one family on the long files, each beside holding.

@@ -94,7 +94,7 @@ def _setup(run: Run, bars: pd.DataFrame, symbol: str, version, horizons: Sequenc
 # --- the long files --------------------------------------------------------------------------
 
 
-def _long_names(markets: Sequence[str]) -> list[str]:
+def plain_names(markets: Sequence[str]) -> list[str]:
     """The plain names, so that the tries are counted where the long test counts them."""
     return list(dict.fromkeys(name.upper().removesuffix("_LONG") for name in markets))
 
@@ -196,7 +196,7 @@ def _run_setup(record: Record, run: Run, asked: Asked) -> Answer | str:
     markets = asked.markets or run.markets[:1]
     load: Callable[[str], pd.DataFrame] = load_bars
     if asked.since:
-        markets, load = _long_names(markets), functools.partial(_long_bars, since=asked.since)
+        markets, load = plain_names(markets), functools.partial(_long_bars, since=asked.since)
     if not markets:
         return _no_market(record)
     if asked.many or (run.versions and asked.version is None):
@@ -256,7 +256,7 @@ def _run_sweep(run: Run, asked: Asked) -> Answer:
 
 def _run_long(record: Record, run: Run, asked: Asked, since: str) -> Answer | str:
     """A script on one long file, with dividends and interest on idle cash."""
-    markets = _long_names(asked.markets or run.markets)
+    markets = plain_names(asked.markets or run.markets)
     if not markets:
         return _no_market(record)
     market, *others = markets
@@ -323,7 +323,7 @@ def _run_record(record: Record, studied: list[str], asked: Asked) -> str:
     return whole_text(record, run, studied, asked.version, answer)
 
 
-def _day(since: object) -> str | None:
+def as_day(since: object) -> str | None:
     """The day as text, or None for what is no day."""
     try:
         found = pd.Timestamp(str(since))  # as text, or the number 1993 would be a moment in 1970
@@ -350,7 +350,7 @@ def run_idea(
     interest on cash, a setup on prices alone. `group` ("stocks", "ETFs", "coins" or "all") asks a
     setup of every market of that kind. `seconds` limits the ways to run that read many markets.
     """
-    start = None if since is None else _day(since)
+    start = None if since is None else as_day(since)
     if since is not None and start is None:
         return f'since= takes a day such as "1993-01-01", not {since!r}.'
     pages = load_shelf()
