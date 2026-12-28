@@ -45,10 +45,6 @@ def row_lines(horizon: int, row: dict) -> list[str]:
     ]
 
 
-# The name `alpha_terminal.shapes.lookalike` imports it by.
-_row_lines = row_lines
-
-
 def market_line(facts: Mapping, title: str = "Setup Lab") -> str:
     """`facts` is a result's data or its ledger row: both name the market and the bars alike."""
     return (

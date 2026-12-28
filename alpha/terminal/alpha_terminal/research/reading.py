@@ -1,8 +1,8 @@
-"""What every research call gives back, and its one row in the run ledger.
+"""What the research calls on daily bars share: figures as text, checked settings, the ledger row.
 
-Why it is built this way: the assistant prints the call and quotes the text, and a test reads the
-numbers, so both come back together. The ledger row is written the same way for each call, and a
-ledger that cannot be written never withholds the result: the text says "Not recorded" instead.
+Why it is built this way: each call builds the same kind of ledger row and says how many tries it
+counted, so both are here once. `write_look` writes the row, and a ledger that cannot be written
+never withholds the result: the text says "Not recorded" instead.
 """
 
 from __future__ import annotations
@@ -10,31 +10,15 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from dataclasses import dataclass
-from datetime import UTC, datetime
 
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
-from alpha_terminal.engine.ledger import LedgerError, append_row
+from alpha_terminal.engine.looks import write_look
 
 
 class ResearchError(ValueError):
     """The call cannot answer; the message is a plain sentence that says what to change."""
-
-
-@dataclass(frozen=True)
-class Reading:
-    text: str
-    data: dict
-
-    def __str__(self) -> str:
-        return self.text
-
-
-def day(ts: float) -> str:
-    return datetime.fromtimestamp(int(ts), UTC).strftime("%Y-%m-%d")
 
 
 def pct(value: float | None, digits: int = 2) -> str:
@@ -81,8 +65,6 @@ def record(kind: str, symbol: str, facts: dict, options: dict, key: str, **more:
     row = {
         "source": kind,
         "kind": kind,
-        "engine": ENGINE_NAME,
-        "engine_version": ENGINE_VERSION,
         "symbol": symbol,
         "timeframe": "1d",
         "market": f"{symbol.upper()}|1d",
@@ -96,10 +78,9 @@ def record(kind: str, symbol: str, facts: dict, options: dict, key: str, **more:
         "look_key": key,
         **more,
     }
-    try:
-        run = append_row(row)["run_index"]
-    except LedgerError as error:
-        return f"Not recorded; not in the try count. The run ledger could not be written: {error}"
+    run, problem = write_look(row)
+    if problem:
+        return problem
     tries = row["variants"]
     counted = "not counted as a try" if not tries else f"counted as {tries} tries"
     return f"Recorded as run {run}, {counted if tries != 1 else 'counted as 1 try'}."

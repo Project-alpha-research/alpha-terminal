@@ -18,10 +18,8 @@ from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.one_market import bars_until, market_bars, whole_bars
 from alpha_terminal.research.reading import (
-    Reading,
     ResearchError,
     bars_facts,
-    day,
     look_key,
     pct,
     record,
@@ -34,9 +32,11 @@ from alpha_terminal.setup_lab.controls import (
 )
 
 # Setup Lab's own figures and words, so that one kind of number is worked out in one place.
-from alpha_terminal.setup_lab.report import _row_lines
-from alpha_terminal.setup_lab.study import _facts, _horizon
+from alpha_terminal.setup_lab.facts import horizon_facts
+from alpha_terminal.setup_lab.report import row_lines
+from alpha_terminal.setup_lab.study import horizon_figures
 from alpha_terminal.shapes.alike import closest, likeness
+from alpha_terminal.text import Reading, day
 
 HORIZONS = (5, 10, 20)
 SHOWN = 20
@@ -79,7 +79,7 @@ def lookalike(
     }
     data["horizons"] = _after(bars, data)
     _add_days(bars, data)
-    data["notes"] = [*state.notes, *_facts(data | {"lookahead": {"flags": [], "errors": 0}})]
+    data["notes"] = [*state.notes, *horizon_facts(data)]
     options = {"window": window, "top": data["asked"], "commission_pct": cost, "seed": seed}
     data["recorded"] = record(
         "lookalike",
@@ -136,7 +136,7 @@ def _after(bars: pd.DataFrame, data: dict) -> dict:
         usable = eligible_returns(
             bars["open"], bars["close"], data["window"] - 1, h, cost, stop=query
         )
-        rows[h] = _horizon(ts, ends, usable, h, f"{data['symbol']}|{h}|{data['seed']}")
+        rows[h] = horizon_figures(ts, ends, usable, h, f"{data['symbol']}|{h}|{data['seed']}")
         positions, returns = usable
         known = dict(zip(positions.tolist(), returns.tolist(), strict=True))
         for match in data["matches"]:
@@ -167,7 +167,7 @@ def _render(data: dict) -> str:
     if len(matches) > SHOWN:
         lines.append(f"{len(matches) - SHOWN} older ones are in .data['matches'] and counted here.")
     for horizon, row in data["horizons"].items():
-        lines += _row_lines(horizon, row)
+        lines += row_lines(horizon, row)
     lines += data["notes"]
     lines.append(
         "Every search finds a closest stretch, also in random prices; read the difference from "

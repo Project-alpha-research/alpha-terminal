@@ -147,15 +147,6 @@ def horizon_figures(
     return row
 
 
-# The name `alpha_terminal.shapes.lookalike` imports it by.
-_horizon = horizon_figures
-
-
-def _facts(data: dict) -> list[str]:
-    """The plain facts of each horizon, then what the look-ahead check saw."""
-    return [*horizon_facts(data), *lookahead_facts(data["lookahead"])]
-
-
 def _spans(ts: np.ndarray, matches: list[int], horizons: Sequence[int]) -> list[tuple[int, int]]:
     """Each match as a trade: the next bar to the close of the longest horizon it has in full."""
     longest = {p: max((h for h in horizons if p + h < len(ts)), default=0) for p in matches}
@@ -326,7 +317,7 @@ def read_horizons(
         h: horizon_figures(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}") for h in horizons
     }
     _, flagged = data_flags(df, _spans(ts, matches, horizons))
-    data["notes"] += [*flagged, *_facts(data)]
+    data["notes"] += [*flagged, *horizon_facts(data), *lookahead_facts(data["lookahead"])]
     if sentence := dividend_note(symbol, df):
         data["notes"].append(sentence)
     return data

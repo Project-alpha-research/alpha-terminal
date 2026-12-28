@@ -20,8 +20,9 @@ from alpha_terminal.home.bars import Panel
 from alpha_terminal.home.universe import build_universe, default_markets
 from alpha_terminal.lab import run_lab
 from alpha_terminal.research.bars_store import load_panel
-from alpha_terminal.research.reading import Reading, ResearchError, day, look_key, record, whole
+from alpha_terminal.research.reading import ResearchError, look_key, record, whole
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
+from alpha_terminal.text import Reading, day
 
 WINDOW = 20
 TIMEOUT = 300.0

@@ -11,6 +11,7 @@ from datetime import date
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.home.bars import CleanBars, Pacer
@@ -168,13 +169,13 @@ def test_every_match_and_its_random_stretches_end_before_the_last_bars(
     walk400: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seen = []
-    real = search._horizon
+    real = search.horizon_figures
 
     def spy(ts, matches, usable, *more):
         seen.append(usable[0].max())
         return real(ts, matches, usable, *more)
 
-    monkeypatch.setattr(search, "_horizon", spy)
+    monkeypatch.setattr(search, "horizon_figures", spy)
     data = lookalike("X", window=30, df=walk400).data
     assert max(m["end"] for m in data["matches"]) < 370
     assert max(seen) < 370
@@ -208,6 +209,16 @@ def test_one_ledger_row_a_call_and_the_runs_table_knows_the_kind(walk400: pd.Dat
     assert first["look_key"] == second["look_key"]
     frame = runs_frame([first, second])
     assert frame["k_lookalike"].tolist() == [1.0, 1.0] and frame["kind"].isna().all()
+
+
+def test_a_recorded_look_asks_home_for_the_new_runs_table(
+    walk400: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = []
+    monkeypatch.setattr(looks, "refresh_in_background", lambda: asked.append(len(read_rows())))
+    text = str(lookalike("X", df=walk400))
+    assert asked == [1]  # once, when the row is in the ledger
+    assert "Recorded as run 1, counted as 3 tries." in text
 
 
 def test_a_ledger_that_cannot_be_written_never_withholds_the_result(

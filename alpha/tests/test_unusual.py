@@ -16,6 +16,7 @@ from types import ModuleType, SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.home.bars import CleanBars, Pacer, build_panel
@@ -138,6 +139,17 @@ def test_unusual_now_puts_the_most_unusual_first_and_names_the_rest(walk400: pd.
     assert (row["kind"], row["variants"]) == ("unusual", 0)
     frame = runs_frame([row])
     assert frame["k_unusual"].tolist() == [1.0] and frame["kind"].isna().all()
+
+
+def test_a_recorded_look_asks_home_for_the_new_runs_table(
+    walk400: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _library({"A": walk400})
+    asked = []
+    monkeypatch.setattr(looks, "refresh_in_background", lambda: asked.append(len(read_rows())))
+    text = str(unusual_now(symbols=["A"]))
+    assert asked == [1]  # once, when the row is in the ledger
+    assert "Recorded as run 1, not counted as a try." in text
 
 
 def test_with_equal_percentiles_the_least_alike_market_is_first(

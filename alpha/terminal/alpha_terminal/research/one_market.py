@@ -12,8 +12,9 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.research.bars_store import index, load_panel
-from alpha_terminal.research.reading import ResearchError, day
+from alpha_terminal.research.reading import ResearchError
 from alpha_terminal.setup_lab.load import load_bars
+from alpha_terminal.text import day
 
 COLUMNS = ("open", "high", "low", "close", "volume")
 
