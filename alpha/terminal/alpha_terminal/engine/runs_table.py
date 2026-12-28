@@ -3,10 +3,11 @@
 Why it is built this way: a Home widget reads only `lse.mydata.rows`, and their importer keeps
 only a wide numeric table with one row per UTC day. So a run becomes one row whose date is a key
 (`RUN_EPOCH` plus the run number in days), never a time; the run number sits in column `run`, and
-the widget shows that. Text becomes a code (`kind`) or a column name (`m_<market>`, 1.0 on the
-run's row). The table is rewritten whole after each outside engine call, in a background thread,
+the widget shows that. Text becomes a code (`kind`) or a column name (`m_<market>` and `k_<kind>`,
+1.0 on the run's row). The table is rewritten whole after a recorded look, in a background thread,
 because a result must never wait for the screen; a failed write is logged and never changes the
-run's answer.
+run's answer. The thread is not a daemon: a script often ends right after its look, and a daemon
+would end with it before the table is sent.
 """
 
 from __future__ import annotations
@@ -14,7 +15,9 @@ from __future__ import annotations
 import logging
 import math
 import os
+import re
 import threading
+import time
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
@@ -22,13 +25,15 @@ import pandas as pd
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
-from alpha_terminal.terminal_api import TerminalApi, TerminalApiError, default_url
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 TABLE = "alpha_runs"
 TITLE = "Research runs"
 # A run number is a key, not a time: run n sits on RUN_EPOCH + n days.
 RUN_EPOCH = pd.Timestamp("2000-01-01")
 MAX_RUNS = 500
+# Frozen: this list never grows. A kind without a code gets the column `k_<kind>`. The numbers stay
+# as they are, because a Home board the owner changed keeps its old widget text, which reads them.
 KIND_CODES = {
     "run": 1,
     "montecarlo": 2,
@@ -43,8 +48,16 @@ KIND_CODES = {
     "setup_trade": 11,
     "setup_compare": 12,
     "event_days": 13,
+    "take_apart": 14,
+    "eye_test": 15,
 }
-TIMEFRAME_MINUTES = {"1m": 1, "1h": 60, "4h": 240, "1d": 1440, "1w": 10080}
+UNIT_MINUTES = {"s": 1 / 60, "m": 1, "h": 60, "d": 1440, "w": 10080}
+WAIT_SECONDS = 2.0  # looks made this close together share one write
+ANSWER_SECONDS = 10.0  # a terminal that does not answer may not hold a script for longer
+
+_waiting = threading.Lock()  # held by the one writer that has not read the ledger yet
+_writing = threading.Lock()
+_no_answer_at_end = threading.Event()  # set when a write got no answer after the script had ended
 
 
 def _num(value: object) -> float:
@@ -81,10 +94,16 @@ def _day(seconds: object) -> float:
     return float(pd.to_datetime(seconds, unit="s", utc=True).strftime("%Y%m%d"))
 
 
+def _minutes(timeframe: str) -> float:
+    """`15m` as 15 and `30s` as 0.5; NaN when it is not a number and a unit, such as `tick`."""
+    found = re.fullmatch(r"(\d+)([smhdw])", timeframe)
+    return int(found[1]) * UNIT_MINUTES[found[2]] if found else math.nan
+
+
 def _market(row: Mapping) -> tuple[str, float]:
     """The market's symbol and its timeframe in minutes (NaN when unknown)."""
     symbol, _, frame = str(row.get("market") or "").partition("|")
-    return symbol or "unknown", float(TIMEFRAME_MINUTES.get(frame, math.nan))
+    return symbol or "unknown", float(_minutes(frame))
 
 
 def _values(row: Mapping) -> dict[str, float]:
@@ -115,6 +134,12 @@ def _values(row: Mapping) -> dict[str, float]:
     }
 
 
+def _marks(names: Sequence[str | None], prefix: str, index: pd.Index) -> pd.DataFrame:
+    """One 1.0 per row, in the column of that row's name; the rest stay NaN."""
+    found = pd.get_dummies(pd.Series(names, index=index, dtype=object), prefix=prefix)
+    return found.astype(float).where(found, math.nan)
+
+
 def runs_frame(rows: Sequence[Mapping]) -> pd.DataFrame:
     """The last `MAX_RUNS` ledger rows as the numeric table the widget reads."""
     kept = list(rows)[-MAX_RUNS:]
@@ -124,11 +149,12 @@ def runs_frame(rows: Sequence[Mapping]) -> pd.DataFrame:
             [RUN_EPOCH + pd.Timedelta(days=int(row["run_index"])) for row in kept]
         ),
     )
-    # One 1.0 per row, in the column of that run's market; the rest stay NaN.
-    markets = pd.get_dummies([_market(row)[0] for row in kept], prefix="m", prefix_sep="_")
-    ones = markets.astype(float).where(markets, math.nan)
-    ones.index = frame.index
-    return pd.concat([frame, ones], axis=1)
+    kinds = [row.get("kind") for row in kept]
+    uncoded = [None if kind in KIND_CODES else kind for kind in kinds]
+    markets = [_market(row)[0] for row in kept]
+    return pd.concat(
+        [frame, _marks(uncoded, "k", frame.index), _marks(markets, "m", frame.index)], axis=1
+    )
 
 
 def write_runs_table(api: TerminalApi) -> TableReceipt | None:
@@ -139,20 +165,39 @@ def write_runs_table(api: TerminalApi) -> TableReceipt | None:
     return write_table(api, TABLE, runs_frame(rows), title=TITLE)
 
 
-def _write_quietly() -> None:
-    api = TerminalApi(default_url())
+def _write_quietly(url: str) -> None:
+    api = TerminalApi(url, timeout=ANSWER_SECONDS)
     try:
         write_runs_table(api)
     except (TerminalApiError, TableError, LedgerError) as error:
         logging.getLogger("alpha_terminal").warning(
             "The Research runs table could not be written: %s", error
         )
+        silent = isinstance(error, TerminalApiError) and error.status is None
+        if silent and not threading.main_thread().is_alive():
+            _no_answer_at_end.set()
     finally:
         api.close()
 
 
+def _write_in_turn(url: str) -> None:
+    with _writing:
+        time.sleep(WAIT_SECONDS)
+        # Before the ledger is read: a run recorded from here on starts the next writer, so the
+        # last run always arrives.
+        _waiting.release()
+        # A second full wait for a silent terminal would hold the end of the script too long.
+        if not _no_answer_at_end.is_set():
+            _write_quietly(url)
+
+
 def refresh_in_background() -> None:
-    """Rewrite the table in a daemon thread, only when the launcher said where the terminal is."""
-    if not os.environ.get("ALPHA_TERMINAL_URL"):
+    """Rewrite the table in a thread, only when the launcher said where the terminal is.
+
+    At most one writer works and one waits; the waiting one reads the ledger later than this call,
+    so a further call has nothing to add and returns.
+    """
+    url = os.environ.get("ALPHA_TERMINAL_URL")
+    if not url or not _waiting.acquire(blocking=False):
         return
-    threading.Thread(target=_write_quietly, name="alpha-runs-table", daemon=True).start()
+    threading.Thread(target=_write_in_turn, args=(url,), name="alpha-runs-table").start()

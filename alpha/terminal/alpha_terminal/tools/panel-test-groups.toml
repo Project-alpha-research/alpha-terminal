@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Ranking across funds, coins, currencies or futures"
+what = "Ranks etf, crypto, forex or futures the same way; too few commodities to rank."
+prompt = "Does momentum work among currencies? Use panel_test from alpha_terminal.research.panel_test with asset_class forex."
+call = "alpha_terminal.research.panel_test:panel_test"
+place = 570

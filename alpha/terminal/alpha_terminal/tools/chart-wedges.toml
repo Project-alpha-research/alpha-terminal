@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "ALPHA Wedges"
+what = "Draws the line price must close beyond to leave a wedge, from the bar that confirmed it; in Indicators."
+prompt = "When was the last wedge of SPY confirmed on daily bars, and at which price was its line? Use alpha_wedges from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_wedges"
+place = 240

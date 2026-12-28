@@ -119,6 +119,8 @@ coin, and `wide_panel()` (`alpha_terminal.research.crypto_wide`) gives all coins
   everything.
 - "Left" is not "dead": Monero left Binance and still trades elsewhere.
 - A day without a bar is empty in the panel and left out by `load_coin`; it is never filled.
+- `setup_many(rule, group="crypto-wide")` (`alpha_terminal.setup_lab`) tests a setup on all of them.
+  A coin that left or merged exits at its last close when its bars end before the horizon.
 - `panel_test(..., asset_class="crypto-wide")` ranks all these coins. A coin with no open on the exit
   day is sold at its last close before it, so its last fall counts.
 

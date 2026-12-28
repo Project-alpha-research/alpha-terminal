@@ -83,3 +83,14 @@ for (const [why, reply] of [['refused', { ok: false, status: 500 }], ['lost', ne
     assert.deepEqual(page.sent.map((s) => s[2]), [{ pair: 3, side: 'R' }, { pair: 3, side: 'R' }]);
   });
 }
+
+test('after the score has ended the test, the page is done and sends no more', async () => {
+  const page = open(PAIRS, [{ ok: false, status: 410 }]);
+  page.click('left');
+  await settle();
+  assert.equal(page.nodes.ask.textContent, 'Done. Ask the assistant for your score.');
+  assert.equal(page.nodes.said.textContent, '');
+  page.click('left');
+  await settle();
+  assert.equal(page.sent.length, 1);
+});

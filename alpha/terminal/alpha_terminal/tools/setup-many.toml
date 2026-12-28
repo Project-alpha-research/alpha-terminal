@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Setup on many markets"
+what = "Shows what came after a setup on every library market but the small stocks, each class apart; survivors only."
+prompt = "Does this setup work on other markets too: three down days in a row? Use setup_many from alpha_terminal.setup_lab, with a run_python timeout of 600."
+call = "alpha_terminal.setup_lab:setup_many"
+place = 420

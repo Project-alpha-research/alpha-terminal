@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "ALPHA Volume Spread"
+what = "Shows how much wider or narrower a bar is than its volume predicts; in Indicators."
+prompt = "Which recent daily bars of SPY were much wider or narrower than their volume predicts? Use alpha_volume_spread from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_volume_spread"
+place = 290

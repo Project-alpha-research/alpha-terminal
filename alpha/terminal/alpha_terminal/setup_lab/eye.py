@@ -13,7 +13,8 @@ import hashlib
 import json
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,6 +37,7 @@ FOLDER = "eye-tests"
 PATH = "/api/alpha/eye-test"
 BARS = 60  # shown in a chart, the match among them, and needed before a match
 _ID = re.compile(r"[0-9a-f]{8}")
+_SETTINGS = ("name", "group", "horizon", "seed", "made", "pairs")
 
 
 def _change(bars: pd.DataFrame, over: int) -> float:
@@ -75,7 +77,7 @@ Pair = tuple[Match, Match]  # the left chart and the right one
 def _matches(read: MarketRead, warmup: int, horizon: int) -> list[Match]:
     """The usable matches of one market, so far apart that no chart shows another one's outcome."""
     usable = forward_returns(read.df, warmup, horizon, DEFAULT_COMMISSION_PCT)
-    complete, own = complete_returns(read.matches, usable, len(read.df), horizon)
+    complete, own = complete_returns(read.matches, usable)
     found: list[Match] = []
     free_from = BARS
     for bar, gain in zip(complete.tolist(), own.tolist(), strict=True):
@@ -115,13 +117,17 @@ def _file(test_id: str, kind: str) -> Path:
     return state_dir() / FOLDER / f"{test_id}.{kind}.json"
 
 
+def _damaged(path: Path) -> SetupLabError:
+    return SetupLabError(
+        f"The eye test file {path} cannot be read. Move it out of that folder, then ask again."
+    )
+
+
 def _read(path: Path) -> list | dict:
     try:
         return json.loads(path.read_bytes())
     except (OSError, ValueError) as error:
-        raise SetupLabError(
-            f"The eye test file {path} cannot be read. Move it out of that folder, then ask again."
-        ) from error
+        raise _damaged(path) from error
 
 
 def read_key(test_id: str) -> dict | None:
@@ -133,7 +139,9 @@ def read_key(test_id: str) -> dict | None:
 
 
 def open_pairs(test_id: str, key: dict) -> list[dict]:
-    """The pictures of the pairs that have no answer yet."""
+    """The pictures of the pairs that have no answer yet; none when the test was ended."""
+    if key.get("stopped"):
+        return []
     asked = {pair["n"] for pair in key["pairs"] if pair["answer"] is None}
     return [pair for pair in _read(_file(test_id, "page")) if pair["n"] in asked]
 
@@ -142,16 +150,28 @@ def answered(key: dict) -> int:
     return sum(pair["answer"] is not None for pair in key["pairs"])
 
 
+@contextmanager
+def changing(test_id: str) -> Iterator[dict]:
+    """The key of a test, held for the caller alone and stored when the caller changed it."""
+    with locked(_file(test_id, "key"), SetupLabError):
+        key = _read(_file(test_id, "key"))
+        before = json.dumps(key)
+        yield key
+        if json.dumps(key) != before:
+            _write(test_id, "key", key)
+
+
 def store_answer(test_id: str, number: int, side: str) -> dict | None:
-    """Keep the first answer to a pair, and give the key; None when there is no such test."""
+    """Keep the first answer to a pair, and give the key; None when there is no such test.
+
+    A test that `eye_score` ended takes no more answers.
+    """
     if read_key(test_id) is None:
         return None
-    with locked(_file(test_id, "key"), SetupLabError):
-        key = read_key(test_id)
-        pair = next((p for p in key["pairs"] if p["n"] == number), None) if key else None
-        if pair is not None and pair["answer"] is None:
+    with changing(test_id) as key:
+        pair = next((p for p in key["pairs"] if p["n"] == number), None)
+        if pair is not None and pair["answer"] is None and not key.get("stopped"):
             pair["answer"] = side
-            _write(test_id, "key", key)
     return key
 
 
@@ -176,6 +196,7 @@ def _make(pairs: list[Pair], settings: dict) -> tuple[str, dict]:
         **settings,
         "commission_pct": DEFAULT_COMMISSION_PCT,
         "made": day(time.time()),
+        "made_at": time.time(),  # two tests of one day: the score reads the newest
         "pairs": rows,
     }
     # The key comes last: a test exists when its key does, and then its pictures are there too.
@@ -184,14 +205,26 @@ def _make(pairs: list[Pair], settings: dict) -> tuple[str, dict]:
     return test_id, key
 
 
+def tests_named(name: str) -> list[tuple[str, dict]]:
+    """The id and the key of each test with this name, the newest last."""
+    found = []
+    for path in (state_dir() / FOLDER).glob("*.key.json"):
+        key = _read(path)
+        if not isinstance(key, dict) or any(setting not in key for setting in _SETTINGS):
+            raise _damaged(path)
+        if key["name"] == name:
+            found.append((path.name.removesuffix(".key.json"), key))
+    # A test made before `made_at` was kept has only its day; `new=True` gave it a higher seed.
+    return sorted(found, key=lambda t: (t[1]["made"], t[1].get("made_at", 0), t[1]["seed"]))
+
+
 def _earlier(name: str, group: str, horizon: int) -> dict[int, tuple[str, dict]]:
     """The tests already made of this question, by seed."""
-    found = {}
-    for path in sorted((state_dir() / FOLDER).glob("*.key.json")):
-        key = _read(path)
-        if (key["name"], key["group"], key["horizon"]) == (name, group, horizon):
-            found[key["seed"]] = path.name.removesuffix(".key.json"), key
-    return found
+    return {
+        key["seed"]: (test_id, key)
+        for test_id, key in tests_named(name)
+        if (key["group"], key["horizon"]) == (group, horizon)
+    }
 
 
 def _reading(test_id: str, key: dict, notes: list[str]) -> Reading:
@@ -207,6 +240,11 @@ def _reading(test_id: str, key: dict, notes: list[str]) -> Reading:
         lines.append(
             f"All {count} pairs are answered: ask the assistant for your score. "
             "new=True makes another test."
+        )
+    elif key.get("stopped"):
+        lines.append(
+            f"This test was ended after {done} of {count} answers: ask the assistant for your "
+            "score. new=True makes another test."
         )
     elif done:
         lines.append(f"{done} of {count} pairs {'is' if done == 1 else 'are'} answered; go on at:")
@@ -238,9 +276,9 @@ def eye_test(
     """Pairs of charts of one setup without name, date or later bars; the owner picks the better.
 
     For the request "Test my eye on this setup, without names or dates." `rule(df)` and `warmup`
-    are those of `setup_lab`, and `group` is that of `setup_many`. The answer holds the address of
-    the page. The same name, group, horizon and seed give the same test back, with its answers;
-    `new=True` makes another one with the next free seed.
+    are those of `setup_lab`, and `group` is a class of the bars library, as in `setup_many`. The
+    answer holds the address of the page. The same name, group, horizon and seed give the same test
+    back, with its answers; `new=True` makes another one with the next free seed.
     """
     name = " ".join(name.split())
     if not name:

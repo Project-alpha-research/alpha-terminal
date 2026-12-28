@@ -1,0 +1,6 @@
+group = "Trade plan"
+name = "Bet size"
+what = "Shows how large a position a run's trades support, also at the low end of their edge."
+prompt = "How large could I bet with the trades of my newest backtest? Print bet_size(run) from alpha_terminal.sizing with its run number, and explain it in plain words."
+call = "alpha_terminal.sizing:bet_size"
+place = 830

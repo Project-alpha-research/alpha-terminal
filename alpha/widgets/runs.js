@@ -9,10 +9,18 @@ if (!runs) {
   return;
 }
 const NONE = "–";
+// Frozen: this list never grows, and its numbers stay. A kind without a number is named by its
+// `k_` column that holds 1: `k_rank_account` is "Rank account".
 const KINDS = {
   1: "Backtest", 2: "Monte Carlo", 3: "Walk-forward", 4: "Setup Lab", 5: "Panel", 6: "Setup scan",
   7: "Harder look", 8: "When it works", 9: "Setup on many markets", 10: "Closer look",
   11: "Setup trade", 12: "Setup beside comparisons", 13: "Event days",
+  14: "Rule taken apart", 15: "Eye test",
+};
+const kindOf = (r) => {
+  if (KINDS[r.kind]) return KINDS[r.kind];
+  const words = (Object.keys(r).find((k) => k.startsWith("k_") && r[k] === 1) || "").slice(2).replaceAll("_", " ");
+  return words ? words[0].toUpperCase() + words.slice(1) : NONE;
 };
 const has = (v) => typeof v === "number" && Number.isFinite(v);
 const fixed = (v, digits) => (has(v) ? v.toFixed(digits) : "");
@@ -33,7 +41,7 @@ const rows = runs.rows.slice(-20).reverse().map((r) => {
   const costs = r.costs_on === 0 ? "off" : has(r.cost_pct) ? fixed(r.cost_pct, 2) + "% a side" : "";
   return {
     run: r.run,
-    kind: KINDS[r.kind] || NONE,
+    kind: kindOf(r),
     market: market ? market.slice(2).toUpperCase() : NONE,
     bars: from && to ? from + " to " + to : NONE,
     sharpe: failed ? "failed" : fixed(r.sharpe, 2) || NONE,
