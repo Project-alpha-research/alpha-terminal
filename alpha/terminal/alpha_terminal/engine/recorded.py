@@ -17,6 +17,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
 from io import BytesIO
+from numbers import Real
 
 import numpy as np
 import pandas as pd
@@ -110,17 +111,30 @@ def warnings_of(row: Mapping) -> list[str]:
     return [sentence for label, sentence in _DOUBTS.items() if label in labels]
 
 
+def run_number(run: object) -> int:
+    """The number of a run, given as 2, 2.0, "2" or a whole number from a table.
+
+    A table holds a run number as 2.0, and the assistant often sends it as text.
+    """
+    if isinstance(run, str) and run.isdecimal():
+        return int(run)
+    if isinstance(run, Real) and not isinstance(run, bool) and run % 1 == 0:
+        return int(run)
+    raise RecordedError("run= takes the number of a run, such as 2.")
+
+
 def find_row(run: int) -> dict:
-    """The ledger row of run `run`, of any kind."""
+    """The ledger row of run `run`, of any kind; `run_number` says which forms are read."""
     try:
         rows = read_rows()
     except LedgerError as error:
         raise RecordedError(str(error)) from None
     if not rows:
         raise RecordedError("No run is recorded yet. Test an idea first, then ask again.")
-    if isinstance(run, bool) or not isinstance(run, int) or not 1 <= run <= len(rows):
-        raise RecordedError(f"There is no run {run}. The newest run is {len(rows)}.")
-    return rows[run - 1]
+    number = run_number(run)
+    if not 1 <= number <= len(rows):
+        raise RecordedError(f"There is no run {number}. The newest run is {len(rows)}.")
+    return rows[number - 1]
 
 
 def _why_not(row: Mapping) -> str:

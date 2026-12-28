@@ -1,0 +1,5 @@
+group = "Trade plan"
+name = "Explain an option"
+what = "Says what one option costs, its break-even, the move it needs, what a week of time takes and what it gives at expiry."
+prompt = "Explain the nearest NVDA call that expires in about a month, in plain words. Use explain_option from alpha_terminal.options.explain."
+call = "alpha_terminal.options.explain:explain_option"
