@@ -215,6 +215,17 @@ def test_a_smaller_jump_that_a_match_was_open_on_is_named_too() -> None:
     assert "+60%" not in text
 
 
+def test_a_match_is_open_until_the_longest_horizon() -> None:
+    frame = market(faults=False)
+    frame.iloc[1231:, :4] *= 1.6  # 12 bars after the match on bar 1219; the next is on bar 1249
+    fill({"AAA": frame})
+    both, short = setup_many(rule, horizons=(5, 20)).text, setup_many(rule, horizons=5).text
+    assert "1 of 1 market has a one-day move" in both
+    assert "a match was open" in both
+    assert "1 of 1 market has a one-day move" in short
+    assert "a match was open" not in short
+
+
 def test_a_long_answer_with_faults_on_every_market_stays_short() -> None:
     known = {
         Market(f"{group.upper()}LONGNAME{n}/USD", group): CleanBars(market(seed=n), 0, {})

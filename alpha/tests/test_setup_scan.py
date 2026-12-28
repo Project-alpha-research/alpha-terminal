@@ -343,6 +343,32 @@ def test_on_a_tie_the_later_day_is_the_day_of_the_class() -> None:
     assert [m["symbol"] for m in data["old"]] == ["EARLY"]
 
 
+def test_one_market_that_is_ahead_does_not_make_the_rest_of_its_class_old() -> None:
+    stocks = dict.fromkeys("ABC", "2026-12-24") | {"AHEAD": "2026-12-25"}
+    fill(
+        {symbol: ends(day) for symbol, day in stocks.items()},
+        date(2026, 12, 28),
+        **dict.fromkeys(stocks, "stock"),
+    )
+    data = scan_setup(rule).data
+    assert [m["symbol"] for m in data["matches"]] == ["AHEAD", "A", "B", "C"]
+    assert (data["old"], data["behind"]) == ([], 0)
+
+
+def test_stocks_are_not_old_beside_a_larger_number_of_coins() -> None:
+    days = {"S1": "2026-12-24", "S2": "2026-12-24"}
+    days |= dict.fromkeys(("C1", "C2", "C3"), "2026-12-27")
+    fill(
+        {symbol: ends(day) for symbol, day in days.items()},
+        date(2026, 12, 28),
+        S1="stock",
+        S2="stock",
+    )
+    data = scan_setup(rule).data
+    assert [m["symbol"] for m in data["matches"]] == ["C1", "C2", "C3", "S1", "S2"]
+    assert (data["old"], data["behind"]) == ([], 0)
+
+
 def test_many_old_markets_are_named_five_at_most() -> None:
     old = {f"OLD{n}": ends("2026-12-02") for n in range(7)}
     fill(old | {f"M{n}": ends("2026-12-07") for n in range(8)})

@@ -140,6 +140,19 @@ def test_a_coin_that_merged_exits_at_its_last_close_and_is_no_total_loss(store) 
     assert side["trading"]["n"] == 0
 
 
+def test_a_match_near_the_end_of_a_coin_that_left_was_open_on_a_jump_after_it(store) -> None:
+    # Each match is 3 bars before the last bar; only the coin that left has an exit there.
+    store(
+        {
+            "GONEUSDT": bars(60, (56,), {58: 40.0, 59: 40.0}),
+            "BTCUSDT": bars(100, (96,), {98: 40.0, 99: 40.0}),
+        }
+    )
+    text = str(wide())
+    assert "GONEUSDT (-60% on 2020-02-28, a match was open)" in text
+    assert "BTCUSDT (-60% on 2020-04-08)" in text
+
+
 def test_the_random_dates_of_a_coin_that_left_use_the_same_exits(store) -> None:
     # With a warm-up of 55 the usable bars are 55 to 58, and all of them exit at 50.
     store({"GONEUSDT": bars(60, (56,), {59: 50.0}), "BTCUSDT": bars(100)})
