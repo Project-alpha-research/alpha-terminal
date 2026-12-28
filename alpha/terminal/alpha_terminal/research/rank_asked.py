@@ -47,6 +47,7 @@ class Settings:
     every: int
     sleeves: int
     no_trade: float  # percent of a seat
+    max_per_sector: int | None = None  # new names of one sector in a sleeve
 
     def seats(self, ranked: int) -> int:
         return self.buy.of(ranked)
@@ -58,7 +59,10 @@ class Settings:
         return self.hold.of(ranked) < self.seats(ranked)
 
     def shown(self) -> dict:
-        return {**asdict(self), "buy": str(self.buy), "hold": str(self.hold)}
+        shown = {**asdict(self), "buy": str(self.buy), "hold": str(self.hold)}
+        if self.max_per_sector is None:  # a call without the limit keeps the look key it had
+            del shown["max_per_sector"]
+        return shown
 
 
 def _whole(value: object) -> bool:
@@ -77,7 +81,12 @@ def _size(value: object, name: str) -> _Size:
 
 
 def settings_of(
-    buy: object, hold: object, every: object, sleeves: object, no_trade: object
+    buy: object,
+    hold: object,
+    every: object,
+    sleeves: object,
+    no_trade: object,
+    max_per_sector: object = None,
 ) -> tuple[Settings, list[str]]:
     """The settings as they are used, and the sentence about a band that was too narrow."""
     first, band = _size(buy, "buy"), _size(hold, "hold")
@@ -87,11 +96,16 @@ def settings_of(
         raise PanelTestError(f"Give sleeves as a whole number from 1 to every ({every}).")
     if not isinstance(no_trade, Real) or not (math.isfinite(no_trade) and no_trade >= 0):
         raise PanelTestError("Give no_trade as a percentage of a seat, 0 or more.")
+    if max_per_sector is not None:
+        if not _whole(max_per_sector):
+            raise PanelTestError("max_per_sector must be a whole number of names from 1.")
+        max_per_sector = int(max_per_sector)
     notes = []
     if first.percent == band.percent and band.amount < first.amount:
         notes = [f"hold ({band}) is below buy ({first}), so it is read as {first}."]
         band = first
-    return Settings(first, band, int(every), int(sleeves), float(no_trade)), notes
+    settings = Settings(first, band, int(every), int(sleeves), float(no_trade), max_per_sector)
+    return settings, notes
 
 
 @dataclass(frozen=True)

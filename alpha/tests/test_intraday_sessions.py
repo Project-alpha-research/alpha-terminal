@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.intraday.hours import EARLY_CLOSE, close_of, closed_days, is_session
+from alpha_terminal.intraday.hours import close_of, is_session
 from alpha_terminal.intraday.load import COLUMNS, IntradayError, load_intraday
 from alpha_terminal.intraday.sessions import day_table, sessions
 
 NY = "America/New_York"
+EARLY_CLOSE = time(13, 0)
 NOW = datetime(2024, 3, 20, 12, tzinfo=UTC)
 
 
@@ -28,7 +29,8 @@ def day_bars(
 
 def test_exchange_days() -> None:
     closed_2024 = "01-01 01-15 02-19 03-29 05-27 06-19 07-04 09-02 11-28 12-25"
-    assert sorted(f"{d:%m-%d}" for d in closed_days(2024)) == closed_2024.split()
+    closed = [d for d in pd.bdate_range("2024-01-01", "2024-12-31") if not is_session(d.date())]
+    assert [f"{d:%m-%d}" for d in closed] == closed_2024.split()
     # A Saturday New Year is not kept; Juneteenth counts from 2022; one day of mourning.
     assert is_session(date(2021, 12, 31))
     assert is_session(date(2021, 6, 18)) and not is_session(date(2022, 6, 20))

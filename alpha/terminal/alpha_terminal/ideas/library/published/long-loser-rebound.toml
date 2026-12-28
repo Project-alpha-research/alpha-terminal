@@ -1,0 +1,36 @@
+id = "long-loser-rebound"
+name = "Losers of three years"
+tier = "checked"
+year_published = 1985
+market = "us-equities"
+idea = "Stocks that did worst over three years are said to beat the winners over the next years."
+mechanism_claimed = "The authors say people overreact to a long run of bad news."
+data_needed = ["daily prices for a wide stock universe"]
+direction = "long-short"
+holding_clock = "months to years"
+decay_evidence = "McLean and Pontiff (2016, Journal of Finance 71(1), doi 10.1111/jofi.12365) report that, across many published stock characteristics, average returns were lower after publication than in the original sample."
+can_test_today = "yes - the bars library holds about 300 large US stocks for ten years."
+notes = ""
+
+[source]
+authors = "De Bondt and Thaler"
+year = 1985
+title = "Does the stock market overreact?"
+venue = "Journal of Finance 40(3)"
+url = "https://doi.org/10.1111/j.1540-6261.1985.tb05004.x"
+
+[run]
+family = "ranking"
+rule = "Minus the return of the last 36 finished months."
+differs = "Our version ranks every 21 bars instead of at each month's end, holds the best third equally, and never sells short. The authors form a new portfolio every three years and hold it for three years."
+run_with = "panel_test"
+data_held = "partly"
+data_note = "Stocks that exist today only: names that failed are missing. That flatters a rule that buys losers most of all, because the losers that never came back are not here. Ten years hold only three separate spans of three years."
+markets = []
+horizon = 21
+code = '''
+from alpha_terminal.ideas.ranks import past_return
+
+def factor(p):
+    return -past_return(p, 36, 1)
+'''

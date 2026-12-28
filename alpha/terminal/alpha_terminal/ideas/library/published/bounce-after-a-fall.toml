@@ -1,0 +1,35 @@
+id = "bounce-after-a-fall"
+name = "Bounce after a fall of 5 to 25%"
+tier = "checked"
+year_published = 1991
+market = "multi"
+idea = "The deeper the fall, the larger the bounce is said to be."
+mechanism_claimed = "People sell in panic, and the price goes too far."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days to weeks"
+decay_evidence = "Choi and Jayaraman (2009, Journal of Futures Markets 29(4), doi 10.1002/fut.20360) look again at large falls and at options for the cause."
+can_test_today = "yes - daily bars are held."
+notes = ""
+
+[source]
+authors = "Bremer and Sweeney"
+year = 1991
+title = "The reversal of large stock-price decreases"
+venue = "Journal of Finance 46(2)"
+url = "https://doi.org/10.1111/j.1540-6261.1991.tb02684.x"
+
+[run]
+family = "setups"
+rule = "The close is at least 10% (versions: 5, 10, 15, 20 and 25%) under the highest close of the last 20 bars. Days in a row count as one match, the first."
+differs = "Our version. The paper takes single days that fell 10% or more. The deeper versions are parts of the shallower ones, so the five are not five independent tests."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "LSE's daily bars are UTC days with the hours before and after the market; the shape of a bar differs from a chart of regular hours."
+markets = ["SPY", "BTC/USD"]
+warmup = 20
+versions = [10, 5, 15, 20, 25]
+code = '''
+def rule(df, version=10):
+    return df["close"] <= (1 - version / 100) * df["close"].rolling(20).max()
+'''
