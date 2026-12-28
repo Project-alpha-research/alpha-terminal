@@ -209,6 +209,13 @@ test('23: a kind without a number is named by its k_ column', async () => {
     ['–', 'Backtest', 'Made up kind']);
 });
 
+test('10p: a search for shapes is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: null, k_mine_shapes: 1, m_library: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Mined shapes');
+});
+
 test('11: with no runs table it says so and draws no error', async () => {
   const missing = { ...answers, '/api/data/alpha_runs/rows': { __error: 'no dataset named alpha_runs' } };
   const { draws, error } = await runWidget(loadDash(missing), code);
