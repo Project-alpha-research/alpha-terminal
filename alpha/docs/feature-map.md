@@ -63,7 +63,7 @@ A note that says "phase inferred" means this: the fork plan keeps the part but n
 | `nightly-run`: Nightly real run | Proves each night that the rule and setup paths still work. | Carried in Phase 6 | worker (nightly job) | The plan names the nightly run in Phase 6. |
 | `home-backup`: Back up and restore the data home | Writes, checks and restores one archive of the data home. | Open: needs a decision | — | The data now lives in LSE's config folder plus our ledger. Choice: carry the backup for those folders, or retire it. |
 | `risk-numbers`: Risk numbers that state their basis | Shows VaR, CVaR and other risk figures with what they measure. | Carried in Phase 2 | engine plug-in | LSE shows VaR and CVaR tiles. Our engine fills them and names its bar range and costs. |
-| `prop-firm-check`: Prop-firm challenge check | Scores a strategy against a trading firm's challenge rules. | Open: needs a decision | — | The plan does not mention it. Choice: carry `propfirm.py` with `alpha-validation` as a reading, or retire it. |
+| `prop-firm-check`: Prop-firm challenge check | Scores a strategy against a trading firm's challenge rules. | Carried in Phase 4 | `run_python` | Phase inferred: the plan does not mention it. `challenge` (`alpha_terminal.challenge`) reads what a recorded run would have made of an offer, with every fee and lost attempt counted. The owner types the rules; the presets of `propfirm.py` are not used. |
 | `price-forecasts`: Price forecasts with Kronos | Asks Kronos for a range of likely prices and checks past forecasts. | Carried in Phase 4 | ML job (our forecast script) | The plan: "Kronos joins as our own forecast script". |
 | `research-cases`: Research cases from idea to decision | Turned an idea into a staged, tracked case. | Retired | — | Owner removed it (2026-11-23). The plan does not carry the research-case machinery. |
 | `quick-screening`: Quick idea screening | Runs a fast, recorded first look at many ideas. | Open: needs a decision | — | The plan does not mention it. Choice: carry it as a recorded trial family in the ledger (Phase 2), or retire it. |
@@ -139,9 +139,9 @@ There are 86 entries: 73 capabilities and 13 decision cards.
 | Answer | Capabilities | Decision cards | All |
 |---|---|---|---|
 | LSE has it | 5 | 0 | 5 |
-| Carried | 47 | 4 | 51 |
+| Carried | 48 | 4 | 52 |
 | Retired | 7 | 8 | 15 |
-| Open: needs a decision | 14 | 1 | 15 |
+| Open: needs a decision | 13 | 1 | 14 |
 | **Total** | **73** | **13** | **86** |
 
 Carried, per phase:
@@ -152,7 +152,7 @@ Carried, per phase:
 | 1. Home board | 4 | 0 | 4 |
 | 2. Honest numbers | 14 | 0 | 14 |
 | 3. Judge and reports | 7 | 0 | 7 |
-| 4. Swing toolkit | 8 | 0 | 8 |
+| 4. Swing toolkit | 9 | 0 | 9 |
 | 5. Engines | 9 | 2 | 11 |
 | 6. Forward test | 4 | 0 | 4 |
 | 7. Mac app | 0 | 0 | 0 |
