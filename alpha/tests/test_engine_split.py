@@ -246,8 +246,16 @@ def test_eight_threads_do_not_share_state() -> None:
     before = dict(vars(engine))
     with ThreadPoolExecutor(8) as pool:
         results = list(pool.map(lambda _: engine.run(S, bars(300), "T", "1d").stats, range(8)))
-    # Each call has its own ledger number; every other reading must be the same.
-    same = [{**r, "alphaRunId": 0} for r in results]
+    # Each call has its own ledger number, and a call that starts after another one was recorded
+    # names that earlier run; every other reading must be the same.
+    same = []
+    for r in results:
+        notes, said, repeated = r["alphaNotes"].partition(
+            "; The same script, settings and market were tested before: run "
+        )
+        assert not said or 1 <= int(repeated.split(" on ")[0]) < r["alphaRunId"]
+        assert repeated.count(";") == 0  # it is one sentence, and the last one
+        same.append({**r, "alphaNotes": notes, "alphaRunId": 0})
     assert all(r == same[0] for r in same)
     assert sorted(r["alphaRunId"] for r in results) == list(range(1, 9))
     assert vars(engine) == before
