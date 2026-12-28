@@ -34,7 +34,7 @@ from alpha_terminal.follow.book import GONE, active, cost_words, journal, newest
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.ideas import KINDS
-from alpha_terminal.reports.words import KIND_WORDS, NOT_DEFINED, market_parts
+from alpha_terminal.reports.words import NOT_DEFINED, kind_words, market_parts
 from alpha_terminal.text import MAX_TEXT, Reading, cut, day, fit, table
 
 DAY = 86400
@@ -83,8 +83,7 @@ def _stored(name: str, run: int) -> _Idea:
     row = find_row(run)
     kind = row.get("kind")
     if kind not in KINDS:
-        words = KIND_WORDS.get(kind, kind)
-        raise _LeftOut(f"a run of the kind {words} keeps no daily returns.")
+        raise _LeftOut(f"a run of the kind {kind_words(kind)} keeps no daily returns.")
     if "error" in (row.get("labels") or []):
         raise _LeftOut("the run ended with an error, so it has no returns.")
     result = load_result(row.get("result_sha256") or "")
