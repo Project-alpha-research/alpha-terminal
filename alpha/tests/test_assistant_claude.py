@@ -1,4 +1,4 @@
-"""The page knows Claude is signed in and carries our one script, tested over HTTP.
+"""The page knows Claude is signed in and carries our two scripts, tested over HTTP.
 
 `claude` is a small shell script first on PATH that writes down how it was started, so no case
 reads a real sign-in. HOME is a temporary folder: their own check finds no credentials file there,
@@ -19,8 +19,9 @@ from lse_terminal.engine import server
 
 INDEX = (Path(lse_terminal.__file__).parent / "ui" / "static" / "index.html").read_bytes()
 TAG = b'<script src="/api/alpha/ui.js"></script>'
+AFTER_TAG = b'<script src="/api/alpha/after.js"></script>'
 THEIR_TAG = b'<script src="./app.js"></script>'
-UI_JS = Path(__file__).resolve().parents[1] / "widgets" / "ui" / "ui.js"
+UI_FOLDER = Path(__file__).resolve().parents[1] / "widgets" / "ui"
 SIGNED_IN = """echo '{"loggedIn": true, "email": "someone@example.com"}'"""
 
 
@@ -102,13 +103,13 @@ def test_no_claude_installed_is_left_as_they_say() -> None:
     assert claude["installed"] is False
 
 
-def test_their_page_gains_our_script_and_nothing_else() -> None:
+def test_their_page_gains_our_two_scripts_and_nothing_else() -> None:
     res = client_of(build_app()).get("/?view=workspace/sub-ws-dash")
     assert res.status_code == 200
     assert res.headers["content-type"].startswith("text/html")
-    assert res.content.count(TAG) == 1
-    assert res.content.index(TAG) < res.content.index(THEIR_TAG)
-    assert res.content.replace(TAG + b"\n", b"") == INDEX
+    around = TAG + b"\n" + THEIR_TAG + b"\n" + AFTER_TAG
+    assert res.content.count(around) == 1
+    assert res.content.replace(around, THEIR_TAG) == INDEX
 
 
 def test_a_page_without_the_marker_is_unchanged_and_logged_once(
@@ -125,8 +126,9 @@ def test_a_page_without_the_marker_is_unchanged_and_logged_once(
     assert len([r for r in caplog.records if "app.js" in r.getMessage()]) == 1
 
 
-def test_our_script_is_served() -> None:
-    res = client_of(build_app()).get("/api/alpha/ui.js")
+@pytest.mark.parametrize("name", ["ui.js", "after.js"])
+def test_our_scripts_are_served(name: str) -> None:
+    res = client_of(build_app()).get(f"/api/alpha/{name}")
     assert res.status_code == 200
     assert res.headers["content-type"].startswith("text/javascript")
-    assert res.content == UI_JS.read_bytes()
+    assert res.content == (UI_FOLDER / name).read_bytes()

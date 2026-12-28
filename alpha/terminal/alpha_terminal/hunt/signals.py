@@ -15,6 +15,8 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.hunt.switches import ALWAYS, on_days
+
 SIDES = ("high", "low")
 TOO_SMALL, TOO_DULL, TOO_FRIGHTENING, FORCED, NONE = OTHER_SIDES = (
     "too small for funds",
@@ -164,6 +166,7 @@ class Scores:
         self.panel = panel
         self._raw: dict[str, pd.DataFrame] = {}
         self._place: dict[str, pd.DataFrame] = {}
+        self._on: dict[str, pd.Series] = {}
 
     def raw(self, name: str) -> pd.DataFrame:
         if name not in self._raw:
@@ -177,7 +180,21 @@ class Scores:
             self._place[name] = window.rank(pct=True)
         return self._place[name]
 
-    def score(self, name: str, side: str, kind: str) -> pd.DataFrame:
+    def _on_days(self, switch: str) -> pd.Series:
+        if switch not in self._on:
+            self._on[switch] = on_days(switch, self.panel.close)
+        return self._on[switch]
+
+    def score(self, name: str, side: str, kind: str, switch: str = ALWAYS) -> pd.DataFrame:
+        """With a switch, a day on which it is off has no value and no match: no money goes in."""
+        table = self._whole(name, side, kind)
+        if switch == ALWAYS:
+            return table
+        table = table.copy()  # the kept one serves the other switches too
+        table.loc[~self._on_days(switch)] = np.nan if kind == "rank" else False
+        return table
+
+    def _whole(self, name: str, side: str, kind: str) -> pd.DataFrame:
         if name not in SIGNALS or side not in SIDES or kind not in ("rank", "when"):
             raise ValueError(f"No signal {name}, {side}, {kind}.")
         if kind == "rank":
@@ -190,9 +207,9 @@ class Scores:
         return begins(place > OWN_PLACE, place.notna())
 
 
-def score(panel: object, name: str, side: str, kind: str) -> pd.DataFrame:
+def score(panel: object, name: str, side: str, kind: str, switch: str = ALWAYS) -> pd.DataFrame:
     """The table of one idea: a value (`rank`), or True on the day a match begins (`when`)."""
-    return Scores(panel).score(name, side, kind)
+    return Scores(panel).score(name, side, kind, switch)
 
 
 def one_market(df: pd.DataFrame) -> SimpleNamespace:
@@ -203,15 +220,20 @@ def one_market(df: pd.DataFrame) -> SimpleNamespace:
 
 def code_of(idea: object) -> str:
     """The idea as a script: `factor(p)` for `panel_test`, or `rule(df)` for `setup_lab`."""
-    name, side = idea.body.split("|")[:2]
+    if "\n" in idea.body:  # an idea of the library: its first line names the record
+        return idea.body.partition("\n")[2]
+    name, side, *switch = idea.body.split("|")
+    more = f', "{switch[0]}"' if switch else ""
     if idea.kind == "rank":
         return (
             "from alpha_terminal.hunt.signals import score\n\n\n"
             "def factor(p):\n"
-            f'    return score(p, "{name}", "{side}", "rank")\n'
+            f'    return score(p, "{name}", "{side}", "rank"{more})\n'
         )
+    alone = "# On one market alone, the group of the switch is this market.\n" if more else ""
     return (
         "from alpha_terminal.hunt.signals import one_market, score\n\n\n"
-        "def rule(df):\n"
-        f'    return score(one_market(df), "{name}", "{side}", "when")["it"].to_numpy()\n'
+        + alone
+        + "def rule(df):\n"
+        f'    return score(one_market(df), "{name}", "{side}", "when"{more})["it"].to_numpy()\n'
     )

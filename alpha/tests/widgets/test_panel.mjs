@@ -73,7 +73,7 @@ function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }]
   body.append(bar, rail);
   const find = (id) => body.all().find((n) => n.id === id) ?? null;
   const document = { body, head, getElementById: find, createElement: (tag) => make(tag) };
-  const requests = [], views = [], sent = [], heard = [];
+  const requests = [], views = [], sent = [], heard = [], tabs = [];
   send.addEventListener('click', () => sent.push(input.value));
   input.addEventListener('keydown', () => sent.push(input.value));
   input.addEventListener('input', () => heard.push(input.value));
@@ -93,6 +93,7 @@ function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }]
       observe(node) { page.watched.push({ node, fn: this.fn }); }
     },
     Date: class extends Date { static now() { return NOW; } },
+    window: { open: (...how) => { tabs.push(how); return null; } },
     viewOpen: (view) => { views.push(view); return viewOpen(view); },
     fetch: async (url, options) => {
       if (url !== '/api/ai/status') requests.push([url, options?.body]);
@@ -104,7 +105,7 @@ function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }]
   const buttons = (text) => body.all().filter((n) => n.tag === 'button' && n.textContent.includes(text));
   const shown = (node) => { for (let n = node; n; n = n.parent) if (n.hidden) return false; return true; };
   const welcome = (on) => msgs.replaceChildren(make('div', on ? 'air-welcome' : ''));
-  return { page, make, find, answers, input, rail, chat, requests, views, sent, heard, warnings, buttons, shown, welcome,
+  return { page, make, find, answers, input, rail, chat, requests, views, tabs, sent, heard, warnings, buttons, shown, welcome,
     panel: () => find('alpha-panel') };
 }
 const settle = () => new Promise((done) => setTimeout(done, 5));
@@ -136,6 +137,16 @@ test('the button stands beside the theme menu and opens the panel with the group
   for (const text of ['Backtest', 'Tests a rule.', 'Backtest SPY.', 'Notebooks', 'Research rules']) {
     assert.ok(it.panel().textContent.includes(text), text);
   }
+});
+
+test('a page of ours opens in a tab of its own, and their view is left alone', async () => {
+  const hunt = { id: 'h', group: 'Find an idea', name: 'Edge hunt', what: 'Opens the page of the hunt.', prompt: '', call: 'page:/api/alpha/hunt' };
+  const it = await opened({ tools: [...TOOLS, hunt] });
+  it.buttons('Opens the page of the hunt.')[0].click();
+  assert.deepEqual(it.tabs, [['/api/alpha/hunt', '_blank', 'noopener']]);
+  assert.deepEqual(it.views, []);
+  assert.equal(it.input.value, '');
+  assert.equal(it.panel().open, false);
 });
 
 test('a click on a tool fills the message box, closes the panel and sends nothing', async () => {
