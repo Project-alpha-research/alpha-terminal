@@ -1,9 +1,11 @@
 """The page of the hunt: every idea with its reason, also those that led to nothing, and the map.
 
 Why one file: it is written by the last step and only read afterwards, so it opens at once while a
-hunt works, and nothing on it comes from outside. pandas draws the tables and escapes every text,
-because an idea's name and reason can come from a model or a paper. No colour and no grade stands
-beside a finding, and no line is drawn: the owner sees all ideas in one order.
+hunt works, and nothing on it comes from outside. The package `itables` puts DataTables, with all it
+needs, into the file: the owner sorts, filters and turns the pages of some thousand ideas. It
+escapes every text, because an idea's name and reason can come from a model or a paper. No colour
+and no grade stands beside a finding, and no line is drawn: the order the page opens in is ours, and
+look-alikes stand together in it.
 """
 
 from __future__ import annotations
@@ -21,12 +23,11 @@ from alpha_terminal.hunt.makers import GROUNDS, MORE, NOT_YET, TOSS
 from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
 from alpha_terminal.hunt.reading import HIGH_COST, MIN_MARKETS
 from alpha_terminal.hunt.signals import FAMILIES
-from alpha_terminal.hunt.store import WAITING, Store, hunt_folder
+from alpha_terminal.hunt.store import SEARCHING, WAITING, Store, StoreError, hunt_folder
 from alpha_terminal.research.bars_store import BarsStoreError
 
 PAGE = "page.html"
 CHECK = Path(__file__).resolve().parents[3] / "docs" / "hunt-check.md"
-_SCRIPT = Path(__file__).with_name("page.js")
 COLUMNS = [
     "Number",
     "Name",
@@ -35,7 +36,17 @@ COLUMNS = [
     "Second look, a year after costs",
     "Corrected number",
     "What to say next",
+    "How it did",
 ]
+# Hidden columns by which the browser sorts the texts of the table, and where an empty cell goes: a
+# missing gain is below every gain, a missing corrected number above every number.
+_SORT_BY = {"search": (3, -99.0), "second": (4, -99.0), "corrected": (5, 99.0)}
+_PAGE_ROWS = 50
+# The table is long, so what stands below it has a link at the top.
+_LINKS = (
+    '<p><a href="#checks">The machine checks itself</a> · '
+    '<a href="#map">The map of what was searched</a></p>'
+)
 NOBODY = "nobody has looked"
 MEANING = (
     "Corrected number 8% means: of ideas with this number or a lower one, about 8 in 100 are luck. "
@@ -60,7 +71,7 @@ body { font: 14px/1.5 system-ui, sans-serif; margin: 24px auto; max-width: 1200p
 h1 { font-size: 22px; } h2 { font-size: 16px; margin-top: 32px; }
 table { border-collapse: collapse; width: 100%; }
 th, td { border-bottom: 1px solid #ddd; padding: 6px 8px; text-align: left; vertical-align: top; }
-input { font: inherit; padding: 6px 8px; width: 320px; max-width: 100%; }
+.dt-search input { font: inherit; padding: 6px 8px; width: 320px; max-width: 100%; }
 .numbers div { display: inline-block; margin-right: 32px; } .numbers b { display: block;
   font-size: 22px; } .wide { overflow-x: auto; }
 """
@@ -83,20 +94,43 @@ def page_html(store: Store) -> str:
         _part("So far", _numbers(summary.funnel(ideas, hunts))),
         _part("What a hunt of this size can find", _lines(_can_find(hunts))),
         _part("All ideas", _ideas(listed)),
-        _part("The machine checks itself", _lines(_checks(hunts, ideas))),
-        _part("The map of what was searched", _wide(the_map(ideas).to_html(escape=True))),
+        _part("The machine checks itself", _lines(_checks(hunts, ideas)), "checks"),
+        _part("The map of what was searched", _wide(the_map(ideas).to_html(escape=True)), "map"),
         _part("What this cannot tell", _lines(LIMITS)),
     ]
-    script = _SCRIPT.read_text(encoding="utf-8")
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Edge hunt</title>'
-        f"<style>{_STYLE}</style></head><body><h1>Edge hunt</h1>{''.join(parts)}"
-        f"<script>{script}</script></body></html>"
+        f"<style>{_STYLE}</style></head><body><h1>Edge hunt</h1>{_LINKS}{''.join(parts)}"
+        "</body></html>"
     )
 
 
-def _part(title: str, body: str) -> str:
-    return f"<section><h2>{escape(title)}</h2>{body}</section>"
+def not_yet() -> str:
+    """What to say while a hunt was started and no page is written; nothing without a hunt."""
+    if not (hunt_folder() / "hunt.db").exists():
+        return ""  # to open the store would make it
+    try:
+        store = Store()
+        hunts = store.hunts()
+        if not hunts:
+            return ""
+        hunt = next((row for row in hunts if row["state"] == SEARCHING), hunts[-1])
+        ideas = store.ideas(hunt["hunt"])
+    except StoreError as error:
+        return str(error)
+    done = int((ideas["state"] != WAITING).sum())
+    # A note says why the last step ended, and a hunt for the night has not begun before its first.
+    if hunt["state"] == SEARCHING and not hunt["note"] and (done or not hunt["night"]):
+        return (
+            f"The first hunt is at work: {done} of {len(ideas)} ideas. "
+            "This page comes at the end of its first step."
+        )
+    return f"There is no page of the edge hunt yet. {summary.hunt_line(hunt, ideas)}"
+
+
+def _part(title: str, body: str, anchor: str = "") -> str:
+    name = f' id="{anchor}"' if anchor else ""
+    return f"<section{name}><h2>{escape(title)}</h2>{body}</section>"
 
 
 def _lines(lines: Sequence[str]) -> str:
@@ -143,7 +177,7 @@ def _second(idea: Mapping) -> str:
     return f"{summary.percent(_own(idea, 'look'))} ({low} to {high})"
 
 
-def _row(idea: Mapping) -> list[object]:
+def _row(idea: Mapping, ideas: int) -> list[object]:
     corrected = "" if pd.isna(idea["corrected"]) else summary.number(idea["corrected"])
     return [
         idea["number"],
@@ -153,19 +187,44 @@ def _row(idea: Mapping) -> list[object]:
         _second(idea),
         corrected,
         summary.next_words(idea),
+        summary.standing(idea, ideas),
     ]
 
 
+def _sort_values(idea: Mapping) -> list[float]:
+    values = _own(idea, "search"), _own(idea, "look"), idea["corrected"]
+    empty = (instead for _, instead in _SORT_BY.values())
+    return [other if pd.isna(v) else float(v) for v, other in zip(values, empty, strict=True)]
+
+
 def _ideas(listed: pd.DataFrame) -> str:
-    table = pd.DataFrame([_row(row) for row in listed.to_dict("records")], columns=COLUMNS)
-    # The browser needs the whole text, also of a long reason.
-    with pd.option_context("display.max_colwidth", None):
-        drawn = table.to_html(escape=True, index=False, table_id="ideas", border=0)
-    box = (
-        '<p><input id="filter" type="search" placeholder="Filter the ideas" '
-        'aria-label="Filter the ideas"> <span id="note" role="status"></span></p>'
+    import itables.options
+    from itables.javascript import generate_init_offline_itables_html, to_html_datatable
+
+    rows = [[*_row(row, len(listed)), *_sort_values(row)] for row in listed.to_dict("records")]
+    table = pd.DataFrame(rows, columns=[*COLUMNS, *_SORT_BY])
+    hidden = range(len(COLUMNS), table.shape[1])
+    drawn = to_html_datatable(
+        table,
+        table_id="ideas",
+        connected=False,
+        maxBytes=0,  # itables leaves out rows of a table over 64 KB; every idea must be in it
+        showIndex=False,
+        display_logo_when_loading=False,
+        text_in_header_can_be_selected=False,  # else only the small arrows sort, not the words
+        classes="compact",
+        style="width:100%",
+        pageLength=_PAGE_ROWS,
+        lengthMenu=[_PAGE_ROWS, 200, {"label": "all", "value": -1}],
+        language={"search": "Filter the ideas:", "lengthMenu": "_MENU_ ideas on a page"},
+        columnDefs=[
+            {"targets": shown, "orderData": at}
+            for (shown, _), at in zip(_SORT_BY.values(), hidden, strict=True)
+        ]
+        + [{"targets": list(hidden), "visible": False, "searchable": False}],
     )
-    return f"{_lines((MEANING, HOW_READ))}{box}{_wide(drawn)}"
+    program = generate_init_offline_itables_html(itables.options.dt_bundle)
+    return f"{_lines((MEANING, HOW_READ))}{program}{_wide(drawn)}"
 
 
 # --- the checks and the map ------------------------------------------------------------------
