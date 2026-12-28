@@ -1,0 +1,257 @@
+# Each worry an owner can have about a result, and the one call that looks into it.
+# `words` is how an owner would say it, `cause` is what often lies behind it, `reason` is what the
+# answer keeps apart, and `starts` are word starts that point here. `{run}` becomes a run number.
+# `fits` says which runs the call takes: "run" (a backtest), "setup" (a Setup Lab run) or "any".
+# An entry whose call does not exist yet is not shown, so an entry may stand here before its order.
+
+[[check]]
+id = "read-the-future"
+words = "The result looks too good"
+cause = "The script may use a price nobody could trade at"
+module = "alpha_terminal.real_costs"
+function = "real_costs"
+call = "real_costs({run})"
+reason = "whether the gain stays when each fill comes later"
+cost = "instant"
+fits = "run"
+starts = ["future", "ahead", "cheat", "suspicious", "unreal", "impossible"]
+
+[[check]]
+id = "many-tries"
+words = "It looks good after many tries"
+cause = "The best of many tries looks good without any skill"
+module = "alpha_terminal.can_it_see"
+function = "can_it_see"
+call = "can_it_see({run})"
+reason = "an edge from the best of that many tries"
+cost = "seconds"
+fits = "run"
+starts = ["tries", "tried", "trials", "overfit", "mining", "snoop", "multiple"]
+
+[[check]]
+id = "few-trades"
+words = "Few trades, or not enough history"
+cause = "The test may be too short to see an edge"
+module = "alpha_terminal.can_it_see"
+function = "can_it_see"
+call = "can_it_see({run})"
+reason = "no edge from a test that could not have seen one"
+cost = "seconds"
+fits = "run"
+starts = ["few", "enough", "history", "short", "sample", "trust"]
+
+[[check]]
+id = "start-date"
+words = "Works in some years or windows only"
+cause = "The day it began, or one good stretch"
+module = "alpha_terminal.luck"
+function = "luck_check"
+call = "luck_check({run})"
+reason = "the rule from the day it began"
+cost = "seconds"
+fits = "run"
+starts = ["year", "window", "period", "sometimes", "start", "began", "stretch"]
+
+[[check]]
+id = "lucky-trades"
+words = "Profit from a handful of trades"
+cause = "One trade or one year made most of the profit"
+module = "alpha_terminal.luck"
+function = "luck_check"
+call = "luck_check({run})"
+reason = "the rule from a few trades"
+cost = "seconds"
+fits = "run"
+starts = ["luck", "handful", "outlier", "concentrat", "fluke", "best", "chance"]
+
+[[check]]
+id = "cost-fragile"
+words = "Costs, late fills and spreads"
+cause = "Many small gains that a real order would not keep"
+module = "alpha_terminal.real_costs"
+function = "real_costs"
+call = "real_costs({run})"
+reason = "an edge from one that costs use up"
+cost = "instant"
+fits = "run"
+starts = ["cost", "fee", "slippage", "commission", "spread", "fill", "late", "delay", "tax", "eat"]
+
+[[check]]
+id = "just-the-market"
+words = "Is this just the market going up"
+cause = "The rule holds a market that rose"
+module = "alpha_terminal.stress"
+function = "where_from"
+call = "where_from({run})"
+reason = "the rule from holding the market"
+cost = "seconds"
+fits = "run"
+starts = ["beta", "benchmark", "hold", "going", "rose", "everything"]
+
+[[check]]
+id = "just-the-market-setup"
+words = "Is this setup better than any other date"
+cause = "Every date in that market gained"
+module = "alpha_terminal.setup_lab"
+function = "compare_setup"
+call = 'compare_setup(df, rule, symbol="SPY", warmup=60, horizon=20)'
+reason = "the setup from the market around it"
+cost = "seconds"
+fits = "setup"
+starts = ["signal", "going", "rose", "everything", "beta"]
+
+[[check]]
+id = "bull-or-bear"
+words = "Works in rising or calm markets only"
+cause = "The rule needs one kind of market"
+module = "alpha_terminal.setup_lab"
+function = "when_trades"
+call = "when_trades({run})"
+reason = "the rule from the kind of market"
+cost = "seconds"
+fits = "run"
+starts = ["bull", "bear", "rising", "falling", "calm", "wild", "regime", "volatil", "turbulen", "weekday", "monday", "friday"]
+
+[[check]]
+id = "bull-or-bear-setup"
+words = "When does this setup work, and when not"
+cause = "The setup needs one kind of market"
+module = "alpha_terminal.setup_lab"
+function = "when_it_works"
+call = 'when_it_works(df, rule, symbol="SPY", warmup=60)'
+reason = "the setup from the kind of market"
+cost = "seconds"
+fits = "setup"
+starts = ["setup", "regime", "weekday"]
+
+[[check]]
+id = "what-i-meant"
+words = "Does the rule find what I meant"
+cause = "The rule in code is not the setup in your head"
+module = "alpha_terminal.setup_lab"
+function = "confirm_setup"
+call = 'confirm_setup(conditions, df, symbol="SPY", warmup=200, name="pullback")'
+reason = "a poor setup from a rule that finds something else"
+cost = "seconds"
+fits = "setup"
+starts = ["meant", "mean", "picture", "find", "definition"]
+
+[[check]]
+id = "exact-settings"
+words = "Depends on the exact settings"
+cause = "The settings were picked because they looked best"
+module = "alpha_terminal.versions"
+function = "all_versions"
+call = 'all_versions({run}, {"fast": "5,10,20", "slow": "50:200:50"})'
+reason = "a wide good area from one lucky point"
+cost = "minutes"
+fits = "run"
+starts = ["setting", "parameter", "sensitiv", "neighbo", "tweak", "exact", "plateau"]
+
+[[check]]
+id = "shaky"
+words = "Would small changes in prices or direction matter"
+cause = "The result hangs on the exact bars"
+module = "alpha_terminal.stress"
+function = "stress"
+call = "stress({run})"
+reason = "the rule from the exact prices of these bars"
+cost = "minutes"
+fits = "run"
+starts = ["noise", "feed", "robust", "shak", "direction", "opposite", "flip"]
+
+[[check]]
+id = "deep-fall"
+words = "A deep fall, or how deep it could get"
+cause = "One history shows only one worst fall"
+module = "alpha_terminal.how_bad"
+function = "how_bad"
+call = "how_bad({run})"
+reason = "a usual fall from an unusual one"
+cost = "seconds"
+fits = "run"
+starts = ["deep", "fall", "drawdown", "drop", "crash", "worst", "ruin", "risk", "sit"]
+
+[[check]]
+id = "losing"
+words = "It is losing, or it lost in some weeks"
+cause = "The market, a few trades, costs, news days or the data"
+module = "alpha_terminal.why_losing"
+function = "why_losing"
+call = "why_losing({run})"
+reason = "the market from the trades, the costs and the data"
+cost = "seconds"
+fits = "run"
+starts = ["losing", "lose", "lost", "loss", "why", "bleed"]
+
+[[check]]
+id = "stop-place"
+words = "Where a stop or a target could have been"
+cause = "Good trades also fall before they work"
+module = "alpha_terminal.anatomy"
+function = "trade_anatomy"
+call = "trade_anatomy({run})"
+reason = "how far good trades fell from how far poor ones did"
+cost = "instant"
+fits = "run"
+starts = ["stop", "target", "against", "exit", "gave"]
+
+[[check]]
+id = "bet-size"
+words = "How much to put in each trade"
+cause = "A larger size is more gain and more fall at once"
+module = "alpha_terminal.sizing"
+function = "bet_size"
+call = "bet_size({run})"
+reason = "the size these trades support from the size used"
+cost = "seconds"
+fits = "run"
+starts = ["bet", "size", "sizing", "stake", "kelly", "leverage", "much", "position"]
+
+[[check]]
+id = "which-part"
+words = "Which part of the setup does the work"
+cause = "Some conditions only make the setup rarer"
+module = "alpha_terminal.setup_lab"
+function = "take_apart"
+call = 'take_apart(conditions, df, symbol="SPY", warmup=200, horizon=5)'
+reason = "a part that helps from one that does not"
+cost = "seconds"
+fits = "setup"
+starts = ["part", "condition", "filter", "simpl", "needed"]
+
+[[check]]
+id = "other-markets-setup"
+words = "Does this setup work on other markets"
+cause = "One market can show anything by luck"
+module = "alpha_terminal.setup_lab"
+function = "setup_many"
+call = 'setup_many(rule, group="all", warmup=60, name="pullback")'
+reason = "the setup from this one market"
+cost = "minutes"
+fits = "setup"
+starts = ["other", "elsewhere", "stocks", "coins"]
+
+[[check]]
+id = "other-markets"
+words = "Does this rule work on other markets"
+cause = "One market can show anything by luck"
+module = "alpha_terminal.sweep"
+function = "sweep"
+call = "sweep(SCRIPT, seconds=540)"
+reason = "the rule from this one market"
+cost = "minutes"
+fits = "run"
+starts = ["other", "elsewhere", "stocks", "coins"]
+
+[[check]]
+id = "two-runs"
+words = "What changed between two runs"
+cause = "Code, dates, costs or data differ"
+module = "alpha_terminal.compare_runs"
+function = "compare"
+call = "compare({run}, 18)"
+reason = "a change of code from a change of data or dates"
+cost = "seconds"
+fits = "any"
+starts = ["chang", "differ", "compar", "version", "between"]

@@ -81,7 +81,7 @@ A note that says "phase inferred" means this: the fork plan keeps the part but n
 | `afml-stats-second-opinion`: Second opinions on luck-adjusted scores | Computes PSR, DSR and PBO with two outside libraries. | Open: needs a decision | — | Choice: carry it with the judge in Phase 3 as a cross-check, or retire it. The plan files the statistics swaps after Phase 2. |
 | `qlib-refit`: Qlib model refit evidence | Proves fold-by-fold retraining before trusting predictions. | Open: needs a decision | — | It was shelved in ALPHA. Choice: keep it shelved, or carry it with the Qlib worker in Phase 5. |
 | `qlib-in-research-cases`: Qlib models inside research cases | Ran Qlib models through the research-case stages. | Retired | — | Owner removed it with the research cases (2026-11-23). Not carried (plan). |
-| `ai-stock-research`: AI stock research loop | Starts RD-Agent on a stock task and checks what it ran, even after a crash. | Carried in Phase 5 | worker (RD-Agent) | RD-Agent runs for hours on a theme and survives a restart. |
+| `ai-stock-research`: AI stock research loop | Starts RD-Agent on a stock task and checks what it ran, even after a crash. | Carried in Phase 5 | worker (RD-Agent) | RD-Agent runs for hours on a theme and survives a restart. Built: alpha_terminal.research.agent with the worker in alpha/workers/rdagent. |
 | `rdagent-idea-journey`: Follow one judged idea through seven steps | Discusses a factor idea before coding, then shows the judged idea. | Carried in Phase 5 | our own screen (Research); MCP tool | Each idea is judged and recorded. |
 | `rdagent-workstation-panel`: RD-Agent runs in the Workstation | Shows recorded RD-Agent runs and their figures. | Carried in Phase 5 | our own screen (Research) | The React panel is not carried. The Research section does this job. |
 | `rdagent-run-viewer`: RD-Agent's run viewer | Shows a run step by step in RD-Agent's own viewer. | Carried in Phase 5 | worker (RD-Agent) | Moves with the RD-Agent worker. |
@@ -97,9 +97,9 @@ A note that says "phase inferred" means this: the fork plan keeps the part but n
 | `filing-events`: Company filings, earnings dates and insider trades | Reads SEC filings and Form 4 trades as known at a cutoff. | Carried in Phase 4 | provider plug-in | Event studies on earnings and insider clusters. Needs a contact identity for SEC downloads. |
 | `positioning-short-volume-context`: Futures positioning and short volume | Reads CFTC positioning and FINRA short volume as known. | Open: needs a decision | — | The plan does not mention them. The owner's stored files are read as known by `alpha_terminal.context`. Choice still open: what updates them, provider plug-ins where LSE lacks them or nothing. |
 | `crypto-derivatives-context`: Crypto funding and open interest | Reads exchange funding and open interest as known. | Open: needs a decision | — | The plan lists a later Home widget for crypto funding but no phase. The owner's stored files are read as known by `alpha_terminal.context`. Choice still open: what updates them, a provider plug-in or nothing. |
-| `answer-check`: Check an answer's numbers against the records | Checks drafted numbers and labels against stored facts. | Open: needs a decision | — | Choice: carry the checker as an MCP tool (Phase 5), or rely on flat readings and `USER.md` rules (Phase 2). |
+| `answer-check`: Check an answer's numbers against the records | Checks drafted numbers and labels against stored facts. | Carried in Phase 2 | our own code (`alpha_terminal.answers.check`, called through `run_python`) | Its number patterns are carried; its citation tags and labels are not. |
 | `one-trial-ledger`: One trial ledger | Reads all recorded trials through one view. | Carried in Phase 2 | our own code (run ledger) | The plan carries ALPHA's ledger and its count of earlier looks. |
-| `honesty-selftest`: Honesty self-test of the answer checker | Checks planted honest and dishonest answers. | Open: needs a decision | — | Goes with `answer-check`. |
+| `honesty-selftest`: Honesty self-test of the answer checker | Checks planted honest and dishonest answers. | Carried in Phase 2 | our own tests (`alpha/tests/test_check_answer.py`) | Goes with `answer-check`. |
 | `family-deflated-sharpe`: Deflated Sharpe over the idea's family | Records the family trial count behind a deflated Sharpe. | Carried in Phase 3 | our own code (`alpha_judge`) | The plan moves the deflation into `alpha_judge`. |
 | `inverted-signal-control`: Opposite-direction control | Compares a rule with its opposite direction without a new trial. | Carried in Phase 2 | our own code (`alpha_terminal.stress`, called through `run_python`) | Every trade flipped before the accounting, same dates and costs. |
 | `walk-forward-efficiency`: Walk-forward efficiency | Reads the out-of-sample to in-sample return ratio. | Carried in Phase 2 | engine plug-in (walk-forward) | LSE also shows an efficiency ratio, but from best-of-grid folds. Ours keeps all variants. |
@@ -110,7 +110,7 @@ A note that says "phase inferred" means this: the fork plan keeps the part but n
 | `setup-trade`: Trade setup occurrences with declared exits | Measures setup trades after costs, in percent and in R. | Carried in Phase 4 | our own code (`alpha_terminal.setup_lab.trade_setup`, called through `run_python`) | Stop, target and time limit, beside the same exits on random dates. One flat cost a side. Thin-market costs with the EDGE spread estimator are not built. |
 | `data-health`: Daily data health report | Checks a daily series for adjustments, gaps and survivorship. | Carried in Phase 1 | worker (daily job) | The plan carries the check functions into the daily jobs. |
 | `data-health-on-runs`: Data health on rule tests and setup runs | Records the worst health reading for the data a run used. | Carried in Phase 2 | engine plug-in | Phase inferred: the engine records the data it was fed. |
-| `published-factor-reference`: Published factor catalogue and returns | Browses published predictor signals and their published returns. | Carried in Phase 3 | data-library table; MCP tool (Phase 5) | Phase inferred: a toolbox comparison reads it. |
+| `published-factor-reference`: Published factor catalogue and returns | Browses published predictor signals and their published returns. | Carried in Phase 3 | data-library table; MCP tool (Phase 5) | Phase inferred: a toolbox comparison reads it. `published("momentum")` (`alpha_terminal.ideas.published_returns`) shows what an effect earned before and after publication, through `run_python`. |
 
 ## Decision cards
 
@@ -139,9 +139,9 @@ There are 86 entries: 73 capabilities and 13 decision cards.
 | Answer | Capabilities | Decision cards | All |
 |---|---|---|---|
 | LSE has it | 5 | 0 | 5 |
-| Carried | 45 | 4 | 49 |
+| Carried | 47 | 4 | 51 |
 | Retired | 7 | 8 | 15 |
-| Open: needs a decision | 16 | 1 | 17 |
+| Open: needs a decision | 14 | 1 | 15 |
 | **Total** | **73** | **13** | **86** |
 
 Carried, per phase:
@@ -150,7 +150,7 @@ Carried, per phase:
 |---|---|---|---|
 | 0. Stand up | 1 | 2 | 3 |
 | 1. Home board | 4 | 0 | 4 |
-| 2. Honest numbers | 12 | 0 | 12 |
+| 2. Honest numbers | 14 | 0 | 14 |
 | 3. Judge and reports | 7 | 0 | 7 |
 | 4. Swing toolkit | 8 | 0 | 8 |
 | 5. Engines | 9 | 2 | 11 |
