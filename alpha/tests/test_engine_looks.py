@@ -232,8 +232,9 @@ def test_each_call_says_the_same_sentence_when_the_ledger_is_locked(
 
 @pytest.mark.parametrize("call", ["setup_lab", "panel", "panel error", "stress", "record_look"])
 def test_each_recorded_look_starts_the_refresh_and_names_its_engine(
-    call: str, walk400: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
+    call: str, table_writer: None, walk400: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.delenv("ALPHA_TERMINAL_URL")  # the first run is only the input: it starts no write
     AlphaEngine().run(SCRIPT, walk400, "TEST", "1d", {"commission_pct": 0.1})
     monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
     monkeypatch.setattr(runs_table, "WAIT_SECONDS", 0)
