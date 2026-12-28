@@ -8,11 +8,13 @@ The check script already sets temporary folders for a full run; this fixture cov
 
 from __future__ import annotations
 
+import base64
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from xml.etree import ElementTree
 
 import numpy as np
 import pandas as pd
@@ -292,3 +294,54 @@ def lookahead_scripts() -> dict[str, str]:
         "CENTRED": _CENTRED,
         "FULL_MEDIAN": _FULL_MEDIAN,
     }
+
+
+SVG = "{http://www.w3.org/2000/svg}"
+
+
+class ShownRun:
+    """The page of the pictures of a run: its texts, and each picture by the name of its block.
+
+    What a drawing holds is read from the `<title>` of each mark, so a test sees what the owner
+    sees when the pointer stands on it.
+    """
+
+    def __init__(self, run: int) -> None:
+        # Imported here, so that a test that needs no page does not load the app.
+        from alpha_terminal.launcher import build_app
+        from alpha_terminal.reports.pictures import show_result
+        from alpha_terminal.terminal_api import TerminalApi
+        from fastapi.testclient import TestClient
+
+        client = TestClient(build_app(), base_url="http://127.0.0.1")
+        self.said = show_result(run, api=TerminalApi(client=client))
+        listed = client.get("/api/notebooks").json()
+        (page,) = [p for p in listed if p["name"].startswith(f"Pictures of run {run} (")]
+        document = client.get(f"/api/notebooks/{page['id']}")
+        self.size = len(document.content)
+        blocks = document.json()["blocks"]
+        self.texts = [b["text"] for b in blocks if b["type"] == "text"]
+        self.prose = [" ".join(text.split()) for text in self.texts]  # without the line breaks
+        self.pictures = {
+            b["name"]: ElementTree.fromstring(base64.b64decode(b["src"].partition(",")[2]))
+            for b in blocks
+            if b["type"] == "image"
+        }
+
+    def marks(self, picture: str, of: str) -> list[ElementTree.Element]:
+        """The marks of one class in a picture."""
+        return [g for g in self.pictures[picture].iter(f"{SVG}g") if g.get("class") == of]
+
+    def titles(self, picture: str, of: str) -> list[str]:
+        return [mark.find(f"{SVG}title").text for mark in self.marks(picture, of)]
+
+    def notes(self, picture: str) -> list[str]:
+        """The notes from the top down, each as one sentence."""
+        noted = self.marks(f"{picture}, with notes", "note")
+        return [" ".join(t.text for t in note.iter(f"{SVG}text")) for note in noted]
+
+
+@pytest.fixture
+def shown_run() -> type[ShownRun]:
+    """A fixture for the same reason as `f10`: two test files read this page."""
+    return ShownRun
