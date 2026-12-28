@@ -16,7 +16,6 @@ not show, and `data` holds the rest.
 
 from __future__ import annotations
 
-import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -28,26 +27,26 @@ import pandas as pd
 
 from alpha_terminal.engine.recorded import SURVIVORS, RecordedError, find_row, warnings_of
 from alpha_terminal.engine.run_store import RunStoreError, load_result
-from alpha_terminal.engine.state import call
-from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year
-from alpha_terminal.engine.walkforward import sharpe
 from alpha_terminal.follow.book import GONE, active, cost_words, journal, newest_seen
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
+from alpha_terminal.ideas.together_figures import DAY, correlations, figures
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.ideas import KINDS
 from alpha_terminal.reports.words import NOT_DEFINED, kind_words, market_parts
 from alpha_terminal.text import MAX_TEXT, Reading, cut, day, fit, table
 
-DAY = 86400
 FEW_DAYS = 60
 KEEP_RETURNS = (*KINDS, "rank_account", "pair_trade")  # the kinds that store one for each bar
-STILL = 1e-12  # a spread below this is rounding: the series does not move
 BEST_SETTINGS = "These are the returns of its best settings, chosen on the same bars."
 OPPOSITE = (
     "Ideas that move against each other (correlation near -1) also count as one bet, "
     "but they cancel each other."
 )
 CARRIED = "A return between two common days is counted on the next common day."
+PAPER_SHARPE = (
+    "The Sharpe here is scaled by the common days and uses the newest reading of each day, "
+    "so it can differ from the one in followed()."
+)
 NAME = 30  # characters of a name in the text; `data` holds the whole name
 SAID = 600  # characters for the lines on what was left out
 FIRST_PAIRS = 3  # the pairs that lost together most often stay longer than the ideas do
@@ -213,36 +212,11 @@ def joined_returns(
 # --- the figures ----------------------------------------------------------------------------------
 
 
-def _correlations(returns: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """The correlation matrix, nan for an idea that does not move, and which ideas move."""
-    moves = returns.std(axis=1, ddof=1) > STILL
-    found = np.full((len(returns), len(returns)), np.nan)
-    if moves.any():
-        found[np.ix_(moves, moves)] = np.corrcoef(returns[moves])
-    return found, moves
-
-
-def _figures(common: np.ndarray, returns: np.ndarray) -> dict:
-    """Return a year, volatility, Sharpe and deepest fall; None for one that is not defined."""
-    stamps = common * float(DAY)
-    equity = np.cumprod(1 + returns)
-    with call("look"):  # the notes of the curve go into the call state
-        year, _, fall = curve_figures(np.c_[stamps, equity].tolist(), 1.0, float(equity[-1]))
-    root = math.sqrt(measured_bars_per_year(stamps) or 0.0)
-    spread = float(np.std(returns, ddof=1))
-    return {
-        "year_pct": year if math.isfinite(year) else None,
-        "volatility_pct": spread * root * 100,
-        "sharpe": sharpe(returns) * root if spread > STILL else None,
-        "worst_fall_pct": fall,
-    }
-
-
 def _compare(ideas: Sequence[_Idea], common: np.ndarray, returns: np.ndarray) -> dict:
-    correlations, moves = _correlations(returns)
+    matrix, moves = correlations(returns)
     pairs = list(combinations(range(len(ideas)), 2))
-    defined = [correlations[a, b] for a, b in pairs if moves[a] and moves[b]]
-    squares = correlations[np.ix_(moves, moves)] ** 2
+    defined = [matrix[a, b] for a, b in pairs if moves[a] and moves[b]]
+    squares = matrix[np.ix_(moves, moves)] ** 2
     return {
         "common_days": len(common),
         "ideas": [
@@ -250,17 +224,17 @@ def _compare(ideas: Sequence[_Idea], common: np.ndarray, returns: np.ndarray) ->
                 "name": idea.name,
                 "about": idea.about,
                 "commission_pct": idea.pct,
-                **_figures(common, own),
+                **figures(common, own),
             }
             for idea, own in zip(ideas, returns, strict=True)
         ],
-        "correlations": [[None if np.isnan(c) else float(c) for c in row] for row in correlations],
+        "correlations": [[None if np.isnan(c) else float(c) for c in row] for row in matrix],
         "average_correlation": float(np.mean(defined)) if defined else None,
         "both_lost": [
             (ideas[a].name, ideas[b].name, float(np.mean((returns[a] < 0) & (returns[b] < 0))))
             for a, b in pairs
         ],
-        "mix": _figures(common, returns.mean(axis=0)),
+        "mix": figures(common, returns.mean(axis=0)),
         "moving": int(moves.sum()),
         "bets": float(1 / squares.mean()) if defined else None,
     }
@@ -340,7 +314,9 @@ def _not_shown(ideas: Sequence[_Idea], total: int, pairs: str) -> str:
     )
 
 
-def _text(ideas: Sequence[_Idea], said: Sequence[str], common: np.ndarray, data: Mapping) -> str:
+def _text(
+    ideas: Sequence[_Idea], said: Sequence[str], common: np.ndarray, data: Mapping, paper: bool
+) -> str:
     few = " (few common days)" if len(common) < FEW_DAYS else ""
     head = (
         f"{len(ideas)} ideas on {len(common):,} common days{few}, "
@@ -379,7 +355,8 @@ def _text(ideas: Sequence[_Idea], said: Sequence[str], common: np.ndarray, data:
         hidden = f"{len(pairs) - len(lost)} of the {len(pairs)} pairs"
         return _not_shown(ideas[len(own) :], len(ideas), hidden)
 
-    return fit([head], items, [*_bets_lines(data), SURVIVORS], left_out=left_out, draw=draw)
+    tail = [*([PAPER_SHARPE] if paper else []), *_bets_lines(data), SURVIVORS]
+    return fit([head], items, tail, left_out=left_out, draw=draw)
 
 
 def ideas_together(runs: Sequence[int] | None = None, *, paper: bool = False) -> Reading:
@@ -396,4 +373,4 @@ def ideas_together(runs: Sequence[int] | None = None, *, paper: bool = False) ->
         return Reading("\n".join([found.too_few, *said_lines(said)]), {"left_out": said})
     common = found.returns.index.as_unit("s").asi8 // DAY
     data = {**_compare(ideas, common, found.returns.to_numpy().T), "left_out": said}
-    return Reading(_text(ideas, said, common, data), data)
+    return Reading(_text(ideas, said, common, data, paper), data)

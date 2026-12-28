@@ -1,9 +1,12 @@
 """One rerun of a followed script, as it would have stood at the close of one day.
 
-Scripts close an open trade on the last bar, so on plain bars the newest day would show no position
-and its return would change a day later. Each rerun therefore gets one flat bar more, on the next
-day the market trades, at the day's own close: the script sees that a next bar exists and learns
-nothing from it. A missed day gets its own rerun on the bars up to that day.
+A script should close an open trade on the last bar, so on plain bars the newest day would show no
+position and its return would change a day later. Each rerun therefore gets one flat bar more, on
+the next day the market trades, at the day's own close: the script sees that a next bar exists and
+learns nothing from it. A missed day gets its own rerun on the bars up to that day.
+
+Many scripts write a trade only when it ends, and then an open trade cannot be seen here.
+`hides_open_trades` finds them when a follow starts, so that no page calls such a day "none".
 
 The rerun is inner work of the engine: no ledger row and no new try, because it chooses nothing.
 The engine does not clean the bars of an inner run, so `prepare` is called here.
@@ -184,3 +187,20 @@ def replay(
         raise FollowError("The script took bars out of its data, so its days cannot be read.")
     by_name = {day_of(ts): Seen(_position(got.trades, ts), by_day[ts]) for ts in days}
     return Replay(by_name, result, seen.reset_index(drop=True), got.net_profit)
+
+
+def hides_open_trades(plan: Mapping, raw: pd.DataFrame, files: dict[str, str]) -> bool | None:
+    """Whether the script leaves out a trade that is still open; None without a trade to check.
+
+    The newest trade held for 2 bars or more is looked at again on the bars up to its entry: a
+    script that closes an open trade on the last bar has a position there.
+    """
+    whole = replay(plan, raw, files)
+    trades = [trade for trade in whole.result["trades"] if trade["bars_held"] >= 2]
+    if not trades:
+        return None
+    # The first bar the script saw has no return, so a trade entered there is read one bar later.
+    first, second = (int(ts) for ts in whole.bars["ts"].iloc[:2])
+    day = day_of(max(second, *(trade["entry_ts"] for trade in trades)))
+    then = replay({**plan, "start": day_of(first)}, raw, files, day)
+    return then.days[day].position == "none"

@@ -28,7 +28,8 @@ from alpha_terminal.engine.walkforward import sharpe
 from alpha_terminal.ideas.mix_book import MIN_DAYS, PAST_DAYS, WAYS, mix
 from alpha_terminal.ideas.mix_report import text_of
 from alpha_terminal.ideas.saved import SavedIdeaError
-from alpha_terminal.ideas.together import STILL, Joined, joined_returns, said_lines
+from alpha_terminal.ideas.together import Joined, joined_returns, said_lines
+from alpha_terminal.ideas.together_figures import STILL
 from alpha_terminal.journal import JournalError
 from alpha_terminal.research.correlations import STOCKS, read_closes
 from alpha_terminal.research.market_links import weather
