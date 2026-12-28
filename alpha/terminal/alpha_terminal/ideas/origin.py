@@ -17,6 +17,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import replace
 
+from alpha_terminal.compare_runs import rate_words
+from alpha_terminal.engine.costs import row_pct
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.ideas.records import (
     NO_NAME,
@@ -41,8 +43,9 @@ from alpha_terminal.ideas.source import (
     read_sources,
     with_line,
 )
+from alpha_terminal.reports.words import market_parts
 from alpha_terminal.terminal_api import TerminalApi
-from alpha_terminal.text import MAX_TEXT, cut, fit, table
+from alpha_terminal.text import MAX_TEXT, cut, day, fit, table
 
 KEPT_PASSAGE, SHOWN_PASSAGE = 1000, 300
 LIMITS = (200, 100, 50)  # each text is cut to the first of these that makes the whole fit
@@ -105,23 +108,42 @@ def _side(name: str, given: Mapping[str, object] | None) -> dict[str, dict[str, 
     return {name: texts} if texts else {}
 
 
-def _result(old: Source, given: dict, word: str | None, run: int | None) -> dict:
-    """The fields of the result after this call; raises ValueError with the sentence to say."""
+def _facts(row: Mapping) -> str:
+    """What the ledger holds of a run that the owner can lay beside the four rows."""
+    ends, pct = (row.get("bars_from"), row.get("bars_to")), row_pct(row)
+    days = "days not on record" if None in ends else f"{day(ends[0])} to {day(ends[1])}"
+    cost = "commission not on record" if pct is None else f"commission {rate_words(pct)}"
+    return f"{cut(market_parts(row)[0], CELL)}, {days}, {cost}"
+
+
+def _result(old: Source, given: dict, word: str | None, run: int | None) -> tuple[dict, list[str]]:
+    """The fields of the result after this call, and what to say that is not kept.
+
+    Raises ValueError with the sentence to say.
+    """
     asked = old.asked if word is None else key_of(word)
     if asked not in RESULTS:
         words = f"{', '.join(RESULTS[:-1])} or {RESULTS[-1]}"
         raise ValueError(f"Nothing is written: the result is one of {words}.")
-    kept, no_such_run = old.run, ""
+    kept, facts, no_such_run = old.run, old.facts, ""
+    said: list[str] = []
     if run is not None:
-        known = any(row["run_index"] == run for row in read_rows())
-        # A number from a table may be of a type that JSON cannot hold. A run that is not there is
-        # not kept: a later test would get its number.
-        kept = int(run) if known else None
-        no_such_run = "" if known else f"There is no run {cut(run, 20)} in the ledger."
+        row = next((row for row in read_rows() if row["run_index"] == run), None)
+        if row is not None:
+            # A number from a table may be of a type that JSON cannot hold.
+            kept, facts = int(run), _facts(row)
+        elif kept is None:
+            # A run that is not there is not kept: a later test would get its number.
+            no_such_run = f"There is no run {cut(run, 20)} in the ledger."
+        else:
+            # The word was about the run that is not there, so it is not kept either.
+            asked = old.asked
+            said = [f"There is no run {cut(run, 20)} in the ledger, so run {kept} stays."]
     elif word is not None and asked not in NEEDS_RUN:
-        kept = None
-    new = replace(with_line(old, given), asked=asked, run=kept).resolved(no_such_run)
-    return {part: getattr(new, part) for part in ("asked", "result", "run", "reason")}
+        kept, facts = None, ""
+    new = replace(with_line(old, given), asked=asked, run=kept, facts=facts).resolved(no_such_run)
+    fields = ("asked", "result", "run", "reason", "facts")
+    return {part: getattr(new, part) for part in fields}, said
 
 
 def idea_source(
@@ -157,12 +179,13 @@ def idea_source(
             return (
                 "Nothing is written. Name the source: author and title, or who posted it and when."
             )
-        if result is not None or run is not None or with_line(old, given) != old:
-            given |= _result(old, given, result, run)
         said: list[str] = []
+        if result is not None or run is not None or with_line(old, given) != old:
+            fields, said = _result(old, given, result, run)
+            given |= fields
         if with_line(old, given) != old:
             append_note(NOTES, {"type": "source", "key": key, "name": old.name or title, **given})
-            said = _carry_withdrawal(key, old, api)
+            said += _carry_withdrawal(key, old, api)
         return _show(key, said)
     except LedgerError as error:
         return f"Nothing is written. {error}"

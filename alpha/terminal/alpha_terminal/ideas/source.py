@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from alpha_terminal.ideas.records import clean, key_of, read_notes
 from alpha_terminal.text import cut
@@ -21,7 +22,9 @@ NOT_STATED = "not stated"
 UNKNOWN, REPORTED, REPEATED, CHANGED = "unknown", "reported", "repeated here", "changed"
 RESULTS = (REPORTED, REPEATED, CHANGED, UNKNOWN)
 NEEDS_RUN = (REPEATED, CHANGED)
-TEXTS = ("name", "source", "link", "passage", "asked", "result", "reason")
+TEXTS = ("name", "source", "link", "passage", "asked", "result", "reason", "facts")
+# What a link carries to follow a visitor; it names no page.
+TRACKERS = {"fbclid", "gclid", "mc_cid", "mc_eid"}
 NO_PASSAGE = "No passage is kept, so this rests on memory and not on the text."
 
 
@@ -39,6 +42,7 @@ class Source:
     result: str = UNKNOWN
     run: int | None = None
     reason: str = ""
+    facts: str = ""  # what the ledger said of the run when the note was written
     adapted: str = ""  # the card's own field
     withdrawal: tuple[str, str] | None = None  # the day and why
 
@@ -92,9 +96,14 @@ class Source:
         """What became of the result, in one line."""
         said = {
             REPORTED: "The source says it, and we did not test it. Their figure, not ours.",
-            REPEATED: f"Run {self.run} shows it with the same four rows.",
+            REPEATED: f"You say that run {self.run} repeats it.",
             CHANGED: f"Run {self.run} tested it here{self._in_our_version()}, with another result.",
         }.get(self.result, "")
+        if self.facts and self.result in NEEDS_RUN:
+            said += (
+                f" Run {self.run} was: {self.facts}. Check these against your four rows; "
+                "ALPHA does not compare them."
+            )
         return " ".join(filter(None, [f"Result: {self.result}.", said, self.reason]))
 
     def _in_our_version(self) -> str:
@@ -122,9 +131,20 @@ class Source:
 
 
 def bare_link(link: str) -> str:
-    """The link without what does not change the page: scheme, "www.", end slash, ? and # parts."""
-    path = re.split(r"[?#]", link.casefold(), maxsplit=1)[0]
-    return re.sub(r"^([a-z][a-z0-9+.-]*://)?(www\.)?", "", path).rstrip("/")
+    """The link without what does not change the page: scheme, "www.", capitals, end slash, # part.
+
+    The ? part stays, because on many sites it names the paper. What tracks a visitor is taken out
+    of it, and the rest is sorted.
+    """
+    # The start goes first: without it, urlsplit reads a text that is no address too.
+    parts = urlsplit(re.sub(r"^(([a-z][a-z0-9+.-]*:)?//+)?(www\.)?", "", link.casefold()))
+    page = parts._replace(query="", fragment="").geturl().rstrip("/")
+    named = sorted(
+        (name, value)
+        for name, value in parse_qsl(parts.query, keep_blank_values=True)
+        if not name.startswith("utm_") and name not in TRACKERS
+    )
+    return f"{page}?{urlencode(named)}" if named else page
 
 
 def is_stated(side: Mapping[str, str], row: str) -> bool:
