@@ -1,0 +1,36 @@
+id = "month-end-bonds"
+name = "Treasuries at the end of the month"
+tier = "checked"
+year_published = 2019
+market = "multi"
+idea = "Long Treasury bonds are said to rise in the last days of a month."
+mechanism_claimed = "Funds and insurers must match an index that gets longer at the month's end, so they buy then."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Hartley and Schwarz"
+year = 2019
+title = "Predictable end-of-month Treasury returns"
+venue = "SSRN 3440417"
+url = "https://doi.org/10.2139/ssrn.3440417"
+
+[run]
+family = "calendar"
+rule = "Buy at the open of the third-last session of the month and sell at the close of the last."
+differs = "This is our version. The authors use single bonds and more than one holding time; the three sessions are ours."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "Twelve episodes a year. Sessions come from a fixed calendar of the US exchanges, not from later bars. LSE holds a thin bar on about two closed days a year; the long files do not. These funds pay their dividend mostly on the first session of a month, after the sale."
+markets = ["TLT", "IEF"]
+horizon = 3
+code = '''
+from alpha_terminal.research.us_calendar import sessions_left
+
+def rule(df):
+    return pd.Series(sessions_left(df) == 3, index=df.index)
+'''

@@ -84,6 +84,19 @@ of the catalogue on 2026-12-27:
   60 daily bars of each. An index and a volatility index have none.
 - The newest bar is still forming: its day, hour, week or month has not ended.
 
+## Trading days
+
+Checked on 2026-12-27: the fixed calendar (`alpha_terminal.research.us_calendar`) equals the days in
+the long files exactly, for all 29 names, for example SPY since 1993 (8,511 days) and AAPL since
+1990. LSE's bars of SPY from 27 December 2016 to 24 December 2026 miss no session and hold 17 thin
+extra bars on weekdays when the exchange was closed, such as Thanksgiving. A rule that counts bars
+is off by one there. A rule that uses the calendar marks the right day, but an entry or exit at the
+next bar can fall on the thin bar. The long files have no such bars.
+
+The days on which the exchange closed at short notice are listed in `CLOSED_ONCE` of
+`alpha/terminal/alpha_terminal/research/us_calendar.py`. A rule reads `planned_sessions()`, which
+does not know them.
+
 ## Bars inside a day
 
 `day_sessions("SPY", "30m")` (`alpha_terminal.intraday.report`) shows a market's New York sessions,
@@ -106,7 +119,7 @@ and `load_intraday` (`alpha_terminal.intraday.load`) reads and keeps the bars.
 ## Long history on the owner's Mac
 
 These bars come from files on the owner's Mac, not from LSE. `import_long("SPY")` puts them into My
-Data as `SPY_LONG`.
+Data as `SPY_LONG`, and `load_bars("SPY_LONG")` then reads the whole file there.
 
 - 29 names: AAPL AMZN DIA EEM EFA GLD GOOGL HYG IEF IWM JNJ JPM LQD META MSFT NVDA QQQ SLV SPY TLT
   USO XLE XLF XLI XLK XLP XLU XLV XOM.

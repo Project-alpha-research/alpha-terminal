@@ -55,7 +55,7 @@ def _same_name(name: str) -> str:
     return " ".join(name.split())
 
 
-def _why_not(row: Mapping) -> str:
+def why_not(row: Mapping) -> str:
     """Why the run cannot be repeated on new daily LSE bars; empty when it can."""
     kind, readings = row.get("kind"), row.get("readings") or {}
     if kind == "walkforward":
@@ -208,7 +208,7 @@ def _start(name: str, hold: int, api: TerminalApi) -> str:
     row = next((row for row in read_rows() if row["run_index"] == idea["run"]), None)
     if row is None:
         raise FollowError(f"Run {idea['run']} of this idea is not in the run ledger.")
-    if reason := _why_not(row):
+    if reason := why_not(row):
         return reason
     plan = _begin(idea, row, hold, api)
     if not journal().add(lambda rows: [] if _follows_already(rows, idea) else [plan]):
@@ -231,7 +231,7 @@ def _version(challenger: int | str) -> tuple[Mapping, Mapping]:
     row = next((row for row in rows if row["run_index"] == run), None)
     if row is None:
         raise FollowError(f"There is no run {run} in the run ledger.")
-    if reason := _why_not(row):
+    if reason := why_not(row):
         raise FollowError(reason)
     if idea is not None:
         return idea, row

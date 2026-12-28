@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Write down a trade plan"
+what = "Writes down your entry, stop, exit and what would show that you are wrong before the trade, dated and never edited, and gives the risk."
+prompt = "Write down my plan for NVDA: buy at 100, stop 94, out after 10 days, wrong if it closes below the 50-day line. Use plan_trade from alpha_terminal.own_trades.plan."
+call = "alpha_terminal.own_trades.plan:plan_trade"
+place = 1021

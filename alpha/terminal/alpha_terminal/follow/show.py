@@ -26,6 +26,8 @@ from alpha_terminal.follow.book import (
     paper_returns,
 )
 from alpha_terminal.journal import JournalError
+from alpha_terminal.own_trades.beside import plan_from_start
+from alpha_terminal.own_trades.plan import written_plans
 from alpha_validation.bootstrap import stationary_bootstrap_indices
 
 FEW_DAYS = 20
@@ -101,7 +103,7 @@ def _figures(rows: Sequence[Mapping], plan: Mapping) -> list[str]:
     return lines
 
 
-def _block(rows: Sequence[Mapping], plan: Mapping) -> str:
+def _block(rows: Sequence[Mapping], plan: Mapping, noted: Sequence[Mapping]) -> str:
     mine = [row for row in rows if row["follow"] == plan["follow"]]
     hold = f", each match held for {plan['hold']} bars" if plan["hold"] else ""
     lines = [
@@ -109,6 +111,8 @@ def _block(rows: Sequence[Mapping], plan: Mapping) -> str:
         f"{cost_words(plan['options']['commission_pct'])}{hold}. Followed since {plan['start']}.",
         *_figures(rows, plan),
     ]
+    end = next((row for row in mine if row["type"] == "end"), None)
+    lines += plan_from_start(noted, plan, end)
     lines += [
         f"{_days(len(days))} read differently later, the newest {days[-1]}: {reason}. "
         "The figures use what was written first."
@@ -138,9 +142,19 @@ def followed() -> str:
         )
     if not starts:
         return "\n".join([*problems, "No idea is followed yet."])
+    try:
+        noted, broken = written_plans()
+    except JournalError as error:
+        noted, broken = [], str(error)
+    if broken:
+        problems.append(broken)
     now = {row["follow"] for row in active(rows)}
     ideas = [plan for plan in starts.values() if not plan.get("beside")]
     order = sorted(ideas, key=lambda plan: plan["follow"] not in now)
     return "\n\n".join(
-        [*(["\n".join(problems)] if problems else []), *(_block(rows, p) for p in order), LAST_LINE]
+        [
+            *(["\n".join(problems)] if problems else []),
+            *(_block(rows, p, noted) for p in order),
+            LAST_LINE,
+        ]
     )

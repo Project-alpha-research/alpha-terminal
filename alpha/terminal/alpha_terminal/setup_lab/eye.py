@@ -24,6 +24,12 @@ import pandas as pd
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.files import locked, write_whole
 from alpha_terminal.paths import state_dir
+from alpha_terminal.setup_lab.eye_check import (
+    first_error,
+    lookahead_counts,
+    lookahead_line,
+    misfit_lines,
+)
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.many import markets_of
 from alpha_terminal.setup_lab.pictures import chart_svg
@@ -179,7 +185,8 @@ def _write(test_id: str, kind: str, content: list | dict) -> None:
     write_whole(_file(test_id, kind), json.dumps(content).encode())
 
 
-def _make(pairs: list[Pair], settings: dict) -> tuple[str, dict]:
+def _make(pairs: list[Pair], settings: dict, about: dict) -> tuple[str, dict]:
+    """Write the two files. `settings` are the question; `about` is kept and is not in the id."""
     chosen = [[match.symbol, match.ts] for pair in pairs for match in pair]
     test_id = hashlib.sha256(json.dumps([*settings.values(), chosen]).encode()).hexdigest()[:8]
     page, rows = [], []
@@ -194,6 +201,7 @@ def _make(pairs: list[Pair], settings: dict) -> tuple[str, dict]:
         rows.append({"n": n, **outcomes, "rules": rules, "answer": None})
     key = {
         **settings,
+        **about,
         "commission_pct": DEFAULT_COMMISSION_PCT,
         "made": day(time.time()),
         "made_at": time.time(),  # two tests of one day: the score reads the newest
@@ -205,17 +213,21 @@ def _make(pairs: list[Pair], settings: dict) -> tuple[str, dict]:
     return test_id, key
 
 
-def tests_named(name: str) -> list[tuple[str, dict]]:
-    """The id and the key of each test with this name, the newest last."""
+def all_tests() -> list[tuple[str, dict]]:
+    """The id and the key of each test, the newest last."""
     found = []
     for path in (state_dir() / FOLDER).glob("*.key.json"):
         key = _read(path)
         if not isinstance(key, dict) or any(setting not in key for setting in _SETTINGS):
             raise _damaged(path)
-        if key["name"] == name:
-            found.append((path.name.removesuffix(".key.json"), key))
+        found.append((path.name.removesuffix(".key.json"), key))
     # A test made before `made_at` was kept has only its day; `new=True` gave it a higher seed.
     return sorted(found, key=lambda t: (t[1]["made"], t[1].get("made_at", 0), t[1]["seed"]))
+
+
+def tests_named(name: str) -> list[tuple[str, dict]]:
+    """The tests with this name, the newest last; capitals do not count."""
+    return [test for test in all_tests() if test[1]["name"].casefold() == name.casefold()]
 
 
 def _earlier(name: str, group: str, horizon: int) -> dict[int, tuple[str, dict]]:
@@ -227,6 +239,21 @@ def _earlier(name: str, group: str, horizon: int) -> dict[int, tuple[str, dict]]
     }
 
 
+def _again(test_id: str, key: dict, held: list[dict], rule: Rule, pairs: int) -> Reading:
+    """An earlier test that comes back, with what was asked now and is not in it."""
+    charts = [
+        (pair[s]["symbol"], pair[s]["ts"]) for pair in key["pairs"] for s in ("left", "right")
+    ]
+    notes = misfit_lines(charts, held, rule)
+    made_for = key.get("pairs_asked", pairs)
+    if made_for != pairs:
+        notes.append(
+            f"{pairs} pairs were asked for; this test was made for {made_for}. "
+            "new=True makes another one."
+        )
+    return _reading(test_id, key, notes)
+
+
 def _reading(test_id: str, key: dict, notes: list[str]) -> Reading:
     count, done = len(key["pairs"]), answered(key)
     markets = len({pair[side]["symbol"] for pair in key["pairs"] for side in ("left", "right")})
@@ -235,6 +262,7 @@ def _reading(test_id: str, key: dict, notes: list[str]) -> Reading:
         f'Eye test "{key["name"]}" (seed {key["seed"]}): {count} pairs from {markets} markets, '
         f"each chart {BARS} bars up to the match.",
         *notes,
+        *lookahead_line(key),
     ]
     if done == count:
         lines.append(
@@ -278,7 +306,8 @@ def eye_test(
     For the request "Test my eye on this setup, without names or dates." `rule(df)` and `warmup`
     are those of `setup_lab`, and `group` is a class of the bars library, as in `setup_many`. The
     answer holds the address of the page. The same name, group, horizon and seed give the same test
-    back, with its answers; `new=True` makes another one with the next free seed.
+    back, with its answers, and say when its charts do not fit `rule`; `new=True` makes another one
+    with the next free seed.
     """
     name = " ".join(name.split())
     if not name:
@@ -291,7 +320,7 @@ def eye_test(
         while seed in earlier:
             seed += 1
     elif seed in earlier:
-        return _reading(*earlier[seed], [])
+        return _again(*earlier[seed], held, rule, pairs)
     if not held:
         return Reading(EMPTY, {"pairs": 0})
     matches: list[Match] = []
@@ -306,13 +335,16 @@ def eye_test(
             f"bars before it and {horizon} after it, and with different returns"
         )
         why = "" if skipped == "none" else f"; skipped markets: {skipped}"
-        return Reading(f"{said}{why}.", {"pairs": 0})
+        return Reading(" ".join([f"{said}{why}.", *first_error(found)]), {"pairs": 0})
     notes = []
     if len(chosen) < pairs:
         notes.append(f"{pairs} pairs were asked for; the usable matches give {len(chosen)}.")
     if skipped != "none":
         notes.append(f"Skipped markets: {skipped}.")
     if found["rule_errors"]:
+        notes += first_error(found)
         notes.append("scan_setup names the first market where the rule raised an error.")
     settings = {"name": name, "group": group, "horizon": horizon, "seed": seed}
-    return _reading(*_make(chosen, settings), notes)
+    charts = [(match.symbol, match.ts) for pair in chosen for match in pair]
+    about = {"pairs_asked": pairs, "lookahead": lookahead_counts(charts, held, rule)}
+    return _reading(*_make(chosen, settings, about), notes)

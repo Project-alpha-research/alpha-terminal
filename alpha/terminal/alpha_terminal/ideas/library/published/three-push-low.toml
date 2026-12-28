@@ -1,0 +1,36 @@
+id = "three-push-low"
+name = "Three pushes down that get smaller"
+tier = "checked"
+year_published = 2012
+market = "multi"
+idea = "A fall in three waves, each smaller, is said to be running out of sellers."
+mechanism_claimed = "Each new low finds fewer sellers."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days to weeks"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars are held."
+notes = ""
+
+[source]
+authors = "Brooks"
+year = 2012
+title = "Trading Price Action Reversals"
+venue = "Wiley"
+url = "https://openlibrary.org/isbn/9781118066614"
+
+[run]
+family = "setups"
+rule = "A three push low: three swing lows, each lower than the one before, all within 60 bars, and the second step down is smaller than the first. A swing low is the lowest of 3 bars before and 3 bars after. The match is the bar that confirms the third low, 3 bars after it."
+differs = "This is our version. The author reads the chart by eye and allows more shapes. The rule has many readings; a result belongs to these words alone."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "LSE's daily bars are UTC days with the hours before and after the market; the shape of a bar differs from a chart of regular hours."
+markets = ["SPY", "BTC/USD"]
+warmup = 10
+code = '''
+from alpha_terminal.ideas.shapes import three_push_low
+
+def rule(df):
+    return three_push_low(df)
+'''
