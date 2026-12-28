@@ -1,4 +1,4 @@
-// Our one script in their page, loaded directly before their app.js (see assistant_claude.py).
+// Our first script in their page, loaded directly before their app.js (see assistant_claude.py).
 // It has three parts: the assistant's first choice, the ALPHA panel (its data comes from
 // alpha_panel.py) and the start buttons of an empty chat. A part that fails leaves the others
 // working and is named in one console warning.
