@@ -1,0 +1,5 @@
+group = "Trade plan"
+name = "Stock, option or nothing"
+what = "Shows one view of yours as stock, as a bought option and as no trade, side by side, when it is right, late or wrong."
+prompt = "I think NVDA rises 8% in 20 days and I am wrong 4% below today's price, with 500 at risk. Stock, option or nothing? Use one_view from alpha_terminal.options.view."
+call = "alpha_terminal.options.view:one_view"
