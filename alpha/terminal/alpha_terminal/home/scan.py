@@ -31,6 +31,7 @@ from alpha_terminal.home.bars import (
     fetch_daily_bars,
     last_completed_day,
 )
+from alpha_terminal.home.breadth import write_breadth
 from alpha_terminal.home.brief import write_daily_brief
 from alpha_terminal.home.matches import read_matches
 from alpha_terminal.home.matches_table import write_matches_table
@@ -249,6 +250,8 @@ def scan(
     if library:
         summary, more = _fill_library(api, universe.markets, cleaned, now, pacer)
         notes += more
+        if summary is not None:
+            notes += write_breadth(api, TABLE_ROWS)
         notes += score_notes(api, pacer, now)  # it reads the bars that were just stored
     setups, more = _saved_setups(api, day, now)  # after the library, which holds the newest bars
     notes += more

@@ -10,6 +10,7 @@ nor a bar after the day of the scan.
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -22,7 +23,8 @@ from alpha_terminal.follow.book import PROBLEMS, error_words
 from alpha_terminal.follow.replay import with_flat_bar
 from alpha_terminal.ideas.saved import SETUP_LAB, load_ideas
 from alpha_terminal.notes.market import class_of
-from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
+from alpha_terminal.research.bars_store import BarsStoreError, rows_or_copy, stored_bars
+from alpha_terminal.research.market_lists import in_group
 from alpha_terminal.setup_lab.load import load_bars
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import day as day_text
@@ -51,10 +53,11 @@ class SetupToday:
 
 def bars_of(api: TerminalApi, symbol: str, now: datetime) -> pd.DataFrame:
     """The completed daily bars, from the bars library or else from the terminal."""
-    try:
-        return stored_bars(symbol)
-    except BarsStoreError:
-        return load_bars(symbol, api=api, now=now)
+    # A small stock's file can be a week old, and the caller needs its newest bar: read it fresh.
+    if any(row["symbol"] == symbol for row in in_group(rows_or_copy()[0])):
+        with contextlib.suppress(BarsStoreError):
+            return stored_bars(symbol)
+    return load_bars(symbol, api=api, now=now)
 
 
 def _matches(code: str, bars: pd.DataFrame, symbol: str, asset_class: str) -> bool:

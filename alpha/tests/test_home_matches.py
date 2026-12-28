@@ -181,7 +181,8 @@ def test_the_library_is_read_before_the_terminal_is_asked(
     frame["ts"] = frame["ts"].astype("datetime64[s]").astype("int64")
     monkeypatch.setattr(module, "stored_bars", lambda _symbol: frame)
     held = [{"symbol": "SPY", "asset_class": "etf"}]
-    monkeypatch.setattr(market, "rows_or_copy", lambda: (held, False))
+    for reader in (module, market):
+        monkeypatch.setattr(reader, "rows_or_copy", lambda: (held, False))
     monkeypatch.setattr(market, "classify", lambda *_a: pytest.fail("asked for a known class"))
     (one,) = read(Bars({}))
     assert (one.match, one.error) == (True, "")

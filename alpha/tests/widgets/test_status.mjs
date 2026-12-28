@@ -67,7 +67,7 @@ test('one line says what the bars library holds, before the page lines', async (
   const { draws, error } = await runWidget(loadDash(data), code);
   assert.equal(error, null);
   const texts = draws.filter((d) => d.kind === 'text').map((d) => d.args[0]);
-  assert.equal(texts.indexOf('Bars library: 342 markets, to 2026-12-07'), 0);
+  assert.equal(texts.indexOf('Bars library: 342 markets without the small stocks, to 2026-12-07'), 0);
   assert.equal(texts.length, 4);
   const [table] = draws.filter((d) => d.kind === 'table');
   assert.deepEqual(plain(table.args[0]).map((r) => r.table), ['alpha_universe']);
