@@ -22,6 +22,7 @@ from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import append_row, read_rows
 from alpha_terminal.follow import follow, followed, unfollow, update_follows
 from alpha_terminal.follow.show import usual_range
+from alpha_terminal.home import bars as home_bars
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
@@ -212,6 +213,58 @@ def test_a_weekend_stub_bar_of_a_stock_is_no_day_when_the_class_is_not_known_lat
     monkeypatch.setattr(clean, "lookup", lambda symbol: None)
     grow(bars, api, 3)
     assert [row["day"] for row in lines(state, "day")] == ["2020-01-06"]
+
+
+@pytest.mark.parametrize("later", ["etf", None])
+def test_a_written_day_on_which_the_exchange_was_closed_leaves_with_one_line(
+    save: Save,
+    bars: Bars,
+    api: TerminalApi,
+    state: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    later: str | None,
+) -> None:
+    days = pd.bdate_range("2025-08-25", periods=10)  # the sixth is Labor Day, 2025-09-01
+    bars.frame["ts"] = days.as_unit("s").asi8
+    bars.frame.loc[5, ["open", "high", "low", "close"]] = bars.frame.loc[4, "close"]
+    monkeypatch.setattr(clean, "lookup", lambda symbol: "etf")
+    with monkeypatch.context() as before:  # the cleaner as it was
+        for module in (home_bars, clean):
+            before.setattr(module, "closed_weekdays", lambda days: np.zeros(len(days), dtype=bool))
+        save()
+        follow(NAME, api=api)
+        grow(bars, api, 1)
+    assert [row["day"] for row in lines(state, "day")] == ["2025-09-01"]
+    old = journal(state).read_bytes()
+
+    monkeypatch.setattr(clean, "lookup", lambda symbol: later)
+    grow(bars, api, 2)
+    assert journal(state).read_bytes().startswith(old)
+    assert [row["day"] for row in lines(state, "day")[1:]] == ["2025-09-02", "2025-09-03"]
+    (changed,) = lines(state, "changed")
+    assert (changed["day"], changed["now"]["position"]) == ("2025-09-01", "no bar")
+    assert lines(state, "error") == []
+    whole = journal(state).read_bytes()
+    update_follows(api)
+    assert journal(state).read_bytes() == whole
+
+
+def test_the_kept_first_days_lose_a_day_on_which_the_exchange_was_closed(
+    save: Save, bars: Bars, api: TerminalApi, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    days = pd.bdate_range("2025-08-28", periods=10)  # the third is Labor Day, 2025-09-01
+    bars.frame["ts"] = days.as_unit("s").asi8
+    monkeypatch.setattr(clean, "lookup", lambda symbol: "etf")
+    with monkeypatch.context() as before:  # the cleaner as it was, so the copy holds the day
+        for module in (home_bars, clean):
+            before.setattr(module, "closed_weekdays", lambda days: np.zeros(len(days), dtype=bool))
+        seen = f"(df.ts == {int(days[2].timestamp())}).any()"
+        save(f'trades = [{{"entry_i": 1, "exit_i": len(df) - 1}}] if {seen} else []')
+        follow(NAME, api=api)
+    bars.first = 3  # LSE's history lost the first days
+    grow(bars, api, 1)
+    (row,) = lines(state, "day")
+    assert (row["day"], row["position"]) == ("2025-09-04", "none")
 
 
 def test_the_ledger_keeps_its_rows_and_a_run_with_an_end_still_gets_new_days(

@@ -89,9 +89,12 @@ of the catalogue on 2026-12-27:
 Checked on 2026-12-27: the fixed calendar (`alpha_terminal.research.us_calendar`) equals the days in
 the long files exactly, for all 29 names, for example SPY since 1993 (8,511 days) and AAPL since
 1990. LSE's bars of SPY from 27 December 2016 to 24 December 2026 miss no session and hold 17 thin
-extra bars on weekdays when the exchange was closed, such as Thanksgiving. A rule that counts bars
-is off by one there. A rule that uses the calendar marks the right day, but an entry or exit at the
-next bar can fall on the thin bar. The long files have no such bars.
+extra bars on weekdays when the exchange was closed, such as Thanksgiving. The long files have none.
+
+With such a bar in, a rule that counts bars is off by one, and an entry or exit at the next bar can
+fall on it. So `clean_daily_bars` leaves these bars out for stocks and ETFs, also those of a closing
+at short notice, and counts them apart (`alphaBarsDroppedClosedDay`). When the class of the market is
+not known they stay, and the result says so.
 
 The days on which the exchange closed at short notice are in the package `exchange_calendars`
 (calendar XNYS, `adhoc_holidays`). A rule reads `planned_sessions()` of
@@ -248,7 +251,8 @@ These returns come from a file on the owner's Mac, not from LSE. `published("mom
 ## Rules that follow
 
 - Drop the newest bar: it is still forming.
-- Drop weekend stub bars for stocks and ETFs only. Every other class keeps its weekend bars.
+- Drop weekend stub bars, and bars on days the US exchanges were closed, for stocks and ETFs only.
+  Every other class keeps all its bars.
 - State the UTC-day definition beside any daily reading.
 - Label every stock universe "survivors only".
 - Never use current-only screener fields in a test.

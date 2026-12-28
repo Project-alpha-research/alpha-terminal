@@ -32,9 +32,10 @@ from alpha_terminal.engine.state import call
 from alpha_terminal.files import write_whole
 from alpha_terminal.follow.book import PROBLEMS, error_words
 from alpha_terminal.follow.replay import kept_bars, read_bars, with_kept
-from alpha_terminal.home.bars import Pacer
+from alpha_terminal.home.bars import Pacer, on_weekend
 from alpha_terminal.home.tables import TableError, write_table
 from alpha_terminal.paths import state_dir
+from alpha_terminal.research.us_calendar import closed_weekdays, days_of
 from alpha_terminal.terminal_api import TerminalApi
 
 TABLE = "alpha_repeat"
@@ -99,19 +100,16 @@ def _run_again(api: TerminalApi, pacer: Pacer, row: Mapping) -> dict:
     raw = read_bars(api, symbol, pacer)
     with call("repeat"):
         bars = prepare(raw, symbol, script)
-        if not _on_weekend(kept).any():
-            # `prepare` keeps them when the terminal cannot say the market's class today.
-            bars = bars[~_on_weekend(bars)]
+        for on_closed_day in (on_weekend, closed_weekdays):
+            if not on_closed_day(days_of(kept)).any():
+                # `prepare` keeps them when the terminal cannot say the market's class today.
+                bars = bars[~on_closed_day(days_of(bars))]
         bars = with_kept(bars, kept, TEST_AGAIN)
         bars = bars[bars["ts"].between(row["bars_from"], row["bars_to"])].reset_index(drop=True)
         # The rate the run paid, so that a later change of the default is no change of the run.
         options = {**(row.get("options") or {}), "commission_pct": float(row["costs"]["pct"])}
         got = AlphaEngine().run(script, bars, symbol, "1d", options)
     return {**got.stats, "netProfit": got.net_profit}
-
-
-def _on_weekend(bars: pd.DataFrame) -> pd.Series:
-    return pd.to_datetime(bars["ts"], unit="s").dt.day_of_week >= 5
 
 
 def _number(value: float | None) -> float:

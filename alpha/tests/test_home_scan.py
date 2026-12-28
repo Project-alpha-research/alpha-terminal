@@ -30,6 +30,7 @@ from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
 from alpha_terminal.notes import my_call, my_score, notes, write
 from alpha_terminal.research import agent_files
+from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.shapes import unusual
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
@@ -46,7 +47,7 @@ def http() -> TestClient:
 
 def weekday_rows(count: int = 320) -> Rows:
     """Clean completed bars: weekdays, the last one Monday 2026-12-07."""
-    days = pd.bdate_range(end="2026-12-07", periods=count)
+    days = sessions("2020-01-01", "2026-12-07")[-count:]
     return [[d.timestamp(), 10.0, 11.0, 9.0, 10.0, 1.0] for d in days]
 
 
@@ -417,7 +418,7 @@ def test_a_scan_writes_the_trend_tables_after_the_data_check(
 
 def moving_rows(drift: float, count: int = 640) -> Rows:
     """Completed weekday bars that rise by `drift` a day and swing 1 % each way."""
-    days = pd.bdate_range(end="2026-12-07", periods=count)
+    days = sessions("2020-01-01", "2026-12-07")[-count:]
     closes = [100 * math.exp(drift * t + 0.01 * (-1) ** t) for t in range(count)]
     return [
         [d.timestamp(), c, c * 1.001, c * 0.999, c, 1.0] for d, c in zip(days, closes, strict=True)

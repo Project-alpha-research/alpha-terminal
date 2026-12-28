@@ -40,9 +40,10 @@ def _named(symbols: Sequence[str]) -> str:
 def _trading_days(close: pd.DataFrame) -> pd.Series:
     """True on the days most of the markets traded.
 
-    A few stocks have a stub bar on an exchange holiday. Such a day would put a hole in every
-    other market's windows. The count is against the markets that had begun by that day, so a
-    market that begins later changes nothing before it.
+    A file that was not refreshed since the cleaner drops them can still hold a stub bar on an
+    exchange holiday. Such a day would put a hole in every other market's windows. The count is
+    against the markets that had begun by that day, so a market that begins later changes nothing
+    before it.
     """
     begun = close.notna().cummax().sum(axis=1)
     return close.notna().sum(axis=1) * 2 >= begun

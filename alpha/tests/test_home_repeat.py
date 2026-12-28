@@ -10,11 +10,13 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine import ENGINE_VERSION, clean, recording
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.home import bars as home_bars
 from alpha_terminal.home import repeat as repeat_module
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.board import WIDGETS_DIR
@@ -157,12 +159,37 @@ def test_a_change_of_the_engine_is_named_as_the_reason(
     assert (row["stored_version"], row["version"]) == (7, ENGINE_VERSION)
 
 
-def test_weekend_bars_the_run_did_not_have_are_no_change(
+def test_bars_of_closed_days_the_run_did_not_have_are_no_change(
     served: Served, api: TerminalApi, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(clean, "lookup", lambda symbol: "stock")
-    record(served.frame)
+    record(served.frame, 'trades = [{"entry_i": 2, "exit_i": 5}]')
     monkeypatch.setattr(clean, "lookup", lambda symbol: None)  # the terminal cannot say it today
+    assert repeat(api) == SAME
+
+
+def test_a_run_that_held_a_bar_on_a_closed_day_names_the_engine_as_the_reason(
+    served: Served, api: TerminalApi, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(clean, "lookup", lambda symbol: "stock")
+    served.frame["ts"] -= 2 * 86400  # from 2019-12-30, so bar 2 is New Year's Day
+    with monkeypatch.context() as before:  # the engine as it was
+        for module in (home_bars, clean):
+            before.setattr(module, "closed_weekdays", lambda days: np.zeros(len(days), dtype=bool))
+        before.setattr(recording, "ENGINE_VERSION", ENGINE_VERSION - 1)
+        record(served.frame, 'trades = [{"entry_i": 0, "exit_i": 5}]')
+    said = f"The engine changed from version {ENGINE_VERSION - 1} to {ENGINE_VERSION}."
+    assert repeat(api).endswith(said)
+
+
+@pytest.mark.parametrize("later", ["futures", None])
+def test_a_market_that_trades_on_a_closed_day_keeps_it_in_the_repeat(
+    served: Served, api: TerminalApi, monkeypatch: pytest.MonkeyPatch, later: str | None
+) -> None:
+    served.frame = served.frame.drop([3, 4])  # no weekend, but New Year's Day
+    monkeypatch.setattr(clean, "lookup", lambda symbol: "futures")
+    record(served.frame, 'trades = [{"entry_i": 0, "exit_i": 5}]')
+    monkeypatch.setattr(clean, "lookup", lambda symbol: later)
     assert repeat(api) == SAME
 
 

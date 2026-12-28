@@ -25,7 +25,7 @@ rule = "Hold from the open of the first session of the week that holds the third
 differs = "This is our version. The paper's weeks run from Friday's close to Friday's close. Ours leaves the first weekend out and has the second one in it."
 run_with = "sweep"
 data_held = "yes"
-data_note = "Twelve episodes a year. Sessions come from a fixed calendar of the US exchanges, not from later bars. LSE holds a thin bar on about two closed days a year; the long files do not."
+data_note = "Twelve episodes a year. Sessions come from a fixed calendar of the US exchanges, not from later bars. A bar of LSE on a day the exchange was closed is left out. After a closing at short notice, such as October 2012, a rule still counts the planned day."
 markets = ["SPY"]
 code = '''
 import pandas as pd

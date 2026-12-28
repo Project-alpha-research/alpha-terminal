@@ -107,8 +107,19 @@ def test_19_an_unknown_class_keeps_the_weekend_and_says_so() -> None:
     frame = load_bars("SPY", api=terminal(FRI_TO_MON, None), now=MONDAY_NOON)
     assert frame["ts"].tolist() == [FRI, FRI + DAY, FRI + 2 * DAY]
     assert frame.attrs["note"] == (
-        "Dropped 1 unfinished bar. The market's class is not known, so its weekend bars were kept."
+        "Dropped 1 unfinished bar. The market's class is not known, so its bars on weekends and on "
+        "days the exchange was closed were kept."
     )
+
+
+def test_19_a_bar_on_a_closed_day_goes_and_an_unknown_class_keeps_it() -> None:
+    thanksgiving = [int(pd.Timestamp(f"2024-11-{d}").timestamp()) for d in (27, 28, 29)]
+    frame = load_bars("SPY", api=terminal(thanksgiving, "ETFs"), now=MONDAY_NOON)
+    assert frame["ts"].tolist() == [thanksgiving[0], thanksgiving[2]]
+    assert frame.attrs["note"] == "Dropped 1 bar on a day the exchange was closed."
+    frame = load_bars("SPY", api=terminal(thanksgiving, None), now=MONDAY_NOON)
+    assert frame["ts"].tolist() == thanksgiving
+    assert frame.attrs["note"].startswith("The market's class is not known")
 
 
 def test_19_a_repeated_day_is_counted() -> None:
