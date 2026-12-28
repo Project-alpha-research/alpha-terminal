@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Behind the trend number"
+what = "Shows what each of six speeds adds to the trend number, and how many separate signals they are."
+prompt = "What is behind the trend number of SPY? Print signal_parts('SPY') from alpha_terminal.home.signal_parts."
+call = "alpha_terminal.home.signal_parts:signal_parts"
+place = 35

@@ -34,6 +34,7 @@ from alpha_terminal.home.universe import WEEKEND_DROPPED
 from alpha_terminal.journal import JournalError
 from alpha_terminal.notes.write import journal, one_line
 from alpha_terminal.research.bars_store import BarsStoreError, rows_or_copy, stored_bars
+from alpha_terminal.research.market_lists import in_group
 from alpha_terminal.setup_lab.load import SetupLabError, load_bars
 from alpha_terminal.setup_lab.report import DAYS_AND_SURVIVORS
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
@@ -84,7 +85,8 @@ def _ends(
 ) -> tuple[list[dict], list[str]]:
     made: list[dict] = []
     said: list[str] = []
-    held = {row["symbol"] for row in rows_or_copy()[0]}
+    # A small stock's file can be a week old and would keep a finished note open: read it fresh.
+    held = {row["symbol"] for row in in_group(rows_or_copy()[0])}
     for symbol in dict.fromkeys(note["symbol"] for note in waiting):
         try:
             bars = stored_bars(symbol) if symbol in held else _read(symbol, api, pacer, now)

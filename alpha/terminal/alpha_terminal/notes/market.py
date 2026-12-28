@@ -15,6 +15,7 @@ from alpha_terminal.engine import clean
 from alpha_terminal.home.bars import Pacer, bars_per_year, clean_daily_bars, fetch_daily_bars
 from alpha_terminal.home.universe import classify
 from alpha_terminal.research.bars_store import rows_or_copy
+from alpha_terminal.research.market_lists import in_group
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # The days that have a bar, Monday first, by the number of bars in a week.
@@ -42,7 +43,9 @@ def last_bar(symbol: str, asset_class: str, api: TerminalApi) -> str:
             return f"{days[-1]:%Y-%m-%d}"
     except (TerminalApiError, httpx.HTTPError):
         pass  # the library's own last day is the next best answer
-    return next((row.get("last", "") for row in rows_or_copy()[0] if row["symbol"] == symbol), "")
+    # A small stock's file can be a week old, so its last day is not the newest completed bar.
+    held = in_group(rows_or_copy()[0])
+    return next((row.get("last", "") for row in held if row["symbol"] == symbol), "")
 
 
 def bars_a_week(asset_class: str) -> int:
