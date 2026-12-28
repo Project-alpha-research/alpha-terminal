@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "ALPHA Harmonics"
+what = "Draws the last point of each harmonic (XABCD) pattern, from the bar that completed it; see Indicators."
+prompt = "When did SPY last complete a harmonic pattern on daily bars, and at which price? Use alpha_harmonics from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_harmonics"
+place = 230

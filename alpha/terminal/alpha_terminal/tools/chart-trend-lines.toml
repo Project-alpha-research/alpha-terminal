@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "ALPHA Trend Lines"
+what = "Draws support and resistance lines fitted on the bars before each bar; see Indicators."
+prompt = "Where are support and resistance of SPY on daily bars? Use alpha_trendlines from alpha_terminal.chart_patterns."
+call = "alpha_terminal.chart_patterns:alpha_trendlines"
+place = 190

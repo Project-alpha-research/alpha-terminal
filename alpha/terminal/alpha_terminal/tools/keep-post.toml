@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Keep a post"
+what = "Keeps the text of a post you paste as an idea with its day; it is a claim to test, not a signal."
+prompt = "Keep this post as an idea: use keep_post from alpha_terminal.kept. Ask me to paste the text if it is not here."
+call = "alpha_terminal.kept:keep_post"
+place = 1040

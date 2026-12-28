@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "What happened to a note"
+what = "Adds what happened to one of your notes as a new line; the note itself stays as it was."
+prompt = "Write down what happened to one of my notes: print the answer of what_happened from alpha_terminal.notes. Ask me for the number of the note and what happened."
+call = "alpha_terminal.notes:what_happened"
+place = 1020

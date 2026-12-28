@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "ALPHA Support and Resistance"
+what = "Draws the nearest prices around the close where closes gathered, on the newest 1,500 bars; see Indicators."
+prompt = "At which prices near the last close of SPY did its daily closes gather? Use alpha_support_resistance from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_support_resistance"
+place = 260

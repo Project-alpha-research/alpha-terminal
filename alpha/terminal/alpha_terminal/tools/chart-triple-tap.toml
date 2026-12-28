@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "ALPHA Triple Tap"
+what = "Draws a level that three swing lows or three swing highs defended; see Indicators."
+prompt = "Which level did SPY last defend three times on daily bars? Use alpha_triple_tap from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_triple_tap"
+place = 250

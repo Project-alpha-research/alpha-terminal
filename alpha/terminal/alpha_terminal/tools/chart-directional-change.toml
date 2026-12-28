@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "ALPHA Directional Change"
+what = "Draws the last top and bottom that price turned from by a set percentage; see Indicators."
+prompt = "Where did SPY last turn by 5 percent on daily bars? Use alpha_directional_change from alpha_terminal.chart_patterns."
+call = "alpha_terminal.chart_patterns:alpha_directional_change"
+place = 180

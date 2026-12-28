@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Momentum and reversal"
+what = "Ranks each market against others of its kind by its past year and last month, and shows the crash flag."
+prompt = "Rank my markets by momentum and by reversal, and name each crash flag. Read my tables alpha_mom_rank, alpha_rev_rank and alpha_crash."
+call = "alpha_terminal.home.momentum:momentum_tables"
+place = 40

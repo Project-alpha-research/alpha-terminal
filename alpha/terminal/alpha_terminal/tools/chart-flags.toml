@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "ALPHA Flags"
+what = "Draws the close that broke out of a flag or pennant, up or down; see Indicators."
+prompt = "When did SPY last break out of a flag or pennant on daily bars? Use alpha_flags from alpha_terminal.chart_patterns_more."
+call = "alpha_terminal.chart_patterns_more:alpha_flags"
+place = 210

@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Eye test"
+what = "Shows chart pairs of a setup, without name, date or later bars; you pick the better one; stocks are survivors only."
+prompt = "Test my eye on this setup, without names or dates: stocks after three down days in a row. Use eye_test from alpha_terminal.setup_lab and give the setup a name."
+call = "alpha_terminal.setup_lab:eye_test"
+place = 380

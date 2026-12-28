@@ -1,0 +1,6 @@
+group = "Can I trust it?"
+name = "How far each trade fell and rose"
+what = "Shows how far each trade of a test went against and for you, and its result in R if it had a stop."
+prompt = "How far did the trades of my newest backtest go against me before they worked? Print trade_anatomy(run) from alpha_terminal.anatomy with its run number."
+call = "alpha_terminal.anatomy:trade_anatomy"
+place = 780

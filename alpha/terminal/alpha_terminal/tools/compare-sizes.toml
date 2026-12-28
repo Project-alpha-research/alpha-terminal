@@ -1,0 +1,6 @@
+group = "Trade plan"
+name = "Compare position sizes"
+what = "Compares five position-size rules on the same trades at the same average size."
+prompt = "Would another position size have made my newest backtest calmer? Print compare_sizes(run) from alpha_terminal.sizing with its run number, and explain it in plain words."
+call = "alpha_terminal.sizing:compare_sizes"
+place = 840

@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Note an expected event"
+what = "Writes down an event you expect: rumour, fact or view, until when, and what would show it wrong."
+prompt = "Note an event I expect: print the answer of catalyst from alpha_terminal.notes. Ask me for the symbol, the event, its kind, the last day and what would show it wrong."
+call = "alpha_terminal.notes:catalyst"
+place = 990
