@@ -29,7 +29,7 @@ from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
 from alpha_terminal.notes import my_call, my_score, notes, write
-from alpha_terminal.research import agent_files
+from alpha_terminal.research import agent_files, bars_store
 from alpha_terminal.shapes import unusual
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
@@ -217,6 +217,25 @@ def test_a_scan_scores_the_open_calls_from_the_library_it_has_just_filled(
     (sentence,) = [text for text in report.unwritten if "Notes on GONE" in text]
     assert "stay open" in sentence
     assert report.brief_id  # the scan went on to its last step
+
+
+def test_a_follow_of_the_edge_hunt_waits_for_the_new_library(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It reads the bars library: before the scan has filled it, the new day is not there."""
+    three_markets(monkeypatch)
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    calls: list[tuple[bool, bool]] = []
+
+    def update(_api: TerminalApi, _pacer: Pacer, hunt: bool) -> list[str]:
+        calls.append((hunt, bool(bars_store.index())))
+        return ["Said by both.", f"Follows, hunt {hunt}."]
+
+    monkeypatch.setattr(scan_module, "update_follows", update)
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer(), library=True)
+    assert calls == [(False, False), (True, True)]
+    assert {"Follows, hunt False.", "Follows, hunt True."} <= set(report.unwritten)
+    assert report.unwritten.count("Said by both.") == 1
 
 
 def test_a_scan_writes_the_followed_ideas_and_repeats_one_run_without_a_ledger_row(

@@ -209,7 +209,10 @@ def _facts(
     `asked` is what else makes this look another one.
     """
     ideas, days = found.ideas, found.returns
-    order = sorted(range(len(ideas)), key=lambda i: (ideas[i].run, ideas[i].name))
+    # A followed idea of the edge hunt has no run; those come last, by name.
+    order = sorted(
+        range(len(ideas)), key=lambda i: (ideas[i].run is None, ideas[i].run or 0, ideas[i].name)
+    )
     seconds = days.index.as_unit("s").asi8
     digest = hashlib.sha256(json.dumps([[ideas[i].run for i in order], cost[0], *asked]).encode())
     digest.update(seconds.tobytes())
