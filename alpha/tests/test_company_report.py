@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import httpx
 import pytest
 from alpha_terminal import owner_settings
@@ -41,6 +43,26 @@ def test_the_filings_with_the_moment_each_was_known(wire: Wire) -> None:
     # Only the two filings listed were opened for their time.
     assert wire.opened() == [3, 1]
     assert read_rows() == before
+
+
+def test_a_filing_from_before_2016_is_never_counted(wire: Wire) -> None:
+    # The newest block of the list can reach back past 2016, and so can an older page.
+    wire.recent.append((9, "8-K", "2009-02-10", "2009-02-10T16:05:00.000Z", "2.02", "o.htm"))
+    wire.older += [
+        (8, "8-K", "2016-01-01", "2016-01-01T10:00:00.000Z", "2.02", "p.htm"),
+        (7, "8-K", "2015-12-31", "2015-12-31T16:05:00.000Z", "2.02", "q.htm"),
+    ]
+    first = told(wire)
+    # A day later the newest block alone is read, and it still holds the filing of 2009.
+    again = filings("AAA.B", client=wire.client(), now=NOW + timedelta(days=1))
+    assert len([url for url in wire.calls if "/submissions/" in url]) == 3
+    for text in (first, again):
+        assert text.splitlines()[:3] == [
+            "Made up (AAA.B): filings with the SEC since 2016-01-01.",
+            "8-K: 3, 4: 1.",
+            "Earnings reports: 3, the first 2016-01-01, the newest 2024-01-25.",
+        ]
+        assert "2009" not in text and "2015" not in text
 
 
 def test_only_the_newest_are_listed_and_an_unknown_item_keeps_its_number(wire: Wire) -> None:

@@ -219,7 +219,10 @@ def _pages(body: dict, held: set[str], client: SecClient) -> tuple[pd.DataFrame,
 
 
 def _first_day(rows: pd.DataFrame) -> date:
-    return date.fromisoformat(rows["filing_date"].min()) if len(rows) else datetime.now(UTC).date()
+    """The first day that `rows` cover, never before `SINCE`: older rows are not kept."""
+    if rows.empty:
+        return datetime.now(UTC).date()
+    return max(SINCE, date.fromisoformat(rows["filing_date"].min()))
 
 
 def _young(held: tuple[pd.DataFrame, dict] | None, now: datetime, fresh: timedelta) -> bool:
@@ -298,7 +301,9 @@ def _refresh(
     rows, covered = _pages(body, set(before["accession"]), client)
     if held:
         covered = min(covered, date.fromisoformat(held[1]["covered_from"]))
-    fresh = rows[rows["form"].isin(KEPT_FORMS) & ~rows["accession"].isin(before["accession"])]
+    # The SEC's newest block and its pages can reach back past `SINCE`.
+    kept = rows["form"].isin(KEPT_FORMS) & rows["filing_date"].ge(SINCE.isoformat())
+    fresh = rows[kept & ~rows["accession"].isin(before["accession"])]
     table = pd.concat([before, fresh], ignore_index=True).drop_duplicates("accession")
     about = {"covered_from": covered.isoformat(), "read_at": now.isoformat()}
     buffer = io.BytesIO()
