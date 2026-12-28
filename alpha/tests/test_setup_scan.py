@@ -43,9 +43,13 @@ def market(*setup_bars: int, days: pd.DatetimeIndex = DAYS, close: float = 100.0
     return pd.DataFrame(prices, index=days).assign(volume=volume)
 
 
-def fill(frames: Mapping[str, pd.DataFrame]) -> None:
-    known = {Market(symbol, "crypto"): CleanBars(frame, 0, {}) for symbol, frame in frames.items()}
-    refresh(TerminalApi(), list(known), Pacer(), today=date(2026, 12, 8), known=known)
+def fill(frames: Mapping[str, pd.DataFrame], today: date = date(2026, 12, 8), **classes) -> None:
+    """Each market is a coin unless `classes` names another class for it."""
+    known = {
+        Market(symbol, classes.get(symbol, "crypto")): CleanBars(frame, 0, {})
+        for symbol, frame in frames.items()
+    }
+    refresh(TerminalApi(), list(known), Pacer(), today=today, known=known)
 
 
 def rule(df: pd.DataFrame) -> pd.Series:
@@ -159,11 +163,12 @@ def test_the_most_recent_come_first_then_the_most_traded_and_the_rest_are_counte
     result = scan_setup(rule, name="n" * 500)
     found = [m["symbol"] for m in result.data["matches"]]
     assert found[:2] == ["LONGNAME29/USD", "LONGNAME28/USD"]
-    assert found[-2:] == ["NOVOLUME", "OLD"]
+    assert found[-1] == "NOVOLUME"
+    assert [m["symbol"] for m in result.data["old"]] == ["OLD"]
     text = str(result)
     shown = sum(" bars ago" in line for line in text.splitlines())
     assert 15 <= shown <= 25
-    assert f"{32 - shown} more markets match and are not shown." in text
+    assert f"{31 - shown} more markets match and are not shown." in text
     assert len(text) < 3000
 
 
@@ -186,9 +191,10 @@ def test_changing_the_bars_after_a_match_never_changes_an_earlier_match() -> Non
 
     # The bars are the same up to bar 30; after it everything differs.
     fill({"A": jumps(5, 20, 33), "B": jumps(5, 20, 35), "CUT": jumps(5, 20)[:31]})
-    found = {
-        m["symbol"]: m for m in scan_setup(above_its_mean, warmup=3, within=20).data["matches"]
-    }
+    data = scan_setup(above_its_mean, warmup=3, within=20).data
+    # The bars of CUT end before those of the other two, so its match is an old one.
+    assert [m["symbol"] for m in data["old"]] == ["CUT"]
+    found = {m["symbol"]: m for m in data["matches"] + data["old"]}
     assert {s: m["bars_since"] for s, m in found.items()} == {"A": 6, "B": 4, "CUT": 10}
     assert found["A"]["earlier"] == found["B"]["earlier"] == [5, 20]
     assert found["CUT"]["earlier"] == [5]
@@ -280,3 +286,105 @@ def test_a_rule_that_fails_on_the_cut_bars_was_not_checked_and_says_so() -> None
     text = str(scan_setup(needs_all))
     assert "\nB: Look-ahead check: the rule raised an error on 1 of 2 cut copies" in text
     assert "This was found on 2 of the 2 markets checked; B is the first." in text
+
+
+def ends(day: str) -> pd.DataFrame:
+    """A match on the last bar, on this day."""
+    return market(5, 39, days=pd.date_range(end=day, periods=BARS))
+
+
+def test_a_market_whose_bars_are_old_is_no_match_now() -> None:
+    stocks = {"A": "2026-12-24", "B": "2026-12-24", "C": "2026-12-24", "ZOLD": "2026-12-02"}
+    frames = {symbol: ends(day) for symbol, day in stocks.items()}
+    # The coin has a bar on a Sunday; the stocks end before it and are not behind.
+    fill(
+        frames | {"COIN": ends("2026-12-27")}, date(2026, 12, 28), **dict.fromkeys(stocks, "stock")
+    )
+    result = scan_setup(rule, name="pullback")
+    text = result.text
+    assert "4 of 5 markets match on the newest completed bar." in text
+    assert [m["symbol"] for m in result.data["matches"]] == ["COIN", "A", "B", "C"]
+    assert [m["symbol"] for m in result.data["old"]] == ["ZOLD"]
+    said = (
+        "\nBars that are old, so not counted as a match now: "
+        "ZOLD, bars end 2026-12-02 (its class: 2026-12-24).\n"
+    )
+    assert said in text
+    assert text.index("\nC 2026-12-24") < text.index(said) < text.index("\nMarkets read: ")
+    assert "ZOLD 2026-12-02 close" not in text
+    assert "Markets read: 5, 1 of them with old bars. Skipped: none." in text
+
+
+def test_an_old_market_without_a_match_is_counted_and_not_listed() -> None:
+    quiet = market(days=DAYS - pd.Timedelta(days=9))
+    fill({"A": market(39), "B": market(39), "QUIET": quiet})
+    result = scan_setup(rule)
+    assert "Markets read: 3, 1 of them with old bars." in result.text
+    assert "Bars that are old" not in result.text
+    assert result.data["old"] == []
+
+
+def test_a_class_that_ends_together_on_an_old_day_has_no_old_market() -> None:
+    fill(
+        {"A": ends("2026-12-02"), "B": ends("2026-12-02"), "COIN": ends("2026-12-27")},
+        date(2026, 12, 28),
+        A="stock",
+        B="stock",
+    )
+    result = scan_setup(rule)
+    assert len(result.data["matches"]) == 3
+    assert "old" not in result.text
+
+
+def test_on_a_tie_the_later_day_is_the_day_of_the_class() -> None:
+    fill({"EARLY": ends("2026-12-02"), "LATE": ends("2026-12-07")})
+    data = scan_setup(rule).data
+    assert [m["symbol"] for m in data["matches"]] == ["LATE"]
+    assert [m["symbol"] for m in data["old"]] == ["EARLY"]
+
+
+def test_one_market_that_is_ahead_does_not_make_the_rest_of_its_class_old() -> None:
+    stocks = dict.fromkeys("ABC", "2026-12-24") | {"AHEAD": "2026-12-25"}
+    fill(
+        {symbol: ends(day) for symbol, day in stocks.items()},
+        date(2026, 12, 28),
+        **dict.fromkeys(stocks, "stock"),
+    )
+    data = scan_setup(rule).data
+    assert [m["symbol"] for m in data["matches"]] == ["AHEAD", "A", "B", "C"]
+    assert (data["old"], data["behind"]) == ([], 0)
+
+
+def test_stocks_are_not_old_beside_a_larger_number_of_coins() -> None:
+    days = {"S1": "2026-12-24", "S2": "2026-12-24"}
+    days |= dict.fromkeys(("C1", "C2", "C3"), "2026-12-27")
+    fill(
+        {symbol: ends(day) for symbol, day in days.items()},
+        date(2026, 12, 28),
+        S1="stock",
+        S2="stock",
+    )
+    data = scan_setup(rule).data
+    assert [m["symbol"] for m in data["matches"]] == ["C1", "C2", "C3", "S1", "S2"]
+    assert (data["old"], data["behind"]) == ([], 0)
+
+
+def test_many_old_markets_are_named_five_at_most() -> None:
+    old = {f"OLD{n}": ends("2026-12-02") for n in range(7)}
+    fill(old | {f"M{n}": ends("2026-12-07") for n in range(8)})
+    result = scan_setup(rule)
+    (line,) = [text for text in result.text.splitlines() if text.startswith("Bars that are old")]
+    assert line.count("bars end") == 5
+    assert line.endswith(" and 2 more.")
+    assert len(result.data["old"]) == 7
+
+
+def test_only_the_earlier_matches_say_that_a_match_was_open_on_a_jump() -> None:
+    before, now = market(5, 20, 39), market(5, 39)
+    for frame in (before, now):
+        frame.iloc[22:, :4] *= 1.6
+    fill({"BEFORE": before, "NOW": now})
+    text = scan_setup(rule).text
+    said = {name: text.split(f"\n{name} ")[1].splitlines()[2] for name in ("BEFORE", "NOW")}
+    move = f"  Largest one-day move +60% on {DAYS[22]:%Y-%m-%d}"
+    assert said == {"BEFORE": f"{move}, a match was open.", "NOW": f"{move}."}

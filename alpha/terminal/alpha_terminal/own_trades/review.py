@@ -40,6 +40,10 @@ DRAWS = 2000
 SEED = 543
 LOSSES_SHOWN, GAINS_SHOWN, OPEN_SHOWN = 5, 3, 5
 NAME_CHARS, NAMES_CHARS = 40, 300  # a name from a file or an account can be of any length
+OWN_CLOCK = (
+    "Times without a zone are read on this Mac's clock. If they are New York times, add the zone, "
+    "as in 2026-03-02T09:45-05:00."
+)
 PRIVATE = "Your file stays on this Mac. The assistant reads what is printed here."
 
 
@@ -168,6 +172,8 @@ def _from_file(source: str, symbol: str) -> SourcedTrades:
     notes = [f"Read: {_shown(path)}."]
     if found.kind == "replay" and any(not t.symbol for t in (*found.trades, *found.still_open)):
         notes.append("The file's name does not tell its market. Give symbol= to name it.")
+    if found.own_clock:
+        notes.append(OWN_CLOCK)
     return SourcedTrades(**vars(found), notes=tuple(notes))
 
 

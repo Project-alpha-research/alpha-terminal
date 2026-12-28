@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Where could price go?"
+what = "Samples 30 price paths with the Kronos model and shows their range, beside how its earlier ranges did; needs the lab."
+prompt = "Where could SPY go? Print forecast('SPY', days=10) from alpha_terminal.forecast, with a run_python timeout of 600. Download nothing."
+call = "alpha_terminal.forecast:forecast"

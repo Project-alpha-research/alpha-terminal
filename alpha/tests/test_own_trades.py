@@ -182,3 +182,26 @@ def test_an_open_short_and_wrong_rows_of_the_replay_export(tmp_path: Path) -> No
     found = read_file(path)
     assert [(p.side, p.entry) for p in found.still_open] == [(-1, 100)]
     assert (found.trades, found.unread) == ([], 5)
+
+
+def test_a_deposit_while_a_trade_is_open_changes_no_return() -> None:
+    trade = [fill(4, "A", "buy", 100, 100), fill(20, "A", "sell", 100, 110)]
+
+    def grown(*more: dict) -> float | None:
+        found = match_fills([*trade, *more])
+        return account_return(found.trades, found.money_moves, 10_000)
+
+    assert grown() == pytest.approx(10)
+    for side in ("deposit", "withdrawal"):
+        assert grown(fill(19, "", side, 0, 1000)) == pytest.approx(10)
+        # A list with only days puts a move on the day of the sale at the moment of the sale.
+        assert grown(fill(20, "", side, 0, 1000)) == pytest.approx(10)
+    # A move at the moment of the opening counts as before it: 1,000 on 11,000.
+    assert grown(fill(4, "", "deposit", 0, 1000)) == pytest.approx(100 / 11)
+    # A trade opened after the deposit is divided by the larger sum, 12,000.
+    later = [fill(20, "B", "buy", 100, 100), fill(21, "B", "sell", 100, 110)]
+    both = grown(fill(19, "", "deposit", 0, 1000), *later)
+    assert both == pytest.approx(100 * (1.1 * (1 + 1000 / 12_000) - 1))
+    # The money there at the opening was 0, and a deposit after it does not hide that.
+    gone = [fill(3, "", "withdrawal", 0, 10_000), fill(19, "", "deposit", 0, 5000)]
+    assert grown(*gone) is None

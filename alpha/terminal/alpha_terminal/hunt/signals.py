@@ -1,6 +1,10 @@
-"""The 12 signals of the edge hunt: what each one measures, why it may work, who leaves it.
+"""The signals of the edge hunt: what each one measures, why it may work, who leaves it.
 
-Each is a ratio of prices, or money traded, never a price level: our prices know later splits, so a
+12 signals are made on every ground. Four more, of the family "coin trades", are made only where the
+files say who traded: the share of impatient buying over 5 and over 20 days, the size of a trade and
+the number of trades, the last two against their own 60-day mean.
+
+Each is a ratio, or money traded, never a price level: our prices know later splits, so a
 level would tell a test about days to come. A signal is read as a ranking ("rank": the markets with
 the highest or the lowest value) and as a moment ("when": the first day a market stands in the top
 or the lowest tenth of its own past year). A value at day t uses bars up to the close of t only.
@@ -35,6 +39,7 @@ class Signal:
     make: Callable[[object], pd.DataFrame]
     why: str
     other_side: str
+    needs: tuple[str, ...] = ()  # every frame it reads that only some grounds have
 
 
 def _moves(p: object) -> pd.DataFrame:
@@ -144,6 +149,53 @@ def other_side_of(name: str, signal: Signal, side: str) -> str:
     return signal.other_side if _ONE_END.get(name, side) == side else NONE
 
 
+def _impatient(days: int) -> Callable[[object], pd.DataFrame]:
+    return lambda p: (p.taker_buy_quote_volume / p.quote_volume).rolling(days).mean()
+
+
+def _against_its_mean(table: pd.DataFrame) -> pd.DataFrame:
+    return table / table.rolling(60).mean()
+
+
+COIN_FAMILY = "coin trades"
+# Made only on a ground that has all their frames. The files of the coins say who was impatient.
+COIN_SIGNALS: dict[str, Signal] = {
+    "impatient buying, 5 days": Signal(
+        COIN_FAMILY,
+        _impatient(5),
+        "Who buys at once at any price may know something; who sells so may have no choice.",
+        NONE,
+        needs=("taker_buy_quote_volume", "quote_volume"),
+    ),
+    "impatient buying, 20 days": Signal(
+        COIN_FAMILY,
+        _impatient(20),
+        "A large buyer splits his order over weeks, so his haste lasts; a crowd tires.",
+        NONE,
+        needs=("taker_buy_quote_volume", "quote_volume"),
+    ),
+    "size of a trade": Signal(
+        COIN_FAMILY,
+        lambda p: _against_its_mean(p.quote_volume / p.trade_count),
+        "Larger trades than usual are those of larger buyers; small ones are those of the crowd.",
+        TOO_SMALL,
+        needs=("quote_volume", "trade_count"),
+    ),
+    "number of trades": Signal(
+        COIN_FAMILY,
+        lambda p: _against_its_mean(p.trade_count),
+        "A crowd that arrives moves the price for days; one that has left can come back.",
+        NONE,
+        needs=("trade_count",),
+    ),
+}
+ALL_SIGNALS = SIGNALS | COIN_SIGNALS
+# The words of the map for a frame that is not there.
+NEEDS = {
+    "taker_buy_quote_volume": "impatient buying",
+    "quote_volume": "dollars traded",
+    "trade_count": "number of trades",
+}
 # What every second look is set against, by the words used for it.
 KNOWN = {
     "12-month momentum": "12-month momentum",
@@ -170,7 +222,11 @@ class Scores:
 
     def raw(self, name: str) -> pd.DataFrame:
         if name not in self._raw:
-            made = SIGNALS[name].make(self.panel)
+            signal = ALL_SIGNALS[name]
+            lost = [NEEDS[f] for f in signal.needs if getattr(self.panel, f, None) is None]
+            if lost:
+                raise ValueError(f"The files have no {', no '.join(lost)}, so {name} is empty.")
+            made = signal.make(self.panel)
             self._raw[name] = made.replace([np.inf, -np.inf], np.nan)
         return self._raw[name]
 
@@ -195,7 +251,7 @@ class Scores:
         return table
 
     def _whole(self, name: str, side: str, kind: str) -> pd.DataFrame:
-        if name not in SIGNALS or side not in SIDES or kind not in ("rank", "when"):
+        if name not in ALL_SIGNALS or side not in SIDES or kind not in ("rank", "when"):
             raise ValueError(f"No signal {name}, {side}, {kind}.")
         if kind == "rank":
             return self.raw(name) if side == "high" else -self.raw(name)
