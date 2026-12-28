@@ -1,0 +1,35 @@
+id = "volatility-timing"
+name = "Less of a market when it is wild"
+tier = "checked"
+year_published = 2017
+market = "us-equities"
+idea = "Cut the position after a month with large price moves, and hold all of it after a calm one."
+mechanism_claimed = "Large moves are followed by large moves, while the return does not rise with them, the authors say."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "weeks"
+decay_evidence = "Cederburg, O'Doherty, Wang and Yan (2020, Journal of Financial Economics 138(1), doi 10.1016/j.jfineco.2020.04.015) test 103 strategies and find no gain that an investor could have had at the time, on the whole."
+can_test_today = "yes - daily bars; since the 1990s with the files on this computer."
+notes = ""
+
+[source]
+authors = "Moreira and Muir"
+year = 2017
+title = "Volatility-managed portfolios"
+venue = "Journal of Finance 72(4)"
+url = "https://doi.org/10.1111/jofi.12513"
+
+[run]
+family = "trend"
+rule = "Hold as a share of the account the middle variance of all earlier 21-bar windows divided by the variance of the last 21 bars, at most 1, in steps of a tenth."
+differs = "Our version, not the author's exact system. The paper scales with one number taken from the whole history and borrows money after calm months. Ours uses only the past and never borrows, so it can only hold less than all."
+run_with = "sweep"
+data_held = "yes"
+data_note = "Prices leave dividends and the interest on idle cash out, unless the test runs on the long files. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large and random dates cannot be worked out."
+markets = ["SPY", "QQQ", "GLD", "TLT"]
+code = '''
+from alpha_terminal.ideas.steps import step_trades
+wild = df["close"].pct_change().rolling(21).var()
+usual = wild.expanding(252).median()
+trades = step_trades(df, usual / wild)
+'''

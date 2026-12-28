@@ -24,7 +24,13 @@ def world():
 
 @pytest.fixture(scope="module")
 def ideas():
-    return make_ideas(GROUNDS["stocks"], NOTHING_LOOKED)
+    """The coin tosses and the ideas without a switch; the others have a test file of their own."""
+    made = make_ideas(GROUNDS["stocks"], NOTHING_LOOKED)
+    return [idea for idea in made if idea.maker == TOSS or is_plain(idea)]
+
+
+def is_plain(idea) -> bool:
+    return idea.maker == "signals" and idea.body.count("|") == 1
 
 
 def test_144_ideas_and_100_coin_tosses(ideas) -> None:

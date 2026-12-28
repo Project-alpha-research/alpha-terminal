@@ -8,9 +8,8 @@ from `USER.md`, and an outside session does not, so `rules()` hands it the same 
 function that writes that file. The list of calls comes from the folder `tools/`, which the panel
 shows too, so it cannot fall behind. Their `run_python` gives back only the last 20,000 characters:
 a longer text would lose its first lines, which are the rules, so the list is cut and the rules
-never are. The size is counted as JSON, because the assistant in the panel gets the answer through
-a bridge that cuts its JSON text at the same number. The page in the Notebook has no such limit and
-holds the whole list.
+never are; the page in the Notebook holds the whole list. The size is counted as JSON, because the
+assistant in the panel gets the answer through a bridge that cuts its JSON text at the same number.
 """
 
 from __future__ import annotations
@@ -18,8 +17,6 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-
-import httpx
 
 from alpha_terminal.ai_rules import RULES_END, RULES_START, rules_block
 from alpha_terminal.alpha_panel import load_tools
@@ -100,12 +97,10 @@ def rules() -> str:
 
 def page(as_page: bool = False, *, api: TerminalApi | None = None) -> str:
     """How to connect another session. `as_page` also writes it as a page of the Notebook."""
-    head = Path(__file__).with_suffix(".md").read_text(encoding="utf-8").strip() + "\n"
-    text = _with_calls(head)
-    if not as_page:
-        return text
-    # The Notebook does not pass through run_python, so its page holds every call.
-    return f"{text}\n\n{_write('\n'.join([head, *calls()]), api)}"
+    text = Path(__file__).with_suffix(".md").read_text(encoding="utf-8").strip() + "\n"
+    shown = _with_calls(text)
+    # The limit is that of an answer. A page of the Notebook has none, so it holds every call.
+    return f"{shown}\n\n{_write('\n'.join([text, *calls()]), api)}" if as_page else shown
 
 
 def blocks(text: str) -> list[dict]:
@@ -123,7 +118,7 @@ def _write(text: str, api: TerminalApi | None) -> str:
     client = api or TerminalApi()
     try:
         action = keep_page(client, state_dir() / INDEX, "page", NAME, FOLDER, blocks(text))
-    except (ReportError, TerminalApiError, httpx.HTTPError, OSError) as error:
+    except (ReportError, TerminalApiError, OSError) as error:
         return f"The page was not written. {str(error)[:300]}"
     finally:
         if api is None:

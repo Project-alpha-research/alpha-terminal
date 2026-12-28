@@ -328,3 +328,9 @@ def test_an_empty_bars_library_is_a_sentence(add, state: Path) -> None:
 
 def test_the_first_example_prompt_names_a_record_that_takes_since() -> None:
     assert find_record("moving-average-trend").run.run_with == "sweep"
+
+
+def test_a_calendar_script_on_a_long_file_says_its_episodes() -> None:
+    text = run_idea("halloween-effect", symbol="AAA", since=SINCE)
+    # In from the second bar of 2003 to May, then three whole winters; the file ends in September.
+    assert text.count("4 separate episodes, from 2003-01-02 to 2006-05-01.") == 1

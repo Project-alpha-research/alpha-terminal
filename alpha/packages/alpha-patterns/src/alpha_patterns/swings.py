@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
 
 from alpha_core import DataError
 from alpha_patterns.series import OHLCV, FloatArray
@@ -37,19 +38,13 @@ class Swing:
 
 
 def _fractal_indices(values: FloatArray, lookback: int, *, find_low: bool) -> list[int]:
-    n = values.size
-    out: list[int] = []
-    for i in range(lookback, n - lookback):
-        window = values[i - lookback : i + lookback + 1]
-        centre = values[i]
-        if find_low:
-            # Strict against the left, non-strict against the right: with equal lows the earlier
-            # bar is taken as the swing, which keeps detection deterministic on flat bases.
-            if centre <= np.min(window) and centre < np.min(values[i - lookback : i]):
-                out.append(i)
-        elif centre >= np.max(window) and centre > np.max(values[i - lookback : i]):
-            out.append(i)
-    return out
+    # A high is a low of the mirrored prices.
+    windows = sliding_window_view(values if find_low else -values, 2 * lookback + 1)
+    centre = windows[:, lookback]
+    # Strict against the left, non-strict against the right: with equal lows the earlier
+    # bar is taken as the swing, which keeps detection deterministic on flat bases.
+    is_swing = (centre <= windows.min(axis=1)) & (centre < windows[:, :lookback].min(axis=1))
+    return [int(i) for i in np.flatnonzero(is_swing) + lookback]
 
 
 def find_swings(bars: OHLCV, *, lookback: int, kind: SwingKind) -> list[Swing]:
