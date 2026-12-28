@@ -10,6 +10,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+import pandas as pd
+
 from alpha_terminal.setup_lab.report import percent
 from alpha_terminal.text import table
 
@@ -23,6 +25,7 @@ class Table:
     done: list[tuple[str, object, dict]] = field(default_factory=list)  # market, version, data
     failed: dict[str, list] = field(default_factory=dict)  # the runs or markets of each reason
     left: list[str] = field(default_factory=list)
+    bars: dict[str, pd.DataFrame | None] = field(default_factory=dict)  # None: they did not load
 
 
 def _name(symbol: str, version: object) -> str:

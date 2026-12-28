@@ -1,0 +1,35 @@
+id = "bitcoin-weekend"
+name = "Bitcoin on the weekend"
+tier = "checked"
+year_published = 2019
+market = "crypto"
+idea = "Coins trade on the weekend while banks and stock markets rest."
+mechanism_claimed = "Fewer large traders are there. The paper finds higher returns on Mondays for Bitcoin and no clear effect for most coins."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "days"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars for Bitcoin are held."
+notes = ""
+
+[source]
+authors = "Caporale and Plastun"
+year = 2019
+title = "The day of the week effect in the cryptocurrency market"
+venue = "Finance Research Letters 31"
+url = "https://doi.org/10.1016/j.frl.2018.11.012"
+
+[run]
+family = "calendar"
+rule = "Hold from the open of Saturday to the open of Monday, UTC."
+differs = "This is our version. The paper tests each weekday; it does not propose to hold the weekend."
+run_with = "sweep"
+data_held = "yes"
+data_note = "52 trades a year: the commission decides. One coin, chosen with hindsight."
+markets = ["BTC/USD"]
+code = '''
+import pandas as pd
+from alpha_terminal.ideas.steps import in_out
+tomorrow = pd.to_datetime(df["ts"], unit="s") + pd.Timedelta(days=1)
+trades = in_out((tomorrow.dt.day_of_week >= 5).to_numpy())
+'''

@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Edge hunt"
+what = "Opens the page of the hunt: every idea, its reason and what was searched."
+prompt = ""
+call = "page:/api/alpha/hunt"
