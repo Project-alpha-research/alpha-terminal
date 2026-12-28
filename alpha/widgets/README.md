@@ -32,7 +32,9 @@ move to `alphaNum` in their own order.
 
 `Readings; no tested edge.` and the footer line (`UTC daily bars; last bar <date>; survivors only.`)
 live in the status widget (`status.js`) only, both from `bars.py` through tokens. A widget draws
-neither, and its own footer holds only what is true of that widget. The daily brief carries the same
+neither, and its own footer holds only what is true of that widget. The breadth widget reads the
+bars library and not the Home markets, so its footer says itself that the library holds survivors
+only. The daily brief carries the same
 two lines.
 
 ## One table a widget

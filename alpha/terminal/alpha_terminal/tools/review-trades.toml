@@ -1,0 +1,5 @@
+group = "Follow it"
+name = "Review my trades"
+what = "Reads your own closed trades from the demo account or a CSV file: wins, losses, the mean of a trade, holding times and fees."
+prompt = "Look at my paper trades. What do I earn per trade? Use review_trades from alpha_terminal.own_trades.review."
+call = "alpha_terminal.own_trades.review:review_trades"

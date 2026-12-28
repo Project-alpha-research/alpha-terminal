@@ -176,7 +176,7 @@ def _failure(symbol: str, error: TerminalApiError) -> dict:
 
 def sweep(
     script: str,
-    symbols: Sequence[str] | None = None,
+    symbols: str | Sequence[str] | None = None,
     *,
     timeframe: str = "1d",
     options: Mapping | None = None,
@@ -188,6 +188,7 @@ def sweep(
 ) -> dict:
     """Run `script` on each market through the terminal and print one row per market.
 
+    `symbols` is a list of markets or one market; without it the markets of the Home list are read.
     `api`, `pacer` and `clock` are for tests; the assistant leaves them out.
     """
     start = clock()
@@ -198,6 +199,8 @@ def sweep(
         if symbols is None:
             universe = build_universe(api)
             symbols, skipped = [m.symbol for m in universe.markets], universe.skipped
+        elif isinstance(symbols, str):
+            symbols = [symbols]
         rows, stopped = _run_markets(
             api, list(symbols), script, timeframe, options or {}, seconds, start, clock, pacer
         )

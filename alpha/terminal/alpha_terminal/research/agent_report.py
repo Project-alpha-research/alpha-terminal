@@ -12,12 +12,29 @@ from pathlib import Path
 
 from alpha_terminal.research import agent_files as files
 from alpha_terminal.research.agent_files import read_json, run_id
+from alpha_terminal.research.agent_markets import coin_words
+from alpha_terminal.research.panel_coins import VARIANTS
+from alpha_terminal.research.panel_report import WIDE
 
 LIMIT = 2900
-FIXED = (
-    "Panel readings, not tests of a tradable strategy: no order fills were simulated. Commission "
-    "0.10% a side. Stock lists hold survivors only. Each recorded factor counted as one try."
-)
+
+
+def _fixed(about: list[str], tries: str) -> str:
+    first = (
+        "Panel readings, not tests of a tradable strategy: no order fills were simulated. "
+        "Commission 0.10% a side."
+    )
+    return " ".join([first, *about, f"Each recorded factor counted as {tries}."])
+
+
+FIXED = _fixed(["Stock lists hold survivors only."], "one try")
+
+
+def fixed_words(job: Path) -> str:
+    """What holds for every reading of the job; a job on all coins speaks of its coins."""
+    if read_json(job / "job.json")["asset_class"] != WIDE:
+        return FIXED
+    return _fixed(coin_words(job), f"{VARIANTS} tries")
 
 
 def _money(job: Path, runs: int) -> str:
@@ -94,7 +111,7 @@ def short_text(job: Path) -> str:
         for reading in reversed(entry["readings"])
     ]
     lines.append(f"Rounds done: {len(rounds)}. Factors tried: {len(made)}. Newest first:")
-    last = f"{FIXED}\nEvery reading in full: {job / 'report.md'}"
+    last = f"{fixed_words(job)}\nEvery reading in full: {job / 'report.md'}"
     room = LIMIT - len("\n".join([*lines, last])) - 80
     shown = 0
     for line in made:

@@ -41,11 +41,11 @@ def key_of(name: str) -> str:
     return clean(name).casefold()
 
 
-def damage_lines(damaged: int) -> list[str]:
+def damage_lines(damaged: int, what: str = "notes") -> list[str]:
     """The sentence about lines that could not be used, or nothing."""
     if not damaged:
         return []
-    return [f"{damaged} line{'' if damaged == 1 else 's'} of the notes cannot be read."]
+    return [f"{damaged} line{'' if damaged == 1 else 's'} of the {what} cannot be read."]
 
 
 def append_note(name: str, values: Mapping, *, now: datetime | None = None) -> dict:
