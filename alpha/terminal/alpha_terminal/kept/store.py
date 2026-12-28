@@ -1,8 +1,9 @@
 """Keep today's screener rows: one parquet file per UTC day, under `kept/screener`.
 
 Why it is built this way: the values cannot be had again, so the first copy of a day is never
-written over, and a column this module does not know is kept too. Only the research list and the
-names with options are kept, and long texts are cut, so a day stays below about 1 MB.
+written over, and a column this module does not know is kept too. Only the research list, without
+its small stocks, and the names with options are kept, and long texts are cut, so a day stays below
+about 1 MB.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from alpha_terminal.files import write_whole
-from alpha_terminal.home.universe import Market
+from alpha_terminal.home.universe import SMALL, Market
 from alpha_terminal.paths import state_dir
 from alpha_terminal.research.universe import _number
 
@@ -62,8 +63,9 @@ def keep_rows(answer: dict, markets: Sequence[Market], now: datetime) -> list[st
 
 
 def rows_to_keep(answer: dict, markets: Sequence[Market]) -> list[dict]:
-    """The screener rows of the research list and of the names with options."""
-    research = {market.symbol for market in markets}
+    """The screener rows of the daily research list and of the names with options."""
+    # The small stocks are left out so that a day keeps its size.
+    research = {market.symbol for market in markets if market.group != SMALL}
     chosen: dict[str, dict] = {}
     for row in answer.get("data") or []:
         symbol = row.get("symbol")

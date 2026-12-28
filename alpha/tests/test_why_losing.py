@@ -11,6 +11,7 @@ import httpx
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.checks import table
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.recorded import SURVIVORS, load_run
 from alpha_terminal.engine.run_store import store_result
@@ -360,3 +361,9 @@ def test_how_common_the_fall_is(quiet: np.ndarray) -> None:
     told = re.search(r"In (\d+) of 100 redrawn", rare.text)
     assert told and int(told[1]) <= 5
     assert "So this fall was unusual for this rule." in rare.text
+
+
+def test_what_to_look_at_next_comes_from_the_table_of_checks(falling: np.ndarray) -> None:
+    text = why_losing(backtest(falling), on(300), on(359), api=calendar()).text
+    (check,) = [check for check in table() if check.id == "bull-or-bear"]
+    assert f"To look at next: {check.code(1)} tells {check.reason}." in text

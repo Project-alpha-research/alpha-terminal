@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Stop the research"
+what = "Stops RD-Agent; the theme can go on later."
+prompt = "Stop the research agent. Print agent.stop() from alpha_terminal.research."
+call = "alpha_terminal.research.agent:stop"
