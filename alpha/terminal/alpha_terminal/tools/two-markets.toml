@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Two markets side by side"
+what = "Shows the ratio of two markets, whether its extremes came back, and whether one market leads the other."
+prompt = "How do gold and silver move beside each other, and does one lead? Print two_markets('GLD', 'SLV') from alpha_terminal.research.two_markets."
+call = "alpha_terminal.research.two_markets:two_markets"
