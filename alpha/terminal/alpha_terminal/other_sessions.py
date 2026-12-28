@@ -9,7 +9,8 @@ function that writes that file. The list of calls comes from the folder `tools/`
 shows too, so it cannot fall behind. Their `run_python` gives back only the last 20,000 characters:
 a longer text would lose its first lines, which are the rules, so the list is cut and the rules
 never are. The size is counted as JSON, because the assistant in the panel gets the answer through
-a bridge that cuts its JSON text at the same number.
+a bridge that cuts its JSON text at the same number. The page in the Notebook is not printed, so it
+holds the whole list.
 """
 
 from __future__ import annotations
@@ -72,16 +73,16 @@ def calls() -> list[str]:
     return lines
 
 
-def _with_calls(text: str) -> str:
+def _with_calls(text: str, limit: int = LIMIT) -> str:
     """`text` and as many lines of `calls` below it as the limit leaves room for."""
     found = calls()
     whole = "\n".join([text, *found])
-    if _size(whole) <= LIMIT:
+    if _size(whole) <= limit:
         return whole
     lines, size = [], _size(f"{text}\n{_LEFT_OUT.format(count=len(found))}")
     for line in found:
         size += _size(f"{line}\n") - 2  # without the quotes around it
-        if size > LIMIT:
+        if size > limit:
             break
         lines.append(line)
     return "\n".join([text, *lines, _LEFT_OUT.format(count=len(found) - len(lines))])
@@ -99,8 +100,11 @@ def rules() -> str:
 
 def page(as_page: bool = False, *, api: TerminalApi | None = None) -> str:
     """How to connect another session. `as_page` also writes it as a page of the Notebook."""
-    text = _with_calls(Path(__file__).with_suffix(".md").read_text(encoding="utf-8").strip() + "\n")
-    return f"{text}\n\n{_write(text, api)}" if as_page else text
+    text = Path(__file__).with_suffix(".md").read_text(encoding="utf-8").strip() + "\n"
+    if not as_page:
+        return _with_calls(text)
+    ending = "\n\n" + _write("\n".join([text, *calls()]), api)
+    return _with_calls(text, LIMIT - _size(ending)) + ending
 
 
 def blocks(text: str) -> list[dict]:
