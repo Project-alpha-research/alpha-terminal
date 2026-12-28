@@ -161,9 +161,17 @@ def horizon_figures(
     return row
 
 
-def _spans(ts: np.ndarray, matches: list[int], horizons: Sequence[int]) -> list[tuple[int, int]]:
-    """Each match as a trade: the next bar to the close of the longest horizon it has in full."""
-    longest = {p: max((h for h in horizons if p + h < len(ts)), default=0) for p in matches}
+def match_spans(
+    ts: np.ndarray, matches: list[int], horizons: Sequence[int], *, ended: bool = False
+) -> list[tuple[int, int]]:
+    """Each match as a trade: the next bar to the close of the longest horizon it has in full.
+
+    `ended` is that of `forward_returns`: a horizon that passes the last bar exits there.
+    """
+    if ended:
+        longest = {p: min(max(horizons), len(ts) - 1 - p) for p in matches}
+    else:
+        longest = {p: max((h for h in horizons if p + h < len(ts)), default=0) for p in matches}
     return [(int(ts[p + 1]), int(ts[p + h])) for p, h in longest.items() if h]
 
 
@@ -313,6 +321,8 @@ def read_one_horizon(
     complete, own = complete_returns(facts["match_bars"], usable)
     if not len(complete):
         return f"No match of {symbol} has {horizon} bars after it yet."
+    ts = df["ts"].to_numpy(dtype=np.int64)
+    facts["notes"] += data_flags(df, match_spans(ts, facts["match_bars"], [horizon]))[1]
     return OneHorizon(usable, complete, own, facts | {"horizon": horizon})
 
 
@@ -333,7 +343,7 @@ def read_horizons(
     data["horizons"] = {
         h: horizon_figures(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}") for h in horizons
     }
-    _, flagged = data_flags(df, _spans(ts, matches, horizons))
+    _, flagged = data_flags(df, match_spans(ts, matches, horizons))
     data["notes"] += [*flagged, *horizon_facts(data), *lookahead_facts(data["lookahead"])]
     if sentence := dividend_note(symbol, df):
         data["notes"].append(sentence)

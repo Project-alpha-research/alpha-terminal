@@ -1,9 +1,9 @@
 """The text of a setup on many markets, short enough for the assistant to quote whole.
 
 Every group and horizon keeps its row. When the text is too long the lines by year go first, then
-the look-ahead sentences from the end, one of each market before a second one of any, and last the
-earlier and recent parts of the two readings beside all coins; each cut is said. It only formats:
-every figure is worked out before it gets here.
+the look-ahead sentences from the end, one of each market before a second one of any, then the names
+of the markets with a fault in their bars, and last the earlier and recent parts of the two readings
+beside all coins; each cut is said. It only formats: every figure is worked out before it gets here.
 """
 
 from __future__ import annotations
@@ -11,12 +11,18 @@ from __future__ import annotations
 from datetime import date
 from itertools import chain, zip_longest
 
+from alpha_terminal.home.bars import GAP_DAYS, JUMP_WORDS
 from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.report import (
     costs_line,
     day_text,
     part_text,
     percent,
+)
+from alpha_terminal.setup_lab.scan_report import (
+    first_names,
+    gap_words,
+    jump_words,
     skipped_text,
 )
 from alpha_terminal.text import MAX_TEXT, fit
@@ -35,6 +41,8 @@ NO_YEARS = "The lines by calendar year are left out to keep this short; they are
 NO_PARTS = (
     "So are the earlier and recent diffs of the coins that still trade and of the total loss."
 )
+
+NO_NAMES = "The markets are named in .data."
 
 
 def _count(number: int, word: str) -> str:
@@ -108,6 +116,22 @@ def _fact_lines(groups: dict) -> list[str]:
         f"{fact}: " + "; ".join(f"{group} {', '.join(hs)}" for group, hs in places.items())
         for fact, places in where.items()
     ]
+
+
+def _fault_lines(data: dict, with_names: bool) -> list[str]:
+    """One line for each kind of fault in the bars, with the markets that have it."""
+    kinds = {
+        "jump": (f"a one-day move {JUMP_WORDS}", jump_words),
+        "gap": (f"a gap over {GAP_DAYS} days", gap_words),
+    }
+    lines = []
+    for kind, (what, words) in kinds.items():
+        if found := data["faults"][kind]:
+            verb = "has" if len(found) == 1 else "have"
+            named = first_names([f"{fault['symbol']} ({words(fault)})" for fault in found])
+            count = f"{len(found)} of {_count(data['markets'], 'market')}"
+            lines.append(f"{count} {verb} {what}" + (f": {named}." if with_names else "."))
+    return [*lines, NO_NAMES] if lines and not with_names else lines
 
 
 def _lookahead_lines(checks: dict) -> list[tuple[str, str]]:
@@ -191,25 +215,34 @@ def render_many(data: dict) -> str:
     checks = _lookahead_lines(data["lookahead"])
     said = [f"{symbol}: {fact}" for symbol, fact in checks]
 
-    def head(with_years: bool, with_parts: bool = True) -> list[str]:
+    def head(with_years: bool, with_names: bool = True, with_parts: bool = True) -> list[str]:
         rows = [
             _group_lines(g, found, with_years, with_parts) for g, found in data["groups"].items()
         ]
         cuts = [*([] if with_years else [NO_YEARS]), *([] if with_parts else [NO_PARTS])]
-        return [*_head(data), *chain(*rows), *cuts, *_fact_lines(data["groups"])]
+        return [
+            *_head(data),
+            *chain(*rows),
+            *cuts,
+            *_fact_lines(data["groups"]),
+            *_fault_lines(data, with_names),
+        ]
 
     full = "\n".join([*head(True), *said, *_tail(data)])
     if len(full) < MAX_TEXT:
         return full
 
-    def shorter(with_parts: bool) -> str:
+    def shorter(with_names: bool, with_parts: bool) -> str:
         # The first look-ahead sentence always stays, so it goes with the head.
         return fit(
-            [*head(False, with_parts), *said[:1]],
+            [*head(False, with_names, with_parts), *said[:1]],
             said[1:],
             _tail(data),
             left_out=lambda count: _lookahead_left_out(checks[len(checks) - count :]),
         )
 
-    text = shorter(True)
-    return text if len(text) < MAX_TEXT or data["group"] != WIDE else shorter(False)
+    for with_names in (True, False):
+        text = shorter(with_names, with_parts=True)
+        if len(text) < MAX_TEXT:
+            return text
+    return text if data["group"] != WIDE else shorter(with_names=False, with_parts=False)
