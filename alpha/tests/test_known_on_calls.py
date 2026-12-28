@@ -15,7 +15,10 @@ from alpha_terminal.context.overview import outside
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 
-VIX_SENTENCE = "VIXCLS: VIX; on 9 of 10 bars, 2020-01-02 to 2020-01-10."
+VIX_SENTENCE = (
+    "VIXCLS: VIX; on 9 of 10 bars, 2020-01-02 to 2020-01-10. The number on a bar is usually of 1 "
+    "day earlier. The newest number is of 2020-01-09."
+)
 SCRIPT = """from alpha_terminal.context.in_script import known
 low = known(df, ["VIXCLS"])["VIXCLS"] < 20
 trades = [{"entry_i": i + 1, "exit_i": i + 2} for i in range(len(df) - 2) if low[i]]"""
@@ -69,6 +72,12 @@ def test_the_newest_value_has_the_day_it_speaks_of(folder: Path) -> None:
     ]
 
 
+def test_one_name_as_plain_text_is_one_name(folder: Path) -> None:
+    fred(folder, "VIXCLS", [("2024-01-02", 14.0, "2024-01-03")])
+    assert outside("VIXCLS") == outside(["VIXCLS"])
+    assert outside("VIX").startswith("VIX: VIX; 14 for 2024-01-02.")
+
+
 def test_files_that_end_on_different_days_are_not_given_one_end(folder: Path) -> None:
     fred(folder, "VIXCLS", [("2024-01-03", 13.5, "2024-01-04")])
     fred(folder, "PAYEMS", [("2023-12-01", 157232.0, "2024-01-05")])
@@ -96,7 +105,7 @@ def test_a_name_that_cannot_be_read_does_not_hide_the_others(folder: Path) -> No
     text = outside(["gold_speculators", "DFF", "funding"])
     assert "% of open contracts; 25 for 2024-01-02." in text
     assert "DFF: This computer has no file" in text
-    assert "funding: Crypto funding needs the coin" in text
+    assert 'funding: funding needs the coin: add symbol="BTC/USD".' in text
 
 
 def test_a_computer_without_the_files_gets_one_sentence(folder: Path) -> None:
