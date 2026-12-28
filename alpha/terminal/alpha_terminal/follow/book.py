@@ -8,6 +8,9 @@ A challenger, a newer version followed beside an idea, has the same lines with o
 `beside`, the id of the idea. The id of the challenger is `<idea id>~<run>`. `active` leaves it out,
 so whoever asks for the followed ideas sees the ideas alone.
 
+A find of the edge hunt (`alpha_terminal.hunt.pick`) has a first line of the kind `hunt`. It holds
+many markets, so its days come from `hunt/paper.py` and the bars library, not from a script on one.
+
 The first line of a follow of a script may hold `hides_open`: whether the script writes a trade only
 after it ended (`replay.hides_open_trades`). Without the field nothing was checked.
 
@@ -35,6 +38,7 @@ from alpha_terminal.terminal_api import TerminalApi
 
 # What the owner's script, the bars or the terminal can raise; our own errors are RuntimeErrors.
 PROBLEMS = (*RULE_ERRORS, BacktestError, OSError, SystemExit)
+HUNT = "hunt"  # the kind of a follow that `alpha_terminal.hunt.pick` starts
 ROUNDING = 1e-4  # a smaller difference of a day's return is no change
 GONE = Seen("no bar", 0.0)
 # Why a written day reads differently later.
@@ -73,6 +77,13 @@ def challenger_of(rows: Iterable[Mapping], plan: Mapping) -> Mapping | None:
     return next((row for row in beside if row["beside"] == plan["idea"]), None)
 
 
+def tested_as(plan: Mapping) -> str:
+    """Which test a follow began with, in words."""
+    if plan.get("kind") == HUNT:
+        return f"idea {plan['number']} of the edge hunt"
+    return f"run {plan['run']}"
+
+
 def own_fields(plan: Mapping) -> dict:
     """What each line of a follow carries to say whose line it is."""
     return {key: plan[key] for key in ("follow", "beside") if key in plan}
@@ -84,7 +95,8 @@ def newest_seen(rows: Iterable[Mapping], follow_id: str) -> dict[str, Seen]:
     for row in rows:
         if row["follow"] == follow_id and row["type"] in ("day", "changed"):
             seen = row if row["type"] == "day" else row["now"]
-            found[row["day"]] = Seen(seen["position"], seen["return"])
+            names = tuple(seen.get("names", ()))
+            found[row["day"]] = Seen(seen["position"], seen["return"], names)
     return dict(sorted(found.items()))
 
 
@@ -115,7 +127,8 @@ def changed_days(rows: Iterable[Mapping]) -> list[tuple[str, list[str]]]:
 
 
 def _differs(was: Seen, now: Seen) -> bool:
-    return was.position != now.position or abs(was.ret - now.ret) > ROUNDING
+    held = (was.position, was.names) != (now.position, now.names)
+    return held or abs(was.ret - now.ret) > ROUNDING
 
 
 def _new_lines(
@@ -150,18 +163,34 @@ def _error_line(rows: list[dict], plan: Mapping, text: str) -> list[dict]:
     return [{"type": "error", **own_fields(plan), "error": text}]
 
 
+def _rerun(
+    api: TerminalApi, pacer: Pacer, plan: Mapping, written: Mapping[str, Seen]
+) -> tuple[dict[str, Seen], dict[str, Seen]]:
+    """The days not written yet, each on the bars up to it, and all days on the bars of now."""
+    if plan.get("kind") == HUNT:
+        from alpha_terminal.hunt.paper import read_days
+
+        fresh, latest = read_days(plan, written)
+        return (
+            {day: Seen.of_names(*one) for day, one in fresh.items()},
+            {day: Seen.of_names(*one) for day, one in latest.items()},
+        )
+    raw, files = read_bars(api, plan["symbol"], pacer), data_files()
+    latest = replay(plan, raw, files).days
+    newest = max(latest, default=None)
+    fresh = {
+        day: latest[day] if day == newest else replay(plan, raw, files, day).days[day]
+        for day in latest
+        if day not in written
+    }
+    return fresh, latest
+
+
 def _update(api: TerminalApi, pacer: Pacer, plan: Mapping, written: Mapping[str, Seen]) -> list:
     """Rerun one idea or challenger and write what is new; the sentences to say about it."""
     who = f'{"Challenger" if plan.get("beside") else "Follow of"} "{plan["name"]}"'
     try:
-        raw, files = read_bars(api, plan["symbol"], pacer), data_files()
-        latest = replay(plan, raw, files).days
-        newest = max(latest, default=None)
-        fresh = {
-            day: latest[day] if day == newest else replay(plan, raw, files, day).days[day]
-            for day in latest
-            if day not in written
-        }
+        fresh, latest = _rerun(api, pacer, plan, written)
     except PROBLEMS as error:
         text = error_words(error)
         journal().add(lambda rows: _error_line(rows, plan, text))
@@ -176,14 +205,22 @@ def _update(api: TerminalApi, pacer: Pacer, plan: Mapping, written: Mapping[str,
     return said
 
 
-def update_follows(api: TerminalApi, pacer: Pacer | None = None) -> list[str]:
-    """Add the new completed days of every followed idea and challenger; the sentences to print."""
+def update_follows(
+    api: TerminalApi, pacer: Pacer | None = None, hunt: bool | None = None
+) -> list[str]:
+    """Add the new completed days of every followed idea and challenger; the sentences to print.
+
+    An idea of the edge hunt reads the bars library, which a scan fills after the other ideas:
+    `hunt` True updates those ideas alone, and False the others alone.
+    """
     pacer = pacer or Pacer()
     said: list[str] = []
     try:
         rows, problems = journal().read()
         said += problems
         for plan in running(rows):
+            if hunt is not None and hunt != (plan.get("kind") == HUNT):
+                continue
             said += _update(api, pacer, plan, newest_seen(rows, plan["follow"]))
     except JournalError as error:
         said.append(str(error))
