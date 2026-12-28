@@ -1,0 +1,6 @@
+group = "Can I trust it?"
+name = "Only in calm markets"
+what = "Leaves out the trades a test made in stormy markets, judged from the past alone, and shows what changes."
+prompt = "Only trade my newest backtest in calm markets, and tell me if that helps. Print only_calm(run) from alpha_terminal.research.market_state with its run number."
+call = "alpha_terminal.research.market_state:only_calm"
+place = 645

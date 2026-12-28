@@ -56,7 +56,14 @@ def test_every_entry_shows_its_line() -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["xgboost_price", "XGBoost Price Predictor", "xgboost_classifier", "xgboost_classifier.py"],
+    [
+        "xgboost_price",
+        "XGBoost Price Predictor",
+        "xgboost_classifier",
+        "xgboost_classifier.py",
+        "xgboost price predictor",
+        "XGBoost-Price",
+    ],
 )
 def test_one_script_answers_to_all_its_names(name: str) -> None:
     assert leak_label(name) == "leak found: " + RECORD["scripts"]["xgboost_price"]["reason"]
@@ -75,8 +82,14 @@ def test_a_script_without_a_test_part_says_so() -> None:
     assert "later bars" in leak_label("wavelet")
 
 
-def test_an_unknown_name_is_not_checked() -> None:
-    assert leak_label("no_such_script") == NOT_CHECKED
+def test_an_unknown_name_says_so_and_gives_near_names() -> None:
+    assert leak_label("nope") == (
+        'There is no Machine Learning script named "nope". leak_table() lists them all.'
+    )
+    near = leak_label("lstm price forcast")
+    head = 'There is no Machine Learning script named "lstm price forcast". Near names: '
+    assert near.startswith(f"{head}LSTM Price Forecast")
+    assert leak_label("lstm price forecast").startswith("leak found: ")
 
 
 def test_a_changed_script_is_not_checked(tmp_path: Path) -> None:

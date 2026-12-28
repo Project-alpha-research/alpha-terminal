@@ -28,7 +28,13 @@ from lse_terminal.backtest.contract import BacktestError, Trade
 from alpha_terminal.engine import ENGINE_VERSION
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.looks import made_before, write_look
-from alpha_terminal.engine.recorded import Recorded, RecordedError, load_run
+from alpha_terminal.engine.recorded import (
+    Recorded,
+    RecordedError,
+    load_run,
+    run_number,
+    warnings_of,
+)
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.settings_read import recording, settings_seen
@@ -132,6 +138,10 @@ def _is_plain(row: Mapping) -> bool:
 def _plain_run(run: int) -> dict | str:
     """The ledger row of a plain backtest, or one sentence that says which run to use."""
     rows = read_rows()
+    try:
+        run = run_number(run)
+    except RecordedError as error:
+        return str(error)
     row = next((r for r in rows if r["run_index"] == run), {})
     if _is_plain(row):
         return row
@@ -300,14 +310,14 @@ def _record(row: Mapping, run: int, moves: Sequence[_Move]) -> str:
 
 
 def _head(row: Mapping, run: int) -> list[str]:
-    costs, labels = row["costs"], row["labels"]
+    costs = row["costs"]
     after = "" if costs["on"] else ": not after costs"
-    lines = [
+    line = (
         f"A harder look at run {run}: {cut(' '.join(market_parts(row)), 40)}, "
         f"{day(row['bars_from'])} to {day(row['bars_to'])}, {row['bar_count']} bars. "
         f"Commission {costs['pct']:g}% a side{after}."
-    ]
-    return lines + ([f"Labels of that run: {', '.join(labels)}."] if labels else [])
+    )
+    return [line, *warnings_of(row)]
 
 
 def stress(

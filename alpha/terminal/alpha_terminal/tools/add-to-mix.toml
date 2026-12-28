@@ -1,0 +1,6 @@
+group = "Follow it"
+name = "Does one more idea help"
+what = "Shows whether one more idea brings something that your saved ideas do not, and the account with it and without it."
+prompt = "Does run 18 help what I already have? Print add_to_mix(18) from alpha_terminal.ideas.mix and explain it in plain words."
+call = "alpha_terminal.ideas.mix:add_to_mix"
+place = 887

@@ -49,7 +49,7 @@ from alpha_terminal.engine.recorded import (
     record_look,
 )
 from alpha_terminal.engine.run_series import equity_by_bar, exposure_by_bar, returns_by_bar
-from alpha_terminal.follow.losing import OnPaper, on_paper
+from alpha_terminal.follow.losing import NotFollowed, OnPaper, on_paper
 from alpha_terminal.home.bars import JUMP_WORDS, gaps_and_jumps
 from alpha_terminal.setup_lab.events import TITLES, release_days
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
@@ -287,17 +287,23 @@ def why_losing(
     """What each of six causes can account for in the loss of run `run` from `start` to `end`.
 
     Text in place of a run number is the name of an idea followed on paper; only its days since the
-    follow began are read. Without dates it reads the deepest fall. `api` is for tests.
+    follow began are read. Digits that name no followed idea are a run number.
+    Without dates it reads the deepest fall. `api` is for tests.
     """
     client = api or TerminalApi()
     paper = None
     try:
         if isinstance(run, str):
-            paper = on_paper(run, start, end, client)
+            try:
+                paper = on_paper(run, start, end, client)
+            except NotFollowed:
+                if not run.isdecimal():
+                    raise
+        if paper:
             rec, equity, who = paper.rec, paper.equity, paper.who
         else:
             rec = load_run(run)
-            equity, who = equity_by_bar(rec), f"Run {run}"
+            equity, who = equity_by_bar(rec), f"Run {rec.run}"
         if problem := _unreadable(rec, who):
             raise RecordedError(problem)
         stretch = pick_stretch(who, equity, start, end)

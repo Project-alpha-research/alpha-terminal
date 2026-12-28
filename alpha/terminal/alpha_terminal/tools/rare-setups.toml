@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Rare setups over all stocks"
+what = "Asks a setup that is rare in one stock, such as a jump on heavy volume, of all stocks at once; stocks that jumped and later failed are missing."
+prompt = "What happens after a jump on heavy volume, over all stocks? Use run_idea from alpha_terminal.ideas.find with jump-on-heavy-volume and group='stocks'."
+call = "alpha_terminal.ideas.find:run_idea"
+place = 336

@@ -367,3 +367,11 @@ def test_what_to_look_at_next_comes_from_the_table_of_checks(falling: np.ndarray
     text = why_losing(backtest(falling), on(300), on(359), api=calendar()).text
     (check,) = [check for check in table() if check.id == "bull-or-bear"]
     assert f"To look at next: {check.code(1)} tells {check.reason}." in text
+
+
+def test_digits_that_name_no_followed_idea_are_a_run_number() -> None:
+    losing = backtest(np.full(100, -0.002))
+    for given in (str(losing), float(losing)):
+        assert f"Run {losing}: " in why_losing(given).text
+    assert why_losing("99").text.startswith("There is no run 99.")
+    assert why_losing("two").text.startswith("No idea is followed yet.")

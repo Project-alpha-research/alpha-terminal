@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Bounce by the depth of a fall"
+what = "Shows what followed falls of 5, 10, 15, 20 and 25 percent side by side, so that you see the curve and not one best depth."
+prompt = "Does a deeper fall give a larger bounce on SPY? Use run_idea from alpha_terminal.ideas.find with bounce-after-a-fall."
+call = "alpha_terminal.ideas.find:run_idea"
+place = 336

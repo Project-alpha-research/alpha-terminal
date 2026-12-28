@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Volume, reversal and season across stocks"
+what = "Ranks the stocks of the bars library by a volume shock, by last week's or the last years' losers, or by the season; missing failed stocks flatter a rule that buys losers."
+prompt = "Do last week's losers bounce, among the most traded stocks? Use run_idea from alpha_terminal.ideas.find with weekly-reversal-most-traded."
+call = "alpha_terminal.ideas.find:run_idea"
+place = 336
