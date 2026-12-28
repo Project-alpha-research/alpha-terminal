@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Adds anything?"
+what = "Shows what a new ranking says beyond an old one; stocks are survivors only."
+prompt = "Does ranking by the last month add anything to ranking by the last six months? Use adds_anything from alpha_terminal.research.adds_anything."
+call = "alpha_terminal.research.adds_anything:adds_anything"
+place = 585
