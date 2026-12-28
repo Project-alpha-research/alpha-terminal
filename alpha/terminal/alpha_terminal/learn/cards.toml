@@ -1,0 +1,183 @@
+# One card for each check a report shows. `readings` are the names in a run's row; every name in
+# `reports.words.READING_LABELS` stands on exactly one card. `next` names worries of `checks.toml`.
+# `words` are what the owner may type. The text is general: no result of anybody stands here.
+
+[[card]]
+id = "profit"
+title = "Net profit and return a year"
+words = ["profit", "return", "how much did it make"]
+readings = ["netProfit", "alphaReturnPerYearPct"]
+asks = "How much money did the rule make in the test, after the costs shown?"
+read = "Compare the return a year with simply holding the same market, never with zero."
+fools = "A market that rose lifts almost every rule. One or two big trades can make the whole sum."
+next = ["just-the-market", "lucky-trades"]
+
+[[card]]
+id = "sharpe"
+title = "Sharpe ratio and its range"
+words = ["sharpe", "risk adjusted"]
+readings = ["sharpeRatio", "alphaSharpeLow", "alphaSharpeHigh", "alphaProbSharpePositive", "alphaBarsPerYear", "alphaSharpeBasis"]
+asks = "How large was the average gain beside the size of the swings, for a year?"
+read = "Read the range first. When it holds zero, these bars cannot tell the rule from one that earns nothing."
+fools = "Quiet bars with a rare large loss look good until the loss comes. Bars that follow each other also flatter it."
+next = ["few-trades", "start-date"]
+
+[[card]]
+id = "deflated-sharpe"
+title = "Deflated Sharpe and the number of tries"
+words = ["deflated", "dsr", "tries", "trials", "many tests"]
+readings = ["alphaDeflatedSharpe", "alphaExpectedMaxSharpe", "alphaTrialCount", "alphaTrialCountNote", "alphaEarlierLooks", "alphaOwnTrialCount", "alphaOwnDeflatedSharpe"]
+asks = "After this many tries on this market, how likely is it that the Sharpe is more than the luck of the best try?"
+read = "Near 100% the result is hard to explain by many tries alone. Near 50% it is about what the best of so many empty tries would show."
+fools = "Only recorded tries count. Ideas from a book or a video were tried by others first, and nobody counted those."
+next = ["many-tries", "exact-settings"]
+
+[[card]]
+id = "trades"
+title = "Number of trades and profit factor"
+words = ["trades", "profit factor", "sample"]
+readings = ["totalTrades", "profitFactor", "alphaProfitFactorCapped", "alphaFlatTrades"]
+asks = "On how many trades does the result rest, and how much was won for each unit lost?"
+read = "A profit factor of 1 is break-even. With few trades it jumps when a single trade changes."
+fools = "Trades on the same days in many markets are one event. A factor without any loss has no value, so it is capped."
+next = ["few-trades", "lucky-trades"]
+
+[[card]]
+id = "worst-fall"
+title = "Worst fall"
+words = ["drawdown", "worst fall", "how bad"]
+readings = ["maxDrawdownPct"]
+asks = "How far did the account fall from its highest point before it recovered?"
+read = "Ask if you would have kept trading at that point. The next fall can be deeper than the worst one on record."
+fools = "It is one path of history. A short test has seen few bad times."
+next = ["deep-fall", "bet-size"]
+
+[[card]]
+id = "unseen-part"
+title = "Out-of-sample part"
+words = ["out of sample", "unseen", "holdout"]
+readings = ["alphaOosSharpe", "alphaOosBars"]
+asks = "How did the settings do on bars that did not help to choose them?"
+read = "Read this one before the figure of the whole time. It is usually lower."
+fools = "It is unseen only the first time. Each change you make after looking at it uses it up."
+next = ["many-tries", "exact-settings"]
+
+[[card]]
+id = "costs"
+title = "Trading costs"
+words = ["cost", "commission", "fee", "slippage"]
+readings = ["alphaCostsOn", "alphaCostPct", "alphaCostFrom", "alphaCostTotal"]
+asks = "What was taken off for each side of a trade, and how much was that in all?"
+read = "Compare the total cost with the net profit. When they are of the same size, small changes in cost decide everything."
+fools = "The figure is the same for each trade. In life a fast market, a small stock or an open at news costs more."
+next = ["cost-fragile"]
+
+[[card]]
+id = "look-ahead"
+title = "Look-ahead check"
+words = ["look ahead", "lookahead", "future", "leak", "cheating"]
+readings = ["alphaLookaheadChecked", "alphaLookaheadReruns", "alphaLookaheadFlags", "alphaLookaheadFirstBar", "alphaLookaheadErrors"]
+asks = "Did an earlier decision change when later bars were taken away?"
+read = "Any flag means that the rule may know prices nobody had at that time. Repair the rule before you read another figure."
+fools = "Some bars are tried, not all. Data that was corrected later, or a list of today's winners, is not seen by this check."
+next = ["read-the-future"]
+
+[[card]]
+id = "fills"
+title = "Fills that nobody could get"
+words = ["fill", "same bar", "entry price"]
+readings = ["alphaFillsOutsideBar", "alphaSameBarTrades"]
+asks = "Were there trades at a price that the bar never showed, or trades that opened and closed in one bar?"
+read = "A fill outside its bar is a mistake in the script. In one bar nobody knows if the high or the low came first."
+fools = "A price inside the bar can still be out of reach for a large order or at the first second of the day."
+next = ["read-the-future", "stop-place"]
+
+[[card]]
+id = "borrowed-money"
+title = "Borrowed money"
+words = ["leverage", "margin", "borrowed"]
+readings = ["alphaGrossLeverageMax", "alphaLeverageFlag"]
+asks = "Were the positions together ever larger than the account?"
+read = "1.0 is the whole account. Above it the test used borrowed money, and gains and falls grow alike."
+fools = "The interest and the broker's margin call are not in the test."
+next = ["bet-size", "deep-fall"]
+
+[[card]]
+id = "monte-carlo"
+title = "Other orders of the same days"
+words = ["monte carlo", "resample", "paths", "ruin"]
+readings = ["alphaResampled", "alphaMeanBlock", "alphaBarsPerPath", "alphaRuinDrawdownPct"]
+asks = "What could the account have looked like if the same days had come in another order?"
+read = "Look at the bad end of the paths, not at the middle. It shows falls that the one real path did not have."
+fools = "All paths are made from days that did happen. A day worse than any in the test is in none of them."
+next = ["deep-fall", "bet-size"]
+
+[[card]]
+id = "shuffled-history"
+title = "Shuffled histories"
+words = ["permutation", "shuffled", "p-value", "p value"]
+readings = ["alphaPermutations", "alphaPermutationP", "alphaPermutationSharpe", "alphaPermutationErrors"]
+asks = "How often does the same rule do as well on price histories whose order was mixed?"
+read = "A small share means that the real order of the days mattered. A large one means that the rule finds the same in noise."
+fools = "Mixing also takes away calm and wild times. A rule that only uses those can look special here."
+next = ["many-tries", "just-the-market"]
+
+[[card]]
+id = "overfit"
+title = "Many settings, and the best one"
+words = ["overfit", "overfitting", "pbo", "optimise", "settings", "variants"]
+readings = ["alphaVariants", "alphaVariantsFailed", "alphaRankedBy", "alphaBestParams", "alphaProbOverfit", "alphaPboSplits"]
+asks = "How often does the setting that was best in one half of the time fall below the middle in the other half?"
+read = "Near 0% the best setting stays among the good ones. Near 50% choosing it was no better than drawing one."
+fools = "It judges the way of choosing, not the idea. When all settings are alike it says little."
+next = ["exact-settings", "many-tries"]
+
+[[card]]
+id = "earlier-recent"
+title = "Earlier part beside recent part"
+words = ["earlier", "recent", "still work", "decay"]
+readings = ["alphaSplitDate", "alphaEarlierBars", "alphaRecentBars", "alphaEarlierReturnPerYearPct", "alphaRecentReturnPerYearPct", "alphaEarlierSharpe", "alphaRecentSharpe", "alphaEarlierTrades", "alphaRecentTrades", "alphaEarlierMaxDrawdownPct", "alphaRecentMaxDrawdownPct"]
+asks = "Was the result spread over the whole time, or did one part make it?"
+read = "Look for the same sign in both parts. A smaller figure in the recent part is common, also for rules that go on."
+fools = "Each part has fewer trades, so its figures jump more. One strong market year can make a part."
+next = ["start-date", "bull-or-bear"]
+
+[[card]]
+id = "holding"
+title = "Beside simply holding"
+words = ["buy and hold", "holding", "benchmark", "beat the market"]
+readings = ["alphaHoldReturnPerYearPct", "alphaHoldSharpe", "alphaHoldMaxDrawdownPct"]
+asks = "What did the same market give someone who bought once and did nothing?"
+read = "A rule can earn less than holding and still be of use when its falls are much smaller. Read both lines."
+fools = "Today's well-known stocks are the ones that rose. Holding them looks better than it was for a person who chose then."
+next = ["just-the-market"]
+
+[[card]]
+id = "random-dates"
+title = "Beside random dates"
+words = ["random", "chance", "luck", "timing"]
+readings = ["alphaRandomDraws", "alphaRandomReturnPerYearPct", "alphaRandomLowPct", "alphaRandomHighPct", "alphaRandomBeatPct"]
+asks = "Did the days that the rule chose do better than days drawn at random, with as many trades?"
+read = "When the rule lies inside the range of the random draws, its timing cannot be told apart from chance."
+fools = "It says nothing about costs or about the future. After many tries one rule will beat the draws by luck."
+next = ["just-the-market", "many-tries"]
+
+[[card]]
+id = "bars"
+title = "The bars that were used"
+words = ["bars", "missing data", "data", "weekend", "hole", "jump"]
+readings = ["alphaBarsFrom", "alphaBarsTo", "alphaBarCount", "alphaBarsDroppedWeekend", "alphaBarsDroppedForming", "alphaBarsDroppedMisplaced", "alphaBarsDroppedDuplicate", "alphaBarsDroppedBadClose", "alphaDataJumps", "alphaDataGaps", "alphaDataSource", "alphaDataHash"]
+asks = "Which days did the test see, and which bars were taken out before it began?"
+read = "Check the first and the last day. A bar that was still forming, came twice or had no price is left out and counted. A jump or a hole stays in and is named."
+fools = "Stocks that left the exchange are not in the list. A test on those that are left looks better than life."
+next = ["start-date", "other-markets"]
+
+[[card]]
+id = "record"
+title = "The record of a run"
+words = ["run number", "ledger", "hash", "repeat"]
+readings = ["alphaScriptHash", "alphaEngine", "alphaEngineVersion", "alphaRunId", "alphaDetail", "alphaNotes"]
+asks = "With what script, engine and data was this run made, so that it can be made again?"
+read = "Two runs with the same script and data hash must give the same figures. A new engine version can change them."
+fools = "A record shows what was tested. It does not show why you chose to test it."
+next = ["two-runs"]

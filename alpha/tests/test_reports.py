@@ -251,7 +251,8 @@ def test_5_the_page_of_one_run_has_both_views_and_the_footer() -> None:
     )
     assert not [t for t in shown if "$" in t]
     assert not [t for t in shown if "Readings, not verdicts" in t]
-    assert shown[-2] == "Notes: A note with ＄5 in it."
+    assert shown[-2] == "Ask the assistant: explain <any line of this page>."
+    assert shown[-3] == "Notes: A note with ＄5 in it."
 
 
 def test_the_run_table_lists_every_run_newest_first_and_marks_an_error_row() -> None:

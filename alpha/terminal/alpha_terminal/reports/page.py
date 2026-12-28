@@ -61,6 +61,7 @@ NO_EQUITY_LINE = (
 HINDSIGHT = " (best variant over all bars, chosen with hindsight)"
 LINE_HEIGHT = 120
 WRAP = 90  # characters; the height of a block follows its line breaks
+ASK_LINE = "Ask the assistant: explain <any line of this page>."
 RUN_HEADER = [
     "Run",
     "Kind",
@@ -254,7 +255,7 @@ def _document(
         drawn, y, _ = _equity(shown, len(blocks) + 1, y)
         blocks += drawn
         after = [*(Line(text) for text in plain_reading(shown)), *after]
-    lines = [*after, *_deep(rows, shown, reasons), Line(last)]
+    lines = [*after, *_deep(rows, shown, reasons), Line(ASK_LINE), Line(last)]
     return blocks + layout(lines, y=y, first_id=len(blocks) + 1)[0]
 
 

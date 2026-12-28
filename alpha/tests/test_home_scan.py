@@ -449,7 +449,7 @@ def test_a_scan_writes_the_daily_brief_after_the_tables(
     three_markets(monkeypatch)
     api, _ = terminal(http, lambda _s: weekday_rows(320))
     report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
-    pages = api.get("/api/notebooks")
+    pages = [p for p in api.get("/api/notebooks") if p["folder"] != "Learn"]
     assert [(p["id"], p["name"], p["folder"]) for p in pages] == [
         (report.brief_id, "Home brief 2026-12-07", "ALPHA briefs")
     ]
@@ -499,7 +499,7 @@ def test_a_damaged_report_index_leaves_the_brief_out_with_one_note(
     report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
     assert "alpha_trend" in report.tables
     assert report.brief_id is None
-    assert api.get("/api/notebooks") == []
+    assert [page["folder"] for page in api.get("/api/notebooks")] == ["Learn"]  # no brief
     said = [note for note in report.unwritten if note.startswith("Daily brief: not written. ")]
     assert len(said) == 1
     assert "index.json cannot be used" in said[0]
@@ -516,7 +516,7 @@ def test_the_command_names_the_second_page_when_the_owner_wrote_on_the_first(
     monkeypatch.setattr(cli, "TerminalApi", lambda *a, **k: terminal(http, lambda _s: rows)[0])
     assert main(["scan"]) == 0
     api = TerminalApi(client=http)
-    (page,) = api.get("/api/notebooks")
+    (page,) = [p for p in api.get("/api/notebooks") if p["folder"] != "Learn"]
     api.put(f"/api/notebooks/{page['id']}", {"name": page["name"], "blocks": []})
     capsys.readouterr()
     assert main(["scan"]) == 0
