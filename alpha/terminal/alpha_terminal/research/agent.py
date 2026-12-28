@@ -21,6 +21,7 @@ import filelock
 
 from alpha_terminal.research import agent_files as files
 from alpha_terminal.research.agent_files import AgentError, read_json
+from alpha_terminal.research.agent_markets import check_class
 from alpha_terminal.research.agent_report import short_text, write_report
 
 MOST_RUNS = 10  # the owner's answer of 2026-12-09: up to 10 runs in a row on one theme
@@ -38,6 +39,7 @@ def start(
 ) -> str:
     """Start a job, or go on with the last one when it asked the same and is not finished.
 
+    `asset_class` is one of the bars library, or "crypto-wide": the coins with those that left.
     `runs` is the count of budgets (60 calls, 10 USD each) in a row. `rounds` ends the job after
     that many ideas in all; left out, the job ends when its runs are used.
     """
@@ -49,6 +51,7 @@ def start(
         raise AgentError("The horizon must be a whole number of days from 1 to 60.")
     if rounds is not None and (not isinstance(rounds, int) or rounds < 1):
         raise AgentError("rounds must be a whole number of 1 or more, or left out.")
+    check_class(asset_class)
     files.worker_python()
     files.route()
     asked = {

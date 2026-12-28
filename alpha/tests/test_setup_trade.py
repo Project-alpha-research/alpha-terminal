@@ -271,3 +271,9 @@ def test_a_call_that_cannot_be_answered_says_what_to_change(bars, options, words
     with pytest.raises(SetupLabError, match=words):
         trade(bars, **options)
     assert read_rows() == []
+
+
+def test_a_short_trade_says_that_borrowed_shares_are_not_counted() -> None:
+    said = "The cost of borrowing the shares for a short trade is not counted."
+    assert said in trade(market(), direction="short").text
+    assert said not in trade(market()).text
