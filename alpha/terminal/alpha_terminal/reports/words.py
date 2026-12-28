@@ -48,6 +48,7 @@ KIND_WORDS = {
     "lookalike": "Lookalike",
     "unusual": "Unusual now",
     "market_study": "Market study",
+    "mix": "Mix of ideas",
 }
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"
