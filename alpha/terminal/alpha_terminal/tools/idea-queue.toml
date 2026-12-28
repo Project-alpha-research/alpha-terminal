@@ -1,0 +1,5 @@
+group = "Follow it"
+name = "Ideas to come back to"
+what = "Keeps a list of ideas to watch, look into, set aside or revisit, each with the reason and a day."
+prompt = "Which ideas are due now, and which did I set aside? Print queue() from alpha_terminal.ideas.memory."
+call = "alpha_terminal.ideas.memory:queue"
