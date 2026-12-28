@@ -7,8 +7,6 @@ left alone (`own_pages.keep_page`).
 
 from __future__ import annotations
 
-import textwrap
-
 from alpha_terminal.learn.cards import cards
 from alpha_terminal.notebook import Line, layout
 from alpha_terminal.own_pages import keep_page, where
@@ -18,7 +16,6 @@ from alpha_terminal.terminal_api import TerminalApi
 FOLDER = "Learn"
 INDEX = "learn-pages.json"
 CARDS_PAGE = "Reading a result"
-WRAP = 90  # characters; the height of a block follows its line breaks
 
 
 def card_blocks() -> list[dict]:
@@ -29,7 +26,7 @@ def card_blocks() -> list[dict]:
     for card in cards():
         said = (f"Asks: {card.asks}", f"Read it: {card.read}", f"What can fool it: {card.fools}")
         lines.append(Line(card.title, 18, bold=True))
-        lines.append(Line("\n".join(textwrap.fill(part, WRAP) for part in said)))
+        lines.append(Line("\n".join(said)))
     return layout(lines)[0]
 
 
