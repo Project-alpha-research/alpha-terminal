@@ -354,15 +354,15 @@ def run_idea(
     if since is not None and start is None:
         return f'since= takes a day such as "1993-01-01", not {since!r}.'
     pages = load_shelf()
-    try:
-        record = find_record(id)
-    except LibraryError as error:
-        found = next((r for r in pages.ideas if r.id == id), None)
-        if found is None:
-            return "\n".join([str(error), *pages.trouble()])
-        record = found
+    # The shelf first: its ids are never library ids, but one can equal the name of a record.
+    record = next((r for r in pages.ideas if r.id == id), None)
+    if record is not None:
         studied = [study_line(s) for s in pages.studies if s.id == record.study]
     else:
+        try:
+            record = find_record(id)
+        except LibraryError as error:
+            return "\n".join([str(error), *pages.trouble()])
         rules = [record.run.rule] if record.run else []
         studied = studied_lines(pages.studies, record.name, rules)
     many = not isinstance(symbol, str | None)
