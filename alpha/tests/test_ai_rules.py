@@ -180,6 +180,8 @@ def test_the_rules_text_holds_the_agreed_words() -> None:
         "quote its answer beside the number",
         "no leak found",
         "no test score",
+        "agent.start(",
+        "only when the owner asks",
     ):
         assert word in text
     for word in ("never send 0", "2024", "reserved", "Send `provider` `lse` to test"):
