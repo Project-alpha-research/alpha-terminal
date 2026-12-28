@@ -26,6 +26,7 @@ from lse_terminal.backtest.contract import Trade
 
 from alpha_terminal.engine.accounting import Account, account
 from alpha_terminal.engine.checks import break_even_cost
+from alpha_terminal.engine.costs import SHORT_COST
 from alpha_terminal.engine.late import MOVES, fill_after_gap, move
 from alpha_terminal.engine.recorded import (
     SURVIVORS,
@@ -253,6 +254,7 @@ def real_costs(
             *fill_lines,
             *([STOCK_OPEN] if frame == "1d" and "/" not in symbol else []),
             OWN_TRADES,
+            *([SHORT_COST] if any(trade.direction == "short" for trade in trades) else []),
             *account_lines,
             recorded,
             SURVIVORS,
