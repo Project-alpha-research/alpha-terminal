@@ -402,7 +402,9 @@ def test_records_with_code_come_first_then_those_not_tested(one_market, only_fir
 
 
 def test_a_line_says_what_the_idea_is_and_what_it_needs() -> None:
-    line = next(x for x in find_ideas("price only").splitlines() if x.startswith("max-daily"))
+    # Asked for by its name: ten ideas are shown, and the library grows.
+    found = find_ideas("price only max-daily")
+    line = next(x for x in found.splitlines() if x.startswith("max-daily"))
     for part in ("weeks to months", "price only", "code: yes", "not tested"):
         assert part in line
     line = next(x for x in find_ideas("accounting adjustments").splitlines() if "|" in x)
