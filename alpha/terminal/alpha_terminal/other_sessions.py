@@ -9,7 +9,8 @@ function that writes that file. The list of calls comes from the folder `tools/`
 shows too, so it cannot fall behind. Their `run_python` gives back only the last 20,000 characters:
 a longer text would lose its first lines, which are the rules, so the list is cut and the rules
 never are. The size is counted as JSON, because the assistant in the panel gets the answer through
-a bridge that cuts its JSON text at the same number.
+a bridge that cuts its JSON text at the same number. A Notebook page has no such limit, so the page
+we write there holds every call.
 """
 
 from __future__ import annotations
@@ -99,8 +100,11 @@ def rules() -> str:
 
 def page(as_page: bool = False, *, api: TerminalApi | None = None) -> str:
     """How to connect another session. `as_page` also writes it as a page of the Notebook."""
-    text = _with_calls(Path(__file__).with_suffix(".md").read_text(encoding="utf-8").strip() + "\n")
-    return f"{text}\n\n{_write(text, api)}" if as_page else text
+    guide = Path(__file__).with_suffix(".md").read_text(encoding="utf-8").strip() + "\n"
+    text = _with_calls(guide)
+    if not as_page:
+        return text
+    return f"{text}\n\n{_write('\n'.join([guide, *calls()]), api)}"
 
 
 def blocks(text: str) -> list[dict]:
