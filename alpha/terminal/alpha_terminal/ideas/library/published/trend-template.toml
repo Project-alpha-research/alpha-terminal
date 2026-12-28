@@ -1,0 +1,37 @@
+id = "trend-template"
+name = "Trend template"
+tier = "checked"
+year_published = 2013
+market = "us-equities"
+idea = "Buy only stocks that are already in a clear up-trend by a list of conditions."
+mechanism_claimed = "The author says that the largest winners met these conditions before most of their rise."
+data_needed = ["daily prices"]
+direction = "long"
+holding_clock = "weeks to months"
+decay_evidence = "Later studies: not looked up by us."
+can_test_today = "yes - daily bars are held."
+notes = ""
+
+[source]
+authors = "Minervini"
+year = 2013
+title = "Trade Like a Stock Market Wizard"
+venue = "McGraw-Hill"
+url = "https://openlibrary.org/isbn/9780071807227"
+
+[run]
+family = "setups"
+rule = "All true at once: the close is above the 50-bar average, that is above the 150-bar one, that is above the 200-bar one; the 200-bar average is higher than 21 bars ago; the close is at least 30% above the low and at most 25% under the high of 252 bars. The match is the first such bar after more than 10 without."
+differs = "Our version. The author's condition on relative strength needs all stocks at once and is left out. He uses the list as a filter for other setups, not as a signal."
+run_with = "setup_lab"
+data_held = "yes"
+data_note = "LSE's daily bars are UTC days with the hours before and after the market; the shape of a bar differs from a chart of regular hours."
+markets = ["NVDA", "QQQ"]
+warmup = 252
+horizon = 20
+code = '''
+from alpha_terminal.ideas.shapes import trend_template
+
+def rule(df):
+    return trend_template(df)
+'''

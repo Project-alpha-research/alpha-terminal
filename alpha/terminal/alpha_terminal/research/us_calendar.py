@@ -1,51 +1,32 @@
-"""The trading days of the US stock exchanges from fixed rules, and the Fed's planned meetings.
+"""The trading days of the US stock exchanges, and the Fed's planned meetings.
 
 Why it is built this way: a calendar idea must know today that tomorrow is the last session of the
-month. Reading that from later bars would be look-ahead, and the federal holiday list is another
-calendar (it has no Good Friday). So the sessions come from the exchange's own holiday rules, which
-are known years ahead. Days on which the exchange closed at short notice are listed apart: a rule
-must not know them before, so only `sessions` leaves them out.
+month. Reading that from later bars would be look-ahead. So the days come from the package
+`exchange_calendars`, calendar XNYS, the New York Stock Exchange, which keeps two lists apart. Its
+regular holidays follow fixed rules and are known years ahead: `planned_sessions` uses these alone.
+The days on which the exchange closed at short notice, such as a storm, are left out by `sessions`
+only, because no rule could know them before. This module is the one place that asks the package;
+`intraday.hours` reads the hours from here.
 
-Holiday rules: New York Stock Exchange, Rule 7.2. A holiday on a Saturday is kept on Friday, except
-New Year's Day, and one on a Sunday on Monday. Fed dates: federalreserve.gov, pages "Historical
-Materials by Year" and "Meeting calendars"; the last day of each scheduled meeting. Calls between
-meetings are left out, and so is the meeting of 17-18 March 2020, which was cancelled. The dates of
-2027 are the Fed's tentative ones.
+Fed dates: federalreserve.gov, pages "Historical Materials by Year" and "Meeting calendars"; the
+last day of each scheduled meeting. Calls between meetings are left out, and so is the meeting of
+17-18 March 2020, which was cancelled. The dates of 2027 are the Fed's tentative ones.
 """
 
 from __future__ import annotations
 
+from datetime import date, time
 from functools import lru_cache
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
-from pandas.tseries.holiday import (
-    AbstractHolidayCalendar,
-    GoodFriday,
-    Holiday,
-    USLaborDay,
-    USMartinLutherKingJr,
-    USMemorialDay,
-    USPresidentsDay,
-    USThanksgivingDay,
-    nearest_workday,
-    sunday_to_monday,
-)
+
+if TYPE_CHECKING:
+    from exchange_calendars import ExchangeCalendar
 
 FIRST, LAST = "1990-01-01", "2035-12-31"
-CLOSED_ONCE = {
-    "1994-04-27": "funeral of President Nixon",
-    "2001-09-11": "attack on New York",
-    "2001-09-12": "attack on New York",
-    "2001-09-13": "attack on New York",
-    "2001-09-14": "attack on New York",
-    "2004-06-11": "funeral of President Reagan",
-    "2007-01-02": "funeral of President Ford",
-    "2012-10-29": "storm Sandy",
-    "2012-10-30": "storm Sandy",
-    "2018-12-05": "funeral of President George H. W. Bush",
-    "2025-01-09": "funeral of President Carter",
-}
+NEW_YORK = "America/New_York"
 # Year: month and day of each scheduled decision.
 _FED = """
 1994 0204 0322 0517 0706 0816 0927 1115 1220
@@ -85,38 +66,31 @@ _FED = """
 """
 
 
-class _Exchange(AbstractHolidayCalendar):
-    rules = (
-        Holiday("New Year's Day", month=1, day=1, observance=sunday_to_monday),
-        Holiday(
-            "Martin Luther King Day",
-            month=1,
-            day=1,
-            offset=USMartinLutherKingJr.offset,
-            start_date="1998-01-01",
-        ),
-        USPresidentsDay,
-        GoodFriday,
-        USMemorialDay,
-        Holiday("Juneteenth", month=6, day=19, observance=nearest_workday, start_date="2022-01-01"),
-        Holiday("Independence Day", month=7, day=4, observance=nearest_workday),
-        USLaborDay,
-        USThanksgivingDay,
-        Holiday("Christmas Day", month=12, day=25, observance=nearest_workday),
-    )
+@lru_cache(maxsize=1)
+def _exchange() -> ExchangeCalendar:
+    import exchange_calendars  # here, so that the terminal starts without it
+
+    return exchange_calendars.get_calendar("XNYS", start=FIRST, end=LAST)
 
 
 @lru_cache(maxsize=1)
 def planned_sessions() -> pd.DatetimeIndex:
     """Every session from 1990 to 2035 as the rules plan it; a calendar idea reads this one."""
-    closed = _Exchange().holidays(FIRST, LAST)
+    closed = _exchange().regular_holidays.holidays(FIRST, LAST)
     return pd.bdate_range(FIRST, LAST).difference(closed)
 
 
 def sessions(first: str, last: str) -> pd.DatetimeIndex:
     """The sessions that were held from `first` to `last`, both included."""
-    held = planned_sessions().difference(pd.DatetimeIndex(list(CLOSED_ONCE)))
+    held = _exchange().sessions
     return held[(held >= first) & (held <= last)]
+
+
+@lru_cache(maxsize=1)
+def closing_times() -> dict[date, time]:
+    """The New York time at which each session from 1990 to 2035 ends: 16:00, or earlier."""
+    closes = _exchange().closes.dt.tz_convert(NEW_YORK)
+    return dict(zip(closes.index.date, closes.dt.time, strict=True))
 
 
 @lru_cache(maxsize=1)

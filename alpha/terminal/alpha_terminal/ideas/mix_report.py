@@ -39,7 +39,9 @@ def text_of(data: dict) -> str:
 
     def left_out(count: int) -> str:
         shown = min(len(ranked), SHOWN) - count
-        return _not_shown([ideas[i] for i in ranked[shown:]], shown)
+        return not_shown(
+            [ideas[i] for i in ranked[shown:]], f"The {shown} with the most money are shown"
+        )
 
     return fit(
         [*data["notes"], _headline(data), *said_lines(data["left_out"], SAID)],
@@ -47,19 +49,23 @@ def text_of(data: dict) -> str:
         [
             _beside_equal(data["beside_equal"]),
             *_still(data),
-            *(
-                []
-                if data["fell"] is not None
-                else ["Calm and falling days are left out: SPY's bars cannot be read."]
-            ),
-            *_WORDS,
-            SURVIVORS,
-            *([DIVIDENDS_OUT] if any(_pays_dividends(idea.symbol) for idea in ideas) else []),
-            *_counted(data),
+            *closing_lines(data, _WORDS),
         ],
         left_out=left_out,
         draw=lambda shown: _of_the_ideas(data, sorted(shown)),
     )
+
+
+def closing_lines(data: dict, words: Sequence[str]) -> list[str]:
+    """What stands under the figures of every mix, with the `words` of this one."""
+    no_spy = "Calm and falling days are left out: SPY's bars cannot be read."
+    return [
+        *([no_spy] if data["fell"] is None else []),
+        *words,
+        SURVIVORS,
+        *([DIVIDENDS_OUT] if any(_pays_dividends(idea.symbol) for idea in data["ideas"]) else []),
+        *_counted(data),
+    ]
 
 
 def _most_money(data: dict) -> list[int]:
@@ -72,7 +78,8 @@ def _most_money(data: dict) -> list[int]:
     return sorted(range(len(most)), key=lambda i: (-most[i], i))
 
 
-def _not_shown(ideas: Sequence, shown: int) -> str:
+def not_shown(ideas: Sequence, shown: str) -> str:
+    """How many ideas are left out and what they pay, after `shown`: the words on those shown."""
     if not ideas:
         return ""
     low, high = min(idea.pct for idea in ideas), max(idea.pct for idea in ideas)
@@ -80,7 +87,7 @@ def _not_shown(ideas: Sequence, shown: int) -> str:
     are = "idea is" if len(ideas) == 1 else "ideas are"
     free = sum(idea.pct == 0 for idea in ideas)
     return (
-        f"The {shown} with the most money are shown; {len(ideas)} more {are} not shown. Their "
+        f"{shown}; {len(ideas)} more {are} not shown. Their "
         f"commission is {paid} a side{f', and {free} not after costs' if free else ''}."
     )
 
@@ -98,9 +105,8 @@ def _headline(data: dict) -> str:
 def _of_the_ideas(data: dict, shown: Sequence[int]) -> list[str]:
     """The lines and tables that have a row for each shown idea."""
     return [
-        *_ideas(data, shown),
-        *_accounts(data, shown),
-        *([_CHARGED] if data["commission_pct"] > 0 else []),
+        *idea_lines(data, shown),
+        *account_lines(data, shown),
         *_weights(data, shown),
     ]
 
@@ -109,10 +115,10 @@ def _name(data: dict, i: int) -> str:
     return cut(data["ideas"][i].name, NAME)
 
 
-def _ideas(data: dict, shown: Sequence[int]) -> list[str]:
+def idea_lines(data: dict, shown: Sequence[int]) -> list[str]:
     """The number, the market and the commission of each shown idea, and each doubt once.
 
-    The ideas that are not shown count in the four accounts, so a doubt counts them too.
+    The ideas that are not shown count in the accounts, so a doubt counts them too.
     """
     lines, doubts = [], {}
     costs = dict.fromkeys(cost_words(data["ideas"][i].pct) for i in shown)
@@ -133,7 +139,8 @@ def _ideas(data: dict, shown: Sequence[int]) -> list[str]:
     return lines
 
 
-def _accounts(data: dict, shown: Sequence[int]) -> list[str]:
+def account_lines(data: dict, shown: Sequence[int]) -> list[str]:
+    """The table of the accounts and of each shown idea alone, with what must be said of it."""
     head = ["", "a year", "Sharpe", "worst fall", "moving a year"]
     if data["fell"] is not None:
         head += ["calm days", "falling days"]
@@ -160,7 +167,7 @@ def _accounts(data: dict, shown: Sequence[int]) -> list[str]:
             f"{data['falling_days']:,} falling days (SPY 10% or more under its 252-bar high the "
             "evening before)."
         )
-    return lines
+    return [*lines, *([_CHARGED] if data["commission_pct"] > 0 else [])]
 
 
 def _percent(value: float) -> str:
@@ -217,6 +224,10 @@ def _counted(data: dict) -> list[str]:
     if not data["run_id"]:
         return []  # the notes say that it is not recorded
     return [
-        f"Recorded as run {data['run_id']}; it counts as 4 tries at MIX|1d "
-        f"({data['tries']} tries so far)."
+        f"Recorded as run {data['run_id']}; it counts as {_tries(data['own_tries'])} at MIX|1d "
+        f"({_tries(data['tries'])} so far)."
     ]
+
+
+def _tries(count: int) -> str:
+    return "1 try" if count == 1 else f"{count} tries"

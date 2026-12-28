@@ -1,0 +1,6 @@
+group = "Test it"
+name = "All ideas of one family"
+what = "Runs every trend idea of the library on the long price files, with dividends and costs, each beside holding; the names exist today."
+prompt = "Run the trend ideas on my funds since 1998. Use idea_table from alpha_terminal.ideas.table, with a run_python timeout of 600."
+call = "alpha_terminal.ideas.table:idea_table"
+place = 337

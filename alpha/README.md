@@ -8,16 +8,14 @@ everything outside this folder, and it stays as upstream wrote it. Our code is t
 | `pyproject.toml`, `uv.lock` | Our environment: their terminal (installed in place) plus our packages. Python 3.12. |
 | `terminal/alpha_terminal/` | The glue package: launcher, plug-ins, daily jobs, our routes. |
 | `terminal/alpha_terminal/text.py` | Days, tables, cut lines and `fit`: use it for every text a call prints, so that it stays under 3,000 characters. |
-| `packages/` | Parts carried from Project-ALPHA. A part that a package does as well is replaced by a call of that package. |
+| `packages/` | Parts carried from Project-ALPHA. A part that a package does as well is replaced by a call of that package. The tests are in `tests/oracles` and `tests/patterns`. |
 | `widgets/` | The Home board and its dashboard widgets. |
 | `workers/` | Heavy engines in their own environments. `workers/rdagent/` is RD-Agent ([README](workers/rdagent/README.md)); make its environment with `uv sync --project alpha/workers/rdagent`. |
 | `tests/` | Our tests: unit tests, oracles, look-ahead guards. |
 | `scripts/gate.py` | The one check. |
 | `UPSTREAM_BASE` | The commit of their last merged release. |
 | `upstream.patch` | The exact difference we allow in their files. Empty means none. |
-| `docs/` | The feature map and the measured facts the design rests on. |
-
-`packages/alpha-core/src/alpha_core/reserve.py` is carried byte for byte. It holds a date from the old product's reserved period. Nothing here uses it: the owner removed the reserved period on 2026-12-08.
+| `docs/` | What was left out of Project-ALPHA and why (`feature-map.md`), and the measured facts the design rests on. |
 
 ## Commands
 
