@@ -6,6 +6,7 @@ if (!volPct) {
   ui.text("No volatility table yet. Run: alpha-terminal scan", { dim: true });
   return;
 }
+alphaAge(ui, volPct.rows.at(-1)?.time);
 const volAnn = await alphaTable(lse, "alpha_vol_ann");
 const volState = await alphaTable(lse, "alpha_vol_state");
 const universe = await alphaTable(lse, "alpha_universe");

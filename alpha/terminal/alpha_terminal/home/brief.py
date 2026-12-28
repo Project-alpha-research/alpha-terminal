@@ -20,7 +20,14 @@ from collections.abc import Mapping, Sequence
 
 import pandas as pd
 
-from alpha_terminal.home.bars import FINDING_SENTENCES, NO_EDGE_LINE, footer_line
+from alpha_terminal.home.bars import (
+    FINDING_SENTENCES,
+    MIN_BARS,
+    NO_EDGE_LINE,
+    SHORT,
+    SHORT_SENTENCE,
+    footer_line,
+)
 from alpha_terminal.home.tables import column_name
 from alpha_terminal.home.things import CRASH_NEW, CRASH_ON, THING_SENTENCES
 from alpha_terminal.home.trend import HOLD_ROWS
@@ -64,8 +71,19 @@ def _ranked(trend: pd.Series, label: str, *, strongest: bool) -> str:
     return f"{label}: {listed}."
 
 
+def _finding_words(bars: int | None) -> Mapping[int, str]:
+    """The sentence of each finding; with the number of bars known, the one that says it."""
+    if bars is None:
+        return FINDING_SENTENCES
+    counted = SHORT_SENTENCE.replace("{needed}", str(MIN_BARS)).replace("{bars}", str(bars))
+    return {**FINDING_SENTENCES, SHORT: counted}
+
+
 def _thing_lines(
-    done: Mapping[str, pd.DataFrame], findings: Mapping[str, int], day: pd.Timestamp
+    done: Mapping[str, pd.DataFrame],
+    findings: Mapping[str, int],
+    day: pd.Timestamp,
+    short: Mapping[str, int],
 ) -> list[str]:
     codes = _row_at(done, "alpha_things", day)
     lines: list[str] = []
@@ -73,7 +91,8 @@ def _thing_lines(
         for name, code in codes.items():
             lines += _sentences(int(code), THING_SENTENCES, _symbol(name), things=True)
     for symbol, code in findings.items():
-        lines += _sentences(code, FINDING_SENTENCES, _symbol(symbol), things=False)
+        words = _finding_words(short.get(symbol))
+        lines += _sentences(code, words, _symbol(symbol), things=False)
     return lines
 
 
@@ -82,17 +101,19 @@ def brief_lines(
     findings: Mapping[str, int],
     day: pd.Timestamp,
     ahead: Sequence[str] = (),
+    short: Mapping[str, int] | None = None,
 ) -> list[str]:
     """The lines of the page, in the order it shows them; a table that is missing drops its line.
 
     `ahead` holds the lines of the part "Tomorrow" (`home/tomorrow.py`), put before the last line.
+    `short` gives the number of bars of each market that has too few.
 
     The share of markets in an uptrend is rounded with Python's `round`, so 62.5 reads 62%.
     """
     lines = [
         f"Home brief, {day.strftime('%Y-%m-%d')} (the last completed UTC day).",
         NO_EDGE_LINE,
-        *_thing_lines(done, findings, day),
+        *_thing_lines(done, findings, day, short or {}),
     ]
     breadth = _row_at(done, "alpha_trend_breadth", day)
     if breadth is not None and "all" in breadth:
@@ -119,11 +140,12 @@ def write_daily_brief(
     findings: Mapping[str, int],
     day: pd.Timestamp,
     ahead: Sequence[str] = (),
+    short: Mapping[str, int] | None = None,
 ) -> str:
     """Write the page for `day` and return its id; a page the owner wrote on stays as it is."""
     # A block is as high as its line breaks say, so a long line without them runs into the next.
     wrapped = [textwrap.fill(line, WRAP) for line in ahead]
-    title, *rest = brief_lines(done, findings, day, wrapped)
+    title, *rest = brief_lines(done, findings, day, wrapped, short)
     blocks, _ = layout([Line(title, size=28, bold=True), *(Line(text) for text in rest)])
     date = day.strftime("%Y-%m-%d")
     receipt = write_page(

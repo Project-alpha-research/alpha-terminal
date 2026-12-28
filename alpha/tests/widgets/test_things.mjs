@@ -105,6 +105,7 @@ test('17: with no tables and an empty week it says how to start and that nothing
     '/api/data/alpha_things/rows': NONE,
     '/api/data/alpha_data_check/rows': NONE,
     '/api/data/alpha_universe/rows': NONE,
+    '/api/data/alpha_short_history/rows': NONE,
     '/api/economic-calendar': [],
     '/api/screener': emptyScreener,
   };
@@ -113,6 +114,34 @@ test('17: with no tables and an empty week it says how to start and that nothing
   const t = texts(r);
   assert.equal(t[0], 'Nothing to know yet. Run: alpha-terminal scan');
   assert.ok(t.includes('Nothing new at the last bar.'));
+});
+
+const SHORT = 16;
+const shortAnswers = (counts) => ({
+  ...quiet,
+  '/api/data/alpha_things/rows': tableOf([{ time: '2026-12-07', aapl: 0 }]),
+  '/api/data/alpha_data_check/rows': tableOf([{ time: '2026-12-07', ant: SHORT + 1, bee: SHORT }]),
+  '/api/data/alpha_short_history/rows': counts,
+});
+
+test('18: a market with too few bars says how many it has and needs; one without a count keeps the old sentence', async () => {
+  const r = await runWidget(loadDash(shortAnswers(tableOf([{ time: '2026-12-07', ant: 120, needed: 300 }]))), code);
+  assert.equal(r.error, null);
+  assert.deepEqual(texts(r), ['Data check',
+    'ANT: doubled days were removed from its bars.',
+    'ANT: needs 300 bars, has 120.',
+    'BEE: fewer than 300 completed bars, so it has no readings.']);
+});
+
+test('18b: without the table of the counts the old sentence stands', async () => {
+  const r = await runWidget(loadDash(shortAnswers(NONE)), code);
+  assert.equal(r.error, null);
+  assert.ok(texts(r).includes('ANT: fewer than 300 completed bars, so it has no readings.'));
+});
+
+test('18c: a market with no bar at all has 0', async () => {
+  const r = await runWidget(loadDash(shortAnswers(tableOf([{ time: '2026-12-07', ant: 0, needed: 300 }]))), code);
+  assert.ok(texts(r).includes('ANT: needs 300 bars, has 0.'));
 });
 
 test('a failure that is not a missing table is not hidden', async () => {

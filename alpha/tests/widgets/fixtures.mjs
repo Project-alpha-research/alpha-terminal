@@ -130,6 +130,8 @@ export const answers = {
   '/api/data/alpha_data_check/rows': tableOf([
     { time: '2026-12-07', aapl: 0, btc_usd: 0 },
   ]),
+  // The markets with too few bars, and the number a reading needs. No such market: `needed` alone.
+  '/api/data/alpha_short_history/rows': tableOf([{ time: '2026-12-07', needed: 300 }]),
   // The research runs table (the runs widget): the time is a key (2000-01-01 plus the run number
   // in days), the run number is the `run` column and the market is the `m_` column that holds 1.
   '/api/data/alpha_runs/rows': tableOf([
