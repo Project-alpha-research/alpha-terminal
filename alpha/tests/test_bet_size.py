@@ -11,12 +11,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.engine.held import held_trades
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.recorded import SURVIVORS, load_run, record_look
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.sizing import bet_size
-from alpha_terminal.sizing.kelly import _during, _held, growth_optimal, outcome
+from alpha_terminal.sizing.kelly import _during, growth_optimal, outcome
 
 IN_TURN = [0.2, -0.1] * 10
 
@@ -290,6 +291,19 @@ def test_what_rounding_leaves_does_not_set_the_size_used() -> None:
     assert reading.data["rows"][0]["size"] == pytest.approx(1.0)
 
 
+def test_the_worst_fall_is_named_by_how_it_is_measured() -> None:
+    frame = wide(8)
+    frame.loc[1, "close"] = 80.0
+    prices = ((1, 110.0), (3, 90.0), (5, 105.0))
+    trades = [{"entry_i": i, "exit_i": i + 1, "exit": price} for i, price in prices]
+    reading = bet_size(backtest(frame, trades))
+    used = reading.data["rows"][0]
+    assert (used["name"], used["worst_fall_pct"]) == ("used", pytest.approx(10.0))
+    assert reading.data["day_by_day_fall_pct"] == pytest.approx(20.0)
+    assert "worst fall, trade to trade" in str(reading)
+    assert "\nDay by day this run fell 20.00% at worst.\n" in str(reading)
+
+
 @pytest.mark.parametrize("pct", [0.0, 0.1])
 def test_an_older_result_without_sizes_counts_the_same_trades(pct: float) -> None:
     first = {"entry_i": 2, "exit_i": 20, "exit": 110.0, "qty": 400}
@@ -298,6 +312,8 @@ def test_an_older_result_without_sizes_counts_the_same_trades(pct: float) -> Non
     backtest(wide(30), trades, pct)
     result = load_run(1).result
     bare = [{k: v for k, v in t.items() if k != "qty"} for t in result["trades"]]
-    held, empty = _held({**result, "trades": bare}, pct / 100)
+    held, empty = held_trades({**result, "trades": bare}, pct / 100)
     assert (len(held), empty) == (4, 1)
-    assert [t["entry_ts"] for t in held] == [t["entry_ts"] for t in _held(result, pct / 100)[0]]
+    assert [t["entry_ts"] for t in held] == [
+        t["entry_ts"] for t in held_trades(result, pct / 100)[0]
+    ]
