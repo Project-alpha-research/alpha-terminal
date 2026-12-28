@@ -90,7 +90,7 @@ def coin_trade_ideas(ground: Ground, view: pd.DataFrame) -> Iterator[Idea]:
     """Who bought and how, where the files say it: today only those of the coins."""
     frames = ground.frames()
     for name, signal in COIN_SIGNALS.items():
-        if signal.needs in frames:
+        if set(signal.needs) <= set(frames):
             for how in product(("rank", "when"), SIDES, HOLDS):
                 yield _from_signal(ground, name, signal, how, maker="coin trades")
 

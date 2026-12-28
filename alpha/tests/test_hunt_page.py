@@ -150,11 +150,18 @@ def test_an_idea_written_after_second_looks_moves_no_other_number(six: Store) ->
 def test_the_map_by_hand(six: Store) -> None:
     found = page.the_map(six.ideas())
     assert list(found.columns) == ["stocks", "funds", "coins", "small"]
-    assert found.loc["trend"].tolist()[:2] == [
+    assert found.loc["trend"].tolist() == [
         "2 tries, last day 2026-01-02",
         "1 try, last day 2022-12-26",
+        "nobody has looked",
+        "nobody has looked",
     ]
-    assert found.loc["calm"].tolist()[:2] == ["2 tries, last day 2026-01-02", "nobody has looked"]
+    assert found.loc["calm"].tolist() == [
+        "2 tries, last day 2026-01-02",
+        "nobody has looked",
+        "nobody has looked",
+        "nobody has looked",
+    ]
     assert set(found.loc["falls"]) == {"nobody has looked"}
     assert set(found.loc["shapes"]) == {"nobody has looked"}
 

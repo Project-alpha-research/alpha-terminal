@@ -119,9 +119,31 @@ def test_coins_without_the_new_columns(data: Path) -> None:
     assert panel.close.shape == (2200, 120)
     assert not of(make_ideas(GROUNDS["coins"], NOTHING_LOOKED), "coin trades")
     cell = page.the_map(Store().ideas()).loc["coin trades", "coins"]
-    assert cell == "no data yet: impatient buying and number of trades"
+    assert cell == "no data yet: impatient buying, dollars traded, number of trades"
     with pytest.raises(ValueError, match="impatient buying"):
         table_of(_coin_idea(), Scores(panel))
+
+
+@pytest.mark.parametrize(
+    ("column", "words", "made"),
+    [
+        ("quote_volume", "dollars traded", {"number of trades"}),
+        ("taker_buy_quote_volume", "impatient buying", {"size of a trade", "number of trades"}),
+        ("trade_count", "number of trades", {IMPATIENT, "impatient buying, 20 days"}),
+    ],
+)
+def test_coins_without_one_new_column(data: Path, column: str, words: str, made: set) -> None:
+    store_coins(data, {p: t.drop(columns=column) for p, t in many_coins(seed=1).items()})
+    ideas = of(make_ideas(GROUNDS["coins"], NOTHING_LOOKED), "coin trades")
+    assert {idea.body.split("|")[0] for idea in ideas} == made
+    assert page.the_map(Store().ideas()).loc["coin trades", "coins"] == f"no data yet: {words}"
+    scores = Scores(wide_panel())
+    for name in makers.COIN_SIGNALS:
+        if name in made:
+            assert scores.raw(name).notna().any(axis=None)
+        else:
+            with pytest.raises(ValueError, match=f"The files have no {words}, so {name}"):
+                scores.raw(name)
 
 
 def _coin_idea() -> Idea:

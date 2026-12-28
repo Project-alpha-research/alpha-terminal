@@ -35,7 +35,7 @@ class Signal:
     make: Callable[[object], pd.DataFrame]
     why: str
     other_side: str
-    needs: str = ""  # a frame that only some grounds have
+    needs: tuple[str, ...] = ()  # every frame it reads that only some grounds have
 
 
 def _moves(p: object) -> pd.DataFrame:
@@ -154,40 +154,44 @@ def _against_its_mean(table: pd.DataFrame) -> pd.DataFrame:
 
 
 COIN_FAMILY = "coin trades"
-# Made only on a ground that has the frame. The files of the coins say who was impatient.
+# Made only on a ground that has all their frames. The files of the coins say who was impatient.
 COIN_SIGNALS: dict[str, Signal] = {
     "impatient buying, 5 days": Signal(
         COIN_FAMILY,
         _impatient(5),
         "Who buys at once at any price may know something; who sells so may have no choice.",
         NONE,
-        needs="taker_buy_quote_volume",
+        needs=("taker_buy_quote_volume", "quote_volume"),
     ),
     "impatient buying, 20 days": Signal(
         COIN_FAMILY,
         _impatient(20),
         "A large buyer splits his order over weeks, so his haste lasts; a crowd tires.",
         NONE,
-        needs="taker_buy_quote_volume",
+        needs=("taker_buy_quote_volume", "quote_volume"),
     ),
     "size of a trade": Signal(
         COIN_FAMILY,
         lambda p: _against_its_mean(p.quote_volume / p.trade_count),
         "Larger trades than usual are those of larger buyers; small ones are those of the crowd.",
         TOO_SMALL,
-        needs="trade_count",
+        needs=("quote_volume", "trade_count"),
     ),
     "number of trades": Signal(
         COIN_FAMILY,
         lambda p: _against_its_mean(p.trade_count),
         "A crowd that arrives moves the price for days; one that has left can come back.",
         NONE,
-        needs="trade_count",
+        needs=("trade_count",),
     ),
 }
 ALL_SIGNALS = SIGNALS | COIN_SIGNALS
 # The words of the map for a frame that is not there.
-NEEDS = {"trade_count": "number of trades", "taker_buy_quote_volume": "impatient buying"}
+NEEDS = {
+    "taker_buy_quote_volume": "impatient buying",
+    "quote_volume": "dollars traded",
+    "trade_count": "number of trades",
+}
 # What every second look is set against, by the words used for it.
 KNOWN = {
     "12-month momentum": "12-month momentum",
@@ -215,8 +219,9 @@ class Scores:
     def raw(self, name: str) -> pd.DataFrame:
         if name not in self._raw:
             signal = ALL_SIGNALS[name]
-            if signal.needs and getattr(self.panel, signal.needs, None) is None:
-                raise ValueError(f"The files have no {NEEDS[signal.needs]}, so {name} is empty.")
+            lost = [NEEDS[f] for f in signal.needs if getattr(self.panel, f, None) is None]
+            if lost:
+                raise ValueError(f"The files have no {', no '.join(lost)}, so {name} is empty.")
             made = signal.make(self.panel)
             self._raw[name] = made.replace([np.inf, -np.inf], np.nan)
         return self._raw[name]

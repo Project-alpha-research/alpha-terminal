@@ -21,7 +21,7 @@ from alpha_terminal.hunt.grounds import SURVIVORS
 from alpha_terminal.hunt.makers import GROUNDS, MORE, NOT_YET, TOSS, Ground
 from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
 from alpha_terminal.hunt.reading import MIN_MARKETS
-from alpha_terminal.hunt.signals import COIN_FAMILY, COIN_SIGNALS, FAMILIES, NEEDS
+from alpha_terminal.hunt.signals import COIN_FAMILY, FAMILIES, NEEDS
 from alpha_terminal.hunt.store import WAITING, Store, hunt_folder
 from alpha_terminal.research.bars_store import BarsStoreError
 
@@ -232,8 +232,8 @@ def the_map(ideas: pd.DataFrame) -> pd.DataFrame:
 def _what_is_there(ground: Ground) -> dict[str, str]:
     """What the map adds for the kinds of idea that need more than the prices and the volume."""
     days, there = ground.days(), ground.frames()
-    lost = {s.needs: NEEDS[s.needs] for s in COIN_SIGNALS.values() if s.needs not in there}
-    trades = f"no data yet: {' and '.join(lost.values())}" if lost else ""
+    lost = [words for frame, words in NEEDS.items() if frame not in there]
+    trades = f"no data yet: {', '.join(lost)}" if lost else ""
     more = {family: outside.cell(family, ground.coins, days) for family in outside.FAMILIES}
     return {COIN_FAMILY: trades, **more}
 
