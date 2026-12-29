@@ -266,7 +266,7 @@ def test_a_setup_asked_again_says_that_it_adds_no_try(walk400: pd.DataFrame) -> 
     first, counted = ask()
     again, still = ask()
     assert "Each horizon counted as one try (run 1)." in first
-    assert "The same look was made before, so it adds no try (run 2)." in again
+    assert "The same look as run 1, so no new try (run 2)." in again
     assert "counted as one try" not in again
     assert (counted, counted[0]) == (still, 2)
     for number, other in ((3, ask(horizons=(1, 3))), (4, ask(bars=walk400.iloc[:-5]))):

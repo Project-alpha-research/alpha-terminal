@@ -234,11 +234,11 @@ def test_a_ledger_that_cannot_be_written_does_not_withhold_the_result() -> None:
         assert "Recorded as run" not in text
 
 
-def test_the_row_the_words_and_the_same_call_again(walk400: pd.DataFrame) -> None:
+def test_the_row_the_words_and_the_same_call_again(walk400: pd.DataFrame, without_repeat) -> None:
     fill({"GLD": trending(1)})
     texts = [str(character("GLD")) for _ in range(2)]
     first, second = read_rows()
-    assert texts[0].replace("run 1;", "run 2;") == texts[1]
+    assert texts[0].replace("run 1;", "run 2;") == without_repeat(texts[1])
     assert first["look_key"] == second["look_key"]
     assert (first["kind"], first["market"], first["variants"]) == ("market_study", "GLD|1d", 0)
     assert first["options"]["study"] == "character"

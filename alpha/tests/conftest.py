@@ -10,6 +10,7 @@ The check script already sets temporary folders for a full run; this fixture cov
 from __future__ import annotations
 
 import base64
+import re
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -385,3 +386,16 @@ class ShownRun:
 def shown_run() -> type[ShownRun]:
     """A fixture for the same reason as `f10`: two test files read this page."""
     return ShownRun
+
+
+@pytest.fixture
+def without_repeat():
+    """Takes the one sentence that names an earlier run of the same test out of a text."""
+    said = r"The same test was made before: run \d+ on [\d-]{10}, on bars to [\d-]{10}\. "
+
+    def cut(text: str) -> str:
+        left, count = re.subn(said, "", text)
+        assert count == 1, text
+        return left
+
+    return cut

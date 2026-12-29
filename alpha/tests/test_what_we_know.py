@@ -229,7 +229,7 @@ def test_a_test_of_many_markets_is_no_market_and_is_not_hidden() -> None:
     assert lines[1].startswith("- SPY: 1 run") and lines[2].startswith(
         "Tests of many markets at once: 2, the newest is run 3 on "
     )
-    assert len(lines) == 4
+    assert len(lines) == 6
 
 
 def test_a_short_symbol_is_not_looked_for_in_the_notes() -> None:
@@ -253,6 +253,8 @@ def test_without_a_text_each_market_is_one_line(state: Path) -> None:
         f"- BTC/USD: 1 run, the newest is run 3 on {day}, tries: 1",
         f"- GLD: 2 runs (1 with an error), the newest is run 2 on {day}, tries: 1",
         "- SPY: no run, notes only",
+        "Next step: none is noted.",
+        "Print queue() from alpha_terminal.ideas.memory for the whole list.",
         'For one market, ask what_do_we_know("BTC/USD").',
     ]
 
@@ -275,6 +277,43 @@ def test_many_markets_without_a_text_stay_short_and_the_oldest_go_first(state: P
     assert "\nTests of many markets at once: " in text
     assert "1 line of the lessons cannot be read." in text
     assert text.endswith('For one market, ask what_do_we_know("MARKET44").')
+
+
+def test_without_a_text_what_waits_and_the_next_step_are_named() -> None:
+    queue("Turn of the month", "set aside", "too few matches")
+    queue("Gold in autumn", "waiting for data", "one more season", "GLD")
+    queue("Quiet Fridays", "investigate", "it held in both parts")
+    lines = what_do_we_know().split("\n")
+    today = f"{datetime.now(UTC):%Y-%m-%d}"
+    at = lines.index("Set aside or waiting for data:")
+    assert lines[at + 1 : at + 5] == [
+        f"  Gold in autumn | waiting for data | GLD | one more season | {today}",
+        f"  Turn of the month | set aside | too few matches | {today}",
+        'Next step: Look into "Quiet Fridays": it held in both parts.',
+        "Print queue() from alpha_terminal.ideas.memory for the whole list.",
+    ]
+    queue("Late", "revisit", "earnings are over", until=YESTERDAY)
+    assert 'Next step: "Late" is due since' in what_do_we_know()
+
+
+def test_an_idea_that_waits_is_named_when_no_market_has_research() -> None:
+    queue("Turn of the month", "set aside", "too few matches")
+    text = what_do_we_know()
+    assert "\n  Turn of the month | set aside | too few matches | " in text
+    assert "\nNext step: none is noted.\n" in text
+
+
+def test_five_ideas_that_wait_are_shown_and_the_market_lines_give_way() -> None:
+    for number in range(45):
+        run(f"MARKET{number}")
+    for number in range(7):
+        queue(f"Idea {number}", "set aside", "a long reason " * 40)
+    text = what_do_we_know()
+    assert re.findall(r"^  (Idea \d) \|", text, re.MULTILINE) == [
+        f"Idea {n}" for n in range(6, 1, -1)
+    ]
+    assert "\n2 more are not shown.\n" in text and "more markets are not shown." in text
+    assert len(text) < 3000
 
 
 # --- the parts -----------------------------------------------------------------------------------

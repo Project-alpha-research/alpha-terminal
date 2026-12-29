@@ -240,7 +240,7 @@ def test_a_second_look_counts_its_settings_once(run: Run) -> None:
     assert "Recorded as run 2; nearby settings counted as tries: 4." in stress(number)
     counted = earlier_looks(read_rows(), "TEST|1d", "")
     again = stress(number)
-    assert "Recorded as run 3; the same look was made before, so it adds no try." in again
+    assert "The same look as run 2, so no new try (run 3)." in again
     assert earlier_looks(read_rows(), "TEST|1d", "") == counted
     _, first, second = read_rows()
     assert first["look_key"] == second["look_key"]

@@ -302,7 +302,8 @@ def _record(
         "readings": {"alphaTrialCount": so_far},
         "labels": ["costs-off"],
     }
-    return record_result(row, notes), so_far
+    run_id, call["repeat"] = record_result(row, notes)
+    return run_id, so_far
 
 
 def _nine_text(call: dict, data: dict, notes: Sequence[str], survivors: str) -> str:

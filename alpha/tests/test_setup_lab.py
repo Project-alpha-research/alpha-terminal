@@ -303,6 +303,7 @@ def test_12_matches_closer_than_the_horizon_are_said_to_overlap() -> None:
 def test_13_the_same_call_gives_the_same_answer_and_two_rows() -> None:
     first, second = one_day(b13()), one_day(b13())
     assert (first.data.pop("run_id"), second.data.pop("run_id")) == (1, 2)
+    assert (first.data.pop("repeat").run, second.data.pop("repeat").run) == (0, 1)
     assert first.data == second.data
     one, two = read_rows()
     assert one["look_key"] == two["look_key"]
@@ -404,7 +405,7 @@ def test_16_the_label_makes_no_look_a_new_try(tmp_path, monkeypatch: pytest.Monk
     kept = {k: v for k, v in row["readings"].items() if not k.startswith("alphaLookahead")}
     append_row({**row, "labels": [], "readings": kept})
     again = [one_day(seeded(60), next_close_higher).text for _ in range(2)]
-    assert all("The same look was made before, so it adds no try" in text for text in again)
+    assert all("The same look as run " in text and "no new try" in text for text in again)
     assert earlier_looks(read_rows(), "SPY|1d", "another look")[0] == 1
 
 
@@ -594,5 +595,10 @@ def test_one_horizon_may_be_a_plain_number() -> None:
         setup_lab(seeded(300), above_its_mean, symbol="SPY", horizons=h) for h in (5, (5,))
     )
     assert one.data["horizons"] == many.data["horizons"]
-    again = "The same look was made before, so it adds no try (run 2)."
-    assert one.text.replace("Each horizon counted as one try (run 1).", again) == many.text
+    before, again = many.text.split("The same test was made before: run 1 on ")
+    said = again.partition(". ")[2]
+    assert said.startswith("The same look as run 1, so no new try (run 2). Random dates: ")
+    first = "Each horizon counted as one try (run 1)."
+    assert one.text == before + said.replace(
+        "The same look as run 1, so no new try (run 2).", first
+    )

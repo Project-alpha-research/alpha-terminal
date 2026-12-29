@@ -333,7 +333,7 @@ def test_the_same_test_again_names_the_newest_earlier_run(client: TestClient) ->
 
 def test_the_note_changes_no_figure(client: TestClient) -> None:
     first, second = backtest(client), backtest(client)
-    own = {"alphaRunId", "alphaNotes"}
+    own = {"alphaRunId", "alphaNotes", "alphaRepeatOfRun"}
     assert {k: v for k, v in first["stats"].items() if k not in own} == {
         k: v for k, v in second["stats"].items() if k not in own
     }

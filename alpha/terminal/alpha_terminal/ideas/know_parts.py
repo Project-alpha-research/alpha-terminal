@@ -309,7 +309,7 @@ def _lesson_item(lesson: Lesson, state: str, rows: Sequence[Mapping]) -> Item:
     )
 
 
-def _entry_item(entry: Entry) -> Item:
+def entry_item(entry: Entry) -> Item:
     until = f" | until {entry.until}" if entry.until else ""
     market = f" | {entry.market}" if entry.market else ""
     return (entry.name, f"| {entry.state}{market} |", entry.why, f"| {entry.day}{until}")
@@ -320,7 +320,7 @@ def _can_follow(idea: Mapping, research: Research) -> bool:
     return row is not None and not why_not(row)
 
 
-def _next_step(
+def next_step(
     research: Research, topic: Topic, entries: Sequence[Entry], rows: Sequence[Mapping]
 ) -> Part:
     """The first that exists: due, to investigate, saved and not followed, a card without a run."""
@@ -389,12 +389,12 @@ def market_parts_of(
         for entry in held.queue
         if entry.market in topic.symbols or topic.says(entry.name, entry.why)
     ]
-    waiting = [_entry_item(entry) for entry in entries if entry.state in WAITING]
+    waiting = [entry_item(entry) for entry in entries if entry.state in WAITING]
     return [
         _last_run(rows, names),
         _ideas(topic.symbols, rows, held.rows, names),
         _studies(held.studies, topic),
         Part("Lessons", tuple(noted), "lessons"),
         Part("Set aside or waiting for data", tuple(waiting), "notes"),
-        _next_step(held, topic, entries, rows),
+        next_step(held, topic, entries, rows),
     ]

@@ -175,7 +175,10 @@ def render_apart(data: dict) -> str:
         ALONE,
         FEW,
         *([LONGER_LIMIT] if data["exits"] else []),
-        f"{len(data['versions'])} versions, each one a try (run {data['run_id']})."
+        data["repeat"].counted(
+            data["run_id"],
+            f"{len(data['versions'])} versions, each one a try (run {data['run_id']}).",
+        )
         if data["run_id"]
         else "Not recorded; not in the try count.",
     ]

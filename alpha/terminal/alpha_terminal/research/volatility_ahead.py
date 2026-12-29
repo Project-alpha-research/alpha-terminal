@@ -211,7 +211,9 @@ def _text(data: Mapping) -> str:
         PICKED if data["ways"] else "",
         LAST_LINE,
         *data["notes"],
-        f"Recorded as run {data['run_id']}; no rule is tested, so it is not a try."
+        data["repeat"].before(
+            f"Recorded as run {data['run_id']}; no rule is tested, so it is not a try."
+        )
         if data["run_id"]
         else "",
     ]

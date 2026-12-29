@@ -382,11 +382,23 @@ def test_one_call_is_one_row_on_its_own_market(planted: Path) -> None:
     assert read_rows()[1]["look_key"] == row["look_key"]
 
 
+def test_a_second_call_names_the_first_and_adds_no_try(planted: Path) -> None:
+    first, second = published("Alpha1"), published("Alpha1")
+    assert first.text.splitlines()[-1] == "Recorded as run 1."
+    today = read_rows()[0]["recorded_at"][:10]
+    assert second.text.splitlines()[-1] == (
+        f"The same test was made before: run 1 on {today}, on bars to 1996-12-31. "
+        "The same look as run 1, so no new try (run 2)."
+    )
+    assert second.text.splitlines()[:-1] == first.text.splitlines()[:-1]
+
+
 def test_a_ledger_that_cannot_be_written_withholds_nothing(planted: Path) -> None:
     ledger_path().parent.mkdir(parents=True)
     ledger_path().write_text("damaged")
     text = published("Alpha1").text
-    assert "NOT RECORDED" in text and "so 33% is left" in text
+    assert "\nNot recorded; not in the try count. The run ledger could not be written: " in text
+    assert "so 33% is left" in text and "made before" not in text
 
 
 def test_no_way_into_a_test(planted: Path) -> None:

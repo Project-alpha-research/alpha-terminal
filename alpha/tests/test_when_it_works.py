@@ -295,9 +295,11 @@ def test_a_rule_that_reads_the_next_bar_is_flagged() -> None:
     assert "Look-ahead" not in clean.text
 
 
-def test_one_call_is_one_row_that_counts_its_slices() -> None:
+def test_one_call_is_one_row_that_counts_its_slices(without_repeat) -> None:
     first, second = every_slice(), every_slice()
-    assert first.text == second.text
+    fresh = "Recorded; each slice counts as one try."
+    again = "The same look as run 1, so no new try (run 2)."
+    assert first.text.replace(fresh, again) == without_repeat(second.text) != first.text
     one, two = read_rows()
     assert (one["source"], one["kind"]) == ("when_it_works", "when_it_works")
     assert one["variants"] == len(slice_lines(first.text)) == 27

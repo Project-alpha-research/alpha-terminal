@@ -208,6 +208,7 @@ def test_all_the_data_is_used_and_no_option_changes_that() -> None:
     # other reading must be the same.
     notes, repeated = other["alphaNotes"].split("; The same script, settings and market ")
     assert repeated.startswith("were tested before: run 1 on ")
+    assert other.pop("alphaRepeatOfRun") == 1
     assert {**other, "alphaNotes": notes, "alphaRunId": 0} == {**plain, "alphaRunId": 0}
 
 
@@ -254,6 +255,8 @@ def test_eight_threads_do_not_share_state() -> None:
             "; The same script, settings and market were tested before: run "
         )
         assert not said or 1 <= int(repeated.split(" on ")[0]) < r["alphaRunId"]
+        named = r.pop("alphaRepeatOfRun", None)
+        assert named == (int(repeated.split(" on ")[0]) if said else None)
         assert repeated.count(";") == 0  # it is one sentence, and the last one
         same.append({**r, "alphaNotes": notes, "alphaRunId": 0})
     assert all(r == same[0] for r in same)

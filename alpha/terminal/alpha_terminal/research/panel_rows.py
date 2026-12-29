@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.looks import write_look
+from alpha_terminal.engine.repeats import Repeat
 
 
 def ledger_rows() -> list[dict]:
@@ -49,9 +50,12 @@ def error_row(kind: str, call: dict, options: dict, paid: dict) -> dict:
     }
 
 
-def record_result(row: dict, notes: list[str]) -> int:
-    """Write the row and return its number; 0, with a loud first note, when it cannot be."""
-    run_id, problem = write_look(row)
+def record_result(row: dict, notes: list[str]) -> tuple[int, Repeat]:
+    """Write the row; its number and the earlier run of the same test.
+
+    The number is 0, with a loud first note, when the row cannot be written.
+    """
+    run_id, problem, repeat = write_look(row)
     if problem:
         notes.insert(0, problem)
-    return run_id
+    return run_id, repeat

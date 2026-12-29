@@ -179,9 +179,11 @@ def test_a_candle_that_reads_the_next_bar_is_flagged(monkeypatch: pytest.MonkeyP
     assert "Look-ahead suspected at bar " in candle_table(walk(7, 400), symbol="SPY").text
 
 
-def test_one_call_is_one_row_that_counts_its_candles() -> None:
+def test_one_call_is_one_row_that_counts_its_candles(without_repeat) -> None:
     first, second = (candle_table(walk(8, 300), symbol="SPY") for _ in range(2))
-    assert first.text.replace("run 1", "run 2") == second.text != first.text
+    fresh = "Recorded as run 1; each candle tested counts as one try."
+    again = "The same look as run 1, so no new try (run 2)."
+    assert first.text.replace(fresh, again) == without_repeat(second.text) != first.text
     one, two = read_rows()
     tested = sum(row["n"] > 0 for row in first.data["candles"])
     assert 0 < tested < 18

@@ -303,6 +303,19 @@ def test_only_complete_companies_are_in_the_figures(sec) -> None:
     assert third.data["horizons"] == second.data["horizons"]
 
 
+def test_the_same_call_again_names_the_first_run_and_adds_no_try(sec) -> None:
+    fill("AAA", "BBB", gains={"AAA": 120})
+    sec({"AAA": buys(100, 1), "BBB": buys(100, 11)})
+    first, second = insider_buys(), insider_buys()
+    run, again = first.data["run_id"], second.data["run_id"]
+    assert "was made before" not in str(first)
+    assert f"Recorded as run {run}, 4 tries." in str(first)
+    assert str(second).count(f"The same test was made before: run {run} on ") == 1
+    assert f"The same look as run {run}, so no new try (run {again})." in str(second)
+    assert "4 tries" not in str(second)
+    assert second.data["horizons"] == first.data["horizons"]
+
+
 def test_a_company_read_in_part_is_left_out_and_read_on_by_the_next_call(sec) -> None:
     fill("AAA", "BBB", "CCC")
     wire = sec({"AAA": buys(100, 1), "BBB": buys(100, 11), "CCC": buys(100, 21)})

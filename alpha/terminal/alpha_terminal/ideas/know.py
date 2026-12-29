@@ -14,10 +14,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 
 from alpha_terminal.ideas.know_parts import (
+    WAITING,
     Item,
     Part,
     Research,
+    entry_item,
     market_parts_of,
+    next_step,
     read_research,
     symbol_of,
     tried_markets,
@@ -215,11 +218,29 @@ def _no_market(research: Research) -> str:
     )
 
 
+def _waiting_lines(research: Research) -> list[str]:
+    """What waits, whatever its market, and the next step: an idea without a market is on no other
+    line of this answer."""
+    waiting = [entry_item(entry) for entry in research.queue if entry.state in WAITING]
+    left = len(waiting) - SHOWN["notes"]
+    # Two spaces and no dash: in this answer a line with a dash is a market.
+    listed = [f"  {_line(item, PIECE_LIMITS[1])}" for item in waiting[: SHOWN["notes"]]]
+    more = [f"{left} more {'is' if left == 1 else 'are'} not shown."] if left > 0 else []
+    # Without a market or a word only an entry of the queue can be the step.
+    step = next_step(research, topic_of([]), research.queue, []).items
+    return [
+        *(["Set aside or waiting for data:", *listed, *more] if waiting else []),
+        f"Next step: {_line(step[0], PIECE_LIMITS[1]) if step else 'none is noted.'}",
+        "Print queue() from alpha_terminal.ideas.memory for the whole list.",
+    ]
+
+
 def _all_markets(research: Research) -> str:
     markets, damage = research.markets(), _problem_lines(research.problems)
     many = _many_line(research)
     if not markets:
-        return "\n".join(line for line in (*many, _no_market(research), *damage) if line)
+        waiting = _waiting_lines(research) if research.queue else []
+        return "\n".join(line for line in (*many, _no_market(research), *waiting, *damage) if line)
     lines = [_market_line(symbol, research) for symbol in markets[:SHOWN_MARKETS]]
     beyond = len(markets) - len(lines)
 
@@ -230,7 +251,12 @@ def _all_markets(research: Research) -> str:
     return fit(
         ["Markets with research, the newest run first:"],
         lines,
-        [*many, *damage, f'For one market, ask what_do_we_know("{markets[0]}").'],
+        [
+            *many,
+            *_waiting_lines(research),
+            *damage,
+            f'For one market, ask what_do_we_know("{markets[0]}").',
+        ],
         left_out=left_out,
     )
 
@@ -270,7 +296,7 @@ def what_do_we_know(text: str = "") -> str:
     """Everything on record about the market or the word in `text`, as a text to print.
 
     A symbol ("BTC/USD", "btc"), a plain word ("gold") or a word of a note all work. Without a text
-    each market with research is one line.
+    each market with research is one line, and what waits and the next step follow.
     """
     research, asked = read_research(), clean(text)
     if not asked:

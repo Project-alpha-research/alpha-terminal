@@ -26,7 +26,7 @@ from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_terminal.engine.accounting import account
 from alpha_terminal.engine.ledger import LedgerError, read_rows
-from alpha_terminal.engine.looks import made_before, write_look
+from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.run_store import (
     RunStoreError,
     data_path,
@@ -341,8 +341,7 @@ def record_look(
     key = json.dumps([name, row.get("look_key"), dict(settings)], sort_keys=True, default=str)
     kept = ("script_hash", "symbol", "timeframe", "market", "bars_from", "bars_to", "bar_count")
     look_key = sha256(key.encode()).hexdigest()
-    again = made_before(row.get("market") or "", look_key)
-    index, problem = write_look(
+    index, problem, repeat = write_look(
         {
             **{k: row.get(k) for k in (*kept, "bars_per_year", "data", "costs")},
             "source": "look",
@@ -361,8 +360,8 @@ def record_look(
     if problem:
         return problem
     if not variants:
-        return f"Recorded as run {index}; it adds no try, because it chooses nothing."
-    if again:
-        return f"Recorded as run {index}; the same look was made before, so it adds no try."
+        return repeat.before(
+            f"Recorded as run {index}; it adds no try, because it chooses nothing."
+        )
     tries = "1 try" if variants == 1 else f"{variants} tries"
-    return f"Recorded as run {index}; it adds {tries} on this market."
+    return repeat.counted(index, f"Recorded as run {index}; it adds {tries} on this market.")
