@@ -384,7 +384,7 @@ def next_volume_not_lower(df: pd.DataFrame) -> pd.Series:
 
 
 def eight_bars() -> pd.DataFrame:
-    """Whole numbers, so the check must make them float before it halves them."""
+    """Whole numbers, so the check must make them float before it changes them."""
     close = [100, 103, 104, 103, 107, 106, 110, 111]
     prices = {"open": close, "high": close, "low": close, "close": close}
     return pd.DataFrame({"ts": 1577836800 + np.arange(8) * DAY, **prices, "volume": range(5, 13)})
@@ -396,7 +396,7 @@ def eight_bars() -> pd.DataFrame:
         # Bar 4 rises 3.9% too, but the next close is lower. Bar 6 lies within 10 bars of bar 1.
         (next_close_not_lower, 2, 1),
         (next_volume_not_lower, 3, 1),
-        # Only a higher tomorrow, so only the doubled copy, changes this one.
+        # Only a higher tomorrow, so only the copy whose later bars rise, changes this one.
         (next_close_not_higher, 1, 4),
     ],
 )
@@ -407,6 +407,12 @@ def test_16_a_rule_that_reads_tomorrow_in_a_not_form_is_flagged(rule, days: int,
     assert result.data["lookahead"] == {"checked": 1, "flags": [bar], "errors": 0}
     assert f"Look-ahead suspected at bar {bar}: {CHANGED}" in result.text
     pd.testing.assert_frame_equal(df, eight_bars())
+
+
+def test_16_a_not_form_that_compares_two_prices_of_one_later_bar_is_flagged() -> None:
+    # Both prices of that bar move together, so another price level alone would not find it.
+    seen = one_day(seeded(300), lambda d: ~(d.close.shift(-3) <= d.open.shift(-3)))
+    assert seen.data["lookahead"]["flags"]
 
 
 def test_16_a_difference_on_one_copy_counts_before_an_error_on_another() -> None:

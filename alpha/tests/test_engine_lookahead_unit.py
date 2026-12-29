@@ -2,7 +2,7 @@
 
 The planted scripts that must be flagged live in `lookahead/test_engine_lookahead.py`. Here: the
 cut-point rule, the count of script runs, the skip for a slow script, the note text, a script that
-fails on a shorter history, and the count of script runs of the other two calls.
+fails on the changed bars, and the count of script runs of the other two calls.
 """
 
 from __future__ import annotations
@@ -88,6 +88,10 @@ def test_the_flag_note_says_to_check_the_script_not_that_it_cheats(
         "may read future bars; a stop inside the bar or unseeded random numbers can also cause this"
         in stats["alphaNotes"]
     )
+    assert (
+        "changed when later bars, or that bar's high, low, close and volume, were changed."
+        in stats["alphaNotes"]
+    )
     assert "not evidence" not in stats["alphaNotes"]
 
 
@@ -143,16 +147,18 @@ def test_walk_forward_checks_its_best_variant_and_says_so(walk400, state, execut
         script, walk400, {"k": "1,2"}, folds=2, options={"commission_pct": 0}
     )
     # Each variant runs once over the whole window, whatever the number of folds. The best one runs
-    # once more, and then twice for its one entry bar.
-    assert len(executions) == 5
+    # once more, and then twice for its one entry bar and twice for its one exit bar.
+    assert len(executions) == 7
     assert "Look-ahead was checked on one variant, the best over all bars" in answer["alphaNotes"]
 
 
 def test_a_rerun_that_fails_is_counted_as_an_error_not_as_a_flag(
     walk400, lookahead_scripts, state
 ) -> None:
-    # Fails on the shorter history of test A at an early cut point; the rest is the clean script.
-    script = "if len(df) < 300:\n    raise ValueError('too short')\n" + lookahead_scripts["CLEAN"]
+    # Fails on the copy with the high later prices; the rest is the clean script.
+    script = (
+        "if df.open.max() > 1000:\n    raise ValueError('too high')\n" + lookahead_scripts["CLEAN"]
+    )
     stats = run(script, walk400)
     assert stats["alphaLookaheadErrors"] >= 1
     assert stats["alphaLookaheadFlags"] == 0
@@ -199,10 +205,11 @@ def test_a_clean_script_that_changes_df_is_not_flagged_and_still_returns(
 def test_a_rerun_that_cannot_read_its_trades_is_an_error_not_a_crash(
     walk400, lookahead_scripts, state
 ) -> None:
-    # Leaves a NaN exit bar only when the history is shorter: their reader raises ValueError.
+    # Leaves a NaN exit bar only on the copy with the high later prices: their reader raises
+    # ValueError.
     script = (
         lookahead_scripts["CLEAN"]
-        + "\nif len(df) < 300:\n    trades = [{'entry_i': 1, 'exit_i': float('nan')}]\n"
+        + "\nif df.open.max() > 1000:\n    trades = [{'entry_i': 1, 'exit_i': float('nan')}]\n"
     )
     stats = run(script, walk400)
     assert stats["alphaLookaheadErrors"] >= 1
@@ -232,11 +239,11 @@ def test_a_rerun_that_float32_prices_cannot_hold_still_returns(
     assert stats["alphaLookaheadErrors"] == 0
 
 
-@pytest.mark.parametrize("guard", ["raise SystemExit('too short')", "import sys; sys.exit(1)"])
-def test_a_minimum_history_guard_that_exits_is_an_error_not_a_crash(
+@pytest.mark.parametrize("guard", ["raise SystemExit('too high')", "import sys; sys.exit(1)"])
+def test_a_guard_on_the_bars_that_exits_is_an_error_not_a_crash(
     walk400, lookahead_scripts, state, guard: str
 ) -> None:
-    script = f"if len(df) < 300:\n    {guard}\n" + lookahead_scripts["CLEAN"]
+    script = f"if df.open.max() > 1000:\n    {guard}\n" + lookahead_scripts["CLEAN"]
     stats = run(script, walk400)
     assert stats["alphaLookaheadErrors"] >= 1
     assert stats["alphaLookaheadFlags"] == 0
@@ -247,7 +254,7 @@ def test_an_infinite_bar_number_on_a_rerun_is_an_error_not_a_crash(
 ) -> None:
     script = (
         lookahead_scripts["CLEAN"]
-        + "\nif len(df) < 300:\n    trades = [{'entry_i': 1, 'exit_i': float('inf')}]\n"
+        + "\nif df.open.max() > 1000:\n    trades = [{'entry_i': 1, 'exit_i': float('inf')}]\n"
     )
     stats = run(script, walk400)
     assert stats["alphaLookaheadErrors"] >= 1
