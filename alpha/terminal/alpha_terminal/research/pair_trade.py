@@ -23,6 +23,7 @@ from alpha_terminal.engine import state
 from alpha_terminal.engine.benchmarks import hold
 from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.costs import cost_note, cost_pct
+from alpha_terminal.engine.data_flags import fault_lines, panel_faults
 from alpha_terminal.engine.ledger import market_key
 from alpha_terminal.engine.run_store import result_payload, store_result
 from alpha_terminal.engine.split import UNDEFINED, split_reading
@@ -202,6 +203,7 @@ def _text(data: Mapping) -> str:
         f"The borrow cost of {data['borrow_shown']}% a year is an assumption. Your broker sets it, "
         "and some shares cannot be borrowed.",
         *WORDS,
+        *fault_lines(data["faults"], len(data["symbols"]), held="trade"),
         *data["notes"],
     ]
     if data["run_id"]:
@@ -257,6 +259,24 @@ def _facts(bars: Mapping[str, pd.DataFrame], days: np.ndarray) -> dict:
         "warmup": YEAR,
         "seed": 0,
     }
+
+
+def _faults(
+    frames: Mapping[str, pd.DataFrame], days: np.ndarray, trades: Mapping[str, list[dict]]
+) -> dict[str, list[dict]]:
+    """The jumps and the gaps of both markets in the time of their common days.
+
+    Each on its own bars: from Friday to Monday is no one-day move of a coin beside a stock. A
+    trade of either rule counts, and holds both markets.
+    """
+    first, last = (pd.Timestamp(int(at) * DAY, unit="s") for at in (days[0], days[-1]))
+    closes = pd.DataFrame({name: frame["close"] for name, frame in frames.items()})
+    spans = [
+        (int(pd.Timestamp(t["entry"]).timestamp()), int(pd.Timestamp(t["exit"]).timestamp()))
+        for made in trades.values()
+        for t in made
+    ]
+    return panel_faults(closes.loc[first:last], dict.fromkeys(closes, spans))
 
 
 def _bar_notes(symbols: tuple[str, str]) -> list[str]:
@@ -325,6 +345,7 @@ def pair_trade(
         return Reading(few, {})
     data = _facts(bars, prices.day) | found
     data |= {"commission_pct": pct, "commission_from": source}
+    data["faults"] = _faults(frames, prices.day, data["trades"])
     data["borrow_shown"] = f"{borrow:.1f}" if round(borrow, 1) == borrow else f"{borrow:g}"
     data["notes"] = [*made.notes, *said, *data.pop("split_notes"), *_bar_notes((first, second))]
     _record(data, bars, borrow, money)

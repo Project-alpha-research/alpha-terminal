@@ -56,6 +56,7 @@ NO_RANGE_NOTE = (
     "The Sharpe range is not computed: fewer than three returns, or returns that do not vary. "
     "It is shown as not defined."
 )
+NOT_DAILY = "These bars are not daily, so they were not checked for price jumps and gaps."
 ROW_RESULT_KEYS = ("sharpeRatio", "totalTrades", "maxDrawdownPct", "profitFactor")
 
 
@@ -209,10 +210,14 @@ def _sharpe_range(state: CallState) -> dict:
 
 
 def _add_data_flags(state: CallState, answer: BacktestResult | dict) -> None:
-    """Name the price jumps and the holes of the bars the test used, when they are daily."""
+    """Name the price jumps and the holes of the bars the test used, or say that bars which are not
+    daily were not checked."""
     # The cleaner judged the whole series, so a from/to window of a few bars around a weekend still
     # counts as daily.
-    if not state.daily or state.fed_candles is None:
+    if state.fed_candles is None:
+        return
+    if not state.daily:
+        note(NOT_DAILY)
         return
     trades = (state.stored_result or {}).get("trades", [])
     counts, sentences = data_flags(

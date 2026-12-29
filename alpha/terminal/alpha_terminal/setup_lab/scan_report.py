@@ -10,35 +10,16 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 from alpha_terminal.engine.clean import contracts_note
+from alpha_terminal.engine.data_flags import gap_words, jump_words
 from alpha_terminal.home.bars import GAP_DAYS
 from alpha_terminal.home.universe import KINDS
 from alpha_terminal.setup_lab.report import part_text, percent
 from alpha_terminal.text import day as day_text
-from alpha_terminal.text import fit
+from alpha_terminal.text import first_names, fit
 
 MAX_MARKETS = 25
-MAX_NAMES = 5  # markets named in one line of a text on many markets
 MAX_NAMES_TEXT = 1200  # characters for the names of the matches without a block
 OLD_AFTER_DAYS = 4  # a long weekend is shorter, so it does not make a library old
-
-
-def jump_words(jump: Mapping) -> str:
-    """One market's largest jump, as `engine.data_flags.largest_faults` gives it."""
-    said = f"{jump['size']:+.0%} on {jump['day']}"
-    if not jump["open_on"]:
-        return said
-    where = "" if jump["open_on"] == jump["day"] else f" on the jump of {jump['open_on']}"
-    return f"{said}, a match was open{where}"
-
-
-def gap_words(gap: Mapping) -> str:
-    return f"{gap['size']} days, from {gap['day']}"
-
-
-def first_names(names: list[str], between: str = ", ") -> str:
-    """At most `MAX_NAMES` of them, and how many more there are; all of them are in `.data`."""
-    more = len(names) - MAX_NAMES
-    return between.join(names[:MAX_NAMES]) + (f" and {more} more" if more > 0 else "")
 
 
 def _all_names(names: list[str]) -> str:

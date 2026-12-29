@@ -20,7 +20,7 @@ from collections.abc import Callable, Mapping, Sequence
 
 from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
-from alpha_terminal.home.bars import DAY_DEFINITION, Pacer
+from alpha_terminal.home.bars import DAY_DEFINITION, GAP_DAYS, JUMP_WORDS, Pacer
 from alpha_terminal.home.universe import build_universe
 from alpha_terminal.setup_lab.load import (
     MyData,
@@ -50,6 +50,12 @@ SURVIVORS_LINE = (
     "a market that looks good among many is more likely luck."
 )
 
+JUMP = "price jump"
+JUMP_LINE = (
+    f"A price jump is a one-day move {JUMP_WORDS}. "
+    "Check that it is a real price: the notes of the run name the day."
+)
+
 
 def _part(stats: Mapping, side: str) -> dict:
     return {
@@ -77,6 +83,11 @@ def _flags(stats: Mapping) -> list[str]:
         found.append("fills outside the bar")
     if stats.get("alphaLeverageFlag") == 1:
         found.append("leverage above 1")
+    # Bars that are not daily have neither key: they were not checked.
+    if jumps := stats.get("alphaDataJumps", 0):
+        found.append(f"{jumps} {JUMP}{'' if jumps == 1 else 's'}")
+    if gaps := stats.get("alphaDataGaps", 0):
+        found.append(f"{gaps} gap{'' if gaps == 1 else 's'} over {GAP_DAYS} days")
     return found
 
 
@@ -190,6 +201,8 @@ def render(
     my_data: MyData = False,
 ) -> str:
     lines = [HEADER, *(_row_line(row) for row in rows), _summary_line(summary)]
+    if any(JUMP in flag for row in rows if row["ok"] for flag in row["flags"]):
+        lines.append(JUMP_LINE)
     files = [r["symbol"] for r in rows if r["ok"] and r["source"].startswith("My Data file")]
     contracts = contracts_note(r["symbol"] for r in rows if r["ok"] and r["symbol"] not in files)
     lines += [line for line in (file_line(files), hint, contracts) if line]
