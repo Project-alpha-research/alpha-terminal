@@ -30,6 +30,7 @@ from alpha_terminal.home.board import BoardError
 from alpha_terminal.home.scan import ScanError, scan
 from alpha_terminal.home.seed import SeedError, seed_home
 from alpha_terminal.home.tables import TableError, write_table
+from alpha_terminal.home.template import seed_layout
 from alpha_terminal.ideas.library import LibraryError
 from alpha_terminal.ideas.shelf_add import ShelfError, add_shelf, check_shelf
 from alpha_terminal.ideas.workspace_pages import seed_library
@@ -47,6 +48,8 @@ def _seed_home(args: argparse.Namespace) -> int:
     api = TerminalApi(args.url)
     try:
         print(seed_home(api, force=args.force).message)
+        for note in seed_layout(api):
+            print(note)
     except (TerminalApiError, SeedError, BoardError) as err:
         print(err, file=sys.stderr)
         return 1

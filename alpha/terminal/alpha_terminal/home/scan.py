@@ -42,7 +42,9 @@ from alpha_terminal.home.matches_table import write_matches_table
 from alpha_terminal.home.momentum import momentum_tables
 from alpha_terminal.home.repeat import repeat_oldest
 from alpha_terminal.home.seed import SeedResult, seed_home
+from alpha_terminal.home.small_charts import small_chart_tables
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
+from alpha_terminal.home.template import seed_layout
 from alpha_terminal.home.things import things_tables
 from alpha_terminal.home.tomorrow import Setups, tomorrow_lines
 from alpha_terminal.home.trend import trend_tables
@@ -71,6 +73,7 @@ READINGS: list[Reading] = [
     momentum_tables,
     volatility_tables,
     unusual_tables,
+    small_chart_tables,
     things_tables,
 ]
 # The board draws recent rows; readings compute on the full history before they are cut.
@@ -284,6 +287,7 @@ def scan(
     library: bool = False,
 ) -> ScanReport:
     seed = seed_home(api, state)
+    notes = seed_layout(api, state)
     universe = build_universe(api)
     if not universe.markets:
         raise ScanError("No market to read: your watchlist and the default list are empty.")
@@ -304,8 +308,9 @@ def scan(
     tables["alpha_data_check"] = _write_data_check(api, cleaned, day)
     short = {m.symbol: len(c.frame) for m, c in cleaned.items() if c.findings & SHORT}
     tables["alpha_short_history"] = _write_short_history(api, short, day)
-    done, written, notes = _write_readings(api, build_panel(cleaned))
+    done, written, more = _write_readings(api, build_panel(cleaned))
     tables |= written
+    notes += more
     notes += _write_research(api)
     # After the Home tables: a slow script of an idea must not hold them back.
     notes += _follow(api, pacer, hunt=False) + repeat_oldest(api, pacer)
