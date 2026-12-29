@@ -56,17 +56,24 @@ Matches today calls it too, with the newest bar day of its setups.
 ## One table a widget
 
 A widget draws at most one table. Their rule `.w-table{flex:1 1 auto;min-height:0;overflow:auto}`
-(`dash.js`) makes each table a flex child that can shrink to nothing, so two tables and some text
-lines in one box can leave a table with its column heads and no rows. A harness test
+(`dash.js`) makes each table a flex child that can shrink to nothing. `alphaRows` in `_common.js` keeps a
+table at 140 pixels or more and the widget scrolls; two tables in one box would still leave little of each. A harness test
 (`test_board.mjs`, "no widget draws more than one table") runs every widget of the board and fails on a second table.
 
 ## Tables
 
 A table goes through `alphaColumns(rows, columns)` in `_common.js`, so a number column and the next
 column stay apart (their table pads a right cell on the left only and a left cell on the right only).
-An empty table goes through `alphaRows(ui, rows, options, none)`: their table with no rows draws
+Every table is drawn by `alphaRows(ui, rows, options, none)`, never by `ui.table` directly: it keeps the
+least height, and it words an empty table. Their table with no rows draws
 its column heads and a "No rows" line, which reads as a fault, so a plain sentence takes its place. A test runs the whole board and fails
 on a table with no rows or on two columns that run together.
+
+## A source that may fail
+
+A widget with several sources reads each live one through `alphaSource(ui, what, read)` of `_common.js`. When
+it fails, one dim line says "<what> could not be read: <their sentence>", the answer is null, and the rest of
+the widget is drawn. A widget with one source lets the error end it, as their dashboard shows it.
 
 ## One file, several widgets
 

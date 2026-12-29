@@ -55,8 +55,10 @@ function alphaColumns(rows, columns) {
 }
 
 // Their table with no rows draws its column heads and a "No rows" line, which reads as a fault; say it in a sentence.
+// Their table may shrink to nothing when the text under it fills the box, so it gets a least height here
+// and the widget scrolls instead.
 function alphaRows(ui, rows, options, none) {
-  if (rows.length > 0) ui.table(rows, options);
+  if (rows.length > 0) ui.table(rows, options).style.minHeight = "140px";
   else ui.text(none, { dim: true, small: true });
 }
 
@@ -158,6 +160,17 @@ async function alphaTable(lse, name) {
   } catch (e) {
     if (String((e && e.message) || e).includes("no dataset named")) return null;
     throw e;
+  }
+}
+
+// What `read` gives, or null after one dim line that says why: `what` and the sentence of the error.
+// For a source beside others, so that one that fails (no data key, no network) does not end the widget.
+async function alphaSource(ui, what, read) {
+  try {
+    return await read();
+  } catch (e) {
+    ui.text(what + " could not be read: " + String((e && e.message) || e), { dim: true, small: true });
+    return null;
   }
 }
 
