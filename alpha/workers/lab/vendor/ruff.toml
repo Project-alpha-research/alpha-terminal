@@ -1,0 +1,2 @@
+# Copied files keep the form their authors gave them (SOURCE.md), so no rule reads this folder.
+exclude = ["*"]

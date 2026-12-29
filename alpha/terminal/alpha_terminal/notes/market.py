@@ -20,16 +20,6 @@ from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 # The days that have a bar, Monday first, by the number of bars in a week.
 WEEKMASKS = {5: "1111100", 6: "1111101", 7: "1111111"}
 NEWEST_BARS = 10
-KINDS = {
-    "stock": "a stock",
-    "etf": "an ETF",
-    "crypto": "a crypto market",
-    "forex": "a currency pair",
-    "index": "an index",
-    "futures": "a future",
-    "commodity": "a commodity",
-    "volatility": "a volatility index",
-}
 
 
 def class_of(symbol: str, api: TerminalApi) -> tuple[str, str]:

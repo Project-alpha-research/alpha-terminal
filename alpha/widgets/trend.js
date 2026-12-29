@@ -28,7 +28,7 @@ for (const name of names) {
   if (!latest) continue;
   const code = universe && alphaLatest(universe, name);
   markets.push({
-    market: name.toUpperCase(),
+    market: alphaMarket(name),
     cls: code ? ALPHA_CLASSES[code.value] || "" : "",
     forecast: latest.value,
     last: alphaDay(latest.time),

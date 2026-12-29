@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.setup_lab.ahead import cut_counts
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, RANDOM_DRAWS, TRADES
 from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.one_horizon import read_one_horizon
@@ -162,5 +163,6 @@ def when_it_works(
         "notes": [*read.facts["notes"], *lookahead_facts(read.facts["lookahead"])],
     }
     key = look_key(df, [KIND, symbol, kept, warmup, horizon, data["commission_pct"], seed])
-    record(KIND, data, len(data["slices"]), {"horizons": [horizon]}, key)
+    seen = cut_counts(data["lookahead"])
+    record(KIND, data, len(data["slices"]), {"horizons": [horizon]}, key, lookahead=seen)
     return SetupLabResult(text=render_when(data), data=data)

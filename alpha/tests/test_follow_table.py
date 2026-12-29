@@ -92,6 +92,17 @@ def test_a_script_that_hides_its_open_trade_has_no_position_on_home(api: Termina
     assert plain["position"] == 0
 
 
+def test_a_name_goes_through_their_import_letter_for_letter(api: TerminalApi) -> None:
+    start("a", "Größe & 50-day, v2", "SPY")
+    (row,) = rows_of(api)
+    assert row["n_1_gr_e_50_day_v2"] == 1
+    # The widget test `test_follows.mjs` reads this same column.
+    assert row["x_1_4772c3b6c39f6520262035302d6461792c207632"] == 1
+    assert bytes.fromhex("4772c3b6c39f6520262035302d6461792c207632").decode() == (
+        "Größe & 50-day, v2"
+    )
+
+
 def test_the_last_unfollow_leaves_one_row_that_follows_nothing(api: TerminalApi) -> None:
     assert write_follows_table(api) is None  # nothing was ever followed
     start("a", "Gap fade", "AAPL")

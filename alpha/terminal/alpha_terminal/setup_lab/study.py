@@ -24,7 +24,8 @@ from alpha_terminal.engine.ledger import market_key
 from alpha_terminal.engine.looks import made_before, write_look
 from alpha_terminal.engine.split import last_third
 from alpha_terminal.engine.state import call
-from alpha_terminal.setup_lab.ahead import Rule, check_lookahead
+from alpha_terminal.engine.trials import SUSPECT
+from alpha_terminal.setup_lab.ahead import Rule, check_lookahead, cut_counts
 from alpha_terminal.setup_lab.controls import (
     EVENTS,
     FEW_MATCHES,
@@ -214,6 +215,7 @@ def record(
     readings: dict | None = None,
     variant_sharpes: Sequence[float] = (),
     result_sha256: str | None = None,
+    lookahead: tuple[int, int] | None = None,
 ) -> bool:
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
@@ -228,6 +230,9 @@ def record(
     `readings`: they cannot be saved as an idea, so no page is drawn from them. `variant_sharpes`
     holds the defined Sharpe a bar of each try, and `result_sha256` names the stored result of a
     call that keeps one.
+    `lookahead` is what `cut_counts` gives; a look whose data holds no such check has none. A look
+    with the label counts as a try as before: `engine.trials` leaves only its Sharpes out of the
+    spread, and it says so.
     """
     pct, timeframe = data["commission_pct"], data.get("timeframe", "1d")
     row = {
@@ -248,13 +253,16 @@ def record(
         "costs": {"on": pct > 0, "pct": pct, "from": data["commission_from"]},
         "variants": variants,
         "variant_sharpes": list(variant_sharpes),
-        # `labels` stays without a look-ahead label: `engine.trials` reads the labels, and one would
-        # change later backtests.
         "labels": [] if pct > 0 else ["costs-off"],
         "error": None,
         "look_key": look_key,
         "bars_note": data.get("bars_note", ""),
     }
+    if lookahead is not None:
+        checked, flags = lookahead
+        row["labels"] += [SUSPECT] if flags else []
+        counts = {"alphaLookaheadChecked": checked, "alphaLookaheadFlags": flags}
+        readings = (readings or {}) | counts
     if readings is not None:
         row["readings"] = readings
     if result_sha256 is not None:
@@ -379,5 +387,6 @@ def setup_lab(
     matches = data["match_bars"]
     key = look_key(df, [symbol, matches, list(horizons), data["commission_pct"], warmup, seed])
     options = {"horizons": list(horizons)}
-    again = record("setup_lab", data, len(horizons), options, key, readings=_readings(data))
+    seen, kept = cut_counts(data["lookahead"]), _readings(data)
+    again = record("setup_lab", data, len(horizons), options, key, readings=kept, lookahead=seen)
     return SetupLabResult(text=render(data, again), data=data)

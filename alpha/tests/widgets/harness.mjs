@@ -36,6 +36,13 @@ export function loadDash(answers = {}) {
   return { ...c.__t, fetched };
 }
 
+// Their page has a ResizeObserver, which calls once when it starts to look. No box here has a width, so
+// no table is wider than its box.
+class ResizeObserver {
+  constructor(fn) { this.fn = fn; }
+  observe() { this.fn(); }
+}
+
 const DRAWS = ['number', 'line', 'bars', 'share', 'table', 'text', 'canvas'];
 
 // The `lse` of their widget frame (widget.js, lines 55 to 75): the same methods and the same
@@ -130,7 +137,7 @@ export async function runWidget(dash, code, { now = '2026-12-08T14:30:00Z' } = {
   const lse = makeLse(dash, rec, calls);
   const { parent, window } = makeFrame(dash, rec, calls, asked);
   dash.dash.recs.set(rec.key, rec);
-  const sandbox = vm.createContext({ parent, window });
+  const sandbox = vm.createContext({ parent, window, ResizeObserver, TextDecoder });
   const fixed = Date.parse(now);
   vm.runInContext(`Date = class extends Date {
     constructor(...a) { if (a.length === 0) super(${fixed}); else super(...a); }
@@ -140,16 +147,18 @@ export async function runWidget(dash, code, { now = '2026-12-08T14:30:00Z' } = {
   let error = null;
   try { await body(lse, makeUi(draws), {}); }
   catch (e) { error = String((e && e.message) || e); }
-  return { draws, calls, asked, error, rec };
+  // What a widget hides is not on the owner's screen.
+  const seen = draws.filter((d) => d.el?.style.display !== 'none');
+  return { draws: seen, calls, asked, error, rec };
 }
 
 // `_common.js` alone, in a fresh context, with every `__ALPHA_*__` token filled with `{}`.
 // Why: its helpers (alphaColumns, alphaRows, alphaFooter) are plain functions, so a test can call
 // them without a board; the words the board builder puts in the tokens do not matter to them.
-export function loadCommon() {
+export function loadCommon(more = {}) {
   const src = fs.readFileSync(new URL('../../widgets/_common.js', import.meta.url), 'utf8')
     .replace(/__ALPHA_[A-Z_]+__/g, '{}');
-  const ctx = vm.createContext({});
-  vm.runInContext(src + '\n;globalThis.__f = { alphaColumns, alphaRows, alphaFooter };', ctx);
+  const ctx = vm.createContext({ ResizeObserver, ...more });
+  vm.runInContext(src + '\n;globalThis.__f = { alphaColumns, alphaRows, alphaFooter, alphaMarket };', ctx);
   return ctx.__f;
 }

@@ -48,6 +48,17 @@ CLASS_WORDS = {
     7: "Commodity",
     8: "Volatility",
 }
+# One market of a class, inside a sentence.
+KINDS = {
+    "stock": "a stock",
+    "etf": "an ETF",
+    "crypto": "a crypto market",
+    "forex": "a currency pair",
+    "index": "an index",
+    "futures": "a future",
+    "commodity": "a commodity",
+    "volatility": "a volatility index",
+}
 # The one rule for bars on a weekend or on a day the US exchanges were closed, and the owner's: only
 # these two classes lose them. Theirs are stub bars; a Sunday bar of a currency, a future or a
 # commodity is real trading.

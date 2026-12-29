@@ -5,7 +5,8 @@ could not use a route of ours that serves the names as JSON; the table is the on
 smaller one. It keeps numbers only, one row per day. So each idea sits on a date that is a key
 (`RUN_EPOCH` plus its place in the table), never a time; its name is a column name
 (`n_<number>_<name>`, 1.0 on its row) and so is its market (`m_<market>`), as in
-`engine.runs_table`. The library stores column names in lower case, with `_` for a space.
+`engine.runs_table`. The library stores column names in lower case, with `_` for a space, so
+`x_<number>_<the name as UTF-8 in hex>` carries the name whole; Home shows that one.
 
 After the last unfollow there is one row with `following` 0: an empty table is refused by the
 library, and the old ideas would then stay on Home.
@@ -74,6 +75,7 @@ def follows_frame(rows: Sequence[Mapping]) -> pd.DataFrame:
         values
         # The library's own spelling, so that two spellings of one market share a column.
         | {f"m_{column_name(plan['symbol'])}": 1.0, f"n_{number}_{plan['name']}": 1.0}
+        | {f"x_{number}_{plan['name'].encode().hex()}": 1.0}
         for number, (plan, values) in enumerate(ideas, start=1)
     ] or [{"following": 0.0}]
     days = [RUN_EPOCH + pd.Timedelta(days=number) for number in range(1, len(lines) + 1)]

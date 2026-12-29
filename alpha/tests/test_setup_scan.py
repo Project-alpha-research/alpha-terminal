@@ -6,6 +6,8 @@ are the files the nightly job writes.
 
 from __future__ import annotations
 
+import contextlib
+import json
 import re
 from collections.abc import Callable, Mapping
 from datetime import UTC, date, datetime, timedelta
@@ -456,11 +458,17 @@ class Refusing(TerminalApi):
         raise TerminalApiError("no bars", self.status)
 
 
-def next_scan(api: TerminalApi, stocks: list[str], given: Mapping[str, pd.DataFrame]) -> None:
-    """The scan of 29 December on the whole list, where only `given` has new bars."""
-    known = {Market(s, "stock"): CleanBars(frame, 0, {}) for s, frame in given.items()}
-    markets = [Market(symbol, "stock") for symbol in stocks]
-    refresh(api, markets, Pacer(), today=date(2026, 12, 29), known=known)
+def next_scan(
+    api: TerminalApi, symbols: list[str], given: Mapping[str, pd.DataFrame], **classes
+) -> None:
+    """The scan of 29 December on the whole list, where only `given` has new bars.
+
+    Each market is a stock unless `classes` names another class for it.
+    """
+    markets = [Market(symbol, classes.get(symbol, "stock")) for symbol in symbols]
+    known = {m: CleanBars(given[m.symbol], 0, {}) for m in markets if m.symbol in given}
+    pacer = Pacer(clock=lambda: 0.0, sleep=lambda _seconds: None)
+    refresh(api, markets, pacer, today=date(2026, 12, 29), known=known)
 
 
 def test_after_a_scan_that_broke_off_the_bars_it_did_not_reach_are_old() -> None:
@@ -490,6 +498,105 @@ def test_a_market_that_lse_failed_to_give_in_the_last_scan_is_behind() -> None:
     data = scan_setup(rule).data
     assert [m["symbol"] for m in data["matches"]] == ["A", "C"]
     assert ([m["symbol"] for m in data["old"]], data["behind"]) == (["B"], 1)
+
+
+FIVE = ["A", "B", "C", "X/USD", "Y/USD"]
+PAIRS = {"X/USD": "forex", "Y/USD": "forex"}
+NEW_LINE = "Not read in the newest scan, so not looked at for now: "
+
+
+def five_markets() -> None:
+    """Three stocks and two currency pairs, all read on 5 December with a match on 4 December."""
+    classes = dict.fromkeys("ABC", "stock") | PAIRS
+    fill(dict.fromkeys(FIVE, ends("2026-12-04")), date(2026, 12, 5), **classes)
+
+
+def five_now(days: Mapping[str, str], api: TerminalApi | None = None):
+    """The answer after the scan of 29 December, which gave these markets bars up to these days."""
+    five_markets()
+    next_scan(api or Refusing(502), FIVE, {s: ends(day) for s, day in days.items()}, **PAIRS)
+    return scan_setup(rule, now=datetime(2026, 12, 29, tzinfo=UTC))
+
+
+def symbols(matches: list[dict]) -> list[str]:
+    return [match["symbol"] for match in matches]
+
+
+@pytest.mark.parametrize("status", [None, 502])
+def test_a_class_the_newest_scan_did_not_read_has_no_match_now(status: int | None) -> None:
+    five_markets()
+    given = dict.fromkeys("ABC", ends("2026-12-28"))
+    stops = pytest.raises(TerminalApiError) if status is None else contextlib.nullcontext()
+    with stops:  # without an answer the scan breaks off, with a 502 it goes on
+        next_scan(Refusing(status), FIVE, given, **PAIRS)
+
+    result = scan_setup(rule, now=datetime(2026, 12, 29, tzinfo=UTC))
+
+    assert symbols(result.data["matches"]) == ["A", "B", "C"]
+    assert symbols(result.data["old"]) == ["X/USD", "Y/USD"]
+    assert result.data["behind"] == 2
+    assert result.data["unread"] == {"forex": {"markets": 2, "last": "2026-12-04"}}
+    first, second = result.text.splitlines()[:2]
+    assert "3 of 5 markets match on the newest completed bar." in first
+    assert second == f"{NEW_LINE}2 currency pairs (bars to 2026-12-04)."
+    assert "X/USD, bars end 2026-12-04; Y/USD, bars end 2026-12-04." in result.text
+
+
+def test_a_class_that_was_read_in_part_is_no_unread_class() -> None:
+    result = five_now(dict.fromkeys(["A", "B", "C", "X/USD"], "2026-12-28"))
+    assert symbols(result.data["matches"]) == ["A", "B", "C", "X/USD"]
+    assert (symbols(result.data["old"]), result.data["behind"]) == (["Y/USD"], 1)
+    assert "Y/USD, bars end 2026-12-04 (its class: 2026-12-28)." in result.text
+    assert result.data["unread"] == {}
+    assert NEW_LINE not in result.text
+
+
+def test_classes_that_were_all_read_may_end_on_other_days() -> None:
+    days = dict.fromkeys("ABC", "2026-12-24") | dict.fromkeys(PAIRS, "2026-12-28")
+    result = five_now(days)
+    assert len(result.data["matches"]) == 5
+    assert (result.data["old"], result.data["behind"], result.data["unread"]) == ([], 0, {})
+
+
+def test_a_library_that_is_old_as_a_whole_has_no_unread_class() -> None:
+    five_markets()
+    result = scan_setup(rule, now=datetime(2026, 12, 29, tzinfo=UTC))
+    assert len(result.data["matches"]) == 5
+    assert result.text.startswith("The library's bars end on 2026-12-04, 25 days ago")
+    assert NEW_LINE not in result.text
+
+
+def test_rows_of_before_the_day_of_reading_make_no_class_unread(state: Path) -> None:
+    five_markets()
+    path = state / "bars" / "index.json"
+    kept = json.loads(path.read_text())
+    for row in kept["markets"]:
+        if row["asset_class"] == "forex":
+            del row["refreshed_at"]
+    path.write_text(json.dumps(kept))
+    result = scan_setup(rule)
+    assert (len(result.data["matches"]), result.data["unread"]) == (5, {})
+
+
+def test_many_markets_of_an_unread_class_keep_the_text_short() -> None:
+    pairs = dict.fromkeys((f"LONGNAME{n:02}/USD" for n in range(60)), "forex")
+    stocks = [f"S{n:02}" for n in range(30)]
+    old = dict.fromkeys([*stocks, *pairs], market(5, 20, 39, days=DAYS))
+    fill(old, date(2026, 12, 8), **dict.fromkeys(stocks, "stock"), **pairs)
+    now = market(5, 20, 39, days=pd.date_range(end="2026-12-28", periods=BARS))
+    next_scan(Refusing(502), [*stocks, *pairs], dict.fromkeys(stocks, now), **pairs)
+    result = scan_setup(rule, name="n" * 60)
+    assert (len(result.data["matches"]), len(result.data["old"])) == (30, 60)
+    assert f"\n{NEW_LINE}60 currency pairs (bars to 2026-12-07).\n" in result.text
+    assert len(result.text) < 3000
+
+
+def test_each_unread_class_is_named_in_words() -> None:
+    classes = {"A": "stock", "GAS": "commodity", "ES.F": "futures", "NQ.F": "futures"}
+    fill(dict.fromkeys(classes, ends("2026-12-04")), date(2026, 12, 5), **classes)
+    next_scan(Refusing(502), list(classes), {"A": ends("2026-12-28")}, **classes)
+    said = "1 commodity (bars to 2026-12-04), 2 futures (bars to 2026-12-04)."
+    assert f"\n{NEW_LINE}{said}\n" in scan_setup(rule).text
 
 
 def fill_with_small(count: int) -> None:

@@ -31,7 +31,7 @@ from alpha_terminal.research.reading import (
     whole,
 )
 from alpha_terminal.setup_lab.blocks import block_days, mean_range
-from alpha_terminal.setup_lab.controls import eligible_returns
+from alpha_terminal.setup_lab.controls import FEW_MATCHES, eligible_returns
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.many import markets_of
 from alpha_terminal.setup_lab.scan import EMPTY
@@ -355,7 +355,8 @@ def _figures(rows: list[dict], finds: int, horizon: int, seed_text: str) -> dict
         return {
             "n": len(inside),
             "difference": float(apart.mean()),
-            "range": limits,
+            # From a few blocks the drawn range is far too narrow: chance alone would stand out.
+            "range": limits if blocks >= FEW_MATCHES else None,
             "blocks": blocks,
         }
 

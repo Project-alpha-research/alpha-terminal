@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from alpha_terminal.compare_runs import code_changes, setting_changes
 from alpha_terminal.engine.ledger import read_rows
+from alpha_terminal.engine.lookahead import figures_in
 from alpha_terminal.engine.run_store import RunStoreError, load_script
 from alpha_terminal.ideas.card import card_names, page_card, runs_of
 from alpha_terminal.ideas.records import key_of
@@ -109,7 +110,8 @@ class Records:
         """
         done = [row for row in self.rows if is_test(row) and not failed(row)]
         return next(
-            (row for row in reversed(done) if row.get("readings")), done[-1] if done else None
+            (row for row in reversed(done) if figures_in(row.get("readings") or {})),
+            done[-1] if done else None,
         )
 
     def newest_with(self, key: str) -> Mapping | None:

@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 from scipy.signal import lfilter
 
-from alpha_terminal.hunt import formulas, leaders, outside, shapes
+from alpha_terminal.hunt import bred, formulas, leaders, outside, shapes
 from alpha_terminal.hunt.grounds import GROUNDS as GROUNDS  # read from here by callers
 from alpha_terminal.hunt.grounds import Ground
 from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
@@ -53,9 +53,13 @@ FAMILIES = (
     *formulas.FAMILIES,
     shapes.FAMILY,
     leaders.FAMILY,
+    bred.FAMILY,
 )
-# The source that still grows, without a new maker: said when all ideas are searched.
-MORE = "new published ideas in the library"
+# The sources that still grow, without a new maker: said when all ideas are searched.
+MORE = (
+    "new published ideas in the library, and formulas that the machine breeds when you say "
+    '"Let the machine breed new formulas for stocks tonight"'
+)
 
 
 def _signal_name(name: str, side: str, kind: str, hold: int, words: str = "") -> str:
@@ -161,10 +165,12 @@ def _asked_for(maker: str, families: tuple[str, ...] | None) -> bool:
 
 
 def left_out(ground: Ground, families: tuple[str, ...] | None) -> str:
-    """What is missing before all formulas can be made here, or nothing."""
-    if formulas.MAKER not in MAKERS or not _asked_for(formulas.MAKER, families):
-        return ""
-    return formulas.said(len(ground.symbols()))
+    """What is missing before all formulas can be made here, and what a formula search does."""
+    markets = len(ground.symbols())
+    said = [bred.start_words(markets)] if bred.asked(families) else []
+    if formulas.MAKER in MAKERS and _asked_for(formulas.MAKER, families):
+        said.append(formulas.said(markets))
+    return " ".join(filter(None, said))
 
 
 def make_ideas(

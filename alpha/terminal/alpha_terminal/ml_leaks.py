@@ -4,6 +4,9 @@ Each script was read once, and `ml_leaks.toml` holds the answer beside the SHA-2
 was read. The hash is compared on every call, because an upstream release can change a script
 without telling us, and an answer about an older file says nothing about the new one. Every script
 takes its data from `utils.py`, so a change there makes all the answers old.
+
+A script can be free of leaks and still print a wrong number. Its entry then has a `beware`, and the
+label ends with it, because the assistant quotes the label beside the number.
 """
 
 from __future__ import annotations
@@ -61,7 +64,8 @@ def leak_label(name: str, scripts: Path = SCRIPTS_DIR) -> str:
         or not _same(scripts / "utils.py", record["utils_sha256"])
     ):
         return _NOT_CHECKED
-    return _ANSWERS[entry["result"]] + entry["reason"]
+    beware = f" Beware: {entry['beware']}" if "beware" in entry else ""
+    return _ANSWERS[entry["result"]] + entry["reason"] + beware
 
 
 def leak_table() -> None:

@@ -24,7 +24,7 @@ import pandas as pd
 from alpha_core import DataError
 from alpha_patterns.pips import pip_windows
 from alpha_terminal.setup_lab.blocks import block_days, mean_range
-from alpha_terminal.setup_lab.controls import eligible_returns, separate_matches
+from alpha_terminal.setup_lab.controls import FEW_MATCHES, eligible_returns, separate_matches
 from alpha_terminal.shapes.groups import Groups, begins, make_groups, nearest
 
 TRAIN_ROWS = 6000
@@ -157,7 +157,8 @@ def _figures(group: int, found: dict, horizon: int, seed: int) -> dict:
         row[part] = {
             "matches": len(values),
             "difference": float(values.mean()) if len(values) else None,
-            "range": span,
+            # From a few blocks the drawn range is far too narrow: chance alone would stand out.
+            "range": span if blocks >= FEW_MATCHES else None,
             "blocks": blocks,
         }
     return row

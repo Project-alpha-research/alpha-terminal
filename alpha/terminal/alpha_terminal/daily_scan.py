@@ -23,6 +23,7 @@ from alpha_terminal.engine.runs_table import write_runs_table
 from alpha_terminal.follow import update_follows
 from alpha_terminal.follow.book import PROBLEMS, error_words
 from alpha_terminal.follow.table import write_follows_table
+from alpha_terminal.home import momentum, small_charts, things, trend, volatility
 from alpha_terminal.home.bars import (
     MIN_BARS,
     SHORT,
@@ -65,7 +66,7 @@ from alpha_terminal.research import agent_best
 from alpha_terminal.research.bars_store import library_frame, refresh
 from alpha_terminal.research.refresh_summary import RefreshSummary
 from alpha_terminal.research.universe import research_markets, screener_answer
-from alpha_terminal.shapes import unusual_tables
+from alpha_terminal.shapes import unusual, unusual_tables
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # A reading gets the panel and the full-history tables the readings before it returned.
@@ -79,6 +80,11 @@ READINGS: list[Reading] = [
     small_chart_tables,
     things_tables,
 ]
+TITLES: dict[str, str] = {
+    name: title
+    for module in (trend, momentum, volatility, unusual, small_charts, things)
+    for name, title in module.TITLES.items()
+}
 # The board draws recent rows; readings compute on the full history before they are cut.
 TABLE_ROWS = 500
 
@@ -162,7 +168,7 @@ def _write_readings(
                 # A short history gives no ranks or flags yet; a table of nothing cannot be stored.
                 notes.append(f"{name}: no market has enough history yet; table not written.")
                 continue
-            tables[name] = write_table(api, name, recent)
+            tables[name] = write_table(api, name, recent, title=TITLES.get(name, ""))
     return done, tables, notes
 
 
