@@ -96,10 +96,12 @@ def _start(
     waiting = len(store.waiting(hunt, 1_000_000)) if mine["chosen"] is None else 0
     minutes = (waiting * parts[0] * days * _SECONDS_A_CELL + _SECONDS_TO_BEGIN) / 60
     enough = len(symbols) >= bred.MIN_MARKETS
-    if enough and bred.asked(chosen) and bred.asked_in(mine) and not bred.made_in(mine):
+    # With its looks chosen a hunt breeds no more: the search is made, or the last day came first.
+    to_breed = mine["chosen"] is None and bred.asked_in(mine) and not bred.made_in(mine)
+    if enough and bred.asked(chosen) and to_breed:
         ideas = (bred.KEPT + bred.KEPT_RANDOM) * len(HOLDS)
         minutes += ideas * parts[0] * days * _SECONDS_A_CELL / 60 + bred.minutes(parts[0], days)
-    elif enough:  # the search is made already, and the text must not promise another
+    elif enough:  # nothing is left to breed, and the text must not promise it
         chosen = _without_search(chosen)
     at_once = now or minutes < AT_ONCE_MINUTES
     # An old note would stand beside a program that has just begun. Tries that are not in the

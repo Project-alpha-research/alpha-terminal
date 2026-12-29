@@ -324,6 +324,34 @@ def test_a_later_last_day_waits_for_the_end_of_the_looks(
     assert [row["variants"] for row in read_rows()] == counted
 
 
+def test_a_last_day_that_passed_before_the_breeding_promises_no_search(
+    play, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The second looks are all that is left: the step breeds nothing once the last day is over."""
+    play()
+    small(monkeypatch, no_skill(seed=1, markets=60))
+    monkeypatch.setattr(bred, "minutes", lambda *args: 100.0)
+    kinds = ["calm", "formula search"]
+    hunt.start("stocks", kinds, until="2999-01-01", now=True)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(work, "free_memory", lambda: 90 if Store().waiting(1, 1) else 24)
+        assert "36 ideas read." in work.step()
+        Store().set_hunt(1, until="2020-01-01")
+        patch.setattr(work, "free_memory", lambda: 24 if Store().hunts()[0]["chosen"] else 90)
+        assert "Only 24% of the memory is free" in work.step()
+    counted = [row["variants"] for row in read_rows()]
+    words = "now, only the kinds calm, formula search, until 2020-01-01."
+    assert words in hunt.status()
+    for now in (True, False):
+        said = hunt.start("stocks", kinds, until="2020-01-01", now=now)
+        assert "The hunt goes on with its second looks." in said and "starts now" in said
+        assert "first breeds" not in said and "about 100 minutes" not in said
+        assert [row["night"] for row in Store().hunts()] == [0]
+    assert work.step().endswith("The hunt is at its end.")
+    assert not bred.path_of(1).exists() and len(Store().ideas()) == 36
+    assert [row["variants"] for row in read_rows()] == counted
+
+
 def test_an_open_hunt_takes_the_search_in(play, monkeypatch: pytest.MonkeyPatch) -> None:
     play()
     small(monkeypatch, no_skill(seed=1, markets=60))
