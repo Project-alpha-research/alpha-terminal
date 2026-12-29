@@ -75,6 +75,7 @@ def main(payload: dict) -> dict:
                 horizon=payload["days"],
                 sample_count=payload["paths"],
                 seed=int(seed.generate_state(1)[0]),
+                top_p=1.0,  # a cut takes the far days away and makes the range too narrow
             )
         except (DataError, ValueError) as error:
             if type(error.__cause__).__name__ == "LocalEntryNotFoundError":
