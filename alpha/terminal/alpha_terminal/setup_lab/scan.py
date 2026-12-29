@@ -15,6 +15,7 @@ import math
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from time import monotonic
 
 import numpy as np
@@ -22,6 +23,7 @@ import pandas as pd
 
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.engine.data_flags import largest_faults
+from alpha_terminal.home.universe import SMALL
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research.bars_store import BarsStoreError, listed, stored_bars
 from alpha_terminal.setup_lab.ahead import check_lookahead
@@ -66,10 +68,20 @@ def _error_words(symbol: str, error: Exception) -> str:
 
 
 def class_days(held: list[dict]) -> dict[str, str]:
-    """The last bar that most markets of each class have; on a tie, the later day."""
+    """The last bar that most markets of each class have; on a tie, the later day.
+
+    Only the rows of the newest refresh of a class count: after a scan that broke off, most of the
+    class can still hold older bars. A row of before that field counts too.
+    """
+    newest: dict[str, str] = defaultdict(str)
+    for row in held:
+        name = row.get("asset_class") or ""
+        newest[name] = max(newest[name], row.get("refreshed_at", ""))
     days: dict[str, Counter] = defaultdict(Counter)
     for row in held:
-        days[row.get("asset_class") or ""][row["last"]] += 1
+        name = row.get("asset_class") or ""
+        if row.get("refreshed_at", newest[name]) == newest[name]:
+            days[name][row["last"]] += 1
     return {
         name: max(counts, key=lambda last: (counts[last], last)) for name, counts in days.items()
     }
@@ -188,12 +200,18 @@ def library_look_key(kind: str, settings: list, looks: list) -> str:
 
 
 def scan_setup(
-    rule: Rule, *, warmup: int = 0, within: int = 0, name: str = "setup"
+    rule: Rule,
+    *,
+    warmup: int = 0,
+    within: int = 0,
+    name: str = "setup",
+    now: datetime | None = None,
 ) -> SetupLabResult:
     """The markets where `rule` is True on the newest completed bar, or up to `within` bars before.
 
     `rule(df)` and `warmup` are those of `setup_lab`; the bars are those the nightly scan stored.
     A match on a market whose bars end before those of its class is in `data["old"]`.
+    `now` is the present time, which tells how old the library is.
     """
     if warmup < 0 or within < 0:
         raise SetupLabError("warmup and within must be 0 or more.")
@@ -219,6 +237,8 @@ def scan_setup(
 
     data = read_library(held, rule, warmup, use)
     key = library_look_key("setup_scan", [within, warmup], data.pop("looks"))
+    last_day = max(row["last"] for row in held)
+    today = (now or datetime.now(UTC)).astimezone(UTC).date()
     data |= {
         "matches": matches,
         "old": old,
@@ -231,7 +251,9 @@ def scan_setup(
         "seed": SEED,
         "commission_pct": DEFAULT_COMMISSION_PCT,
         "commission_from": "default",
-        "last_day": max(row["last"] for row in held),
+        "last_day": last_day,
+        "days_old": (today - date.fromisoformat(last_day)).days,
+        "small": len(listed(group=SMALL)),
         "notes": [],
     }
     data["matches"].sort(key=lambda m: (-m["ts"], -m["dollar_volume"], m["symbol"]))

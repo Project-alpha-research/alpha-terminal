@@ -25,6 +25,7 @@ from alpha_terminal.setup_lab.scan_report import (
     first_names,
     gap_words,
     jump_words,
+    not_read_text,
     skipped_text,
 )
 from alpha_terminal.text import MAX_TEXT, fit
@@ -154,7 +155,8 @@ def _lookahead_left_out(left: list[tuple[str, str]]) -> str:
 
 
 def _reading_lines(data: dict) -> list[str]:
-    lines = [f"Markets read: {data['markets']}. Skipped: {skipped_text(data)}."]
+    skipped = skipped_text(data)
+    lines = [f"Markets read: {data['markets']}. Skipped: {skipped}.{not_read_text(data)}"]
     if data["first_error"]:
         lines.append(f"First error, on {data['first_error']}")
     return lines
