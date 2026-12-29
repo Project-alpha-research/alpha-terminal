@@ -813,12 +813,12 @@ def test_the_command_counts_new_updated_and_unchanged_pages(
     AlphaEngine().run(S2, f10(), "AAPL", "1d")
     assert main(["report"]) == 0
     assert capsys.readouterr().out == (
-        "Report pages: 2 new, 0 updated, 0 unchanged. Open Notebooks › ALPHA reports.\n"
+        "Report pages: 2 new, 0 updated, 0 unchanged. Open Workspace, Notebook.\n"
     )
     AlphaEngine().run(S2, f10(), "AAPL", "1d")
     assert main(["report", "--idea", group_ideas(read_rows()).popitem()[0]]) == 0
     assert capsys.readouterr().out == (
-        "Report pages: 0 new, 1 updated, 0 unchanged. Open Notebooks › ALPHA reports.\n"
+        "Report pages: 0 new, 1 updated, 0 unchanged. Open Workspace, Notebook.\n"
     )
     assert main(["report", "--idea", "nope"]) == 1
     assert capsys.readouterr().err == "No idea named nope in the run ledger.\n"

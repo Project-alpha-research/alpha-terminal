@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.notebook import REPORT_FOLDER, Line, layout
+from alpha_terminal.notebook import Line, layout
 from alpha_terminal.reports.svg import image_block, one_line, svg_document, svg_text
 from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.setup_lab.controls import TRADES, kept_matches
@@ -38,7 +38,6 @@ NEWEST, EXTREMES = 12, 3
 WIDTH, HEIGHT = 360, 260  # one chart, in the page's own units
 LEFT, RIGHT, TOP, BOTTOM = 8, 352, 28, 200  # the part of a chart that holds the candles
 COLUMNS, GAP, MARGIN = 3, 16, 40
-PAGE_WIDTH = COLUMNS * (WIDTH + GAP) - GAP
 TABLE_SIZE = 12  # the font size at which the table of returns fits in the width of a text
 TITLE_CHARS = 48
 LEGEND = (
@@ -176,13 +175,14 @@ def _rows(
     ]
 
 
-def _lines(result: SetupLabResult) -> list[Line]:
-    """What Setup Lab measured, in the words and the tables of a saved setup's page."""
+def _lines(result: SetupLabResult, name: str) -> list[Line]:
+    """The name, then what Setup Lab measured, in the words and tables of a saved setup's page."""
     data = result.data
     notes = [note for note in (data["bars_note"], *data["notes"]) if note]
     # The last printed line says whether the look is recorded, and names the random dates.
     recorded = result.text.rsplit("\n", 1)[-1]
     return [
+        Line(name, 28, bold=True),
         Line(market_line(data)),
         Line(matches_of(data)),
         Line(costs_line(data["commission_pct"], data["commission_from"])),
@@ -192,9 +192,9 @@ def _lines(result: SetupLabResult) -> list[Line]:
 
 
 def _document(
-    df: pd.DataFrame, result: SetupLabResult, title: str, symbol: str
+    df: pd.DataFrame, result: SetupLabResult, page: str, title: str, symbol: str
 ) -> tuple[list[dict], int]:
-    """The blocks of the page and the number of charts on it."""
+    """The blocks of the page and the number of charts on it; `title` stands on each chart."""
     data = result.data
     pct = data["commission_pct"]
     # Neighbouring days would give the same chart again and again.
@@ -204,7 +204,7 @@ def _document(
         usable = forward_returns(df, data["warmup"], horizon, pct)
         complete, own = complete_returns(matches, usable)
         returns[horizon] = dict(zip(complete.tolist(), own.tolist(), strict=True))
-    blocks, y = layout([*_lines(result), Line(LEGEND)])
+    blocks, y = layout([*_lines(result, page), Line(LEGEND)])
     drawn = 0
     costs = "after costs" if pct > 0 else "not after costs"
     for heading, chosen in _rows(matches, returns[20], data["counted"]):
@@ -246,12 +246,10 @@ def show_setup(
         said = f"The rule matched no bar of {shown}, so there is nothing to draw and no page."
         # The first note says that the ledger could not be written.
         return said if result.data["run_id"] else f"{said} {result.data['notes'][0]}"
-    blocks, drawn = _document(df, result, f"{shown}: {name}", shown)
+    title = f"Setup: {name} on {shown}"
+    blocks, drawn = _document(df, result, title, f"{shown}: {name}", shown)
     try:
-        title = f"Setup: {name} on {shown}"
         page = write_named_page(title, title, blocks, api).name
     except (ReportError, TerminalApiError, OSError) as error:
         return f"The page was not written. {error}\n{result.text}"
-    return (
-        f"Charts drawn: {drawn}. Open Workspace, Notebook, {REPORT_FOLDER}, {page}.\n{result.text}"
-    )
+    return f"Charts drawn: {drawn}. Open Workspace, Notebook, {page}.\n{result.text}"
