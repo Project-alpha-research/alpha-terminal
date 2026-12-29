@@ -11,7 +11,6 @@ import json
 import math
 import re
 import statistics
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -24,17 +23,12 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS
 
 from alpha_core import DataError
 
+pytestmark = pytest.mark.usefixtures("state")
+
 S = 'trades = [{"entry_i": 2, "exit_i": 5}, {"entry_i": 6, "exit_i": 8}]'
 PIN = "# run: AAPL 1d\n"
 R = np.random.default_rng(3).normal(0.001, 0.01, 750)
 NOT_COMPUTED = "The Sharpe range is not computed"
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def plain_kit(r, bpy, conf=0.95):

@@ -16,13 +16,10 @@ from alpha_terminal.research import crypto_wide, panel_coins, panel_stats
 from alpha_terminal.research.crypto_wide import LEFT, MERGED_WORD, TRADING, Coin, WidePanel
 from alpha_terminal.research.panel_test import PanelTestError, panel_test
 
+pytestmark = pytest.mark.usefixtures("state")
+
 L = 60  # the row of a leaving coin's last bar
 DAYS = 100
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def coins_panel(close: pd.DataFrame, merged: tuple[str, ...] = ()) -> WidePanel:

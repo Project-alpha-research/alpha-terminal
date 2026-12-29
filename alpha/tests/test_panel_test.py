@@ -24,6 +24,8 @@ from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
 from alpha_terminal.home.bars import DAY_DEFINITION
 from alpha_terminal.research import panel_stats
 
+pytestmark = pytest.mark.usefixtures("state")
+
 entry = importlib.import_module("alpha_terminal.research.panel_test")
 FRAMES = ("open", "high", "low", "close", "volume")
 FIXED_NOTES = [
@@ -47,11 +49,6 @@ DEFLATED = (
     "alphaOwnDeflatedSharpe",
 )
 VERDICTS = ("passed", "failed", "supported", "rejected", "significant", "proven", "validated")
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 @pytest.fixture

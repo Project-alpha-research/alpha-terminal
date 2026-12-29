@@ -9,7 +9,6 @@ from __future__ import annotations
 import itertools
 import re
 import time
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -21,16 +20,11 @@ from alpha_terminal.luck import luck_check
 from alpha_terminal.luck.starts import starts
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 
+pytestmark = pytest.mark.usefixtures("state")
+
 HOLD = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
 EVERY_21 = 'trades = [{"entry_i": i, "exit_i": i + 1} for i in range(0, len(df) - 1, 21)]'
 FREE = {"commission_pct": 0}
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def flat_bars(first: str, close: np.ndarray, freq: str = "D") -> pd.DataFrame:

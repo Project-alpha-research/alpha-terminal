@@ -47,14 +47,6 @@ def crash_prices(drift: float, a_of_t, n: int = 700) -> pd.Series:
     return pd.Series(np.exp(drift * t + a * (-1.0) ** t), index=days)
 
 
-def panel_of(markets: dict[str, tuple[str, pd.Series]]) -> Panel:
-    index = pd.DatetimeIndex([])
-    for _, close in markets.values():
-        index = index.union(close.index)
-    close = pd.DataFrame({s: c.reindex(index) for s, (_, c) in markets.items()}, index=index)
-    return Panel(close, close, close, close, {s: k for s, (k, _) in markets.items()})
-
-
 def four_stocks(n: int = 600) -> dict[str, tuple[str, pd.Series]]:
     gs = (0.0005, 0.001, 0.0015, 0.002)
     return {f"S{i}": ("stock", s_prices(g, 0.01, n)) for i, g in enumerate(gs)}
@@ -80,7 +72,7 @@ def test_10_a_crypto_month_is_30_bars_and_its_year_365() -> None:
     assert vol(p, "crypto").iloc[-1] == pytest.approx(want_vol, abs=1e-12)
 
 
-def test_vol_is_nan_before_three_months_and_a_flat_market_has_no_scaled_reading() -> None:
+def test_vol_is_nan_before_three_months_and_a_flat_market_has_no_scaled_reading(panel_of) -> None:
     p = s_prices(0.001, 0.01, 600)
     assert vol(p, "stock").iloc[:63].isna().all()
     assert not math.isnan(vol(p, "stock").iloc[63])
@@ -92,7 +84,7 @@ def test_vol_is_nan_before_three_months_and_a_flat_market_has_no_scaled_reading(
 # --- cases 2 to 5: ranks inside a class --------------------------------------------------------
 
 
-def test_2_stocks_are_ranked_by_scaled_momentum_and_reversal() -> None:
+def test_2_stocks_are_ranked_by_scaled_momentum_and_reversal(panel_of) -> None:
     tables = momentum_tables(panel_of(four_stocks()), {})
     mom = tables["alpha_mom_rank"].iloc[-1]
     rev = tables["alpha_rev_rank"].iloc[-1]
@@ -100,7 +92,7 @@ def test_2_stocks_are_ranked_by_scaled_momentum_and_reversal() -> None:
     assert rev.to_numpy() == pytest.approx([100, 200 / 3, 100 / 3, 0], abs=1e-9)
 
 
-def test_3_one_crypto_market_is_not_ranked_and_does_not_move_the_stocks() -> None:
+def test_3_one_crypto_market_is_not_ranked_and_does_not_move_the_stocks(panel_of) -> None:
     markets = {**four_stocks(), "BTC/USD": ("crypto", s_prices(0.01, 0.01, 800, crypto=True))}
     tables = momentum_tables(panel_of(markets), {})
     mom = tables["alpha_mom_rank"].iloc[-1]
@@ -111,7 +103,7 @@ def test_3_one_crypto_market_is_not_ranked_and_does_not_move_the_stocks() -> Non
     assert math.isnan(tables["alpha_rev_rank"].iloc[-1]["BTC/USD"])
 
 
-def test_a_stock_is_not_ranked_on_a_crypto_weekend_row() -> None:
+def test_a_stock_is_not_ranked_on_a_crypto_weekend_row(panel_of) -> None:
     markets = {**four_stocks(), "BTC/USD": ("crypto", s_prices(0.01, 0.01, 800, crypto=True))}
     ranks = momentum_tables(panel_of(markets), {})["alpha_mom_rank"]
     saturday = pd.Timestamp("2026-11-28")
@@ -119,7 +111,7 @@ def test_a_stock_is_not_ranked_on_a_crypto_weekend_row() -> None:
     assert ranks.loc[saturday, ["S0", "S1", "S2", "S3"]].isna().all()
 
 
-def test_4_two_markets_in_a_class_are_not_ranked() -> None:
+def test_4_two_markets_in_a_class_are_not_ranked(panel_of) -> None:
     markets = dict(list(four_stocks().items())[:2])
     tables = momentum_tables(panel_of(markets), {})
     assert tables["alpha_mom_rank"].isna().all().all()
@@ -195,7 +187,7 @@ def wild_in_the_middle(i: int) -> float:
     return 0.03 if 520 <= i < 620 else 0.005
 
 
-def look_ahead_panels() -> tuple[Panel, Panel, pd.Timestamp]:
+def look_ahead_panels(panel_of) -> tuple[Panel, Panel, pd.Timestamp]:
     markets = {
         **four_stocks(700),
         "F": ("stock", crash_prices(-0.002, calm_then_wild)),
@@ -210,8 +202,8 @@ def look_ahead_panels() -> tuple[Panel, Panel, pd.Timestamp]:
     return panel_of(markets), panel_of(changed), cut
 
 
-def test_11_a_later_change_does_not_move_an_earlier_row() -> None:
-    before_panel, after_panel, cut = look_ahead_panels()
+def test_11_a_later_change_does_not_move_an_earlier_row(panel_of) -> None:
+    before_panel, after_panel, cut = look_ahead_panels(panel_of)
     before = momentum_tables(before_panel, {})
     after = momentum_tables(after_panel, {})
     assert list(before) == ["alpha_mom_rank", "alpha_rev_rank", "alpha_crash"]
@@ -241,7 +233,7 @@ def test_scaled_is_nan_where_the_volatility_is_zero_or_missing() -> None:
     assert got.iloc[2:].to_numpy() == pytest.approx([2.0, 0.5])
 
 
-def test_unequal_volatilities_change_the_order_of_the_ranks() -> None:
+def test_unequal_volatilities_change_the_order_of_the_ranks(panel_of) -> None:
     gas = {"A": (0.002, 0.02), "B": (0.001, 0.002), "C": (0.0005, 0.01)}
     markets = {s: ("stock", s_prices(g, a, 600)) for s, (g, a) in gas.items()}
     raw = {s: c.to_numpy()[-1 - 21] / c.to_numpy()[-1 - 252] - 1 for s, (_, c) in markets.items()}

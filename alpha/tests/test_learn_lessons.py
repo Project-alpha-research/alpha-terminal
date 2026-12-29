@@ -33,11 +33,8 @@ OTHER_SEEDS = range(100, 120)
 
 
 @pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
+def a_recorded_run(state: Path) -> None:
     append_row({"kind": "run", "market": "SPY|1d", "readings": {}, "labels": []})
-    return folder
 
 
 def losers_are_missing(f: dict) -> bool:

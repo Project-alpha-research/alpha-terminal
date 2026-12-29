@@ -19,6 +19,8 @@ from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from lse_terminal.backtest.contract import BacktestError
 
+pytestmark = pytest.mark.usefixtures("state")
+
 SAME_BAR = (
     'hold = int(params.get("hold", 1))\n'
     'trades = [{"entry_i": i, "exit_i": i + hold} '
@@ -32,13 +34,6 @@ ONE_VARIANT = (
     "Look-ahead was checked on one variant, the best over all bars (fast=5). "
     "The other variants were not checked."
 )
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture

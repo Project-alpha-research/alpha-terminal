@@ -13,7 +13,6 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -368,12 +367,7 @@ def test_walk_forward_cleans_once_at_the_top(lookup_gives) -> None:
     assert got["alphaNotes"].count(DROP_SENTENCE) == 1
 
 
-@pytest.fixture
-def ledger(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
-
-
-def test_the_data_hash_is_over_the_bars_the_run_used(lookup_gives, ledger) -> None:
+def test_the_data_hash_is_over_the_bars_the_run_used(lookup_gives, state) -> None:
     lookup_gives("stock")
     stock = AlphaEngine().run(P, bars(), "", "1d").stats["alphaDataHash"]
     lookup_gives("crypto")
