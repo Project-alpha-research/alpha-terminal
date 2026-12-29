@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import httpx
@@ -12,7 +12,18 @@ import pytest
 from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.runs_table import runs_frame
-from alpha_terminal.setup_lab import SetupLabError, SetupLabResult, load_bars, setup_lab, study
+from alpha_terminal.home.bars import CleanBars, Pacer
+from alpha_terminal.home.universe import Market
+from alpha_terminal.research.bars_store import refresh
+from alpha_terminal.setup_lab import (
+    SetupLabError,
+    SetupLabResult,
+    load_bars,
+    scan_setup,
+    setup_lab,
+    setup_many,
+    study,
+)
 from alpha_terminal.setup_lab.controls import (
     CLUSTER_GAP_BARS,
     eligible_returns,
@@ -351,6 +362,95 @@ def test_16_any_error_on_a_short_copy_is_a_note(error: type[Exception]) -> None:
     result = one_day(b13(), needs_every_bar)
     assert "raised an error on 2 of 2 cut copies" in result.text
     assert len(read_rows()) == 1
+
+
+CHANGED = "the rule gave a different answer when later bars were removed or changed"
+
+
+def up_two_percent(df: pd.DataFrame) -> pd.Series:
+    return df.close > 1.02 * df.close.shift(1)
+
+
+def next_close_not_lower(df: pd.DataFrame) -> pd.Series:
+    return up_two_percent(df) & ~(df.close.shift(-1) < df.close)
+
+
+def next_close_not_higher(df: pd.DataFrame) -> pd.Series:
+    return up_two_percent(df) & ~(df.close.shift(-1) > df.close)
+
+
+def next_volume_not_lower(df: pd.DataFrame) -> pd.Series:
+    return up_two_percent(df) & ~(df.volume.shift(-1) < df.volume)
+
+
+def eight_bars() -> pd.DataFrame:
+    """Whole numbers, so the check must make them float before it halves them."""
+    close = [100, 103, 104, 103, 107, 106, 110, 111]
+    prices = {"open": close, "high": close, "low": close, "close": close}
+    return pd.DataFrame({"ts": 1577836800 + np.arange(8) * DAY, **prices, "volume": range(5, 13)})
+
+
+@pytest.mark.parametrize(
+    ("rule", "days", "bar"),
+    [
+        # Bar 4 rises 3.9% too, but the next close is lower. Bar 6 lies within 10 bars of bar 1.
+        (next_close_not_lower, 2, 1),
+        (next_volume_not_lower, 3, 1),
+        # Only a higher tomorrow, so only the doubled copy, changes this one.
+        (next_close_not_higher, 1, 4),
+    ],
+)
+def test_16_a_rule_that_reads_tomorrow_in_a_not_form_is_flagged(rule, days: int, bar: int) -> None:
+    df = eight_bars()
+    result = one_day(df, rule)
+    assert (result.data["match_days"], result.data["match_bars"]) == (days, [bar])
+    assert result.data["lookahead"] == {"checked": 1, "flags": [bar], "errors": 0}
+    assert f"Look-ahead suspected at bar {bar}: {CHANGED}" in result.text
+    pd.testing.assert_frame_equal(df, eight_bars())
+
+
+def test_16_a_difference_on_one_copy_counts_before_an_error_on_another() -> None:
+    def needs_every_bar(df: pd.DataFrame) -> pd.Series:
+        if len(df) < 8:
+            raise ValueError("too short")
+        return next_close_not_lower(df)
+
+    seen = one_day(eight_bars(), needs_every_bar).data["lookahead"]
+    assert seen == {"checked": 1, "flags": [1], "errors": 0}
+
+
+def test_16_four_clean_rules_are_not_flagged() -> None:
+    df = seeded(1000).assign(volume=np.random.default_rng(4).integers(500, 2000, 1000))
+
+    def crossed(d: pd.DataFrame) -> pd.Series:
+        above = d.close.rolling(10).mean() > d.close.rolling(30).mean()
+        return above & ~above.shift(1, fill_value=False)
+
+    rules = {
+        "three lower closes": lambda d: (d.close.diff() < 0).rolling(3).sum() == 3,
+        "a 20-day low on heavy volume": lambda d: (
+            (d.close <= d.close.rolling(20).min()) & (d.volume > d.volume.rolling(20).mean())
+        ),
+        "a 200-day average": lambda d: d.close > d.close.rolling(200).mean(),
+        "a cross of two averages": crossed,
+    }
+    for name, rule in rules.items():
+        seen = one_day(df, rule).data["lookahead"]
+        assert seen["checked"] > 0, name
+        assert (seen["flags"], seen["errors"]) == ([], 0), name
+
+
+@pytest.mark.parametrize(("ask", "options"), [(scan_setup, {"within": 20}), (setup_many, {})])
+def test_16_the_library_answers_say_it_too(ask, options: dict) -> None:
+    days = pd.date_range(end="2026-12-07", periods=300)
+    walk = seeded(300)
+    walk[["open", "high", "low", "close"]] **= 2  # moves of about 2% a day
+    frame = walk.drop(columns="ts").set_index(days)
+    known = {Market("WALK", "crypto"): CleanBars(frame, 0, {})}
+    refresh(TerminalApi(), list(known), Pacer(), today=date(2026, 12, 8), known=known)
+    text = ask(next_close_not_lower, **options).text
+    assert "WALK: Look-ahead suspected at bar " in text
+    assert CHANGED in text
 
 
 def test_17_later_closes_do_not_move_earlier_matches() -> None:
