@@ -33,7 +33,7 @@ test('each chart has two lines: the market with its last value, and no change', 
   assert.deepEqual(plain(lines(r).map((d) => d.args[0].map((s) => [s.name, s.data.map((p) => p.v)]))), [
     [['SPY +3.1%', [0, 1.5, 3.1]], ['0', [0, 0, 0]]],
     [['QQQ -4.0%', [0, -4]], ['0', [0, 0, 0]]],
-    [['BTC_USD 0.0%', [0, 6.2, 0]], ['0', [0, 0, 0]]],
+    [['BTC/USD 0.0%', [0, 6.2, 0]], ['0', [0, 0, 0]]],
   ]);
   assert.deepEqual(plain(lines(r)[1].args[0][0].data.map((p) => p.t)), ['2026-12-03', '2026-12-04']);
 });

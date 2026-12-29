@@ -169,26 +169,27 @@ def _value(symbol: str, row: pd.Series, day: date, *, check: bool) -> list[str]:
         f"Own capital over market value: {share('equity')}. "
         f"Profit over market value: {share('income')}."
     ]
-    theirs = _screener_value(symbol) if check else None
+    theirs = screener_values().get(symbol) if check else None
     if theirs is not None:
         apart = abs(value / theirs - 1) > APART
         lines.append(f"LSE's screener says {short(theirs)}." + (f" {WHY_APART}" if apart else ""))
     return lines
 
 
-def _screener_value(symbol: str) -> float | None:
-    """The market value in LSE's screener today, or None when it has none or does not answer."""
+def screener_values() -> dict[str, float | None]:
+    """The market values in LSE's screener today: None for one it lacks, {} without an answer."""
     try:
         answer = TerminalApi().get("/api/screener", {"provider": "lse"})
     except TerminalApiError:
-        return None
+        return {}
+    found: dict[str, float | None] = {}
     for row in answer.get("data") or []:
         # Another exchange or a fund can use the same letters, and the SEC's companies are here.
-        listed = row.get("asset_class") == "stock" and row.get("exchange") in US_EXCHANGES
-        if listed and row.get("symbol") == symbol:
+        if row.get("asset_class") == "stock" and row.get("exchange") in US_EXCHANGES:
             value = row.get("market_cap")
-            return float(value) if isinstance(value, int | float) and value > 0 else None
-    return None
+            usable = isinstance(value, int | float) and value > 0
+            found.setdefault(row.get("symbol"), float(value) if usable else None)
+    return found
 
 
 def _parts(row: pd.Series) -> list[str]:

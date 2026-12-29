@@ -8,13 +8,13 @@ the average the group is a column of the line, and what is left of it moves the 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields
 
 import pandas as pd
 from scipy.stats import t as student
 
-from alpha_terminal.hunt import correct, formulas, leaders, shapes
+from alpha_terminal.hunt import bred, correct, formulas, leaders, shapes
 from alpha_terminal.hunt.makers import TOSS, toss_table
 from alpha_terminal.hunt.published import WITH_CODE, library_table
 from alpha_terminal.hunt.reading import Reading, days_a_year, match_money, rank_money, read
@@ -24,7 +24,7 @@ from alpha_terminal.owner_code import RULE_ERRORS
 
 GROUP = "the group"
 # These carry their code too, for the panel test and the Setup Lab; here many of them share work.
-_TABLES = {module.MAKER: module.idea_table for module in (formulas, shapes, leaders)}
+_TABLES = {module.MAKER: module.idea_table for module in (formulas, bred, shapes, leaders)}
 # What the code of an idea can raise; the idea then keeps the error and stays in the list.
 FAILURES = (*RULE_ERRORS, SyntaxError)
 
@@ -43,6 +43,13 @@ def table_of(idea: Idea, scores: Scores) -> pd.DataFrame:
         return _TABLES[idea.maker](idea, scores)
     name, side, *switch = idea.body.split("|")
     return scores.score(name, side, idea.kind, *switch)
+
+
+def ask_for(ideas: Sequence[Idea], scores: Scores) -> None:
+    """The tables of all formulas among these ideas, one question for each program of the lab."""
+    for source in (formulas, bred):
+        wanted = [source.formula_of(idea) for idea in ideas if idea.maker == source.MAKER]
+        source.tables_of(scores).want(wanted)
 
 
 def money_of(idea: Idea, scores: Scores) -> pd.DataFrame:

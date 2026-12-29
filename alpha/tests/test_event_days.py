@@ -92,6 +92,11 @@ def test_planted_release_days_give_one_percent_less_costs() -> None:
     assert any(day.day_of_week == 0 for day in dates)
     assert match_days(result) == [f"{day:%Y-%m-%d}" for day in terminal.days[: 30 * 21 : 21]]
     assert result.data["lookahead"]["flags"] == []
+    kept = read_rows()[-1]["readings"]
+    assert kept == {
+        "alphaLookaheadChecked": result.data["lookahead"]["checked"],
+        "alphaLookaheadFlags": 0,
+    }
     assert f"30 release days found, {dates[0]:%Y-%m-%d} to {dates[-1]:%Y-%m-%d}" in result.text
     assert "known in advance" in result.text
     assert "0.10% a side (default)" in result.text

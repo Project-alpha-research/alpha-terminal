@@ -58,8 +58,18 @@ function alphaColumns(rows, columns) {
 // Their table may shrink to nothing when the text under it fills the box, so it gets a least height here
 // and the widget scrolls instead.
 function alphaRows(ui, rows, options, none) {
-  if (rows.length > 0) ui.table(rows, options).style.minHeight = "140px";
-  else ui.text(none, { dim: true, small: true });
+  if (rows.length === 0) {
+    ui.text(none, { dim: true, small: true });
+    return;
+  }
+  const table = ui.table(rows, options);
+  table.style.minHeight = "140px";
+  // Hidden until the table has its place: a widget is drawn before it is on the page, and has no width there.
+  const more = ui.text("Move the table sideways for more columns.", { dim: true, small: true });
+  more.style.display = "none";
+  new ResizeObserver(() => {
+    more.style.display = table.scrollWidth > table.clientWidth ? "" : "none";
+  }).observe(table);
 }
 
 // Every Movers and News number goes through here, so no widget shows a figure to a different precision.
@@ -132,6 +142,23 @@ function alphaScreener(opts) {
 // so a screener symbol can be matched with a field of the alpha_universe table.
 function alphaColumn(symbol) {
   return String(symbol).replace(/[^A-Za-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").toLowerCase() || "value";
+}
+
+// A stored column name as the owner knows the market. The library keeps a to z, 0 to 9 and _ of a name, so
+// only the last part can say what stood before it: a currency makes a pair, one letter a class of a share.
+// A name with `panel_` stands for a group of markets; one that is not in the list is a list of your own.
+const ALPHA_CURRENCIES = ["usd", "eur", "gbp", "jpy", "chf", "aud", "cad", "nzd", "sek", "nok", "dkk", "pln", "czk",
+  "huf", "try", "zar", "mxn", "brl", "cny", "cnh", "hkd", "sgd", "krw", "inr", "thb", "ils", "usdt"];
+const ALPHA_GROUPS = {
+  panel_stock: "All stocks", panel_etf: "All ETFs", panel_crypto: "All coins",
+  panel_crypto_wide: "All coins, with those that left", panel_small: "All small stocks", panel_all: "All markets",
+};
+function alphaMarket(name) {
+  if (name.startsWith("panel_")) return ALPHA_GROUPS[name] || "A list of markets";
+  const cut = name.lastIndexOf("_");
+  const last = name.slice(cut + 1);
+  const mark = cut < 1 ? "" : ALPHA_CURRENCIES.includes(last) ? "/" : /^[a-z]$/.test(last) ? "." : "";
+  return (mark ? name.slice(0, cut) + mark + last : name).toUpperCase();
 }
 
 // The owner's markets as stored column names. Empty until the first scan writes the table.

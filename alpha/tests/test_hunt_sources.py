@@ -117,7 +117,8 @@ def test_three_formulas_are_18_ideas(play, monkeypatch: pytest.MonkeyPatch) -> N
     }
     said = hunt.start("stocks", list(formulas.FAMILIES))
     assert "I have 18 ideas for stocks" in said
-    assert "Left out, because their value is a price: CLOSE." in said
+    assert "1 known formula is left out: a ranking by the price itself knows" in said
+    assert "Left out: CLOSE." in said
 
 
 def test_the_names_of_qlib_all_have_a_family() -> None:
@@ -128,7 +129,7 @@ def test_the_names_of_qlib_all_have_a_family() -> None:
     names = bar.split() + [f"{front}{days}" for front in rolling.split() for days in windows]
     assert len(names) == 158
     found = {name: formulas.family_of(name)[0] for name in names}
-    assert set(found.values()) == set(formulas.FAMILIES)
+    assert {*found.values(), formulas.family_of("alpha006")[0]} == set(formulas.FAMILIES)
     assert (found["KMID2"], found["RSV5"], found["CORD60"]) == (
         "bar shape",
         "price against its past",
@@ -261,7 +262,7 @@ def test_a_lab_that_goes_away_leaves_its_ideas_waiting(
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(lab, "lab_python", lambda: Path("/nowhere/python"))
         said = work.step()
-    assert "The known formulas wait. The lab is not installed" in said
+    assert "The formulas wait. The lab is not installed" in said
     ideas = Store().ideas()
     assert set(ideas.loc[ideas["family"] == "bar shape", "state"]) == {"waiting"}
     assert tried() == 36 and Store().hunts()[0]["state"] == "searching"
@@ -330,7 +331,11 @@ def test_a_ground_of_few_markets_has_no_formulas(play, monkeypatch: pytest.Monke
 @pytest.mark.skipif(not lab.lab_installed(), reason="the lab is not installed on this computer")
 def test_the_formulas_of_the_lab_itself() -> None:
     formulas._asked.cache_clear()
-    assert len(formulas.names()) == 158 and formulas._asked()[1] == ()
+    names, prices = formulas._asked()
+    # All 158 of Qlib, and those of 2015 whose order of the markets does not know later splits.
+    assert len(names) == 158 + 71 and len(formulas.in_use()) == len(names) - len(prices)
+    assert all(name.startswith("alpha") for name in prices)
+    assert {"alpha003", "alpha101"} - set(prices) == {"alpha101"}
     assert set(formulas.FAMILIES) == {formulas.family_of(name)[0] for name in formulas.names()}
     rise = np.cumprod(np.full((80, 3), 1.01), axis=0) * 20
     panel = panel_of(rise, np.full((80, 3), 1e6))

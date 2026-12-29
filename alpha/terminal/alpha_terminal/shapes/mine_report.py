@@ -68,7 +68,12 @@ def _clear(part: Mapping) -> bool:
 def _figures(part: Mapping) -> str:
     if not part["matches"]:
         return "none"
-    span = "one block" if part["range"] is None else " to ".join(pct(v) for v in part["range"])
+    if part["range"] is not None:
+        span = " to ".join(pct(v) for v in part["range"])
+    elif part["blocks"] == 1:
+        span = "one block"
+    else:
+        span = f"no range: only {part['blocks']} blocks of days"
     return f"{part['matches']} {pct(part['difference'])} ({span}) {part['blocks']}"
 
 
@@ -83,7 +88,11 @@ def _named(numbers: Sequence[int]) -> str:
 
 
 def _facts(rows: Sequence[Mapping]) -> list[str]:
-    """What the ranges say, group by group, with no advice."""
+    """What the ranges say, group by group, with no advice; a group without an unseen range has
+    nothing to say here."""
+    rows = [row for row in rows if row["unseen"]["range"] is not None]
+    if not rows:
+        return ["No group has enough unseen days for a range."]
     unseen = [row["number"] for row in rows if _clear(row["unseen"])]
     training = [
         row["number"] for row in rows if _clear(row["training"]) and not _clear(row["unseen"])

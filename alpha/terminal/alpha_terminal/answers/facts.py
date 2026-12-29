@@ -14,6 +14,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations
 
+from alpha_terminal.engine.lookahead import figures_in
 from alpha_terminal.engine.trials import OPTION_DEFAULTS
 from alpha_terminal.reports.labels import PERCENT_OF_ONE, READING_LABELS
 from alpha_terminal.text import day
@@ -116,7 +117,7 @@ def _flat(readings: Mapping, prefix: str = "") -> Iterator[tuple[str, float]]:
 
 
 def has_readings(row: Mapping) -> bool:
-    return any(True for _ in _flat(row.get("readings") or {}))
+    return any(True for _ in _flat(figures_in(row.get("readings") or {})))
 
 
 def run_facts(row: Mapping, script: str = "") -> list[Fact]:

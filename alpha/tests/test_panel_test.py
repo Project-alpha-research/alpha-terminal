@@ -463,6 +463,7 @@ def test_23_no_day_with_enough_markets() -> None:
     r = check(result)
     assert (r["alphaPanelPeriods"], r["alphaPanelIcMean"], r["alphaPanelSharpe"]) == (0, 0, 0)
     assert r["alphaPanelSplitDate"] == ""
+    assert r["alphaPanelFirstEntry"] == ""
     assert "No day had enough markets, so no reading was made." in r["alphaNotes"]
     assert [r[key] for key in DEFLATED] == [None] * 4
     (row,) = read_rows()
@@ -494,11 +495,47 @@ def test_24_the_text(six: None) -> None:
     short = hand(p6(4), factor=lambda p: fix(p).iloc[:4], horizon=2)
     assert short["readings"]["alphaPanelPeriods"] == 1
     assert short["text"].split("\n")[5].startswith("Earlier part only:")
+    assert "Earlier part only: from 2021-01-05, rank correlation" in short["text"]
     one = panel_stats.with_costs(pd.DataFrame({"top": [0.0], "all": [0.0], "turnover": [1.0]}), 0.1)
     earlier, recent, split = panel_stats.split_tables(one)
     assert earlier.equals(one)
     assert recent.empty
     assert split is None
+
+
+@pytest.mark.parametrize(
+    ("empty", "first", "fed", "periods", "split", "tops"),
+    [  # the periods, the split day and the returns were read before the first entry day was shown
+        (200, "2021-07-21", True, (39, 26, 13), "2021-11-28", (-3.729255, -6.637656, 2.362175)),
+        (0, "2021-01-02", False, (79, 52, 27), "2021-09-19", (-3.000236, -6.786818, 4.731271)),
+    ],
+)
+def test_the_earlier_part_begins_on_the_first_entry_day(
+    empty: int, first: str, fed: bool, periods: tuple, split: str, tops: tuple
+) -> None:
+    z = np.random.default_rng(8).standard_normal((400, 30))
+    index = pd.date_range("2021-01-01", periods=400, freq="D")
+    panel = panel_of(pd.DataFrame(100 * np.exp(np.cumsum(0.01 * z, axis=0)), index=index))
+
+    def factor(p: SimpleNamespace) -> pd.DataFrame:
+        values = p.close.copy()
+        values.iloc[:empty] = np.nan
+        return values
+
+    result = entry.panel_test(factor, name="late", panel=panel)
+    r, lines = check(result), result["text"].splitlines()
+    assert r["alphaPanelFirstEntry"] == first
+    assert read_rows()[0]["readings"]["alphaPanelFirstEntry"] == first
+    assert "(2021-01-01 to 2022-02-04)" in lines[0]
+    assert r["alphaPanelSplitDate"] == split
+    sides = ("", "Earlier", "Recent")
+    assert tuple(r[f"alphaPanel{side}Periods"] for side in sides) == periods
+    found = [r[f"alphaPanel{side}TopReturnPerYearPct"] for side in sides]
+    assert found == pytest.approx(tops, abs=1e-5)
+    assert f"Earlier part ({first} to {split}): " in result["text"]
+    said = f" The first ranking could be made for {first}; the days before it only feed the rule."
+    assert lines[1].endswith("Commission 0.10% a side." + (said if fed else ""))
+    assert ("only feed the rule" in result["text"]) == fed
 
 
 def test_a_year_too_large_for_a_number_is_said_and_not_an_error(six: None) -> None:

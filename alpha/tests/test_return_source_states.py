@@ -1,11 +1,13 @@
-"""Part 2 of `where_from(run)`: calm and wild are named only when the market has two states.
+"""Parts 2 and 3 of `where_from(run)`: a split or a date that can be chance says so.
 
-Each market is planted, and the strategy holds it all the time. The figures were worked out before
-the change, with the BIC of statsmodels for one state and for two.
+Each market is planted, and the strategy holds it all the time unless a test says otherwise. The
+figures were worked out before the change, with the BIC of statsmodels for one state and for two.
 """
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -85,6 +87,41 @@ def test_two_planted_states_show_how_much_the_market_moved_in_each() -> None:
     assert "always finds two states" not in " ".join(more)
 
 
+def test_fat_tails_alone_are_no_calm_and_wild_market() -> None:
+    """The two moves differ by chance: 0.975% and 0.959%. The run is long or short by chance."""
+    r = np.random.default_rng([11, 9])
+    market = 0.01 * r.standard_t(4, 2520) / 2**0.5
+    returns = r.choice([-1, 1], 2520) * market
+    days = pd.bdate_range("2016-01-04", periods=2520)
+    ts = ((days - pd.Timestamp(0)) // pd.Timedelta(seconds=1)).to_numpy()
+    table, *more = return_source._state_lines(returns, market, ts, 252.0)
+    calm, wild = rows_of(table)
+    assert (calm[1], wild[1]) == ("2,344", "175")
+    assert (calm[2], wild[2]) == ("1.0%", "1.0%")
+    assert more[0] == NOT_TOLD
+
+
+def test_two_true_states_that_lie_close_together_have_no_warning() -> None:
+    r = np.random.default_rng(500)
+    moves = np.concatenate([r.normal(0, v, 250) for v in (0.008, 0.012) * 4])
+    table, *more = states_of(moves)
+    calm, wild = rows_of(table)
+    assert float(calm[2].rstrip("%")) < float(wild[2].rstrip("%"))
+    assert NOT_TOLD not in more
+
+
+@pytest.mark.parametrize("wild_bars", [0, 1])
+def test_a_state_with_fewer_than_two_bars_cannot_be_compared(
+    wild_bars: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from alpha_validation import regimes
+
+    states = [-1] + [0] * (1999 - wild_bars) + [1] * wild_bars
+    found = {"converged": True, "one_state": False, "causal_state": states}
+    monkeypatch.setattr(regimes, "volatility_regimes", lambda market, k: found)
+    assert NOT_TOLD in states_of(noise())
+
+
 def test_a_state_that_tells_nothing_about_the_next_day_says_so() -> None:
     table, *more = states_of(day_by_day())
     calm, wild = rows_of(table)
@@ -130,3 +167,30 @@ def test_the_page_and_the_printed_text_give_the_same_lines(
     on_page = dict(return_source.page_parts(read_rows()[0]))["2. Calm and wild markets"]
     assert "\n".join(on_page) in text
     assert on_page[0].startswith("No calm and wild") or NOT_TOLD in on_page
+
+
+def test_a_dated_change_says_how_far_off_the_day_can_be() -> None:
+    steady = np.random.default_rng(1).normal(0, 0.002, 800)
+    planted = steady + np.where(np.arange(800) < 500, 0.002, -0.002)
+    ts = 1262304000 + np.arange(1, 801) * DAY
+    (line,) = return_source._change_lines(planted, ts, 365.25)
+    dates, said = line.split("%. ")
+    assert len(re.findall(r"\d{4}-\d\d-\d\d", dates)) == 1
+    assert said == (
+        "The dates were found with hindsight and are a best guess: unless the change is very "
+        "large, the true day can be a year or more away. A wild stretch can look like a change too."
+    )
+    assert return_source._change_lines(steady, ts, 365.25) == [return_source.NO_CHANGE]
+
+
+def test_lines_kept_before_the_words_changed_are_made_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
+    AlphaEngine().run(HOLD, bars_of(day_by_day()), "TEST", "1d", {})
+    row = read_rows()[0]
+    fresh = return_source.page_parts(row)
+    (kept,) = (tmp_path / "state" / return_source.FOLDER).iterdir()
+    old = {name: ["an old line"] for name, _ in return_source.TITLES}
+    kept.write_text(json.dumps({"schema": "AlphaReturnSourceV2", "parts": old}))
+    assert return_source.page_parts(row) == fresh
