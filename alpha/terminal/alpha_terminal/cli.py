@@ -15,7 +15,10 @@ import os
 import sys
 import threading
 import webbrowser
+from collections.abc import Callable
+from contextlib import closing, nullcontext
 from pathlib import Path
+from typing import NamedTuple
 
 import pandas as pd
 import uvicorn
@@ -31,6 +34,7 @@ from alpha_terminal.home.board import BoardError
 from alpha_terminal.home.seed import SeedError, seed_home
 from alpha_terminal.home.tables import TableError, write_table
 from alpha_terminal.home.template import seed_layout
+from alpha_terminal.hunt.store import StoreError
 from alpha_terminal.ideas.library import LibraryError
 from alpha_terminal.ideas.shelf_add import ShelfError, add_shelf, check_shelf
 from alpha_terminal.ideas.workspace_pages import seed_library
@@ -39,58 +43,27 @@ from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.research import agent
 from alpha_terminal.research.bars_store import BarsStoreError
 from alpha_terminal.research.universe import UNIVERSE_NOTE
-from alpha_terminal.terminal_api import TerminalApi, TerminalApiError, default_url
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 COUNTED = ("written", "updated", "unchanged")
 
 
-def _seed_home(args: argparse.Namespace) -> int:
-    api = TerminalApi(args.url)
-    try:
-        print(seed_home(api, force=args.force).message)
-        for note in seed_layout(api):
-            print(note)
-    except (TerminalApiError, SeedError, BoardError) as err:
-        print(err, file=sys.stderr)
-        return 1
-    finally:
-        api.close()
-    return 0
+def _seed_home(api: TerminalApi, args: argparse.Namespace) -> None:
+    print(seed_home(api, force=args.force).message)
+    for note in seed_layout(api):
+        print(note)
 
 
-def _seed_rules(args: argparse.Namespace) -> int:
-    api = TerminalApi(args.url)
-    try:
-        print(seed_rules(api).message)
-    except (TerminalApiError, RulesError) as err:
-        print(err, file=sys.stderr)
-        return 1
-    finally:
-        api.close()
-    return 0
+def _seed_rules(api: TerminalApi, _args: argparse.Namespace) -> None:
+    print(seed_rules(api).message)
 
 
-def _seed_library(args: argparse.Namespace) -> int:
-    api = TerminalApi(args.url)
-    try:
-        print(seed_library(api, args.tier, refresh=args.refresh))
-    except (TerminalApiError, LibraryError) as err:
-        print(err, file=sys.stderr)
-        return 1
-    finally:
-        api.close()
-    return 0
+def _seed_library(api: TerminalApi, args: argparse.Namespace) -> None:
+    print(seed_library(api, args.tier, refresh=args.refresh))
 
 
-def _add_shelf(args: argparse.Namespace) -> int:
-    api = TerminalApi(args.url)
-    try:
-        print(add_shelf(api, Path(args.folder).expanduser(), refresh=args.refresh))
-    except (TerminalApiError, ShelfError) as err:
-        print(err, file=sys.stderr)
-        return 1
-    finally:
-        api.close()
+def _add_shelf(api: TerminalApi, args: argparse.Namespace) -> int:
+    print(add_shelf(api, Path(args.folder).expanduser(), refresh=args.refresh))
     status = _check_shelf()
     print(
         "The pages are in your workspace. LSE's own assistant runs on LSE's servers; "
@@ -99,25 +72,18 @@ def _add_shelf(args: argparse.Namespace) -> int:
     return status
 
 
-def _check_shelf() -> int:
+def _check_shelf(*_unused: object) -> int:
     lines, clean = check_shelf()
     print("\n".join(lines))
     return 0 if clean else 1
 
 
-def _scan(args: argparse.Namespace) -> int:
+def _scan(api: TerminalApi, args: argparse.Namespace) -> None:
     # The script of a followed idea may use a library the user installed from the ML tab.
     _enable_user_packages(sys)
-    api = TerminalApi(args.url)
-    try:
-        report = scan(api, brief=not args.no_brief, library=True, notify=args.notify)
-        # Read back, because the brief has a second page when the owner wrote on the first.
-        page = api.get(f"/api/notebooks/{report.brief_id}") if report.brief_id else None
-    except (TerminalApiError, TableError, SeedError, BoardError, ScanError, BarsStoreError) as err:
-        print(err, file=sys.stderr)
-        return 1
-    finally:
-        api.close()
+    report = scan(api, brief=not args.no_brief, library=True, notify=args.notify)
+    # Read back, because the brief has a second page when the owner wrote on the first.
+    page = api.get(f"/api/notebooks/{report.brief_id}") if report.brief_id else None
     print(report.seed.message)
     print(f"Read {report.markets} markets.")
     for table in report.tables.values():
@@ -133,56 +99,33 @@ def _scan(args: argparse.Namespace) -> int:
         print(sentence)
     if page is not None:
         print(f"Wrote the daily brief: {page['name']}.")
-    return 0
 
 
-def _runs_table(args: argparse.Namespace) -> int:
-    api = TerminalApi(args.url)
-    try:
-        receipt = write_runs_table(api)
-    except (TerminalApiError, TableError, LedgerError) as err:
-        print(err, file=sys.stderr)
-        return 1
-    finally:
-        api.close()
+def _runs_table(api: TerminalApi, _args: argparse.Namespace) -> None:
+    receipt = write_runs_table(api)
     if receipt is None:
         print("No research runs in the ledger yet.")
     else:
         print(f"Research runs table: {receipt.rows} runs written.")
-    return 0
 
 
-def _report(args: argparse.Namespace) -> int:
-    api = TerminalApi(args.url)
-    try:
-        receipts = write_reports(api, idea=args.idea)
-    except (TerminalApiError, ReportError) as err:
-        print(err, file=sys.stderr)
-        return 1
-    finally:
-        api.close()
+def _report(api: TerminalApi, args: argparse.Namespace) -> None:
+    receipts = write_reports(api, idea=args.idea)
     if not receipts:
         print("No runs in the ledger yet.")
-        return 0
+        return
     count = {action: sum(r.action == action for r in receipts) for action in COUNTED}
     print(
         f"Report pages: {count['written']} new, {count['updated']} updated, "
         f"{count['unchanged']} unchanged. Open Notebooks › ALPHA reports."
     )
-    return 0
 
 
-def _hunt_step(args: argparse.Namespace) -> int:
-    from alpha_terminal.hunt.store import StoreError
+def _hunt_step(_api: None, args: argparse.Namespace) -> None:
     from alpha_terminal.hunt.work import step, steps
 
-    try:
-        for said in steps() if args.all else [step()]:
-            print(said, flush=True)
-    except StoreError as err:
-        print(err, file=sys.stderr)
-        return 1
-    return 0
+    for said in steps() if args.all else [step()]:
+        print(said, flush=True)
 
 
 def _say_engine_state(state: EngineState) -> None:
@@ -225,17 +168,107 @@ def _write_engine_row(app: FastAPI, state: EngineState) -> None:
         api.close()
 
 
-COMMANDS = {
-    "seed-home": _seed_home,
-    "seed-rules": _seed_rules,
-    "seed-library": _seed_library,
-    "add-shelf": _add_shelf,
-    "check-shelf": lambda _args: _check_shelf(),
-    "scan": _scan,
-    "runs-table": _runs_table,
-    "report": _report,
-    "hunt-step": _hunt_step,
-}
+class Command(NamedTuple):
+    """One command. A new one is a function that does the work and prints, and a row below."""
+
+    name: str
+    help: str
+    run: Callable[..., int | None]  # gets the client (None without `URL`) and the arguments
+    errors: tuple[type[Exception], ...] = ()  # those whose message is a sentence for the user
+    arguments: tuple[tuple[str, dict], ...] = ()  # in the order of the help text
+
+
+def _flag(name: str, says: str) -> tuple[str, dict]:
+    return name, {"action": "store_true", "help": says}
+
+
+# A command with this argument asks the running terminal. Without a value the client takes its own
+# default address.
+URL = ("--url", {"help": "where the terminal answers"})
+REFRESH = _flag("--refresh", "rewrite all pages, also those you changed")
+FORCE = _flag("--force", "replace a Home board you changed")
+TIER = (
+    "--tier",
+    {"choices": ("checked", "all"), "default": "checked", "help": "all: the imported ones too"},
+)
+FOLDER = ("folder", {"help": "the folder with creators, studies and ideas"})
+NO_BRIEF = _flag(
+    "--no-brief",
+    "write neither the day's page, nor its file for the phone, nor the page that explains a report",
+)
+NOTIFY = _flag("--notify", "show one Mac notification for what is new")
+IDEA = ("--idea", {"help": "write only this idea, for example script-1a2b3c4d"})
+ALL = _flag("--all", "go on until the hunt has nothing to do")
+
+COMMANDS = (
+    Command(
+        "seed-home",
+        "put the Home board on the running terminal",
+        _seed_home,
+        (SeedError, BoardError),
+        (URL, FORCE),
+    ),
+    Command(
+        "seed-rules",
+        "put ALPHA's research rules into USER.md",
+        _seed_rules,
+        (RulesError,),
+        (URL,),
+    ),
+    Command(
+        "seed-library",
+        "write the published ideas as workspace pages",
+        _seed_library,
+        (LibraryError,),
+        (URL, REFRESH, TIER),
+    ),
+    Command(
+        "add-shelf",
+        "put your private pages on your own shelf",
+        _add_shelf,
+        (ShelfError,),
+        (FOLDER, URL, REFRESH),
+    ),
+    Command("check-shelf", "look for your shelf's sentences in this folder", _check_shelf),
+    Command(
+        "scan",
+        "read the markets and write the Home tables",
+        _scan,
+        (TableError, SeedError, BoardError, ScanError, BarsStoreError),
+        (URL, NO_BRIEF, NOTIFY),
+    ),
+    Command(
+        "runs-table",
+        "write the Research runs table for Home",
+        _runs_table,
+        (TableError, LedgerError),
+        (URL,),
+    ),
+    Command(
+        "report",
+        "write one Notebook page per tested idea",
+        _report,
+        (ReportError,),
+        (IDEA, URL),
+    ),
+    Command("hunt-step", "do one step of the edge hunt", _hunt_step, (StoreError,), (ALL,)),
+)
+
+
+def _run(command: Command, args: argparse.Namespace) -> int:
+    """Run one command; a known error is its sentence on the error output, and 1."""
+    try:
+        with closing(TerminalApi(args.url)) if URL in command.arguments else nullcontext() as api:
+            return command.run(api, args) or 0
+    except (TerminalApiError, *command.errors) as err:
+        print(err, file=sys.stderr)
+    except OSError as err:
+        print(
+            f"ALPHA could not read or write a file: {err}. "
+            "Check the free disk space, then run the command again.",
+            file=sys.stderr,
+        )
+    return 1
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -247,60 +280,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--port", type=int, default=7787)
     ap.add_argument("--no-browser", action="store_true", help="don't open the browser")
     commands = ap.add_subparsers(dest="command")
-    seed = commands.add_parser("seed-home", help="put the Home board on the running terminal")
-    seed.add_argument("--url", default=default_url(), help="where the terminal answers")
-    seed.add_argument("--force", action="store_true", help="replace a Home board you changed")
-    rules = commands.add_parser("seed-rules", help="put ALPHA's research rules into USER.md")
-    rules.add_argument("--url", default=default_url(), help="where the terminal answers")
-    library = commands.add_parser(
-        "seed-library", help="write the published ideas as workspace pages"
-    )
-    library.add_argument("--url", default=default_url(), help="where the terminal answers")
-    library.add_argument(
-        "--refresh", action="store_true", help="rewrite all pages, also those you changed"
-    )
-    library.add_argument(
-        "--tier",
-        choices=("checked", "all"),
-        default="checked",
-        help="all: the imported ones too",
-    )
-    shelf = commands.add_parser("add-shelf", help="put your private pages on your own shelf")
-    shelf.add_argument("folder", help="the folder with creators, studies and ideas")
-    shelf.add_argument("--url", default=default_url(), help="where the terminal answers")
-    shelf.add_argument(
-        "--refresh", action="store_true", help="rewrite all pages, also those you changed"
-    )
-    commands.add_parser("check-shelf", help="look for your shelf's sentences in this folder")
-    scan_cmd = commands.add_parser("scan", help="read the markets and write the Home tables")
-    scan_cmd.add_argument("--url", default=default_url(), help="where the terminal answers")
-    scan_cmd.add_argument(
-        "--no-brief",
-        action="store_true",
-        help="write neither the day's page, nor its file for the phone, "
-        "nor the page that explains a report",
-    )
-    scan_cmd.add_argument(
-        "--notify", action="store_true", help="show one Mac notification for what is new"
-    )
-    runs = commands.add_parser("runs-table", help="write the Research runs table for Home")
-    runs.add_argument("--url", default=default_url(), help="where the terminal answers")
-    report = commands.add_parser("report", help="write one Notebook page per tested idea")
-    report.add_argument("--idea", help="write only this idea, for example script-1a2b3c4d")
-    report.add_argument("--url", default=default_url(), help="where the terminal answers")
-    hunt = commands.add_parser("hunt-step", help="do one step of the edge hunt")
-    hunt.add_argument("--all", action="store_true", help="go on until the hunt has nothing to do")
+    for command in COMMANDS:
+        parser = commands.add_parser(command.name, help=command.help)
+        parser.set_defaults(row=command)
+        for name, options in command.arguments:
+            parser.add_argument(name, **options)
     args = ap.parse_args(argv)
     if args.command:
-        try:
-            return COMMANDS[args.command](args)
-        except OSError as err:
-            print(
-                f"ALPHA could not read or write a file: {err}. "
-                "Check the free disk space, then run the command again.",
-                file=sys.stderr,
-            )
-            return 1
+        return _run(args.row, args)
 
     # The runs table is written from a thread of this process, which must reach this terminal.
     if not os.environ.get("ALPHA_TERMINAL_URL"):

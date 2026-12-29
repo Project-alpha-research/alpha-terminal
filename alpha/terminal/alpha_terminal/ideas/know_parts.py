@@ -288,7 +288,7 @@ def _studies(studies: Sequence[Study], topic: Topic) -> Part:
     return Part("Your own earlier studies", tuple(items), "studies", remark)
 
 
-def _lesson_doubts(lesson: Lesson, rows: Sequence[Mapping]) -> Item:
+def lesson_doubts(lesson: Lesson, rows: Sequence[Mapping]) -> Item:
     """Each doubt about the runs of a lesson, after the numbers of the runs it is about."""
     runs = {run["run"] for run in lesson.runs}
     found: dict[str, list[int]] = {}
@@ -304,7 +304,7 @@ def _lesson_item(lesson: Lesson, state: str, rows: Sequence[Mapping]) -> Item:
         f"Lesson {lesson.number}, {lesson.day}{about}:",
         " ".join(part for part in (lesson.text, lesson.scope) if part),
         *(f"[{ground}]" for ground in lesson.grounds()),
-        *_lesson_doubts(lesson, rows),
+        *lesson_doubts(lesson, rows),
         f"State: {state.rstrip('.')}.",
     )
 

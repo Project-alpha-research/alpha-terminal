@@ -39,8 +39,6 @@ class Book:
     fees: float = 0.0
     no_price: int = 0  # orders that found no open price
     gone: int = 0  # held markets whose bars stopped
-    # for each sleeve: (day of the orders, names bought, names sold)
-    changes: list[list[tuple[int, int, int]]] = field(default_factory=list)
     shares: np.ndarray = field(default_factory=lambda: np.zeros(0))  # of each market, at the end
 
 
@@ -82,11 +80,25 @@ def rank_order(values: np.ndarray, usable: np.ndarray) -> np.ndarray:
     return names[np.argsort(-values[names], kind="stable")]
 
 
+def swap_names(order: np.ndarray, partners: np.ndarray) -> np.ndarray:
+    """One day's order with each name replaced by its partner.
+
+    `partners` is an order of all markets: `partners[n]` is the partner of market n. A partner
+    that is not ranked on this day gives way to its own partner, and so on. So each ranked name
+    stands once in the result, also when a market starts late.
+    """
+    ranked = np.zeros(len(partners), dtype=bool)
+    ranked[order] = True
+    names = partners[order]
+    while not (there := ranked[names]).all():
+        names = np.where(there, names, partners[names])
+    return names
+
+
 class _Sleeve:
     def __init__(self, money: float, markets: int) -> None:
         self.cash = money
         self.shares = np.zeros(markets)
-        self.changes: list[tuple[int, int, int]] = []
 
     def names(self) -> list[int]:
         return [int(n) for n in np.flatnonzero(self.shares > 0)]
@@ -104,7 +116,6 @@ def _sell(sleeve: _Sleeve, book: Book, name: int, shares: float, price: float, r
 def _trade(
     sleeve: _Sleeve,
     book: Book,
-    day: int,
     want: list[int],
     at: tuple[np.ndarray, np.ndarray],
     rule: tuple[int, float, float],
@@ -116,8 +127,7 @@ def _trade(
     seat = (sleeve.cash + float(sleeve.shares[held] @ marked[held])) / count
     out, new = [n for n in held if n not in want], [n for n in want if n not in held]
     book.no_price += int(np.sum(~np.isfinite(opened[out + new])))
-    sold = [n for n in out if np.isfinite(opened[n])]
-    for name in sold:
+    for name in (n for n in out if np.isfinite(opened[n])):
         _sell(sleeve, book, name, sleeve.shares[name], opened[name], rate)
         sleeve.shares[name] = 0.0
     lack: dict[int, float] = {}
@@ -151,7 +161,6 @@ def _trade(
         book.traded += money
         book.fees += money * rate
     book.bought += seated
-    sleeve.changes.append((day, seated, len(sold)))
 
 
 def _drop_gone(sleeve: _Sleeve, book: Book, last: np.ndarray, silent: np.ndarray, rate: float):
@@ -203,7 +212,7 @@ def run_book(
                 price = opened[day]
                 marked = np.where(np.isfinite(price), price, last)
                 want = choose[k](order, part.names())
-                _trade(part, book, day, want, (price, marked), (max(size, 1), no_trade, rate))
+                _trade(part, book, want, (price, marked), (max(size, 1), no_trade, rate))
         seen = np.isfinite(close[day])
         last[seen] = close[day][seen]
         silent = np.where(seen, 0, silent + 1)
@@ -213,32 +222,5 @@ def run_book(
         book.value[day] = float(total[inside] @ last[inside])
         book.names[day] = len(inside)
     book.equity = book.cash + book.value
-    book.changes = [p.changes for p in parts]
     book.shares = np.sum([p.shares for p in parts], axis=0)
     return book
-
-
-def random_chooser(
-    changes: Sequence[tuple[int, int, int]], count: int, rng: np.random.Generator
-) -> Choose:
-    """Names by chance, with as many sales and purchases on each date as the rule itself had.
-
-    Without this, chance would replace every name each time and lose to the rule on costs alone.
-    """
-    step = iter(changes)
-
-    def choose(ranked: np.ndarray, held: list[int]) -> list[int]:
-        _, new, sold = next(step, (0, 0, 0))
-        stay = list(held)
-        if sold and stay:
-            out = set(rng.choice(stay, size=min(sold, len(stay)), replace=False).tolist())
-            stay = [n for n in stay if n not in out]
-            others = [int(n) for n in ranked if n not in stay and n not in out]
-        else:
-            others = [int(n) for n in ranked if n not in stay]
-        take = min(new, len(others), count - len(stay))
-        if take > 0:
-            stay += rng.choice(others, size=take, replace=False).tolist()
-        return stay
-
-    return choose
