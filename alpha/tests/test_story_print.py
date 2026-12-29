@@ -289,5 +289,5 @@ def test_the_drawing_names_the_code_of_a_setup_test_only_for_its_own_run() -> No
     code = "def rule(df):\n    return df.close > 1"
     digits = sha256(code.encode()).hexdigest()[:8]
     for run, shown in ((3, True), (2, False)):
-        records = Records("Gold", {"run": run, "code": code}, False, [], [], {}, [row], [row])
+        records = Records("Gold", {"run": run, "code": code}, False, [], {}, [row], [row])
         assert (f"code {digits}" in way_of_the_data(records)) is shown

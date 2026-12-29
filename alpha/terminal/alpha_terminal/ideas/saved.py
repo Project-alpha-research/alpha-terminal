@@ -7,8 +7,8 @@ keeps no rule text and the one here may be the only copy. The call is one line f
 `run_python`, and it answers in one sentence for the owner, also when nothing could be saved. The
 idea is stored before its page is written: a terminal that does not answer must not lose the name.
 The page is keyed by the id of the saved idea, so a second save of the name finds the same page and
-two ideas never share one. The page also shows the idea's card (`ideas/card.py`), which asks for the
-page again when the card changes.
+two ideas never share one. The page also shows the idea's card and its source
+(`ideas/card.py`), and it is written again when one of them changes.
 """
 
 from __future__ import annotations
