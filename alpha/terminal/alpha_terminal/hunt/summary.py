@@ -59,7 +59,8 @@ def ranked(ideas: pd.DataFrame) -> pd.DataFrame:
 
     One correction over all second looks ever made, clean and marked ideas apart. Second looks come
     first, the smallest corrected number on top; the rest follow by their search. Look-alikes stand
-    behind the best of their group, and `twin` is the one of them that had a second look. An idea
+    behind the best of their group, and `twin` is the one of them that had a second look. `group`
+    numbers the groups, and `behind` counts the others of its group without a second look. An idea
     with an error is at the end and still in the list.
     """
     found = ideas[ideas["maker"] != TOSS].copy()
@@ -78,9 +79,42 @@ def ranked(ideas: pd.DataFrame) -> pd.DataFrame:
     ).astype(str)
     twins = found.loc[looked, "number"].groupby(group[looked]).first()
     found["twin"] = group.map(twins).astype(float)
-    found["family_of"] = group.map({name: i for i, name in enumerate(dict.fromkeys(group))})
-    found = found.sort_values("family_of", kind="stable").drop(columns="family_of")
+    found["group"] = group.map({name: i for i, name in enumerate(dict.fromkeys(group))})
+    # Counted here, on the whole list: a column put on an empty choice of rows would add rows.
+    found["behind"] = (~looked).groupby(found["group"]).transform("sum") - ~looked
+    found = found.sort_values("group", kind="stable")
     return found.assign(place=range(1, len(found) + 1)).reset_index(drop=True)
+
+
+def second_looks(listed: pd.DataFrame) -> pd.DataFrame:
+    """The ideas of `ranked` that had a second look, the smallest corrected number first."""
+    return listed[listed["look_p"].notna()].sort_values(["corrected", "place"])
+
+
+def best_of_the_rest(listed: pd.DataFrame) -> pd.DataFrame:
+    """The best searched idea of each group of `ranked` in which none had a second look."""
+    there = (listed["state"] != WAITING) & (listed["error"] == "") & listed["twin"].isna()
+    return listed[there].drop_duplicates("group")
+
+
+def behind_words(row: Mapping) -> str:
+    """How many look-alikes stand behind a row of the two lists above, or behind which it stands."""
+    if pd.notna(row["look_p"]) and row["twin"] != row["number"]:
+        return f"; a look-alike of idea {int(row['twin'])}"
+    if not row["behind"]:
+        return ""
+    if row["behind"] == 1:
+        return "; 1 look-alike stands behind it"
+    return f"; {row['behind']} look-alikes stand behind it"
+
+
+def error_words(listed: pd.DataFrame) -> str:
+    wrong = listed.loc[listed["error"] != "", "number"]
+    if len(wrong) == 1:
+        return f"Idea {wrong.iloc[0]} has an error in its code."
+    if len(wrong):
+        return f"{len(wrong)} ideas have an error in their code; they are at the end of the page."
+    return ""
 
 
 def funnel(
@@ -150,15 +184,17 @@ def still_changing(hunts: Sequence[Mapping], ideas: pd.DataFrame) -> str:
     )
 
 
-def hunt_line(hunt: dict, ideas: pd.DataFrame) -> str:
+def hunt_line(hunt: dict, ideas: pd.DataFrame, going: str) -> str:
+    """How far a hunt is. `going` is what is said of one that is not at its end: see `going.py`."""
     mine = ideas[(ideas["hunt"] == hunt["hunt"])]
     done = int((mine["state"] != WAITING).sum())
     words = {
-        SEARCHING: "It goes on by itself." if not hunt["night"] else "It works from 22:00.",
+        SEARCHING: going,
         STOPPED: "It was stopped; start it again and it goes on.",
         DONE: "It is at its end.",
     }[hunt["state"]]
-    note = f" Last step: {hunt['note']}" if hunt["note"] and hunt["state"] != DONE else ""
+    at = f" ({hunt['last_step'].replace('T', ' ')})" if hunt["last_step"] else ""
+    note = f" Last step{at}: {hunt['note']}" if hunt["note"] and hunt["state"] != DONE else ""
     if hunt["note"] and "Not recorded" in hunt["note"] and not note:
         note = f" {hunt['note']}"
     return (

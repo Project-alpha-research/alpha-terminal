@@ -175,7 +175,8 @@ def _tools() -> list[dict]:
         raise HTTPException(500, str(error)) from error
 
 
-def _system() -> dict:
+def system_status() -> dict:
+    """The status file as it is; the texts of the hunt read it here too."""
     named = os.environ.get("ALPHA_SYSTEM_STATUS")
     if not named:
         raise HTTPException(404, NOT_SET_UP)
@@ -270,7 +271,7 @@ class _Runs:
 
     def system(self) -> dict:
         """The status file, and for each job started here how its last run goes or ended."""
-        status, started = _system(), {}
+        status, started = system_status(), {}
         for action in ACTIONS:
             run = self._started.get(action)
             if run is not None:
