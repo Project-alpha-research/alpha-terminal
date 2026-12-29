@@ -14,7 +14,7 @@ for (const name of percentile.fields.map((f) => f.name).filter((n) => n !== "tim
   if (!score) continue;
   const alike = likeness && alphaLatest(likeness, name);
   rows.push({
-    market: name.toUpperCase(),
+    market: alphaMarket(name),
     percentile: score.value,
     likeness: alike ? alike.value : null,
     last: alphaDay(score.time),

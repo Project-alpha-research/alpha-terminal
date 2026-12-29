@@ -21,12 +21,16 @@
     return node;
   }
 
-  // Puts the text in the message box and stops there: the owner reads it and sends it.
+  // Puts the text in the message box and stops there: the owner reads it and sends it. A draft of the
+  // owner stays above it; a prompt of ours that nobody changed is no draft.
+  const filled = new Set();
   function fill(text) {
     if ($('ai-rail').classList.contains('collapsed')) $('air-expand').click();
     if ($('air-chat').classList.contains('hidden')) $('air-mode-chat').click();
     const box = $('air-input');
-    box.value = text;
+    const draft = filled.has(box.value) ? '' : box.value.trimEnd();
+    filled.add(text);
+    box.value = draft ? `${draft}\n\n${text}` : text;
     box.dispatchEvent(new Event('input', { bubbles: true }));
     box.focus();
   }
@@ -88,7 +92,8 @@
   }
 
   // Their colour variables only, so every theme of theirs fits. The button is sticky because on a
-  // narrow window their top bar runs past the right edge and would take the button with it.
+  // narrow window their top bar runs past the right edge and would take the button with it. The last
+  // rules are for parts of their page: our button must not break their bar, and text stays in its box.
   const STYLE = `
 #alpha-open { flex: none; position: sticky; right: 8px; z-index: 2; min-height: 26px; padding: 2px 9px;
   background: var(--panel); border-color: var(--line-strong); font-size: 12px; font-weight: 600; }
@@ -98,6 +103,7 @@
   background: var(--panel); color: var(--text); font-size: 13px; line-height: 1.45; }
 #alpha-panel::backdrop { background: var(--overlay, rgba(0, 0, 0, .5)); }
 #alpha-panel [hidden] { display: none; }
+#alpha-panel button:not(.alpha-tool) { padding: 6px 12px; background: var(--bg2); border-color: var(--line-strong); }
 #alpha-top { position: sticky; top: 0; display: flex; gap: 8px; align-items: center; padding: 10px 14px;
   background: var(--panel); border-bottom: 1px solid var(--edge); }
 #alpha-filter { flex: 1; min-width: 0; padding: 6px 8px; }
@@ -120,7 +126,15 @@
 #alpha-panel :focus-visible, #alpha-starts :focus-visible { outline: 2px solid var(--accent-bar); outline-offset: 1px; }
 #alpha-starts { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px; }
 #alpha-starts button { padding: 5px 10px; border-radius: 16px; background: transparent; font-size: 12px; }
-#alpha-starts button:hover { background: var(--hover); }`;
+#alpha-starts button:hover { background: var(--hover); }
+@media (min-width: 1400px) {
+  #topline { gap: 10px; }
+  #rail-guide, #rail-data { white-space: nowrap; letter-spacing: .04em; }
+}
+#md-form { max-width: 100%; box-sizing: border-box; }
+#md-location { overflow-wrap: anywhere; }
+.ml-hist-name { flex: 0 1 220px; min-width: 60px; }
+#news-articles-body { flex-shrink: 0; }`;
 
   const JOBS = { terminal: 'Terminal', scan: 'Daily scan', update: 'Update', line: 'Build line' };
   const WORKING = ['running', 'waiting'];
@@ -275,10 +289,13 @@
   }
 
   function filterGroups(groups, text) {
+    const bare = (words) => words.replace(/[\s-]+/g, '');
     const wanted = text.toLowerCase().split(/\s+/).filter(Boolean);
+    // "backup" and "back-up" find "Back up now" too.
+    const holds = (words, word) => words.includes(word) || (bare(word) && bare(words).includes(bare(word)));
     let any = false;
     for (const { node, items } of groups) {
-      for (const item of items) item.node.hidden = !wanted.every((word) => item.words.includes(word));
+      for (const item of items) item.node.hidden = !wanted.every((word) => holds(item.words, word));
       node.hidden = items.every((item) => item.node.hidden);
       any = any || !node.hidden;
     }

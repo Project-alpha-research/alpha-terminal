@@ -29,6 +29,12 @@ import pandas as pd
 
 from alpha_terminal.home.bars import Panel, bars_per_month, bars_per_year
 
+# The table names as the owner reads them in My Data.
+TITLES = {
+    "alpha_mom_rank": "Home: momentum rank",
+    "alpha_rev_rank": "Home: reversal rank",
+    "alpha_crash": "Home: crash flag",
+}
 RANK_MIN_MARKETS = 3
 CRASH_QUANTILE = 0.8
 # The volatility window is three months; the crash test compares it with the last three years.

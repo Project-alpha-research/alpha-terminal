@@ -32,21 +32,21 @@ test('10: it draws the latest runs newest first, with the readings and no verdic
   const rows = plain(tables[0].args[0]);
   assert.deepEqual(rows.map((r) => r.run), [9, 8, 7]);
   const [nine, eight, seven] = rows;
-  assert.deepEqual([nine.kind, nine.market, nine.bars], ['Walk-forward', 'BTC_USD', '2020-01-01 to 2022-12-31']);
+  assert.deepEqual([nine.kind, nine.market, nine.bars], ['Walk-forward', 'BTC/USD', '2020-01-01 to 2022-12-31']);
   assert.deepEqual([nine.sharpe, nine.deflated, nine.trials, nine.costs],
     ['1.23', '41%', '12', '0.10% a side']);
   assert.deepEqual([nine.lookahead, nine.earlier, nine.recent], ['suspected', '0.50', '1.40']);
   assert.equal(eight.kind, 'Monte Carlo');
   assert.equal(eight.costs, 'off');
   assert.equal(eight.lookahead, 'none');
-  assert.deepEqual([eight.earlier, eight.recent], ['', '']);
+  assert.deepEqual([eight.earlier, eight.recent], ['–', '–']); // a run without halves
   assert.equal(seven.sharpe, 'failed');
   for (const key of ['deflated', 'trials', 'costs', 'lookahead', 'earlier', 'recent']) {
     assert.equal(seven[key], '–', key);
   }
   const columns = tables[0].args[1].columns;
-  assert.deepEqual(plain(columns.map((c) => c.label)), ['Run', 'Kind', 'Market', 'Bars', 'Sharpe',
-    'Deflated', 'Trials', 'Costs', 'Look-ahead', 'Earlier', 'Recent']);
+  assert.deepEqual(plain(columns.map((c) => c.label)), ['Run', 'Market', 'Kind', 'Sharpe', 'Look-ahead',
+    'Costs', 'Deflated', 'Trials', 'Earlier', 'Recent', 'Bars']);
   const tone = columns.find((c) => c.key === 'lookahead').tone;
   assert.equal(tone('suspected'), 'down');
   assert.equal(tone('none'), null);
@@ -197,7 +197,8 @@ test('20: a panel row is named', async () => {
   const one = tableOf([{ time: '2000-01-02', run: 1, kind: 5, m_panel_stock: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
   assert.equal(error, null);
-  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Panel');
+  const [row] = draws.find((d) => d.kind === 'table').args[0];
+  assert.deepEqual([row.kind, row.market], ['Many markets at once', 'All stocks']);
 });
 
 test('20b: a rank account row is named', async () => {
@@ -259,6 +260,13 @@ test('10q: a portfolio test is named', async () => {
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
   assert.equal(error, null);
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Portfolio test');
+});
+
+test('10r: a walk-forward without halves shows a dash twice', async () => {
+  const { draws, error } = await runWidget(loadDash(answers), code); // its run 2 is a walk-forward
+  assert.equal(error, null);
+  const [row] = draws.find((d) => d.kind === 'table').args[0];
+  assert.deepEqual([row.kind, row.earlier, row.recent], ['Walk-forward', '–', '–']);
 });
 
 test('11: with no runs table it says so and draws no error', async () => {

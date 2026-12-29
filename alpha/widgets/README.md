@@ -20,7 +20,7 @@ before their `app.js`: it chooses Claude on a fresh page, warns when an
 assistant on LSE's servers is chosen, adds the ALPHA button with its panel to the top bar, and
 puts five start buttons above the message box of an empty chat. The panel's list is
 the folder `alpha/terminal/alpha_terminal/tools/` and its routes are in `alpha_panel.py` beside it. A click
-fills the message box and never sends. An entry with `page:` opens a page of theirs; with
+fills the message box and never sends; a draft in the box stays, with the prompt under it. An entry with `page:` opens a page of theirs; with
 `page:/api/alpha/` it opens a page of ours in a new tab.
 
 `ui/after.js` runs directly after their `app.js`, because it wraps functions that exist only then. It
@@ -57,7 +57,7 @@ Matches today calls it too, with the newest bar day of its setups.
 
 A widget draws at most one table. Their rule `.w-table{flex:1 1 auto;min-height:0;overflow:auto}`
 (`dash.js`) makes each table a flex child that can shrink to nothing. `alphaRows` in `_common.js` keeps a
-table at 140 pixels or more and the widget scrolls; two tables in one box would still leave little of each. A harness test
+table at 140 pixels or more and the widget scrolls; when the table is wider than its box, a small line under it says so; two tables in one box would still leave little of each. A harness test
 (`test_board.mjs`, "no widget draws more than one table") runs every widget of the board and fails on a second table.
 
 ## Tables
@@ -68,6 +68,11 @@ Every table is drawn by `alphaRows(ui, rows, options, none)`, never by `ui.table
 least height, and it words an empty table. Their table with no rows draws
 its column heads and a "No rows" line, which reads as a fault, so a plain sentence takes its place. A test runs the whole board and fails
 on a table with no rows or on two columns that run together.
+
+## Names of markets
+
+The library keeps a market as a column name (`btc_usd`, `brk_b`, `panel_stock`). Each widget shows it through
+`alphaMarket(name)` of `_common.js`: `BTC/USD`, `BRK.B`, "All stocks".
 
 ## A source that may fail
 
