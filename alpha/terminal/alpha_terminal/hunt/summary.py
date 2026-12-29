@@ -8,12 +8,12 @@ it is always on what known effects leave.
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.hunt.correct import chance, corrected
+from alpha_terminal.hunt.correct import COMPARED, chance, corrected
 from alpha_terminal.hunt.grounds import GROUNDS
 from alpha_terminal.hunt.makers import TOSS
 from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
@@ -64,7 +64,8 @@ def ranked(ideas: pd.DataFrame) -> pd.DataFrame:
     """
     found = ideas[ideas["maker"] != TOSS].copy()
     looked = found["look_p"].notna()
-    found["error"] = found["error"].astype(object).where(found["error"].notna(), "")
+    for words in ("error", "flag"):
+        found[words] = found[words].astype(object).where(found[words].notna(), "")
     found["corrected"] = np.nan
     found.loc[looked, "corrected"] = corrected(
         found.loc[looked, "look_p"].astype(float), found.loc[looked, "clean"].astype(bool)
@@ -82,16 +83,24 @@ def ranked(ideas: pd.DataFrame) -> pd.DataFrame:
     return found.assign(place=range(1, len(found) + 1)).reset_index(drop=True)
 
 
-def funnel(ideas: pd.DataFrame, hunts: Sequence[Mapping]) -> dict[str, int]:
-    """The five numbers. The coin tosses are not among them."""
+def funnel(
+    ideas: pd.DataFrame, hunts: Sequence[Mapping], followed: Collection[str] | None
+) -> dict[str, int]:
+    """The five numbers. The coin tosses are not among them.
+
+    `followed` holds the keys of the ideas that are followed now; with None, which says that nobody
+    knows, that number is left out.
+    """
     real = ideas[ideas["maker"] != TOSS]
-    return {
+    numbers = {
         "ideas made": len(real),
         "searched": int((real["state"] != WAITING).sum()),
         "groups of look-alikes": sum(int(hunt["alike"] or 0) for hunt in hunts),
         "second looks": int(real["look_p"].notna().sum()),
-        "followed": int((real["state"] == "followed").sum()),
     }
+    if followed is not None:
+        numbers["followed"] = int(real["key"].isin(list(followed)).sum())
+    return numbers
 
 
 def tosses(ideas: pd.DataFrame) -> str:
@@ -134,6 +143,17 @@ def hunt_line(hunt: dict, ideas: pd.DataFrame) -> str:
     return (
         f"Hunt {hunt['hunt']} on {GROUNDS[hunt['ground']].words}: {done} of {len(mine)} ideas "
         f"searched, coin tosses included. {words}{note}"
+    )
+
+
+def compared_words(hunt: Mapping, ideas: pd.DataFrame) -> str:
+    """A sentence when a hunt was too large to hold every pair of its ideas beside each other."""
+    mine = ideas[(ideas["hunt"] == hunt["hunt"]) & (ideas["maker"] != TOSS)]
+    if hunt["chosen"] is None or int(mine["search_sharpe"].notna().sum()) <= COMPARED:
+        return ""
+    return (
+        f"Look-alikes were found among the {COMPARED:,} ideas of hunt {hunt['hunt']} that stand "
+        "highest in the search."
     )
 
 
@@ -194,7 +214,10 @@ def standing(idea: Mapping, ideas: int) -> str:
     if pd.notna(idea["twin"]):
         return f"{place} Its look-alike, idea {int(idea['twin'])}, had the second look."
     if pd.isna(idea["search_group"]):
-        return f"{place} The second looks are given out when all ideas are searched."
+        return (
+            f"{place} It had no second look: they go out when the whole hunt is searched, among "
+            f"only the {COMPARED:,} ideas that stand highest in its search."
+        )
     return f"{place} No second look yet: the looks went to groups higher up."
 
 

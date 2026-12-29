@@ -26,6 +26,7 @@ from alpha_terminal.home.scan import scan
 from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
 from alpha_terminal.research import bars_store
+from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
@@ -35,7 +36,7 @@ PLACES = ["above_50_place", "above_200_place", "highs_less_lows_place"]
 
 
 def days(count: int) -> pd.DatetimeIndex:
-    return pd.bdate_range(end="2026-12-07", periods=count)
+    return sessions("2020-01-01", "2026-12-07")[-count:]
 
 
 def ten_markets(count: int = 260) -> pd.DataFrame:

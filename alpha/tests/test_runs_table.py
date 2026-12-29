@@ -142,6 +142,20 @@ def test_a_market_with_no_name_is_unknown_and_a_zero_reading_is_kept() -> None:
 
 
 @pytest.mark.parametrize(
+    ("readings", "value"),
+    [
+        ({"alphaLookaheadChecked": 8, "alphaLookaheadFlags": 0}, 0),
+        ({"alphaLookaheadChecked": 0, "alphaLookaheadFlags": 0}, -1),
+        ({"alphaLookaheadChecked": 8, "alphaLookaheadFlags": 3}, 3),
+        ({"alphaLookaheadFlags": 0}, 0),  # a panel test counts its checks under another key
+        ({"alphaLookaheadFlags": 2}, 2),
+    ],
+)
+def test_a_run_not_checked_for_look_ahead_is_minus_one(readings: dict, value: int) -> None:
+    assert column(runs_frame([literal(1, readings=readings)]), "lookahead") == [value]
+
+
+@pytest.mark.parametrize(
     ("timeframe", "minutes"),
     [
         *[("1s", 1 / 60), ("30s", 0.5), ("1m", 1), ("5m", 5), ("15m", 15), ("30m", 30)],
@@ -276,7 +290,7 @@ def test_7_without_the_launcher_address_no_thread_starts(monkeypatch: pytest.Mon
 
 
 def test_8_each_outside_call_starts_one_write_and_an_inner_run_none(
-    monkeypatch: pytest.MonkeyPatch, f10
+    table_writer: None, monkeypatch: pytest.MonkeyPatch, f10
 ) -> None:
     monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
     calls: list[str] = []
@@ -291,7 +305,7 @@ def test_8_each_outside_call_starts_one_write_and_an_inner_run_none(
 
 
 def test_a_failed_background_write_is_logged_and_never_raised(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, f10
+    table_writer: None, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, f10
 ) -> None:
     monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
     before = set(threading.enumerate())
@@ -312,7 +326,7 @@ def test_9_main_leaves_the_address_of_the_terminal_it_starts(
 
 
 def test_9b_a_test_that_sets_nothing_never_sees_the_address_of_an_earlier_one() -> None:
-    assert "ALPHA_TERMINAL_URL" not in os.environ
+    assert os.environ["ALPHA_TERMINAL_URL"] == "http://127.0.0.1:9"
 
 
 def test_13_a_damaged_ledger_is_one_sentence_and_no_traceback(

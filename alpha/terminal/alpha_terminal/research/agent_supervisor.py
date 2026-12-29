@@ -35,7 +35,8 @@ from alpha_terminal.research.agent_report import write_report
 CAP_REACHED = 75  # `loop.BUDGET_STOP` in the worker
 SAME_STEP_FAILURES = 3  # then a person has to look: each try can cost money
 WAIT_SECONDS = (0, 5, 60)
-# At most 5 factors x 4 calls x 2 tries fit in one run's 60 calls (Project-ALPHA's setting).
+# At most 5 factors (6 from a paper) x 4 calls x 2 tries fit in one run's 60 calls (Project-ALPHA's
+# setting).
 CODER_TRIES = 2
 # Reserved for each reply before it is asked, so a long reply cannot pass a cap unseen.
 RESERVED_REPLY_TOKENS = 65536

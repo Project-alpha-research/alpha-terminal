@@ -5,6 +5,7 @@ allows 10 requests a second and wants a name and an address with each; this clie
 a second, one after the other, and takes the contact from the owner's setting. It talks to the
 SEC's two hosts only and follows no redirect. A document of the archive never changes, so it is
 kept on disk and asked for once. The contact is never part of an error text or of a kept file.
+An empty answer is a fault of the moment (`SecEmpty`): it is never kept, and an older copy stays.
 """
 
 from __future__ import annotations
@@ -41,6 +42,28 @@ class SecUnavailable(CompanyError):
     """The server refused or did not answer; the next request would end the same way."""
 
 
+class ContactMissing(CompanyError):
+    """The owner gave no usable contact, so nothing was asked."""
+
+
+class SecEmpty(CompanyError):
+    """The SEC answered with nothing in it; a copy from before still holds."""
+
+
+class SecNotFound(SecEmpty):
+    """The SEC has no file at this address."""
+
+
+def unknown(error: CompanyError, what: str) -> CompanyError:
+    """The same kind of error, whose text also says that `what` is unknown because of it."""
+    said = str(error)
+    if isinstance(error, ContactMissing) or "unknown" in said:
+        return error
+    # A text that ends with an advice keeps it whole.
+    joined = f"{said} So {what}" if ". " in said else f"{said.removesuffix('.')}, so {what}"
+    return type(error)(f"{joined} are unknown.")
+
+
 class SecClient:
     """`transport`, `clock` and `sleep` are for tests."""
 
@@ -59,7 +82,7 @@ class SecClient:
         try:
             contact = sec_contact()
         except OwnerSettingError as error:
-            raise CompanyError(str(error)) from None
+            raise ContactMissing(str(error)) from None
         host = next((h for h in HOSTS if url.startswith(h)), None)
         path = url[len(host) :] if host else ""
         if not _PATH.fullmatch(path) or ".." in path.split("/"):
@@ -80,7 +103,7 @@ class SecClient:
                 "panel, wait ten minutes, then ask again."
             )
         if answer.status_code == 404:
-            raise CompanyError("The SEC has no such file.")
+            raise SecNotFound("The SEC has no such file.")
         if answer.status_code != 200:
             raise CompanyError(f"The SEC's server answered with code {answer.status_code}.")
         if len(answer.content) > MAX_BYTES:
@@ -88,9 +111,11 @@ class SecClient:
         return answer.content
 
     def json(self, url: str) -> dict[str, Any]:
-        body = _parsed(self.get(url))
+        raw = self.get(url)
+        body = _parsed(raw)
         if body is None:
-            raise CompanyError("The SEC's answer could not be read.")
+            kind = SecEmpty if raw.strip() in (b"", b"[]") else CompanyError
+            raise kind("The SEC's answer could not be read.")
         return body
 
     def document(self, cik: str, accession: str, name: str) -> bytes:
@@ -122,23 +147,34 @@ def _folder_of(cik: str, accession: str) -> str:
 def cik_of(symbol: str, client: SecClient | None) -> tuple[str, str]:
     """The SEC's ten-digit company number and name for a US ticker; the list is kept a week.
 
+    A list without a company is never kept, and an older one is used in its place.
     Without a client nothing is asked, and the list on disk counts however old it is.
     """
     kept = state_dir() / FOLDER / "tickers.json"
     wanted = symbol.strip().upper().replace(".", "-")
-    fresh = kept.exists() and (client is None or time.time() - kept.stat().st_mtime < 7 * 86_400)
-    body = _parsed(kept.read_bytes()) if fresh else None
-    if body is None:
-        if client is None:
-            raise CompanyError("The SEC's list of companies was not read yet.")
-        body = client.json(TICKERS)
-        write_whole(kept, json.dumps(body).encode())
-    for row in body.values():
-        if isinstance(row, dict) and str(row.get("ticker", "")).upper() == wanted:
+    held = _companies(_parsed(kept.read_bytes())) if kept.exists() else []
+    if client is None and not held:
+        raise CompanyError("The SEC's list of companies was not read yet.")
+    if client and not (held and time.time() - kept.stat().st_mtime < 7 * 86_400):
+        try:
+            body = client.json(TICKERS)
+        except SecEmpty:
+            if not held:
+                raise
+            body = {}
+        if found := _companies(body):
+            write_whole(kept, json.dumps(body).encode())
+            held = found
+    for row in held:
+        if str(row["ticker"]).upper() == wanted:
             return str(int(row["cik_str"])).zfill(10), str(row.get("title") or wanted)
     raise CompanyError(
         f"The SEC has no company with the ticker {symbol}, so its filings are unknown."
     )
+
+
+def _companies(body: dict | None) -> list[dict]:
+    return [row for row in (body or {}).values() if isinstance(row, dict) and row.get("ticker")]
 
 
 def _parsed(raw: bytes) -> dict | None:

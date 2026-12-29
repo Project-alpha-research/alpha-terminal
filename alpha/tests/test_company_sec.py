@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import date, timedelta
 
 import httpx
@@ -10,7 +11,10 @@ import pandas as pd
 import pytest
 from alpha_terminal import owner_settings
 from alpha_terminal.company import filings as fl
-from alpha_terminal.company.sec import CompanyError, SecClient, cik_of
+from alpha_terminal.company import report
+from alpha_terminal.company.facts import load_facts
+from alpha_terminal.company.sec import FOLDER, CompanyError, SecClient, SecUnavailable, cik_of
+from alpha_terminal.paths import state_dir
 from sec_wire import CONTACT, NOW, Wire
 
 
@@ -72,6 +76,94 @@ def test_filings_are_read_once_and_kept(wire: Wire) -> None:
     assert len(later.table) == 4
     pd.testing.assert_frame_equal(later.table.iloc[:3], found.table)
     assert later.covered_from == date(2016, 1, 1)
+
+
+EMPTY = [(200, b""), (200, b"{}"), (200, b"[]"), (404, b"")]
+NO_FILINGS = b"""{"filings": {"files": [], "recent": {"accessionNumber": [], "form": [],
+"filingDate": [], "reportDate": [], "acceptanceDateTime": [], "items": [],
+"primaryDocument": []}}}"""
+
+
+def giving(wire: Wire, part: str, status: int, content: bytes) -> SecClient:
+    """The SEC of `wire`, with this one answer for each address that holds `part`."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        full = wire(request)
+        return httpx.Response(status, content=content) if part in str(request.url) else full
+
+    return SecClient(httpx.MockTransport(answer), sleep=lambda s: None)
+
+
+@pytest.mark.parametrize(("status", "content"), [*EMPTY, (200, NO_FILINGS)])
+def test_an_empty_list_of_filings_is_unknown_and_never_kept(wire: Wire, status, content) -> None:
+    empty = giving(wire, "/submissions/", status, content)
+    assert "unknown" in report.filings("AAA.B", client=empty, now=NOW).lower()
+    asked = len(wire.calls)
+    # The SEC is well again at the same moment.
+    full = fl.load_filings("AAA.B", wire.client(), NOW)
+    assert len(full.table) == 3
+    assert len(wire.calls) > asked
+    # The copy grew old: it stays, keeps its day, and each question asks again.
+    for _ in range(2):
+        asked = len(wire.calls)
+        held = fl.load_filings("AAA.B", empty, NOW + timedelta(days=2))
+        assert len(wire.calls) == asked + 1
+        pd.testing.assert_frame_equal(held.table, full.table)
+        assert (held.read_at, held.covered_from) == (NOW, full.covered_from)
+
+
+@pytest.mark.parametrize(
+    ("status", "content", "words"),
+    [
+        (200, b"", "The SEC's answer could not be read, so the filings of AAA.B are unknown."),
+        (
+            200,
+            b"{}",
+            "The SEC's list of filings has a form that ALPHA cannot read, so the filings of AAA.B "
+            "are unknown.",
+        ),
+        (404, b"", "The SEC has no such file, so the filings of AAA.B are unknown."),
+    ],
+)
+def test_an_error_says_what_it_means_for_the_question(wire: Wire, status, content, words) -> None:
+    empty = giving(wire, "/submissions/", status, content)
+    assert report.filings("AAA.B", client=empty, now=NOW) == words
+
+
+def test_a_server_that_refuses_keeps_its_kind_of_error(wire: Wire) -> None:
+    fl.load_filings("AAA.B", wire.client(), NOW)
+    with pytest.raises(SecUnavailable, match=r"ask again\. So the filings of AAA\.B are unknown\."):
+        fl.load_filings("AAA.B", giving(wire, "/submissions/", 403, b""), NOW + timedelta(days=2))
+
+
+def test_a_changed_form_of_the_list_is_told_and_not_hidden_by_the_copy(wire: Wire) -> None:
+    fl.load_filings("AAA.B", wire.client(), NOW)
+    changed = giving(wire, "/submissions/", 200, b'{"filings": {"recent": {"newName": ["a"]}}}')
+    with pytest.raises(CompanyError, match="cannot read, so the filings of AAA.B are unknown"):
+        fl.load_filings("AAA.B", changed, NOW + timedelta(days=2))
+
+
+@pytest.mark.parametrize(("status", "content"), EMPTY)
+def test_an_empty_list_of_companies_is_unknown_and_never_kept(wire: Wire, status, content) -> None:
+    empty = giving(wire, "company_tickers", status, content)
+    kept = state_dir() / FOLDER / "tickers.json"
+    for load in (fl.load_filings, load_facts):
+        with pytest.raises(CompanyError, match="unknown"):
+            load("AAA.B", empty, NOW)
+        assert not kept.exists()
+    assert cik_of("AAA.B", wire.client()) == ("0000000001", "Made up")
+    # The list grew old: the fuller copy is used and keeps its day.
+    os.utime(kept, (1e9, 1e9))
+    asked = len(wire.calls)
+    assert cik_of("AAA.B", empty) == ("0000000001", "Made up")
+    assert (len(wire.calls), kept.stat().st_mtime) == (asked + 1, 1e9)
+
+
+def test_an_empty_list_kept_by_an_older_version_is_asked_again(wire: Wire) -> None:
+    kept = state_dir() / FOLDER / "tickers.json"
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    kept.write_text("{}")
+    assert cik_of("AAA.B", wire.client()) == ("0000000001", "Made up")
 
 
 def test_the_copy_on_disk_is_answered_without_a_request(wire: Wire) -> None:

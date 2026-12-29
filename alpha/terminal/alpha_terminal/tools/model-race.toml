@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Does a model beat simple momentum"
+what = "Runs a few models and a plain momentum rank on the same unseen days and shows each one's difference to momentum; needs the lab."
+prompt = "Does any model beat simple momentum? Print rank_markets(models=[\"momentum\", \"linear\", \"lightgbm\"]) from alpha_terminal.rank_markets, with a run_python timeout of 600."
+call = "alpha_terminal.rank_markets:rank_markets"
+place = 46

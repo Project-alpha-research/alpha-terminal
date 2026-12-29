@@ -1,0 +1,386 @@
+"""Portfolio test: trades, shares, the held account and the ledger row. The lab is stood in for."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable
+
+import numpy as np
+import pandas as pd
+import pytest
+from alpha_terminal.alpha_panel import load_tools
+from alpha_terminal.engine.ledger import read_rows
+from alpha_terminal.engine.runs_table import runs_frame
+from alpha_terminal.ideas.memory_records import is_market
+from alpha_terminal.ideas.together import ideas_together
+from alpha_terminal.lab import LabError
+from alpha_terminal.portfolio_test import portfolio_test, study
+from alpha_terminal.portfolio_test.readings import hold_equally
+from alpha_terminal.portfolio_test.trades import add_shares, find_trades, risk_shares
+from alpha_terminal.research import bars_store
+from alpha_terminal.research.bars_store import load_panel
+from alpha_terminal.research.reading import ResearchError
+from alpha_terminal.text import MAX_TEXT
+
+DAYS = pd.bdate_range("2020-01-01", periods=300)
+SCRIPT = """trades = [{"entry_i": i, "exit_i": i + 5} for i in range(70, len(df) - 6, 20)]"""
+
+
+def fill_library(starts: dict[str, int], days: pd.DatetimeIndex = DAYS) -> None:
+    rows = {}
+    for number, (symbol, start) in enumerate(starts.items()):
+        rng = np.random.default_rng(number)
+        close = 50 * np.exp(np.cumsum(rng.normal(0, 0.01 * (number + 1), len(days) - start)))
+        opened = close * 1.001
+        frame = pd.DataFrame(
+            {"open": opened, "high": opened * 1.02, "low": close * 0.98, "close": close,
+             "volume": 1e6},
+            index=days[start:],
+        )  # fmt: skip
+        bars_store._write_bars(symbol, frame)
+        rows[symbol] = {
+            "symbol": symbol, "asset_class": "stock", "rows": len(frame),
+            "first": f"{days[start]:%Y-%m-%d}", "last": f"{days[-1]:%Y-%m-%d}",
+            "refreshed_at": "2026-12-08", "findings": 0,
+        }  # fmt: skip
+    bars_store._write_index(rows)
+
+
+def test_bar_numbers_are_each_markets_own_bars() -> None:
+    fill_library({"A": 0, "B": 100})
+    panel = load_panel(None, ["A", "B"], min_days=2)
+    found, _ = find_trades('trades = [{"entry_i": 3, "exit_i": 4}]', panel, {})
+    assert [(t["market"], t["entry_day"], t["exit_day"]) for t in found.trades] == [
+        (0, 3, 4),
+        (1, 103, 104),
+    ]
+    assert found.trades[1]["entry_price"] == panel.open["B"].iloc[103]
+    assert not found.trades[0]["entry_inside"]
+
+
+def test_a_price_inside_the_bar_and_a_price_outside_it_are_counted() -> None:
+    fill_library({"A": 0})
+    panel = load_panel(None, ["A"], min_days=2)
+    script = """stop = float(df.low[9])
+trades = [{"entry_i": 5, "exit_i": 9, "exit": stop, "qty": 3},
+          {"entry_i": 20, "exit_i": 25, "exit": 1.0}]"""
+    found, _ = find_trades(script, panel, {})
+    assert [t["exit_inside"] for t in found.trades] == [True, True]
+    assert found.fills_outside == 1 and found.own_sizes == 1
+
+
+def test_a_script_that_reads_later_bars_is_flagged_and_not_refused() -> None:
+    fill_library({"A": 0})
+    panel = load_panel(None, ["A"], min_days=2)
+    peek = """up = (df.close.shift(-1) > df.close).to_numpy()
+trades = [{"entry_i": i, "exit_i": i + 1} for i in range(1, len(df) - 2) if up[i]]"""
+    found, _ = find_trades(peek, panel, {})
+    assert found.flagged == ["A"] and found.trades
+
+
+def test_risk_shares_add_up_to_one_and_read_no_later_bar() -> None:
+    fill_library({"CALM": 0, "WILD": 0})
+    close = load_panel(None, ["CALM", "WILD"], min_days=2).close
+    shares = risk_shares(close)
+    known = shares.dropna()
+    assert known.sum(axis=1).to_numpy() == pytest.approx(1)
+    assert (known["CALM"] > known["WILD"]).all()
+    later = close.copy()
+    later.iloc[151:] *= np.linspace(1, 9, len(later) - 151)[:, None]
+    pd.testing.assert_frame_equal(risk_shares(later).iloc[:151], shares.iloc[:151])
+
+
+def test_an_entry_is_sized_by_the_day_before_it() -> None:
+    fill_library({"CALM": 0, "WILD": 0})
+    close = load_panel(None, ["CALM", "WILD"], min_days=2).close
+    trades = [{"market": 1, "entry_day": 5}, {"market": 1, "entry_day": 100}]
+    assert add_shares(trades, close, "risk") == 1  # day 5 has no spread yet
+    assert trades[0]["share"] == 0.5
+    assert trades[1]["share"] == risk_shares(close)["WILD"].iloc[99]
+    add_shares(trades, close, "equal")
+    assert [t["share"] for t in trades] == [0.5, 0.5]
+
+
+def test_holding_equally_by_hand() -> None:
+    fill_library({"A": 0, "B": 100})
+    panel = load_panel(None, ["A", "B"], min_days=2)
+    got = hold_equally(panel, 1000.0, 0.001)
+    size_a = 500 / 1.001 / panel.open["A"].iloc[0]
+    size_b = 500 / 1.001 / panel.open["B"].iloc[100]
+    assert got[50] == pytest.approx(size_a * panel.close["A"].iloc[50] + 500)
+    last = size_a * panel.close["A"].iloc[-1] + size_b * panel.close["B"].iloc[-1]
+    assert got[-1] == pytest.approx(last * 0.999)
+
+
+def stand_in(change: dict | None = None) -> Callable:
+    """Every trade filled with one share, and an account that grows a little each day."""
+
+    def run(program: str, payload: dict, timeout: float) -> dict:
+        ts, steps = payload["ts"], np.arange(len(payload["ts"]))
+        fills = [
+            {"trade": n, "size": 1.0, "entry_price": t["entry_price"],
+             "exit_price": t["exit_price"], "entry_ts": int(ts[t["entry_day"]]),
+             "exit_ts": int(ts[t["exit_day"]]), "pnl": 1.0, "commission": 0.1}
+            for n, t in enumerate(payload["trades"])
+        ]  # fmt: skip
+        answer = {
+            "equity": payload["capital"] * (1 + 0.001 * steps + 0.001 * (steps % 2)),
+            "exposure": np.full(len(ts), 0.5),
+            "fills": fills, "cut": [], "full": [], "empty": [], "highest_exposure": 0.5,
+        }  # fmt: skip
+        return answer | (change or {})
+
+    return run
+
+
+def line(text: object, start: str) -> str:
+    return next(x for x in str(text).splitlines() if x.startswith(start))
+
+
+def test_one_call_gives_a_short_text_and_one_ledger_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    fill_library({"A": 0, "B": 0, "C": 50})
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    got = portfolio_test(SCRIPT, ["A", "B", "C", "NONE"], size="risk")
+    assert len(got.text) < 3000 and "holding the same markets equally" in got.text
+    assert got.text.count("survivors only") == 1 and "0.10% a side (default)" in got.text
+    assert "Not in the bars library: NONE." in got.text
+    rows = read_rows()
+    assert [(row["kind"], row["variants"]) for row in rows] == [("portfolio_test", 1)]
+    assert rows[0]["readings"]["totalTrades"] == len(got.trades)
+    assert got.text.endswith("Recorded as run 1, counted as 1 try.")
+    assert list(runs_frame(rows)["k_portfolio_test"]) == [1.0]
+
+
+@pytest.mark.parametrize("commission_pct", [None, 0])
+def test_a_short_trade_names_the_borrowing_that_is_not_counted(
+    commission_pct: float | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fill_library({"A": 0})
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    said = "The cost of borrowing the shares for a short trade is not counted."
+    one_short = SCRIPT + "\ntrades[2]['dir'] = 'short'"
+    assert portfolio_test(one_short, ["A"], commission_pct=commission_pct).text.count(said) == 1
+    assert said not in portfolio_test(SCRIPT, ["A"], commission_pct=commission_pct).text
+
+
+def test_the_account_stands_left_and_holding_right(monkeypatch: pytest.MonkeyPatch) -> None:
+    fill_library({"A": 0, "B": 0})
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    got = portfolio_test(SCRIPT, ["A", "B"])
+    own = (got.equity_curve[-1][1] / 100_000 - 1) * 100
+    held = (got.hold_curve[-1][1] / 100_000 - 1) * 100
+    assert own == pytest.approx(30) and abs(held - own) > 1
+    assert line(got, "total return") == f"total return | {own:+.1f}% | {held:+.1f}%"
+    assert line(got, "Share of the account").endswith(
+        f"Commission paid: {0.1 * len(got.trades):,.0f}."
+    )
+
+
+@pytest.mark.parametrize(
+    ("at_closes", "worth", "days_in"),
+    [
+        # In on Thursday, out on Tuesday: Saturday and Sunday count, the next weekend is cash.
+        ([0.5, 0.5, 0.5, 0.0], 100_000.0, 5),
+        # Nothing is left from Friday on, so no share is defined and none is carried forward.
+        ([0.5, np.nan, np.nan, np.nan], -20_000.0, 1),
+    ],
+)
+def test_a_stock_held_over_a_weekend_stays_in_the_market_beside_a_coin(
+    at_closes: list[float], worth: float, days_in: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    days = pd.date_range("2020-01-01", periods=20)  # a Wednesday
+    fill_library({"STOCK": 0, "COIN": 0}, days)
+    bars = bars_store._read_bars("STOCK")
+    bars_store._write_bars("STOCK", bars[bars.index.day_of_week < 5])
+
+    def lab(program: str, payload: dict, timeout: float) -> dict:
+        """Marks only the days on which the held market has a bar, as the lab program does."""
+        [trade] = payload["trades"]
+        has_bar = np.flatnonzero(np.isfinite(payload["close"][:, trade["market"]]))
+        marked = has_bar[(has_bar >= trade["entry_day"]) & (has_bar <= trade["exit_day"])]
+        equity, exposure = np.full(len(days), np.nan), np.full(len(days), np.nan)
+        equity[marked], exposure[marked] = [100_000.0, worth, worth, worth], at_closes
+        return stand_in({"equity": equity, "exposure": exposure})(program, payload, timeout)
+
+    monkeypatch.setattr(study, "run_lab", lab)
+    script = 'trades = [] if len(df) == 20 else [{"entry_i": 1, "exit_i": 4}]'
+    got = portfolio_test(script, ["STOCK", "COIN"])
+    assert got.data["mean_exposure"] == pytest.approx(0.5 * days_in / 20)
+
+
+def test_an_account_that_lost_everything_shows_no_zeros(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The parts after the loss have no figures. A worst fall of 0.0% there would be untrue."""
+    fill_library({"A": 0})
+    worth = np.r_[100_000 + 50.0 * np.arange(100), np.full(200, -20_000.0)]
+    gone = {"equity": worth, "empty": [3, 4]}
+    monkeypatch.setattr(study, "run_lab", stand_in(gone))
+    got = portfolio_test(SCRIPT, ["A"])
+    for part in ("earlier", "recent"):
+        for figure in ("return a year", "Sharpe", "worst fall"):
+            assert line(got, f"{part} {figure}").startswith(f"{part} {figure} | not defined | ")
+            assert not line(got, f"{part} {figure}").endswith("not defined")
+    assert f"Equity reached zero or below on {DAYS[100]:%Y-%m-%d}." in got.text
+    assert "2 more were not taken, because nothing was left in the account." in got.text
+    assert "0 not taken, because the account was full" in got.text
+
+
+def test_a_part_without_a_trade_says_so_and_has_no_sharpe(monkeypatch: pytest.MonkeyPatch) -> None:
+    fill_library({"A": 0})
+    still = np.r_[np.full(230, 100_000.0), 100_000 + 10.0 * np.arange(70) ** 1.5]
+    monkeypatch.setattr(study, "run_lab", stand_in({"equity": still}))
+    text = str(portfolio_test('trades = [{"entry_i": 235, "exit_i": 260}]', ["A"]))
+    assert line(text, "earlier Sharpe").startswith("earlier Sharpe | not defined")
+    assert line(text, "earlier worst fall").startswith("earlier worst fall | 0.0%")
+    assert "The earlier part has" in text and "0 trades, so its numbers say little." in text
+    # Figures the text never shows are not explained either.
+    assert "Sortino" not in text and "profit factor" not in text and "shown as 0" not in text
+
+
+def test_a_name_given_as_text_is_one_market_and_not_its_letters(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fill_library({"A": 0, "B": 0})
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    assert portfolio_test(SCRIPT, "B").data["symbols"] == ["B"]
+    with pytest.raises(ResearchError, match="None of these markets"):
+        portfolio_test(SCRIPT, "AB")
+
+
+@pytest.mark.parametrize(
+    ("on_short", "why"),
+    [
+        ("import sys; sys.exit()", "the script ended itself with sys.exit"),
+        ('trades = [{"entry_i": 1, "exit_i": 3, "exit": "close"}]', "cannot be read"),
+        ('trades = [{"entry_i": float("nan"), "exit_i": 3}]', "cannot be read"),
+        ('df["ts"] += 1', "changed the times of the bars"),
+        ("raise ValueError('x ' * 3000)", "ValueError: x x"),
+    ],
+)
+def test_one_market_never_ends_the_test(
+    on_short: str, why: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fill_library({"A": 0, "B": 0, "SHORT": 240})
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    body = f'trades = [{{"entry_i": 5, "exit_i": 9}}]\nif len(df) < 100:\n    {on_short}'
+    got = portfolio_test(body, ["A", "B", "SHORT"])
+    assert len(got.trades) == 2 and len(got.text) < 3000
+    assert "The script stopped on 1 markets, which stay in cash; the first is SHORT: " in got.text
+    assert why in got.text
+
+
+def test_the_whole_call_keeps_its_time_and_names_what_did_not_fit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fill_library({f"M{n}": 0 for n in range(9)})
+    given: list = []
+
+    def lab(program: str, payload: dict, timeout: float) -> dict:
+        given.append(timeout)
+        return stand_in()(program, payload, timeout)
+
+    monkeypatch.setattr(study, "run_lab", lab)
+    slow = 'import time; time.sleep(0.5); trades = [{"entry_i": 5, "exit_i": 9}]'
+    start = time.monotonic()
+    got = portfolio_test(slow, [f"M{n}" for n in range(9)], seconds=3)
+    assert time.monotonic() - start < 4.4  # nine runs alone take 4.5
+    assert 0 < given[0] < 1.2  # the runs may use 60% of the time
+    ran = len(got.data["symbols"])
+    assert f"{ran} markets not checked for lack of time" in got.text
+    assert 1 <= ran <= 4 and len(got.trades) == ran
+    assert f"The time ran out before {9 - ran} markets were run" in got.text
+    assert "left out of both columns" in got.text and f"1/{ran} of the account" in got.text
+
+
+def test_an_exit_and_an_entry_inside_one_bar_are_said_to_have_no_known_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fill_library({"A": 0})
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    script = """mid = [(h + l) / 2 for h, l in zip(df.high, df.low)]
+trades = [{"entry_i": 10, "exit_i": 20, "exit": mid[20]},
+          {"entry_i": 20, "entry": mid[20], "exit_i": 30}]"""
+    said = "On 1 days an exit and a new entry both fill inside the bar."
+    assert said in str(portfolio_test(script, ["A"]))
+    assert "both fill inside" not in str(
+        portfolio_test(script.replace(', "exit": mid[20]', ""), "A")
+    )
+
+
+def test_no_trade_is_a_result_with_a_row_and_needs_no_lab() -> None:
+    fill_library({"A": 0})
+    got = portfolio_test("trades = []", ["A"])
+    assert "made no trade on any of these markets, so the account is all cash" in got.text
+    assert line(got, "total return").startswith("total return | +0.0% | ")
+    assert line(got, "Sharpe").startswith("Sharpe | not defined | ")
+    assert [(row["variants"], row["error"]) for row in read_rows()] == [(1, None)]
+
+
+def test_a_test_that_could_not_run_leaves_a_row_that_counts_as_no_try(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fill_library({"A": 0, "B": 0})
+    with pytest.raises(ResearchError, match="stopped on every market: NameError"):
+        portfolio_test("trades = nothing", ["A", "B"])
+
+    def broken(program: str, payload: dict, timeout: float) -> dict:
+        raise LabError("The lab is not installed.")
+
+    monkeypatch.setattr(study, "run_lab", broken)
+    with pytest.raises(LabError, match="not installed"):
+        portfolio_test(SCRIPT, ["A"], commission_pct=0)
+    first, second = read_rows()
+    assert "NameError" in first["error"] and second["error"] == "The lab is not installed."
+    assert [row["variants"] for row in (first, second)] == [0, 0]
+    assert (first["labels"], second["labels"]) == (["error"], ["costs-off", "error"])
+
+
+def test_a_commission_that_is_no_number_is_said(monkeypatch: pytest.MonkeyPatch) -> None:
+    fill_library({"A": 0})
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    text = str(portfolio_test(SCRIPT, ["A"], commission_pct="free"))
+    assert "The option commission_pct was 'free'" in text and "0.10% a side (default)" in text
+
+
+@pytest.mark.parametrize(
+    ("setting", "said"),
+    [
+        ({"size": "big"}, "equal or risk"),
+        ({"capital": 0}, "capital must be a number above 0"),
+        ({"capital": "much"}, "capital must be a number above 0"),
+        ({"capital": float("nan")}, "capital must be a number above 0"),
+        ({"params": [1]}, "params must be a dictionary"),
+        ({"symbols": ["NONE"]}, "bars library"),
+    ],
+)
+def test_a_wrong_setting_is_a_plain_sentence(setting: dict, said: str) -> None:
+    fill_library({"A": 0})
+    with pytest.raises(ResearchError, match=said):
+        portfolio_test(SCRIPT, **{"symbols": ["A"], **setting})
+
+
+def test_the_row_is_no_single_market_and_its_daily_returns_can_be_compared(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fill_library({"A": 0, "B": 0})
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    portfolio_test(SCRIPT, ["A", "B"])
+    portfolio_test(SCRIPT, ["A"])
+    assert not any(is_market(row["market"].partition("|")[0]) for row in read_rows())
+    assert "2 ideas on 299 common days" in str(ideas_together(runs=[1, 2]))
+
+
+def test_notes_that_do_not_fit_are_counted_and_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    fill_library({"A": 0})
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    notes = [f"Note {n} " + "x" * 200 + "." for n in range(20)]
+    monkeypatch.setattr(study, "facts", lambda found, data: notes)
+    got = portfolio_test(SCRIPT, ["A"])
+    assert len(got.text) < MAX_TEXT and got.data["notes"][-1] == notes[-1]
+    assert "more notes are in .data['notes']." in got.text
+    assert got.text.endswith("Recorded as run 1, counted as 1 try.")
+
+
+def test_the_terminal_lists_the_call() -> None:
+    [tool] = [t for t in load_tools() if t.call == "alpha_terminal.portfolio_test:portfolio_test"]
+    assert tool.group == "Test it"
+    assert "portfolio_test from alpha_terminal.portfolio_test" in tool.prompt

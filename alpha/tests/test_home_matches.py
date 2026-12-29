@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import textwrap
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,7 +16,6 @@ from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.home import matches as module
 from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home.bars import clean_daily_bars
-from alpha_terminal.home.brief import WRAP
 from alpha_terminal.home.matches import SetupToday, read_matches
 from alpha_terminal.home.matches_table import TABLE, matches_frame, write_matches_table
 from alpha_terminal.home.scan import scan
@@ -26,6 +24,7 @@ from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import SavedIdeaError
 from alpha_terminal.launcher import build_app
 from alpha_terminal.notes import market
+from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import load
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
@@ -39,8 +38,8 @@ BROKEN = "def rule(df):\n    raise ValueError('no such column')"
 
 def bars_until(day: pd.Timestamp, count: int = 40, *, weekend: bool = False) -> pd.DataFrame:
     """Bars that rise by 1 a day; the last one is `day`."""
-    made = pd.date_range if weekend else pd.bdate_range
-    index = made(end=day, periods=count)
+    held = sessions("2025-01-01", f"{day:%Y-%m-%d}")
+    index = pd.date_range(end=day, periods=count) if weekend else held[-count:]
     close = 100.0 + np.arange(count)
     columns = {"open": close - 1, "high": close + 1, "low": close - 2, "close": close}
     return pd.DataFrame({**columns, "volume": 1.0}, index=index)
@@ -292,7 +291,8 @@ def test_a_scan_runs_each_rule_once_and_leaves_the_ledger_as_it_was(
     monkeypatch.setattr(AlphaEngine, "run", counting)
     api = Bars({"SPY": bars_until(FRIDAY, 320)})
     report = run_scan(api)
-    assert inner == ["brief"] * 3
+    # The first scan also runs the lessons, on made-up prices; they are no rule of the owner's.
+    assert [kind for kind in inner if kind != "lesson"] == ["brief"] * 3
     assert not ledger_path().exists()
     assert not [note for note in report.unwritten if "atches" in note]
     rows = api.get(f"/api/data/{TABLE}/rows")["rows"]
@@ -305,7 +305,7 @@ def test_a_scan_runs_each_rule_once_and_leaves_the_ledger_as_it_was(
     lines = tomorrow_lines(api, after(FRIDAY))
     said = [b["text"] for b in api.get(f"/api/notebooks/{report.brief_id}")["blocks"]]
     assert lines[1].startswith("Pullback matches on SPY. ")
-    assert said[-len(lines) - 1 : -1] == [textwrap.fill(line, WRAP) for line in lines]
+    assert said[-len(lines) - 1 : -1] == lines
 
 
 def test_a_scan_goes_on_when_the_ideas_cannot_be_read(state: Path, run_scan) -> None:

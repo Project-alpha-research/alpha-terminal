@@ -21,6 +21,7 @@ from alpha_terminal.engine import run_store
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
+from alpha_terminal.engine.trials import earlier_looks
 from alpha_terminal.launcher import build_app
 from alpha_terminal.reports.words import FORBIDDEN_WORDS, KIND_WORDS
 from alpha_terminal.stress import stress
@@ -241,13 +242,17 @@ def test_one_row_is_written_and_the_original_does_not_change(run: Run) -> None:
 
 def test_a_second_look_counts_its_settings_once(run: Run) -> None:
     number = run(CROSS)
-    stress(number)
-    stress(number)
+    assert "Recorded as run 2; nearby settings counted as tries: 4." in stress(number)
+    counted = earlier_looks(read_rows(), "TEST|1d", "")
+    again = stress(number)
+    assert "Recorded as run 3; the same look was made before, so it adds no try." in again
+    assert earlier_looks(read_rows(), "TEST|1d", "") == counted
     _, first, second = read_rows()
     assert first["look_key"] == second["look_key"]
     run(GAP_UP)
     # Its own try, the original run, and the four nearby settings once.
     assert read_rows()[-1]["readings"]["alphaTrialCount"] == 6
+    assert "nearby settings counted as tries: 4." in stress(run(CROSS, params={"fast": 20}))
 
 
 @pytest.mark.parametrize("kind", [float, np.int64])
