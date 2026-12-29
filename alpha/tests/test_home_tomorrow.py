@@ -1,4 +1,4 @@
-"""The "Tomorrow" part of the daily brief: setups that match now, releases, and what came.
+"""The "Next trading day" part of the daily brief: setups that match now, releases, and what came.
 
 Every case saves ideas through the real calls, answers the terminal's calendar from a list, and
 reads the lines and the notes file. 2026-12-18 is a Friday and 2026-12-21 a Monday.
@@ -29,7 +29,8 @@ from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 SATURDAY = datetime(2026, 12, 19, 0, 30, tzinfo=UTC)  # the scan of Friday's bars
 TUESDAY = datetime(2026, 12, 22, 0, 30, tzinfo=UTC)
-MONDAY_HEAD = "Tomorrow (Monday 2026-12-21, UTC)."
+MONDAY_HEAD = "Next trading day (Monday 2026-12-21, UTC)."
+MATCHED = "matches on SPY on the bar of 2026-12-18. The rule enters at the open of 2026-12-21."
 MATCH = "def rule(df):\n    return df['close'] > 0"
 NO_MATCH = "def rule(df):\n    return pd.Series(np.zeros(len(df), dtype=bool))"
 BROKEN = "def rule(df):\n    return df['nothing'] > 0"
@@ -102,6 +103,63 @@ def journal(state: Path) -> Path:
     return state / "notes" / "journal.jsonl"
 
 
+# --- the day described ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("moment", "day"),
+    [
+        ("2026-12-23T22:00", "Thursday 2026-12-24"),  # 17:00 in New York
+        ("2026-12-23T21:00", "Thursday 2026-12-24"),  # 16:00, the close itself
+        ("2026-12-23T20:59", "Wednesday 2026-12-23"),
+        ("2026-12-23T00:30", "Wednesday 2026-12-23"),
+        ("2026-12-26T15:00", "Monday 2026-12-28"),
+        ("2026-07-01T20:00", "Thursday 2026-07-02"),  # summer time: the close is at 20:00 UTC
+        ("2026-07-01T19:59", "Wednesday 2026-07-01"),
+    ],
+)
+def test_the_day_is_the_first_weekday_whose_new_york_close_is_to_come(
+    api: Terminal, monkeypatch: pytest.MonkeyPatch, moment: str, day: str
+) -> None:
+    at(monkeypatch, datetime.fromisoformat(moment).replace(tzinfo=UTC))
+    assert tomorrow(api=api).startswith(f"Next trading day ({day}, UTC): no saved setup")
+
+
+def test_after_the_close_the_releases_of_the_next_day_are_there(api: Terminal) -> None:
+    api.calendar = [
+        row(1, "CPI over", "2026-12-23T13:30:00Z", "1%"),
+        row(2, "GDP", "2026-12-24T13:30:00Z", "3.1%"),
+        row(3, "PPI later", "2026-12-25T00:00:00Z", "1%"),
+    ]
+    assert tomorrow_lines(api, datetime(2026, 12, 23, 22, tzinfo=UTC)) == [
+        "Next trading day (Thursday 2026-12-24, UTC).",
+        "Thu 2026-12-24 13:30 UTC, GDP: consensus 3.1%, previous 2.9%.",
+    ]
+
+
+def test_a_match_names_its_bar_and_the_day_it_enters(api: Terminal) -> None:
+    save(api, "Pullback", MATCH, symbol="AAPL")
+    api.last = "2026-12-22"
+    (match,) = [
+        line
+        for line in tomorrow_lines(api, datetime(2026, 12, 23, 22, tzinfo=UTC))
+        if " matches on " in line
+    ]
+    assert match.startswith(
+        "Pullback matches on AAPL on the bar of 2026-12-22. "
+        "The rule enters at the open of 2026-12-23. "
+    )
+
+
+def test_the_last_line_names_the_newest_bar_that_was_read(
+    api: Terminal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at(monkeypatch, datetime(2026, 12, 20, 15, tzinfo=UTC))
+    assert tomorrow(api=api).endswith("\nUTC daily bars; survivors only.")
+    save(api, "Quiet", NO_MATCH)
+    assert tomorrow(api=api).endswith("\nUTC daily bars; last bar 2026-12-18; survivors only.")
+
+
 # --- setups --------------------------------------------------------------------------------------
 
 
@@ -113,9 +171,7 @@ def test_a_match_a_miss_and_an_error_are_told_apart_and_nothing_is_recorded(api:
     lines = tomorrow_lines(api, SATURDAY)
     assert lines[0] == MONDAY_HEAD
     (match,) = [line for line in lines if " matches on " in line]
-    assert match.startswith(
-        f"Pullback matches on SPY. The rule would enter at the next open. Saved run {run}: mean "
-    )
+    assert match.startswith(f"Pullback {MATCHED} Saved run {run}: mean ")
     assert match.endswith("commission 0.10% a side.")
     (error,) = [line for line in lines if line.startswith("Broken on QQQ")]
     assert "KeyError" in error
@@ -130,7 +186,7 @@ def test_the_figures_are_those_of_the_saved_row(api: Terminal) -> None:
     stored["readings"]["horizons"]["5"] |= {"mean": 0.0041, "random_mean": 0.0019}
     path.write_text(json.dumps(stored) + "\n")
     assert (
-        "Pullback matches on SPY. The rule would enter at the next open. Saved run 1: mean +0.4% "
+        f"Pullback {MATCHED} Saved run 1: mean +0.4% "
         "after 5 bars, random dates +0.2%, commission 0.10% a side."
     ) in tomorrow_lines(api, SATURDAY)
 
@@ -155,13 +211,13 @@ def test_a_damaged_ledger_is_said_and_the_match_stays(api: Terminal) -> None:
     save(api, "Pullback", MATCH)
     ledger_path().write_text("not json\n")
     lines = tomorrow_lines(api, SATURDAY)
-    assert "Pullback matches on SPY. The rule would enter at the next open." in lines
+    assert f"Pullback {MATCHED}" in lines
     assert any(line.startswith("Saved runs: ") and "damaged" in line for line in lines)
 
 
 def test_the_rule_does_not_get_the_added_bar(api: Terminal) -> None:
     save(api, "Counts", SEES_60)
-    assert "Counts matches on SPY." in " ".join(tomorrow_lines(api, SATURDAY))
+    assert f"Counts {MATCHED}" in " ".join(tomorrow_lines(api, SATURDAY))
 
 
 def test_no_match_says_how_many_were_looked_at(api: Terminal) -> None:
@@ -177,7 +233,7 @@ def test_an_old_newest_bar_is_dated_on_a_weekday_and_each_day_for_crypto(api: Te
     save(api, "Pullback", MATCH)
     dated = "Newest bar older than {}: SPY 2026-12-18."
     sunday, tuesday = datetime(2026, 12, 20, 0, 30, tzinfo=UTC), TUESDAY
-    assert "2026-12-18" not in " ".join(tomorrow_lines(api, sunday))
+    assert "Newest bar older than" not in " ".join(tomorrow_lines(api, sunday))
     assert dated.format("2026-12-21") in tomorrow_lines(api, tuesday)
     api.category = "Crypto"
     assert dated.format("2026-12-19") in tomorrow_lines(api, sunday)
@@ -195,7 +251,7 @@ def test_a_held_small_stock_is_judged_on_the_terminals_newest_bar(api: Terminal)
         save(api, name, only_then, symbol="TINY")
     lines = tomorrow_lines(api, SATURDAY)
     (match,) = [line for line in lines if " matches on " in line]
-    assert match.startswith("Fresh matches on TINY.")
+    assert match.startswith("Fresh matches on TINY on the bar of 2026-12-18.")
     assert not [line for line in lines if "Newest bar older than" in line]
 
 

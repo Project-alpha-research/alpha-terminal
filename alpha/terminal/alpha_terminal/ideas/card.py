@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.recorded import RecordedError, run_number
 from alpha_terminal.ideas.records import (
     NO_NAME,
     RecordsError,
@@ -224,7 +225,7 @@ def idea_card(
         return str(error)
 
 
-def add_run(name: str, run: int, reason: str = "", *, api: TerminalApi | None = None) -> str:
+def add_run(name: str, run: int | str, reason: str = "", *, api: TerminalApi | None = None) -> str:
     """Write down that ledger run `run` belongs to the idea, and why it was made.
 
     The same run again replaces its reason. An idea without a card keeps the line for later.
@@ -236,11 +237,11 @@ def add_run(name: str, run: int, reason: str = "", *, api: TerminalApi | None = 
         numbers = [row["run_index"] for row in read_rows()]
         if not numbers:
             return "Nothing is written: there are no runs yet."
+        run = run_number(run)
         if run not in numbers:
             return (
                 f"Nothing is written: there is no run {run}, and the newest run is {numbers[-1]}."
             )
-        run = int(run)  # a number from a table may be of a type that JSON cannot hold
         card = read_cards()[0].get(key, _Card())
         changed = card.runs.get(run) != reason
         if changed:
@@ -251,7 +252,7 @@ def add_run(name: str, run: int, reason: str = "", *, api: TerminalApi | None = 
                 f"{OPTIONAL}"
             )
         return _show(key, _write_page(key, api) if changed else [])
-    except LedgerError as error:
+    except (LedgerError, RecordedError) as error:
         return f"Nothing is written. {error}"
     except RecordsError as error:
         return str(error)

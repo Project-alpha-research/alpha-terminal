@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from alpha_terminal import daily_scan as scan_module
+from alpha_terminal.daily_scan import ScanReport, scan
 from alpha_terminal.engine.ledger import ledger_path
-from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.scan import ScanReport, scan
 from alpha_terminal.kept import headlines as headlines_module
 from alpha_terminal.kept import keep_post, kept_headlines, kept_posts
 from alpha_terminal.kept import posts as posts_module
@@ -253,6 +253,7 @@ def test_reading_back_gives_the_newest_stories_of_one_symbol(state: Path, monkey
     assert text[1] == "2026-12-09, 1 site: New chip of NVIDIA ships"
     assert text[2].startswith("2026-12-09, 0 sites: NVDA opens a plant")
     assert text[-1] == "Kept since 2026-11-09."
+    assert text.count("The day is the day ALPHA kept the headline.") == 1
     assert "Old news" in kept_headlines("NVDA", days=31)
     assert "No headline is kept on ZZZ" in kept_headlines("ZZZ")
     assert not ledger_path().exists()
@@ -300,6 +301,7 @@ def test_long_and_many_posts_stay_short(state: Path) -> None:
 
     text = kept_posts()
 
+    assert "post 24 " + "y" * 89 + "..." in text.splitlines()[1]
     assert "post 24 " in text and "post 5 " in text and "post 4 " not in text
     assert text.index("post 24 ") < text.index("post 23 ")
     assert len(text) < 3000

@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import json
 import pkgutil
+import re
 from datetime import UTC, datetime
 from xml.etree import ElementTree
 
@@ -22,7 +23,7 @@ from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.launcher import build_app
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
-from alpha_terminal.setup_lab import SetupLabError, show_setup
+from alpha_terminal.setup_lab import SetupLabError, setup_lab, show_setup
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
@@ -147,17 +148,46 @@ def test_each_chart_stands_alone_on_the_page(api) -> None:
             assert apart_x or a["y"] + a["h"] <= b["y"] or b["y"] + b["h"] <= a["y"]
 
 
-def test_the_page_starts_with_the_setup_lab_table_and_its_notes(api) -> None:
+def test_the_page_starts_with_the_lines_and_the_tables_of_a_saved_setup(api) -> None:
     said = show(api, TWENTY)
-    first = texts(pages(api)[PAGE])[0]
-    assert first.startswith("Setup Lab: SPY daily bars 2020-01-01 to ")
-    assert "h=20 n=20 mean" in first
-    assert "survivors only" in first
-    assert "Each horizon counted as one try (run 1)." in " ".join(first.split())
-    # The answer holds the same table, so its notes are never only on the page.
-    assert " ".join(first.split()) in " ".join(said.split())
+    shown = texts(pages(api)[PAGE])
+    assert shown[0].startswith("Setup Lab: SPY daily bars 2020-01-01 to ")
+    assert "survivors only" in shown[0]
+    assert shown[1].startswith("Matches: 20 bars met the rule; 20 separate matches")
+    assert shown[2] == "Entry: next bar's open. Costs: 0.00% a side (as sent), not after costs."
+    returns, split = shown[3].split("\n"), shown[5].split("\n")
+    heads = ["Bars held", "Matches", "Mean", "Median", "Random dates", "Difference", "95% range"]
+    assert re.split(r"\s{2,}", returns[0]) == [*heads, "Gains"]
+    assert [line.split()[0] for line in returns[1:]] == ["1", "3", "5", "10", "20"]
+    # Match k returns k - 10 percent over 20 bars, for k from 0 to 19.
+    assert returns[5].split()[:4] == ["20", "20", "-0.50%", "-0.50%"]
+    assert re.split(r"\s{2,}", split[0]) == ["Split reading", "Earlier part", "Recent part"]
+    assert split[5].startswith("20 bars")
+    assert split[5].count(" matches)") == 2
+    assert "Each horizon counted as one try (run 1)." in shown[6]
     assert not set(FORBIDDEN_WORDS) & set(said.lower().split())
     assert len(read_rows()) == 1
+
+
+def test_the_page_is_in_plain_words_and_the_printed_answer_stays(api) -> None:
+    # The last match has one bar after it, and the 20 bars after the first two overlap.
+    bars = [60, 75, 98]
+    said = show(api, bars, count=100)
+    page = pages(api)[PAGE]
+    blocks = [block for block in page["blocks"] if block["type"] == "text"]
+    whole = "\n".join(texts(page))
+    assert not [text for text in ("h=", "n=", "diff ") if text in whole]
+    assert {block["w"] for block in blocks} == {720}
+    assert "After 20 bars: matches overlap, so they are not independent" in whole
+    assert "1 match is too recent for 3 bars" in whole
+    assert "After 5 bars: lost money, not after costs" in whole
+    # What the assistant prints is Setup Lab's own text, unchanged.
+    printed = setup_lab(
+        market(bars, 100), lambda df: pd.Series(df.index.isin(bars)), symbol="SPY", commission_pct=0
+    ).text
+    assert said.split("\n")[1:-1] == printed.split("\n")[:-1]
+    assert "h=20: matches overlap, so they are not independent" in printed
+    assert "1 match too recent for h=3" in printed
 
 
 def test_four_matches_are_each_shown_once(api) -> None:
@@ -272,6 +302,8 @@ def test_a_look_that_is_not_recorded_says_so(api, monkeypatch, matches) -> None:
 
     monkeypatch.setattr(looks, "append_row", refuse)
     assert "Not recorded" in show(api, matches)
+    if matches:
+        assert "Not recorded" in "\n".join(texts(pages(api)[PAGE]))
 
 
 def test_the_pictures_have_an_entry_that_names_the_call() -> None:

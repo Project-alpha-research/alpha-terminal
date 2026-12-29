@@ -17,6 +17,7 @@ from datetime import date, datetime
 import pandas as pd
 
 from alpha_terminal.hunt import bred, outside, summary
+from alpha_terminal.hunt.grounds import ground_of
 from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground, left_out, make_ideas
 from alpha_terminal.hunt.paper import followed_keys
 from alpha_terminal.hunt.reading import CUT, HOLDS, MIN_MARKETS, half
@@ -62,7 +63,7 @@ def _start(
     now: bool,
     cut: pd.Timestamp,
 ) -> str:
-    place = GROUNDS.get(str(ground).lower().strip())
+    place = ground_of(ground)
     if place is None:
         return f"There is no ground named {ground}. The hunt knows: {', '.join(GROUNDS)}."
     chosen = _families(families)
@@ -276,6 +277,7 @@ def status() -> str:
         trouble,
         *summary.newest_can_find(hunts),
         summary.tosses(ideas),
+        summary.still_changing(hunts, ideas),
     ]
     listed = summary.ranked(ideas)
     searched = listed[listed["state"] != WAITING]

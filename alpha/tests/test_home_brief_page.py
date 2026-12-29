@@ -80,17 +80,20 @@ def test_the_groups_say_where_a_line_was_made_and_the_lines_are_those_of_the_not
 
 
 def test_every_line_stands_once_under_its_heading_in_its_order() -> None:
-    ahead = ["Tomorrow (Tuesday 2026-12-08, UTC).", "2026-12-08 13:30 UTC, CPI: expected 3.1%."]
+    ahead = [
+        "Next trading day (Tuesday 2026-12-08, UTC).",
+        "2026-12-08 13:30 UTC, CPI: expected 3.1%.",
+    ]
     made = brief_pairs(tables(), {"NVDA": 32}, DAY, ahead)
     assert [line for of, line in made if of == TOMORROW] == ahead
     page = Page(page_html(made, DAY))
     assert page.texts("h1") == [made[0][1]]
     assert page.texts("title") == ["ALPHA brief 2026-12-07"]
-    assert page.texts("h2") == ["Things to know", "Markets", "Tomorrow", "About"]
+    assert page.texts("h2") == ["Things to know", "Markets", "Next trading day", "About"]
     order = (THINGS, MARKETS, TOMORROW, ABOUT)
     wanted = [line for group in order for of, line in made[1:] if of == group]
     assert page.texts("p") == wanted
-    # A finished research job is a thing to know, though the Notebook shows it after "Tomorrow".
+    # A finished research job is a thing to know, though the Notebook shows it after that part.
     told = "Research agent: 2 factors on 'calm stocks'."
     made = brief_pairs(tables(), {"NVDA": 32}, DAY, ahead, [told])
     assert [line for _, line in made][-3:-1] == [ahead[-1], told]

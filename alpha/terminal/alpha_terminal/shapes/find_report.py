@@ -24,7 +24,6 @@ from alpha_terminal.setup_lab.pictures import (
     LEFT,
     PAGE_WIDTH,
     WIDTH,
-    WRAP,
     chart_svg,
     place_charts,
 )
@@ -37,6 +36,7 @@ if TYPE_CHECKING:
 Read = Callable[[str], pd.DataFrame]
 LISTED = 12
 DRAWN = 24
+WRAP = 125  # characters of the answer's font that fit in the page's width
 ANY = "Any stretch has lookalikes, also in random prices. Read the difference, not the likeness."
 LEGEND = (
     "The orange band is the last day of a stretch, and the bars on the light blue background came "
