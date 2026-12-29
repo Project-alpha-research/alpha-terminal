@@ -150,7 +150,7 @@ def _cost_line(data: Mapping) -> str:
     )
 
 
-def _tail(data: Mapping, all_shown: bool) -> list[str]:
+def _tail(data: Mapping, all_shown: bool, with_names: bool) -> list[str]:
     rows = data["rows"]
     ranges = sum(row["unseen"]["range"] is not None for row in rows)
     clear = sum(_clear(row["unseen"]) for row in rows)
@@ -163,7 +163,7 @@ def _tail(data: Mapping, all_shown: bool) -> list[str]:
         "run into each other, the groups are cuts in a cloud).",
         _markets_line(data),
         _cost_line(data),
-        *library_fault_lines(data, with_names=not data["wide"]),
+        *library_fault_lines(data, with_names),
         *data["notes"],
         *_facts(rows),
         *([data["page"]] if data["page"] else []),
@@ -184,17 +184,20 @@ def _head(data: Mapping) -> list[str]:
     ]
 
 
-def _whole(data: Mapping) -> str:
+def _whole(data: Mapping, with_names: bool) -> str:
     """The text with every group."""
-    return "\n".join([*_head(data), *map(_group_line, data["rows"]), *_tail(data, True)])
+    tail = _tail(data, True, with_names)
+    return "\n".join([*_head(data), *map(_group_line, data["rows"]), *tail])
 
 
 def render(data: Mapping) -> str:
     """The text; groups that do not fit are counted, those with the fewest unseen matches first."""
-    if len(full := _whole(data)) < MAX_TEXT:
+    with_names = not data["wide"]
+    if len(full := _whole(data, with_names)) < MAX_TEXT:
         return full
     lines = [_group_line(row) for row in data["rows"]]
-    return fit(_head(data), lines, _tail(data, False), left_out=lambda n: f"and {n} more in .data")
+    tail = _tail(data, False, with_names)
+    return fit(_head(data), lines, tail, left_out=lambda n: f"and {n} more in .data")
 
 
 # --- the page ---
@@ -205,7 +208,8 @@ def page_blocks(data: Mapping, title: str) -> list[dict]:
 
     A page has room for all, so it never sends the owner to `.data`.
     """
-    answer = "\n".join(textwrap.fill(line, WRAP) for line in _whole(data).split("\n"))
+    whole = _whole(data, with_names=True)
+    answer = "\n".join(textwrap.fill(line, WRAP) for line in whole.split("\n"))
     blocks, y = layout([Line(title, 28, bold=True), Line(answer, 13)])
     for row in data["rows"]:
         heading, y = layout(

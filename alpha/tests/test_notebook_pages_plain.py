@@ -232,19 +232,26 @@ def test_the_page_that_asks_what_was_meant_fits(api: TerminalApi) -> None:
     fits(texts(page))
 
 
-def test_the_page_of_mined_shapes_lists_every_group_and_holds_no_python() -> None:
+@pytest.mark.parametrize("group", ["all", "crypto-wide"])
+def test_the_page_of_mined_shapes_lists_every_group_and_holds_no_python(group: str) -> None:
     part = {"matches": 12345, "difference": -0.1234, "range": (-0.1567, 0.1234), "blocks": 1234}
     rows = [{"group": g, "training": part, "unseen": part} for g in range(40)]
     centers = np.tile([1.0, -1.0, 1.0, -1.0, 1.0], (40, 1))
     mined = Mined(Groups(centers, 0.21), START, rows, 324, {}, 500_000)
-    facts = {"group": "all", "window": 24, "horizon": 10, "commission_pct": 0.1, "wide": False}
+    wide = group == "crypto-wide"
+    facts = {"group": group, "window": 24, "horizon": 10, "commission_pct": 0.1, "wide": wide}
+    jump = {"symbol": "RIVER/USD", "size": 2.0, "day": "2021-03-04", "open_on": ""}
+    facts |= {"faults": {"jump": [jump], "gap": []}}
     facts |= {"commission_from": "default", "bars_from": START, "bars_to": START + DAY}
     data = mine_report.answer_data(mined, {**facts, "notes": [], "recorded": "", "page": ""})
-    assert "all are in .data" in " ".join(mine_report.render(data).split())
+    printed = " ".join(mine_report.render(data).split())
+    assert "all are in .data" in printed
+    assert ("The markets are named in .data." in printed) == wide
     blocks = mine_report.page_blocks(data, "Shapes")
     said = "\n".join(block.get("text", "") for block in blocks)
     assert ".data" not in said
     assert "40 groups were made and all are shown." in " ".join(said.split())
+    assert "RIVER/USD (+200% on 2021-03-04)" in " ".join(said.split())
     assert len(re.findall(r"^\d+ up, |^\d+ down, ", said, re.MULTILINE)) == 40
 
 
