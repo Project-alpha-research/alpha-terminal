@@ -1,11 +1,14 @@
 """The ideas the owner saved, each under the owner's own name with its own Notebook page.
 
 Why it is built this way: the ledger holds runs and never changes, so a name for one of them lives
-in a small file beside it. The call is one line for the assistant's `run_python`, and it answers in
-one sentence for the owner, also when nothing could be saved. The idea is stored before its page is
-written: a terminal that does not answer must not lose the name. The page is keyed by the id of the
-saved idea, so a second save of the name finds the same page and two ideas never share one. The page
-also shows the idea's card (`ideas/card.py`), which asks for the page again when the card changes.
+in a small file beside it. An idea without a test is kept too, with an empty run, and a later test
+fills the same idea. What a name held before stays in its `before` list, because a Setup Lab run
+keeps no rule text and the one here may be the only copy. The call is one line for the assistant's
+`run_python`, and it answers in one sentence for the owner, also when nothing could be saved. The
+idea is stored before its page is written: a terminal that does not answer must not lose the name.
+The page is keyed by the id of the saved idea, so a second save of the name finds the same page and
+two ideas never share one. The page also shows the idea's card (`ideas/card.py`), which asks for the
+page again when the card changes.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from alpha_terminal.ideas.records import RecordsError, key_of
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.ideas import KINDS, idea_of
 from alpha_terminal.reports.page import MAX_TABLE_RUNS, saved_document
+from alpha_terminal.reports.plain_page import earlier_lines, market_of, plain_document
 from alpha_terminal.reports.setup_page import setup_document
 from alpha_terminal.reports.words import error_line, kind_words, market_parts
 from alpha_terminal.reports.write import ReportError, write_named_page
@@ -35,8 +39,15 @@ from alpha_terminal.text import cut, fit, table
 SETUP_LAB = "setup_lab"
 # What a reader of the file may count on; a file without them is damaged.
 FIELDS = ("id", "name", "why", "run", "kind", "symbol", "timeframe", "saved_at")
+# What is kept of an idea when its name gets another run or another rule text.
+HELD = ("run", "kind", "symbol", "timeframe", "code", "saved_at")
+# The kinds with a page of figures; an idea of one of these must keep the text that runs it again.
+WITH_FIGURES = (*KINDS, SETUP_LAB)
 # What can keep a page from being written after its idea or its card is stored.
 PAGE_ERRORS = (ReportError, TerminalApiError, RecordsError, OSError)
+
+
+NO_TEST = "It has no test yet."
 
 
 class SavedIdeaError(RuntimeError):
@@ -76,24 +87,32 @@ def with_name[Named: Mapping](held: Iterable[Named], name: str) -> Named | None:
     return next((one for one in same if one["name"] == wanted), same[-1] if same else None)
 
 
-def _store(facts: Mapping) -> tuple[dict, bool]:
-    """Add the idea, or update the one of that name; the stored idea, and whether it was there."""
+def _loses(old: Mapping, facts: Mapping) -> bool:
+    """Whether the new facts take the place of another run or of another rule text."""
+    other_run = old["run"] is not None and old["run"] != facts["run"]
+    return other_run or bool(old.get("code") and old["code"] != facts["code"])
+
+
+def _store(facts: Mapping) -> tuple[dict, dict | None]:
+    """Add the idea, or update the one of that name; the stored idea, and what it was before."""
     path = _path()
     try:
         with locked(path, lambda held: SavedIdeaError(f"Nothing is saved. {held}")):
             ideas = load_ideas()
             old = with_name(ideas, facts["name"])
             new = {"id": f"saved-{uuid.uuid4().hex[:8]}", "name": facts["name"]}
-            idea = new if old is None else old
+            idea = new if old is None else dict(old)
+            if old is not None and _loses(old, facts):
+                held = {key: old.get(key) for key in HELD}
+                idea["before"] = [*old.get("before", []), held]
             # A second save keeps the first spelling of the name, which its page and its follow
             # have, and without a reason it keeps the reason given before.
             idea.update(facts, name=idea["name"], why=facts["why"] or idea.get("why", ""))
-            if old is None:
-                ideas.append(idea)
+            ideas = [*ideas, idea] if old is None else [idea if o is old else o for o in ideas]
             write_whole(path, json.dumps(ideas, indent=2, ensure_ascii=False).encode())
     except OSError as error:
         raise _unusable(error) from None
-    return idea, old is not None
+    return idea, old
 
 
 def saved_idea(name: str) -> dict | None:
@@ -102,7 +121,7 @@ def saved_idea(name: str) -> dict | None:
 
 
 def _find(rows: Sequence[Mapping], run: int | str) -> Mapping:
-    """The run to save; a kind that cannot be saved is named."""
+    """The run to save."""
     if not rows:
         raise SavedIdeaError("Nothing is saved. There are no runs yet. Test the idea first.")
     try:
@@ -115,11 +134,6 @@ def _find(rows: Sequence[Mapping], run: int | str) -> Mapping:
         raise SavedIdeaError(
             f"Nothing is saved. There is no run {run}. The newest run is {newest}."
         )
-    if row.get("kind") not in (*KINDS, SETUP_LAB):
-        raise SavedIdeaError(
-            f"Nothing is saved. Run {run} is of the kind {row.get('kind')}. The runs that can be "
-            "saved are backtests, Monte Carlo runs, walk-forward runs and Setup Lab runs."
-        )
     return row
 
 
@@ -131,15 +145,28 @@ def _script(row: Mapping) -> str | None:
         return None
 
 
-def _code(row: Mapping, sent: str | None) -> tuple[str, list[str]]:
+def _text_held(row: Mapping | None, held: Mapping | None, *, chosen: bool) -> str | None:
+    """The rule text the idea has already, when it still belongs to it and none was sent.
+
+    `chosen` says that the call named the run: then a Setup Lab run asks for its text, as ever.
+    """
+    if held is None or held["run"] not in (None, row and row["run_index"]):
+        return None
+    if row is not None and (_script(row) or (chosen and row["kind"] in WITH_FIGURES)):
+        return None
+    return held.get("code")
+
+
+def _code(row: Mapping, sent: str | None) -> tuple[str | None, list[str]]:
     """The text that runs the idea again, and the sentence to say about where it came from."""
     run, setup = row["run_index"], row["kind"] == SETUP_LAB
     kept = None if setup else _script(row)
-    sent = sent if sent and sent.strip() else None
     if kept is not None:
         if sent is None or sent == kept:
             return kept, []
         return kept, [f"The code you sent was not used: run {run} keeps its own script."]
+    if sent is None and row["kind"] not in WITH_FIGURES:
+        return None, []
     if sent is None:
         raise SavedIdeaError(
             "This run came from Setup Lab. Send code= with the text of the rule, "
@@ -154,13 +181,17 @@ def _code(row: Mapping, sent: str | None) -> tuple[str, list[str]]:
     ]
 
 
-def _page(idea: Mapping, row: Mapping, rows: Sequence[Mapping], about: list[str]) -> list[dict]:
+def _page(
+    idea: Mapping, row: Mapping | None, rows: Sequence[Mapping], about: list[str]
+) -> list[dict]:
     remarks = [f"Why: {idea['why']}"] if idea["why"] else []
-    remarks += about
+    remarks += [*about, *earlier_lines(idea.get("before", []))]
     stated, reasons = page_card(idea["name"])
-    if row["kind"] == SETUP_LAB:
+    if row is None or row["kind"] not in KINDS:
         stated += reason_lines(reasons)
-        return setup_document(idea["name"], row, idea["code"], remarks, stated)
+        setup = row is not None and row["kind"] == SETUP_LAB
+        draw = setup_document if setup else plain_document
+        return draw(idea["name"], row, idea.get("code"), remarks, stated)
     same = [
         other
         for other in rows
@@ -174,7 +205,11 @@ def _page(idea: Mapping, row: Mapping, rows: Sequence[Mapping], about: list[str]
 
 
 def _write(
-    idea: Mapping, row: Mapping, rows: Sequence[Mapping], about: list[str], api: TerminalApi | None
+    idea: Mapping,
+    row: Mapping | None,
+    rows: Sequence[Mapping],
+    about: list[str],
+    api: TerminalApi | None,
 ) -> str:
     """Write the page and say where it is; raises one of `PAGE_ERRORS`."""
     blocks = _page(idea, row, rows, about)
@@ -185,7 +220,7 @@ def _write(
 
 def _page_again(idea: Mapping, rows: Sequence[Mapping], api: TerminalApi | None) -> str:
     row = next((row for row in rows if row["run_index"] == idea["run"]), None)
-    if row is None:
+    if row is None and idea["run"] is not None:
         return f"The page was not updated. Run {idea['run']} is not in the run ledger."
     # An idea saved before these sentences were stored: they follow from its code.
     about = idea["about"] if "about" in idea else _code(row, idea["code"])[1]
@@ -211,41 +246,65 @@ def write_page_again(key: str, api: TerminalApi | None = None) -> list[str]:
         return [f"The page was not updated. {error}"]
 
 
-def _save(
-    name: str, sent_run: int | str, why: str, sent: str | None, api: TerminalApi | None
-) -> str:
-    if not name:
-        raise SavedIdeaError("Nothing is saved. Give the idea a name.")
-    rows = read_rows()
-    row = _find(rows, sent_run)
-    run = row["run_index"]
+def _run_facts(row: Mapping | None, sent: str | None) -> dict:
+    """What is stored about the run and its rule text; an idea without a test has empty fields."""
+    if row is None:
+        empty = dict.fromkeys(("idea", "kind", "symbol", "timeframe"), "")
+        return empty | {"run": None, "code": sent, "about": []}
     code, about = _code(row, sent)
     symbol, frame = market_parts(row)
     setup = row["kind"] == SETUP_LAB
-    idea, was_there = _store(
-        {
-            "name": name,
-            "why": why.strip(),
-            # A Setup Lab row keeps no script hash, so its rule text names the idea.
-            "idea": "setup-" + sha256(code.encode()).hexdigest()[:8] if setup else idea_of(row),
-            "run": run,
-            "kind": row["kind"],
-            "symbol": symbol,
-            "timeframe": frame,
-            "code": code,
-            "about": about,
-            "saved_at": datetime.now(UTC).isoformat(),
-        }
-    )
+    return {
+        # A Setup Lab row keeps no script hash, so its rule text names the idea.
+        "idea": "setup-" + sha256(code.encode()).hexdigest()[:8] if setup else idea_of(row),
+        "run": row["run_index"],
+        "kind": row["kind"],
+        "symbol": symbol,
+        "timeframe": frame,
+        "code": code,
+        "about": about,
+    }
+
+
+def _saved_words(idea: Mapping, old: Mapping | None, *, chosen: bool) -> str:
+    """The first sentence of the answer: what the name holds now, and what it held before."""
+
+    def named(one: Mapping) -> str:
+        return f"run {one['run']} ({kind_words(one['kind'])}, {market_of(one)})"
+
+    name, run = f'"{idea["name"]}"', idea["run"]
+    if run is None:
+        return f"{f'Saved {name}' if old is None else f'{name} was saved before'}. {NO_TEST}"
+    if old is None:
+        return f"Saved {name} from run {run}."
+    if old["run"] not in (None, run):
+        return f"{name} held {named(old)} before; it now holds {named(idea)}."
+    holds = f"now holds run {run}" if chosen else f"holds {named(idea)}"
+    return f"{name} was saved before; it {holds}."
+
+
+def _save(
+    name: str, sent_run: int | str | None, why: str, sent: str | None, api: TerminalApi | None
+) -> str:
+    if not name:
+        raise SavedIdeaError("Nothing is saved. Give the idea a name.")
+    rows, held, chosen = read_rows(), saved_idea(name), sent_run is not None
+    # Without a number the idea keeps the run it holds; the call never chooses one by itself.
+    run = sent_run if chosen else held and held["run"]
+    row = None if run is None else _find(rows, run)
+    if not (sent and sent.strip()):
+        sent = _text_held(row, held, chosen=chosen)
+    facts = _run_facts(row, sent)
+    about = facts["about"]
+    saved_at = datetime.now(UTC).isoformat()
+    idea, old = _store({"name": name, "why": why.strip(), **facts, "saved_at": saved_at})
     try:
         page = _write(idea, row, rows, about, api)
     except PAGE_ERRORS as error:
         page = f"The idea is saved, but its Notebook page could not be written: {error}"
-    failure = error_line(row)
+    failure = error_line(row) if row else None
     said = [
-        f'"{idea["name"]}" was saved before; it now holds run {run}.'
-        if was_there
-        else f'Saved "{name}" from run {run}.',
+        _saved_words(idea, old, chosen=chosen),
         *([failure] if failure else []),
         *about,
         page,
@@ -256,15 +315,15 @@ def _save(
 def save_idea(
     name: str,
     *,
-    run: int | str,
+    run: int | str | None = None,
     why: str = "",
     code: str | None = None,
     api: TerminalApi | None = None,
 ) -> str:
-    """Save ledger run `run` as the idea `name`, write its Notebook page, and say so in words.
+    """Save the idea `name`, with ledger run `run` if it has a test, and write its Notebook page.
 
-    `code` is needed when the run keeps no rule of its own (a Setup Lab run). The same name again,
-    also in other capitals, updates the saved idea.
+    `code` is needed for a Setup Lab run, which keeps no rule of its own. The same name again, also
+    in other capitals, updates the saved idea; without `run` it keeps the run it holds.
     """
     try:
         return _save(" ".join(name.split()), run, why, code, api)
@@ -285,9 +344,9 @@ def saved_ideas() -> str:
     rows = [
         [
             cut(idea["name"], LIST_NAME),
-            f"{idea['symbol']} {idea['timeframe']}".strip(),
-            kind_words(idea["kind"]),
-            str(idea["run"]),
+            market_of(idea),
+            "Not tested" if idea["run"] is None else kind_words(idea["kind"]),
+            "" if idea["run"] is None else str(idea["run"]),
             idea["saved_at"][:10],
         ]
         for idea in ideas

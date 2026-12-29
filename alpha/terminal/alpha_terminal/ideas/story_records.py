@@ -142,7 +142,7 @@ def records_of(name: str) -> Records:
     carded = next((one for one in card_names() if key_of(one) == key), None)
     added = dict(runs_of(name))
     title = idea["name"] if idea else carded or title
-    named = [*([idea["run"]] if idea else []), *added]
+    named = [*([idea["run"]] if idea and idea["run"] is not None else []), *added]
     if idea is None and carded is None and not added:
         if not (key.isdecimal() and 1 <= int(key) <= len(ledger)):
             known = list(dict.fromkeys([*(one["name"] for one in ideas), *card_names()]))

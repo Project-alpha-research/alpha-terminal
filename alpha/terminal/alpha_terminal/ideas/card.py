@@ -11,6 +11,7 @@ came from is shown in short; `ideas/origin.py` writes it.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
@@ -59,6 +60,7 @@ QUESTIONS = {
 }
 MAX_QUESTIONS = 2
 OPTIONAL = "The card is optional. Any test runs without it."
+NO_PAGE = "This card has no page yet. To make one, save the idea under this name."
 FIELD_LIMITS = (2000, 300, 80)  # each text is cut to the first of these that makes the card fit
 WITH_SOURCE = (*FIELD_LIMITS, 30)  # the lines about the source need room of their own
 SHOWN_RUNS = 5
@@ -138,7 +140,14 @@ def reason_lines(runs: dict[int, str]) -> list[str]:
     return [f"Run {run}: {reason or 'no reason given'}" for run, reason in runs.items()]
 
 
-def _text(card: _Card, source: Source | None, damaged: int, said: list[str], limit: int) -> str:
+def _text(
+    card: _Card,
+    source: Source | None,
+    damaged: int,
+    said: list[str],
+    limit: int,
+    last: Sequence[str],
+) -> str:
     runs = {run: _cut(card.runs[run], limit) for run in list(card.runs)[-SHOWN_RUNS:]}
     older = len(card.runs) - len(runs)
     open_ones = [text for key, text in QUESTIONS.items() if key not in card.fields]
@@ -154,15 +163,16 @@ def _text(card: _Card, source: Source | None, damaged: int, said: list[str], lim
             *said,
             *open_ones[:MAX_QUESTIONS],
             OPTIONAL,
+            *last,
         ]
     )
 
 
-def _show(key: str, said: list[str]) -> str:
+def _show(key: str, said: list[str], last: Sequence[str] = ()) -> str:
     found, damaged = read_cards()
     source = source_of(key)
     limits = WITH_SOURCE if source else FIELD_LIMITS
-    texts = [_text(found[key], source, damaged, said, limit) for limit in limits]
+    texts = [_text(found[key], source, damaged, said, limit, last) for limit in limits]
     return next((text for text in texts if len(text) < MAX_TEXT), texts[-1])
 
 
@@ -172,6 +182,16 @@ def _write_page(key: str, api: TerminalApi | None) -> list[str]:
     from alpha_terminal.ideas.saved import write_page_again
 
     return [_cut(said, 300) for said in write_page_again(key, api)]
+
+
+def _no_page(name: str) -> list[str]:
+    """How to get a page, when no idea of this name is saved."""
+    from alpha_terminal.ideas.saved import SavedIdeaError, saved_idea  # as in `_write_page`
+
+    try:
+        return [] if saved_idea(name) else [NO_PAGE]
+    except SavedIdeaError:  # nobody knows whether it is saved
+        return []
 
 
 def idea_card(
@@ -220,7 +240,7 @@ def idea_card(
         if not card.name or any(card.fields.get(label) != text for label, text in given.items()):
             append_note(NOTES, {"type": "card", "name": title, "key": key, **given})
             said = _write_page(key, api)
-        return _show(key, said)
+        return _show(key, said, _no_page(title))
     except RecordsError as error:
         return str(error)
 

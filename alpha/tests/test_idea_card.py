@@ -29,6 +29,7 @@ pytestmark = pytest.mark.usefixtures("state")
 NAME = "Gold in January"
 SCRIPT = 'trades = [{"entry_i": 2, "exit_i": 5}]'
 OPTIONAL = "The card is optional. Any test runs without it."
+NO_PAGE = "This card has no page yet. To make one, save the idea under this name."
 MAIN = {
     "claim": "Gold rises in January",
     "why": "Jewellers buy",
@@ -123,7 +124,7 @@ def test_at_most_two_questions_in_the_order_of_need() -> None:
     text = idea_card(NAME)
     assert questions(text) == [ASKED["wrong_if"], ASKED["hold"]]
     assert text.index(ASKED["wrong_if"]) < text.index(ASKED["hold"])
-    assert text.endswith(OPTIONAL)
+    assert text.endswith(f"{OPTIONAL}\n{NO_PAGE}")
     text = idea_card(NAME, wrong_if="unknown")
     assert questions(text) == [ASKED["hold"], ASKED["why"]]
 
@@ -131,10 +132,10 @@ def test_at_most_two_questions_in_the_order_of_need() -> None:
 def test_unknown_is_an_answer_and_a_full_card_asks_nothing() -> None:
     text = idea_card(NAME, **{**MAIN, "why": "unknown", "hold": "unknown"})
     assert questions(text) == [ASKED["rivals"]]
-    assert text.endswith(OPTIONAL)
+    assert text.endswith(f"{OPTIONAL}\n{NO_PAGE}")
     text = idea_card(NAME, **EXTRAS)
     assert "?" not in text
-    assert text.endswith(OPTIONAL)
+    assert text.endswith(f"{OPTIONAL}\n{NO_PAGE}")
     assert all(value in text for value in EXTRAS.values())
 
 
@@ -333,6 +334,16 @@ def test_card_calls_add_nothing_to_the_ledger(client: TestClient, api: TerminalA
 
 
 # --- the page of a saved idea --------------------------------------------------------------------
+
+
+def test_only_a_card_without_a_saved_idea_says_how_to_get_a_page(api: TerminalApi) -> None:
+    assert idea_card(NAME, claim="Gold rises", api=api).endswith(f"\n{NO_PAGE}")
+    save_idea(NAME, api=api)
+    assert NO_PAGE not in idea_card(NAME, claim="Gold falls", api=api)
+    long = {key: "word " * 400 for key in (*MAIN, *EXTRAS)}
+    text = idea_card("Another idea", **long, api=api)
+    assert len(text) < 3000
+    assert text.endswith(NO_PAGE)
 
 
 def test_a_card_and_its_reasons_are_on_the_page_at_once(
