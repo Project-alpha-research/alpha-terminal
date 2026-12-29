@@ -21,7 +21,7 @@ test('one long idea and one without a position, in the order of the table', asyn
   const [table] = draws.filter((d) => d.kind === 'table');
   assert.deepEqual(plain(table.args[0]), [
     { idea: 'turn of the month', position: 'long', paper: '+2.86%', range: '-1.20% to +3.40%',
-      days: '23', market: 'BTC_USD', last: '2026-12-07' },
+      days: '23', market: 'BTC/USD', last: '2026-12-07' },
     { idea: 'gap fade', position: 'none', paper: '-0.50%', range: '-2.00% to +2.00%',
       days: '4', market: 'AAPL', last: '2026-12-04' },
   ]);
@@ -40,6 +40,17 @@ test('a short idea without costs says both; an idea with no day and no name to s
   const [first, second] = plain(draws.find((d) => d.kind === 'table').args[0]);
   assert.deepEqual([first.position, first.paper, first.range], ['short', '+1.00% (not after costs)', '–']);
   assert.deepEqual([second.idea, second.position, second.paper, second.days, second.last], ['idea 2', '–', '–', '0', '–']);
+});
+
+test('a name is shown letter for letter from its column of bytes', async () => {
+  // The hex is that of `test_follow_table.py`, where the same name goes through their import route.
+  const { draws, error } = await run(tableOf([{ time: '2000-01-02', following: 1, days: 1, m_spy: 1,
+    n_1_gr_e_50_day_v2: 1, x_1_4772c3b6c39f6520262035302d6461792c207632: 1 }]));
+  assert.equal(error, null);
+  const table = draws.find((d) => d.kind === 'table');
+  assert.equal(table.args[0][0].idea, 'Größe & 50-day, v2');
+  assert.equal(table.args[1].columns[3].label, 'Usual in the backtest');
+  assert.match(texts(draws)[1], /over as many days as the idea is followed\.$/);
 });
 
 test('nothing followed: no table yet, or the one row the last unfollow leaves', async () => {

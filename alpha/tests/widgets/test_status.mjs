@@ -20,6 +20,14 @@ test('it lists our tables with the last UTC day each holds', async () => {
   assert.equal(tables[0].el.style.minHeight, '140px');
 });
 
+test('a table is listed under its title', async () => {
+  const [entry] = answers['/api/data'];
+  const data = { ...answers, '/api/data': [{ ...entry, symbol: 'alpha_mom_rank', name: 'Home: momentum rank' }] };
+  const { draws, error } = await runWidget(loadDash(data), code);
+  assert.equal(error, null);
+  assert.deepEqual(plain(draws.find((d) => d.kind === 'table').args[0]).map((r) => r.table), ['Home: momentum rank']);
+});
+
 test('with no Home table it says how to make one', async () => {
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data': [] }), code);
   assert.equal(error, null);

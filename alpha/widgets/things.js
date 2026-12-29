@@ -31,7 +31,7 @@ for (const name of fieldsOf(things)) {
 }
 const thingSentences = latest
   .filter((m) => m.day === groupDay[m.group])
-  .flatMap((m) => alphaSentences(m.value, ALPHA_THINGS, m.name.toUpperCase()));
+  .flatMap((m) => alphaSentences(m.value, ALPHA_THINGS, alphaMarket(m.name)));
 
 // The scan counts the bars of a market that has too few; without a count the general sentence stands.
 // The builder fills the token with that finding's bit and its sentence with {symbol}, {needed}, {bars}.
@@ -45,7 +45,7 @@ const wordsFor = (name) => {
 };
 const findingSentences = fieldsOf(check).flatMap((name) => {
   const found = alphaLatest(check, name);
-  return found && found.value > 0 ? alphaSentences(found.value, wordsFor(name), name.toUpperCase()) : [];
+  return found && found.value > 0 ? alphaSentences(found.value, wordsFor(name), alphaMarket(name)) : [];
 });
 
 // Drawn before the two live sources are read: one of them can fail, and these are on this computer.

@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Ranking by filed numbers"
+what = "Ranks the stocks by value, quality, growth or price strength, alone or together, and shows how the top and bottom thirds did next; survivors only."
+prompt = "Do cheap stocks with good numbers beat the rest? Use rank_companies(\"value and quality\") from alpha_terminal.company.ranks, with a run_python timeout of 600."
+call = "alpha_terminal.company.ranks:rank_companies"
+place = 565
