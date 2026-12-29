@@ -1,7 +1,6 @@
-// Our first script in their page, loaded directly before their app.js (see assistant_claude.py).
-// It has three parts: the assistant's first choice, the ALPHA panel (its data comes from
-// alpha_panel.py) and the start buttons of an empty chat. A part that fails leaves the others
-// working and is named in one console warning.
+// Our script for the ALPHA panel (its data comes from alpha_panel.py) and the start buttons of an
+// empty chat, loaded directly before their app.js (see assistant_claude.py). A part that fails
+// leaves the other working and is named in one console warning.
 (() => {
   const $ = (id) => document.getElementById(id);
 
@@ -33,62 +32,6 @@
     box.value = draft ? `${draft}\n\n${text}` : text;
     box.dispatchEvent(new Event('input', { bubbles: true }));
     box.focus();
-  }
-
-  // Why: their page always starts on an assistant that runs on LSE's servers, which never reaches
-  // ALPHA's engine or ledger. app.js keeps the chosen assistant to itself, so we work through the
-  // two calls it makes for its first choice and the rows of its model menu.
-  function assistant() {
-    const LIMIT_MS = 6000;
-    const WARNING = "This assistant runs on LSE's servers. Its tests do not use ALPHA's engine " +
-      'and are not recorded. Choose Claude for ALPHA research.';
-    const models = TerminalModels;
-
-    const asked = fetch('/api/ai/status')
-      .then((response) => response.json())
-      .then(({ meta }) => meta.claude.installed === true && meta.claude.authed === true)
-      .catch(() => false);
-    const signedIn = Promise.race([
-      asked,
-      new Promise((done) => setTimeout(done, LIMIT_MS, false)),
-    ]);
-    const menu = $('air-picker-menu');
-    const chosen = () => menu.querySelector('[aria-current][data-provider]')?.dataset.provider;
-    let claude = false, answered = false, clicked = false;
-    // Their page makes no first choice while LSE's list is offline, so we click Claude's row. Only
-    // the first answer counts: after it, an LSE model on an empty chat is the owner's own choice.
-    const chooseOffline = () => {
-      const status = models.state.catalogueStatus;
-      if (answered || !status) return;
-      answered = true;
-      if (status !== 'offline' || !claude || chosen() !== models.deepseek) return;
-      if (!$('air-welcome')) return;
-      clicked = true;
-      menu.querySelector('[data-pick-id="claude"]')?.click();
-    };
-    const refresh = models.refreshCatalogue;
-    const theirs = models.defaultManaged;
-    models.refreshCatalogue = async (...args) => {
-      claude = await signedIn;
-      const changed = await refresh(...args);
-      chooseOffline();
-      return changed;
-    };
-    models.defaultManaged = () => {
-      // They ask late when the list comes back, and only while this model is chosen: it stays.
-      if (clicked) return models.deepseek;
-      return claude ? 'claude' : theirs();
-    };
-
-    const line = make('div', { text: WARNING });
-    line.hidden = true;
-    line.setAttribute('role', 'note');
-    line.style.cssText = 'flex:none;margin:0 14px;font-size:12px;line-height:1.4;color:var(--text)';
-    $('air-composer').before(line);
-    new MutationObserver(() => {
-      const id = chosen();
-      line.hidden = !(id && models.managed(id));
-    }).observe(menu, { childList: true });
   }
 
   // Their colour variables only, so every theme of theirs fits. The button is sticky because on a
@@ -136,11 +79,12 @@
 .ml-hist-name { flex: 0 1 220px; min-width: 60px; }
 #news-articles-body { flex-shrink: 0; }`;
 
-  const JOBS = { terminal: 'Terminal', scan: 'Daily scan', update: 'Update', line: 'Build line' };
+  const JOBS = { terminal: 'Terminal', scan: 'Daily scan', hunt: 'Edge hunt', update: 'Update', line: 'Build line' };
   const WORKING = ['running', 'waiting'];
   const OLD_MS = 20 * 60 * 1000;
   const LOW_DISK_GB = 5;
   const DAY_MS = 24 * 60 * 60 * 1000;
+  const AGAIN_MS = 3000; // between two looks at a job that runs
   // Also true when the time is not known: the comparison with NaN is false.
   const oldWork = (time) => !(Date.now() - time <= 2 * DAY_MS);
   const minute = (stamp) => (stamp ? `${String(stamp).slice(0, 16).replace('T', ' ')} UTC` : 'not known');
@@ -161,10 +105,13 @@
     lines.push([`Last day scanned: ${status.last_scan_day ?? 'not known'}`,
       oldWork(Date.parse(status.last_scan_day) + DAY_MS)]); // a day is as old as its end
     lines.push([`Last backup: ${minute(status.last_backup)}`, oldWork(Date.parse(status.last_backup))]);
-    for (const [action, state] of Object.entries(status.started ?? {})) {
-      const failed = state === 'failed';
-      lines.push([failed ? `The ${action} you started did not finish. The reason is in ${action}.log.`
-        : `The ${action} you started is ${state}.`, failed]);
+    for (const [action, { state, lines: said }] of Object.entries(status.started ?? {})) {
+      const failed = state === 'failed', it = `The ${action} you started`;
+      if (state === 'running') lines.push([`${it} is running.`, false]);
+      else {
+        lines.push([`${it} ${failed ? 'did not finish' : 'has ended'}. It said${said.length ? ':' : ' nothing.'}`, failed],
+          ...said.map((line) => [line, false]));
+      }
     }
     const disk = status.free_disk_gb;
     if (typeof disk !== 'number') lines.push(['Free disk space: not known', false]);
@@ -174,9 +121,11 @@
     return lines;
   }
 
-  // The answer of one of our routes; an error carries the route's own sentence.
-  async function ask(path, options) {
-    const response = await fetch(path, options);
+  // The answer of one of our routes, sent `body` when there is one; an error carries its own sentence.
+  async function ask(path, body) {
+    const response = await fetch(path, body && {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
     const answer = await response.json();
     if (!response.ok) throw new Error(answer.detail);
     return answer;
@@ -192,9 +141,9 @@
     field.autocomplete = 'off';
     field.placeholder = 'Firstname Lastname name@example.com';
     field.setAttribute('aria-label', 'Your contact for the SEC');
-    const run = async (options) => {
+    const run = async (body) => {
       try {
-        const { sec_contact: set } = await ask('/api/alpha/owner-settings', options);
+        const { sec_contact: set } = await ask('/api/alpha/owner-settings', body);
         state.textContent = `SEC contact: ${set ? 'set' : 'not set'}`;
         return true;
       } catch (error) {
@@ -202,11 +151,7 @@
         return false;
       }
     };
-    const send = (text) => run({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sec_contact: text }),
-    });
+    const send = (text) => run({ sec_contact: text });
     const save = button({ text: 'Save' }, async () => {
       // An empty text removes the contact, and only the other button may do that.
       if (!field.value.trim()) state.textContent = 'Type your name and email address first.';
@@ -220,40 +165,54 @@
     return { node, refresh: () => run() };
   }
 
-  function systemPart() {
+  function systemPart(dialog) {
     const node = make('div', { id: 'alpha-system-part' });
     const state = make('div', { id: 'alpha-system' });
     const ran = make('div', { id: 'alpha-ran' });
     ran.setAttribute('role', 'status');
+    // The jobs as last read, the job that `ran` speaks of, and the number of the newest reading.
+    let started = {}, named = '', newest = 0;
+    const runs = (action) => started[action]?.state === 'running';
+    const read = async () => {
+      if (!dialog.open) return;
+      const mine = ++newest; // an older reading, or its wait, counts no more
+      try {
+        const status = await ask('/api/alpha/system');
+        if (mine !== newest) return;
+        const now = status.started ?? {};
+        if (runs(named) && now[named] && now[named].state !== 'running') ran.textContent = '';
+        started = now;
+        state.replaceChildren(...statusLines(status).map(([text, attention]) => make('div', {
+          text: attention ? `⚠ ${text}` : text, className: attention ? 'alpha-mark' : '',
+        })));
+      } catch (error) {
+        if (mine !== newest) return;
+        state.textContent = error.message;
+      }
+      if (Object.keys(started).some(runs)) setTimeout(() => mine === newest && read(), AGAIN_MS);
+    };
     const starter = (text, action) => {
       const start = button({ text }, async () => {
         start.disabled = true;
         try {
-          await ask('/api/alpha/system/run', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action }),
-          });
+          await ask('/api/alpha/system/run', { action });
+          started[action] = { state: 'running' };
           ran.textContent = `The ${action} was started.`;
         } catch (error) {
           ran.textContent = error.message;
         }
+        named = action;
         start.disabled = false;
+        read();
       });
       return start;
     };
     const contact = contactPart();
     node.append(state, starter('Scan now', 'scan'), starter('Back up now', 'backup'), ran, contact.node);
-    const refresh = async () => {
+    const refresh = () => {
+      ran.textContent = '';
       contact.refresh();
-      try {
-        const lines = statusLines(await ask('/api/alpha/system'));
-        state.replaceChildren(...lines.map(([text, attention]) => make('div', {
-          text: attention ? `⚠ ${text}` : text, className: attention ? 'alpha-mark' : '',
-        })));
-      } catch (error) {
-        state.textContent = error.message;
-      }
+      read();
     };
     return { node, refresh, words: 'system status scan now back up now sec contact' };
   }
@@ -317,7 +276,7 @@
     top.append(filter, button({ text: 'Close' }, () => dialog.close()));
     dialog.append(top, note, place);
 
-    const system = systemPart();
+    const system = systemPart(dialog);
     let groups = [];
     const choose = (tool) => {
       if (!tool.call.startsWith('page:')) {
@@ -384,7 +343,7 @@
   }
 
   const problems = [];
-  for (const part of [assistant, panel, starts]) {
+  for (const part of [panel, starts]) {
     try {
       part();
     } catch (error) {

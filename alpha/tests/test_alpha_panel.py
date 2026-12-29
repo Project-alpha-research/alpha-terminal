@@ -29,6 +29,7 @@ from alpha_terminal.cli import main
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.ideas import card, find, origin, saved, together
 from alpha_terminal.launcher import build_app
+from alpha_terminal.paths import state_dir
 from alpha_terminal.text import Reading
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -711,16 +712,83 @@ def test_the_status_says_how_a_started_job_ended(
     assert answer() == {"version": "a"}
     for action in ("scan", "backup"):
         assert client.post(RUN, json={"action": action}, headers=OWN_PAGE).status_code == 200
-    wait_for(lambda: answer()["started"]["backup"] != "running")
-    assert answer() == {"version": "a", "started": {"scan": "running", "backup": "done"}}
+    wait_for(lambda: answer()["started"]["backup"]["state"] != "running")
+    running, ended = {"state": "running", "lines": []}, {"state": "ended", "lines": []}
+    assert answer() == {"version": "a", "started": {"scan": running, "backup": ended}}
     (tmp_path / "go").write_text("1")
-    wait_for(lambda: answer()["started"]["scan"] != "running")
-    assert answer()["started"] == {"scan": "failed", "backup": "done"}
+    wait_for(lambda: answer()["started"]["scan"]["state"] != "running")
+    assert answer()["started"] == {"scan": {"state": "failed", "lines": []}, "backup": ended}
 
     # Without a status file the answer is the one sentence, whatever was started.
     path.unlink()
     res = client.get("/api/alpha/system")
     assert (res.status_code, res.json()) == (404, {"detail": NOT_SET_UP})
+
+
+@pytest.fixture
+def scan(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Callable[[str], dict]:
+    """Starts a scan by a program with this shell text, waits for its end and gives the answer."""
+    status, program = tmp_path / "status.json", tmp_path / "ops"
+    status.write_text("{}")
+    monkeypatch.setenv("ALPHA_SYSTEM_STATUS", str(status))
+    monkeypatch.setenv("ALPHA_OPS", str(program))
+
+    def run(text: str) -> dict:
+        program.write_text(f"#!/bin/sh\n{text}\n")
+        program.chmod(0o755)
+        assert client.post(RUN, json={"action": "scan"}, headers=OWN_PAGE).status_code == 200
+
+        def answer() -> dict:
+            return client.get("/api/alpha/system").json()["started"]["scan"]
+
+        wait_for(lambda: answer()["state"] != "running")
+        return answer()
+
+    return run
+
+
+def test_a_scan_that_did_nothing_gives_its_own_words_and_not_done(scan) -> None:
+    said = "a scan is already running"
+    assert scan(f"echo '{said}'") == {"state": "ended", "lines": [said]}
+    assert (state_dir() / "system-scan.txt").read_text() == f"{said}\n"
+
+
+def test_a_failed_run_gives_the_last_three_lines_of_both_streams(scan) -> None:
+    text = "echo one; echo two >&2; echo; echo three; echo four >&2; exit 1"
+    assert scan(text) == {"state": "failed", "lines": ["two", "three", "four"]}
+
+
+def test_a_long_line_is_cut_at_200_characters(scan) -> None:
+    assert scan(f"echo {'x' * 500}")["lines"] == ["x" * 200]
+
+
+def test_a_run_that_prints_nothing_does_not_show_the_lines_of_the_last_one(scan) -> None:
+    assert scan("echo first")["lines"] == ["first"]
+    assert scan("exit 0") == {"state": "ended", "lines": []}
+
+
+def test_an_older_run_that_still_prints_stays_out_of_the_new_output(scan, tmp_path: Path) -> None:
+    # As after a restart of the terminal: it knows nothing of the older run, which goes on.
+    wait = f'while [ ! -e "{tmp_path}/go" ]; do sleep 0.02; done'
+    late = f'({wait}; echo old; touch "{tmp_path}/said") &'
+    assert scan(late)["lines"] == []
+    assert scan("echo new")["lines"] == ["new"]
+    (tmp_path / "go").touch()
+    wait_for((tmp_path / "said").exists)
+    assert (state_dir() / "system-scan.txt").read_text() == "new\n"
+
+
+def test_an_output_file_that_cannot_be_written_starts_nothing(
+    client: TestClient, ops, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "file").touch()
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "file"))
+    res = client.post(RUN, json={"action": "scan"}, headers=OWN_PAGE)
+    assert res.status_code == 503
+    assert "system-scan.txt cannot be written" in res.json()["detail"]
+    assert ops() == []
 
 
 @pytest.mark.parametrize(
