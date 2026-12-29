@@ -15,11 +15,12 @@ from __future__ import annotations
 import io
 import json
 import math
+from collections.abc import Sequence
 
 import pandas as pd
 
 from alpha_terminal.files import locked, write_whole
-from alpha_terminal.hunt import correct
+from alpha_terminal.hunt import correct, formulas
 from alpha_terminal.hunt.makers import TOSS, Ground
 from alpha_terminal.hunt.paper import followed_now
 from alpha_terminal.hunt.reading import Reading, days_a_year, part
@@ -75,6 +76,9 @@ def choose(store: Store, hunt: int, ground: str, series: pd.DataFrame) -> tuple[
     real = ideas[(ideas["ground"] == ground) & (ideas["maker"] != TOSS)]
     mine = real[(real["hunt"] == hunt) & real["search_sharpe"].notna()].set_index("number")
     mine = mine.loc[[number for number in mine.index if number in series.columns]]
+    # Each pair of ideas is compared, so a very large hunt compares its best ones.
+    best = mine.sort_values("search_t", ascending=False, kind="stable").head(correct.COMPARED)
+    mine = best.sort_index()
     if mine.empty:
         return 0, []
     looked = set(real.loc[real["look_p"].notna(), "number"])
@@ -116,6 +120,20 @@ class Looker:
             key: plan for key, plan in followed_now().items() if plan["symbol"] == ground.name
         }
         self._held_series: dict[str, pd.Series] = {}
+
+    def ask_lab(self, rows: Sequence[dict]) -> None:
+        """All formulas of these ideas in one question a part, because each one starts the lab.
+
+        Those that are followed come along: without an answer they would be columns of nothing in
+        a look that is written once for ever.
+        """
+        if not rows:
+            return
+        ideas = [idea_of(row) for row in rows]
+        held = [Idea(**plan["of_hunt"]) for plan in self._held.values()]
+        for scores, asked in ((self.scores, [*ideas, *held]), (self.searched, ideas)):
+            wanted = [formulas.formula_of(idea) for idea in asked if idea.maker == formulas.MAKER]
+            formulas.tables_of(scores).want(wanted)
 
     def _known_at(self, hold: int) -> pd.DataFrame:
         if hold not in self._known:
