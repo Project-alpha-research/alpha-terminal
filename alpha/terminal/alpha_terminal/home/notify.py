@@ -8,7 +8,8 @@ that is lost is better than the same one every hour. All news of a scan goes int
 What is news: a saved setup that matches on a bar that is not old (`home/matches.py`), and a
 followed idea whose position is another one than on its day before (`follow/book.py`). The days of
 the last week are looked at, not the newest two alone, because several days can come at once after
-days without a scan.
+days without a scan. A day whose bar came after that of a later day is left out: put in front of a
+change that was told, it would make the same change new.
 
 The text is handed to the system as an argument after `--` and is never a part of the script: a name
 with quotes runs nothing, and one that begins with a minus is not read as an option. The words say
@@ -71,9 +72,13 @@ def follow_news(rows: Sequence[Mapping], day: pd.Timestamp) -> list[News]:
     for plan in active(rows):
         if plan.get("hides_open"):
             continue
-        mine = [row for row in rows if row["type"] == "day" and row["follow"] == plan["follow"]]
-        mine.sort(key=lambda row: row["day"])
-        for before, now in pairwise(mine):
+        in_time: list[Mapping] = []
+        for row in rows:
+            if row["type"] != "day" or row["follow"] != plan["follow"]:
+                continue
+            if not in_time or row["day"] >= in_time[-1]["day"]:
+                in_time.append(row)
+        for before, now in pairwise(in_time):
             old, new = before["position"], now["position"]
             if now["day"] >= first and old != new:
                 key = f"follow|{plan['idea']}|{now['day']}|{new}"
