@@ -15,6 +15,7 @@ from difflib import get_close_matches
 # Our choice, so that the assistant can quote a text whole. The terminal itself keeps the last
 # 20,000 characters of what a call prints.
 MAX_TEXT = 3000
+MAX_NAMES = 5  # markets named in one line of a text on many markets
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,12 @@ def cut(text: object, size: int) -> str:
     """The text on one line of at most `size` characters, with "..." where it was cut."""
     line = " ".join(str(text).split())
     return line if len(line) <= size else line[: size - 3] + "..."
+
+
+def first_names(names: Sequence[str], between: str = ", ") -> str:
+    """At most `MAX_NAMES` of them, and how many more there are; all of them are in `.data`."""
+    more = len(names) - MAX_NAMES
+    return between.join(names[:MAX_NAMES]) + (f" and {more} more" if more > 0 else "")
 
 
 def alike(name: str) -> str:

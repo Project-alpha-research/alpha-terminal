@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from alpha_terminal.engine.data_flags import fault_lines
 from alpha_terminal.rank_markets.report import costs_line, left_out, library_line, show
 from alpha_terminal.text import fit, table
 
@@ -107,6 +108,7 @@ def render_race(data: dict) -> str:
         _table(data["lines"]),
         *_missing(data["missing"]),
         *_models_part(data),
+        *fault_lines(data["faults"], len(data["symbols"])),
     ]
     if days_out:
         head.append(f"{days_out} days are left out for every line, because one line had no scores.")

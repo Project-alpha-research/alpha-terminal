@@ -78,6 +78,7 @@ RUN_HEADER = [
     "Deflated",
     "Trials",
     "Costs",
+    "Bad data",
     "Look-ahead",
 ]
 
@@ -103,6 +104,13 @@ def _lookahead_cell(readings: Mapping) -> str:
     return "not checked" if cuts == UNCHECKED else format_value("alphaLookaheadFlags", cuts)
 
 
+def _bad_data_cell(readings: Mapping) -> str:
+    counts = {"jump": readings.get("alphaDataJumps"), "gap": readings.get("alphaDataGaps")}
+    if None in counts.values():
+        return "not checked"
+    return ", ".join(f"{n} {word}{'' if n == 1 else 's'}" for word, n in counts.items() if n)
+
+
 def _run_cells(row: Mapping) -> list[str]:
     readings, costs = row.get("readings") or {}, row.get("costs") or {}
     failed = not _finished(row)
@@ -121,6 +129,7 @@ def _run_cells(row: Mapping) -> list[str]:
         _cell(readings, "alphaDeflatedSharpe"),
         _cell(readings, "alphaTrialCount"),
         paid,
+        _bad_data_cell(readings),
         "" if failed else _lookahead_cell(readings),
     ]
 
