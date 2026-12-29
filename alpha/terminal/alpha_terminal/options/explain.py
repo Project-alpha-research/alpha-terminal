@@ -18,7 +18,7 @@ from __future__ import annotations
 import math
 from datetime import UTC, datetime
 
-from alpha_terminal.options.chain import Chain, OptionsError
+from alpha_terminal.options.chain import Chain, OptionsError, beyond_limit
 from alpha_terminal.options.model import at_expiry, lost_to_time
 from alpha_terminal.options.source import SHARES, load_chain, nearest, read_expiry, report_before
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
@@ -68,17 +68,16 @@ def _row(chain: Chain, kind: str, strike: float, expiry: str) -> dict:
 
 def _not_right(kind: str, strike: float, spot: float, paid: float) -> str:
     """Why the owner's own price cannot be right beside this stock price; empty when it can."""
-    inside = spot - strike if kind == "call" else strike - spot
-    if paid < inside * 0.98:
+    limit = beyond_limit(kind, strike, spot, paid)
+    if limit == "low":
+        inside = spot - strike if kind == "call" else strike - spot
         return (
             f"the price you gave lies below the {inside:,.2f} that exercise would pay now, so it "
             "is not of the same moment as the stock price"
         )
-    if kind == "put" and paid >= strike:
-        return "a put is never worth its whole strike"
-    if kind == "call" and paid >= spot:
+    if limit and kind == "call":
         return "a call is never worth the whole stock"
-    return ""
+    return "a put is never worth its whole strike" if limit else ""
 
 
 def _price_line(row: dict, paid: float, contracts: int, given: bool) -> str:

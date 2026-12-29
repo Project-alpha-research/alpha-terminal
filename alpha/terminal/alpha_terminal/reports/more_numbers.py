@@ -31,6 +31,7 @@ from alpha_terminal.engine.recorded import (
 )
 from alpha_terminal.engine.run_series import market_by_bar
 from alpha_terminal.engine.run_store import RunStoreError, load_result
+from alpha_terminal.engine.stats import sharpe_per_bar
 from alpha_terminal.reports import numbers
 from alpha_terminal.reports.words import NOT_DEFINED, text_table
 
@@ -137,18 +138,18 @@ def _capture_cells(part: _Part) -> dict[str, _Cell]:
 
 
 def _sharpe_cells(returns: np.ndarray, per_year: float) -> dict[str, _Cell]:
+    per_bar = sharpe_per_bar(returns)
     if len(returns) < 3:
         why = "fewer than 3 returns"
-    elif not np.ptp(returns) > 0:
+    elif per_bar is None:
         why = "returns that do not vary"
     elif not per_year > 0:
         why = "bars in a year not measured"
     else:
-        plain = float(returns.mean() / returns.std(ddof=1)) * math.sqrt(per_year)
         fixed = numbers.lo_sharpe(returns, per_year)
         undone = "the bars after a move undo it"
         return {
-            SHARPE: _cell(plain, ""),
+            SHARPE: _cell(per_bar * math.sqrt(per_year), ""),
             CORRECTED: _cell(fixed, undone if per_year > 1 else "at most one bar in a year"),
         }
     return dict.fromkeys((SHARPE, CORRECTED), _cell(None, why))

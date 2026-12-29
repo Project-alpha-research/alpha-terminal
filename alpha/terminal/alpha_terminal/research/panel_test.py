@@ -79,7 +79,7 @@ def panel_test(
     }
 
     looked, look_note = check_lookahead(factor, panel, values, first_seconds, lookahead)
-    notes = notes_of(call, whole, skipped, looked, look_note)
+    notes = notes_of(call, whole, skipped, look_note)
     readings = readings_of(call, whole, parts, per_year, skipped, split, looked)
     if asset_class == SMALL:
         readings.update(second_cost_readings(table, per_year))

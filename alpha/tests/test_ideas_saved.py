@@ -20,10 +20,10 @@ import pytest
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.follow import follow
 from alpha_terminal.home.matches import read_matches
-from alpha_terminal.ideas.card import idea_card
+from alpha_terminal.ideas.card import add_run, idea_card
 from alpha_terminal.ideas.know import what_do_we_know
 from alpha_terminal.ideas.mix import add_to_mix, mix_ideas
-from alpha_terminal.ideas.saved import save_idea, saved_idea, saved_ideas
+from alpha_terminal.ideas.saved import report_pages, save_idea, saved_idea, saved_ideas
 from alpha_terminal.ideas.story import idea_story
 from alpha_terminal.ideas.together import ideas_together
 from alpha_terminal.launcher import build_app
@@ -795,6 +795,18 @@ def test_every_reader_takes_an_untested_idea_and_a_ranking(
         assert text.strip()
         assert "None" not in text
         assert "rank_account" not in text
+
+
+def test_a_look_up_of_a_report_line_reads_only_pages_with_figures(
+    client: TestClient, api: TerminalApi
+) -> None:
+    run = backtest(client)
+    save_idea("Tested", run=run, api=api)
+    save_idea("My ranking", run=other_run("rank_account"), api=api)
+    save_idea(FALLS, api=api)
+    for name in ("My ranking", FALLS):
+        add_run(name, run, reason="to compare", api=api)
+    assert [blocks[0]["text"] for blocks in report_pages(run)] == ["Tested"]
 
 
 def test_a_saved_idea_without_a_market_adds_no_market_to_what_is_known(api: TerminalApi) -> None:

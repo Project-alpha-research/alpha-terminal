@@ -13,6 +13,7 @@ from collections.abc import Sequence
 import numpy as np
 
 from alpha_terminal.engine.recorded import Recorded
+from alpha_terminal.engine.stats import sharpe_per_bar
 
 
 def on_run_bars(bars: np.ndarray, times: Sequence[int], returns: Sequence[float]) -> np.ndarray:
@@ -47,5 +48,5 @@ def year_figures(returns: np.ndarray, per_year: float) -> tuple[float, float | N
     if len(returns) < 2 or not per_year > 0:
         return 0.0, None
     pct = a_year(float(growth(returns)[-1]), len(returns) / per_year)
-    spread = float(np.std(returns, ddof=1)) if np.ptp(returns) > 0 else 0.0
-    return pct, float(np.mean(returns)) / spread * math.sqrt(per_year) if spread > 0 else None
+    per_bar = sharpe_per_bar(returns)
+    return pct, None if per_bar is None else per_bar * math.sqrt(per_year)

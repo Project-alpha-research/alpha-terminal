@@ -3,11 +3,13 @@
 Why it is built this way: `panel_test` says what a third of the markets did next, and nobody can
 hold that. This call holds a few names with costs (`rank_book` books every order) and puts other
 accounts beside them: the same rule without its hold band, the same rule without its sector limit,
-all ranked names in equal parts, and 200 accounts that pick names by chance on the same days with as
-many changes. Without those, a rising market or a lucky pick reads like skill. The run of the
-factor, its look-ahead check and the hashes are those of `panel_test`, so both calls treat a factor
-alike. The rule, its version without a band and its version without the limit are a try each,
-because a person can keep the best one.
+all ranked names in equal parts, and 200 accounts by chance. Without those, a rising market or a
+lucky pick reads like skill. An account by chance is the rule itself with the names swapped at
+random, one swap for all sleeves and days: it trades about as often, and its sleeves share names
+as often. Sleeves that draw apart hold more names together, so their range is too narrow. The
+run of the factor, its look-ahead check and the hashes are those of `panel_test`, so both calls
+treat a factor alike. The rule, its version without a band and its version without the limit are a
+try each, because a person can keep the best one.
 """
 
 from __future__ import annotations
@@ -41,11 +43,11 @@ from alpha_terminal.research.rank_asked import Markets, Settings, markets_of, se
 from alpha_terminal.research.rank_book import (
     Book,
     Choose,
-    random_chooser,
     rank_order,
     run_book,
     schedule,
     seats,
+    swap_names,
 )
 from alpha_terminal.research.rank_report import text_of
 from alpha_terminal.research.sectors import sectors
@@ -111,12 +113,17 @@ class _Accounts:
     def same_without_band(self) -> bool:
         return all(self.settings.band(n) == self.settings.seats(n) for n in self.counts())
 
-    def book(self, choose: Sequence[Choose], count: Callable[[int], int] | None = None) -> Book:
+    def book(
+        self,
+        choose: Sequence[Choose],
+        count: Callable[[int], int] | None = None,
+        orders: dict[int, np.ndarray] | None = None,
+    ) -> Book:
         return run_book(
             self.opened,
             self.close,
             choose,
-            self.ranked,
+            (orders or self.orders).__getitem__,
             self.dates,
             count=count or self.seats_on,
             capital=self.capital,
@@ -124,8 +131,17 @@ class _Accounts:
             no_trade=self.settings.no_trade / 100,
         )
 
-    def rule(self, band: Callable[[int], int], *, limited: bool = True) -> tuple[Book, dict]:
-        """The rule's account, and how often the sector limit changed a choice."""
+    def rule(
+        self,
+        band: Callable[[int], int],
+        *,
+        limited: bool = True,
+        orders: dict[int, np.ndarray] | None = None,
+    ) -> tuple[Book, dict]:
+        """The rule's account, and how often the sector limit changed a choice.
+
+        `orders` are other orders of the names than the factor's own, one for each ranking day.
+        """
         met = {"passed_over": 0, "stayed": 0, "empty_seats": 0, "rankings": 0}
 
         def choose(ranked: np.ndarray, held: list[int]) -> list[int]:
@@ -146,7 +162,7 @@ class _Accounts:
             )
             return chosen
 
-        return self.book([choose] * len(self.dates)), met
+        return self.book([choose] * len(self.dates), orders=orders), met
 
     def everything(self) -> Book:
         return self.book(
@@ -154,9 +170,11 @@ class _Accounts:
             count=lambda at: len(self.ranked(at)),
         )
 
-    def by_chance(self, rule: Book, rng: np.random.Generator) -> Book:
-        most = max(map(self.seats_on, self.orders))
-        return self.book([random_chooser(changes, most, rng) for changes in rule.changes])
+    def by_chance(self, rng: np.random.Generator) -> Book:
+        """The rule with its names swapped: one swap for all sleeves and days, no sector limit."""
+        partners = rng.permutation(self.close.shape[1])
+        orders = {at: swap_names(order, partners) for at, order in self.orders.items()}
+        return self.rule(self.settings.band, limited=False, orders=orders)[0]
 
     def curve(self, book: Book) -> list[list[float]]:
         return np.c_[self.ts, book.equity].tolist()
@@ -178,7 +196,7 @@ def _chance(accounts: _Accounts, rule: Book, look_key: str) -> tuple[dict, int]:
     seed = int.from_bytes(hashlib.sha256(f"rank-account:{look_key}".encode()).digest()[:8], "big")
     found, below = [], 0
     for i in range(CHANCE):
-        book = accounts.by_chance(rule, np.random.default_rng([seed, i]))
+        book = accounts.by_chance(np.random.default_rng([seed, i]))
         found.append(accounts.figures(book))
         below += bool(rule.equity[-1] > book.equity[-1])
     middle = {key: float(np.median([f[key] for f in found])) for key in found[0]}
@@ -361,7 +379,7 @@ def rank_account(
         markets = markets_of(asset_class, symbols, panel, settings)
         with state.call(KIND) as made:
             pct, pct_from = costs.cost_pct({"commission_pct": commission_pct})
-            made.notes += notes
+            made.notes += [*notes, *filter(None, [markets.files])]
             money = (float(capital), pct, pct_from)
             return _held(factor, name, source, markets, settings, money, made.notes)
     except (PanelTestError, bars_store.BarsStoreError) as error:

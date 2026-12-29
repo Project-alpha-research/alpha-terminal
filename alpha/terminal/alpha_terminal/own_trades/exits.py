@@ -6,14 +6,16 @@ Example prompt: "Do I sell my winners too early?"
     print(exit_habits("paper"))
 
 Why it is built this way: the figures are those of `exit_moves.py`, each one a person can work out
-by hand. The daily bars come from the bars library when it holds the market, else from LSE. That
-request holds the market's name, as every chart does, and nothing else of the trades. It describes
-the past: there is no ledger row and no try.
+by hand. The daily bars come from the bars library when it holds the market, else from LSE; a file
+in My Data is read before both, for a market that `my_data` names. The request to LSE holds the name
+of the market, as every chart does, and nothing else of the trades. It describes the past: there is
+no ledger row and no try.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
@@ -28,7 +30,18 @@ from alpha_terminal.own_trades.exit_moves import (
 from alpha_terminal.own_trades.read import OpenTrade, OwnTrade, OwnTradesError
 from alpha_terminal.own_trades.review import NAME_CHARS, PAPER, PRIVATE, own_trades_from
 from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
-from alpha_terminal.setup_lab import SetupLabError, load_bars
+from alpha_terminal.setup_lab.load import (
+    MyData,
+    SetupLabError,
+    call_text,
+    file_line,
+    files_named,
+    from_file,
+    in_my_data,
+    load_bars,
+    no_file,
+    not_asked,
+)
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import Reading, cut
 
@@ -37,6 +50,7 @@ SEED = 568
 # The dealt times need a table of every trade by every trade, so a very long list is cut.
 MOST_TRADES = 2000
 NAMES_SHOWN = 8
+REASONS_SHOWN = 3  # of LSE; a file that was asked for always gets its own
 SHARES_NOTE = (
     "The first share above the second means that gains are sold sooner than losses. In Odean's "
     "10,000 US accounts from 1987 to 1993 it was 15% of gains and 10% of losses; those accounts "
@@ -63,33 +77,80 @@ def _names(symbol: str) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-def _bars(
-    symbols: Iterable[str], api: TerminalApi | None
-) -> tuple[dict[str, pd.DataFrame], list[str], str]:
-    """The daily bars of each market, the markets without any, and why the terminal was silent."""
+@dataclass
+class _Bars:
+    """The daily bars of each market, and what must be said of them."""
+
+    found: dict[str, pd.DataFrame] = field(default_factory=dict)
+    missing: list[str] = field(default_factory=list)
+    silent: str = ""  # why the terminal did not answer
+    files: dict[str, str] = field(default_factory=dict)  # the My Data file each market came from
+    reasons: list[str] = field(default_factory=list)  # why a market has no bars
+
+
+def _is_asked(symbol: str, my_data: MyData) -> bool:
+    """Whether the caller asked for the file of this market, in any way to write its name."""
+    return any(from_file(name, my_data) for name in _names(symbol))
+
+
+def _file_of(symbol: str) -> str | None:
+    """The first way to write this market that My Data has a price file for."""
+    return next((name for name in _names(symbol) if in_my_data(name)), None)
+
+
+def _bars(symbols: Iterable[str], api: TerminalApi | None, my_data: MyData) -> _Bars:
     # One load asks twice: for the bars and for the market's class.
-    pacer = Pacer(CALLS_PER_MINUTE // 2)
-    found: dict[str, pd.DataFrame] = {}
-    missing: list[str] = []
-    silent = ""
+    pacer, read = Pacer(CALLS_PER_MINUTE // 2), _Bars()
     for symbol in symbols:
-        table = _from_library(symbol)
-        for name in [] if table is not None or silent else _names(symbol):
+        own_file = _is_asked(symbol, my_data)
+        table = _from_my_data(symbol, api, read) if own_file else _from_library(symbol)
+        for name in [] if own_file or table is not None or read.silent else _names(symbol):
             pacer.wait()
             try:
-                table = load_bars(name, api=api)
+                table = load_bars(name, api=api, call="")
                 break
             except SetupLabError:
                 continue
             except TerminalApiError as error:
                 if error.status is None:  # it does not answer, so the next market would wait too
-                    silent = str(error)
+                    read.silent = str(error)
                     break
+                if len(read.reasons) < REASONS_SHOWN:
+                    read.reasons.append(str(error))
         if table is None:
-            missing.append(symbol)
+            read.missing.append(symbol)
         else:
-            found[symbol] = table
-    return found, missing, silent
+            read.found[symbol] = table
+    return read
+
+
+def _from_my_data(symbol: str, api: TerminalApi | None, read: _Bars) -> pd.DataFrame | None:
+    name = _file_of(symbol)
+    if name is None:
+        read.reasons.append(no_file(symbol))
+        return None
+    try:
+        table = load_bars(name, my_data=True, api=api)
+    except (SetupLabError, TerminalApiError) as error:
+        read.reasons.append(str(error))
+        return None
+    read.files[symbol] = name
+    return table
+
+
+def _source_lines(read: _Bars, source: str, symbol: str, my_data: MyData) -> list[str]:
+    """The files read, why a market has no bars, and the call that reads the files it left."""
+
+    def again(names: list[str]) -> str:
+        files = dict.fromkeys([*read.files.values(), *names])
+        every = len(files) == len(read.found) + len(read.missing)
+        return call_text(exit_habits, source, symbol=symbol, my_data=every or list(files))
+
+    files = list(dict.fromkeys(read.files.values()))
+    unread = [] if read.silent else [s for s in read.missing if not _is_asked(s, my_data)]
+    unread = [name for s in unread if (name := _file_of(s))]
+    said = [file_line(files), *dict.fromkeys(read.reasons), files_named(unread, again)]
+    return [line for line in said if line]
 
 
 def _from_library(symbol: str) -> pd.DataFrame | None:
@@ -235,11 +296,15 @@ def _left_out_lines(
     return lines
 
 
-def exit_habits(source: str, symbol: str = "", *, api: TerminalApi | None = None) -> Reading:
+def exit_habits(
+    source: str, symbol: str = "", *, my_data: MyData = False, api: TerminalApi | None = None
+) -> Reading:
     """What the owner sells: gains or losses first, his holding times, and what came after.
 
     `source` and `symbol` are those of `review_trades`: `"paper"`, `"paper:<account name>"` or a CSV
     file. With many markets that are not in the bars library, give `run_python` a timeout of 600.
+    `my_data=True` reads the bars of every market from the owner's files in My Data, and a list only
+    those of the markets it names.
     """
     try:
         found = own_trades_from(source, symbol, api=api)
@@ -254,11 +319,15 @@ def exit_habits(source: str, symbol: str = "", *, api: TerminalApi | None = None
     if len(newest) < len(found.trades):
         lines.append(f"Only the newest {MOST_TRADES:,} are read here.")
     markets = dict.fromkeys(t.symbol for t in (*newest, *found.still_open))
-    bars, missing, silent = _bars(markets, api)
+    if stray := not_asked(my_data, [name for market in markets for name in _names(market)]):
+        return Reading(stray, {})
+    read = _bars(markets, api, my_data)
+    bars, missing = read.found, read.missing
     trades, outside = comparable([t for t in newest if t.symbol in bars], bars)
     still_open, _ = comparable(found.still_open, bars)
     open_out = len(found.still_open) - len(still_open)
-    lines += _left_out_lines(missing, silent, outside, open_out, found.unread + found.headless)
+    lines += _source_lines(read, source, symbol, my_data)
+    lines += _left_out_lines(missing, read.silent, outside, open_out, found.unread + found.headless)
     data = {"trades": len(trades), "outside_the_day": outside, "missing": missing}
     if not trades:
         lines.append("No trade can be set beside bars, so there is nothing to show.")

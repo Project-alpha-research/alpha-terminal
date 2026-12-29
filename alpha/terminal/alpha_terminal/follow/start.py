@@ -87,7 +87,7 @@ def why_not(row: Mapping) -> str:
             f"This run is on {frame or 'unknown'} bars. The daily scan reads only daily bars. "
             "Test the idea on 1d bars, save that run, then follow it."
         )
-    if str(readings.get("alphaDataSource", "")).startswith("My Data file"):
+    if clean.row_source(row).startswith("My Data file"):
         return (
             "This run is on a My Data file, which gets no new bars. "
             "Test the idea on LSE market data (provider lse), save that run, then follow it."

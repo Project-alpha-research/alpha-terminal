@@ -27,10 +27,9 @@ import pandas as pd
 from alpha_terminal.engine.recorded import SURVIVORS, RecordedError, find_row, warnings_of
 from alpha_terminal.engine.run_store import RunStoreError
 from alpha_terminal.engine.state import call
-from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year
-from alpha_terminal.engine.walkforward import sharpe
+from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year, sharpe_per_bar
 from alpha_terminal.follow.book import active, cost_words, journal, tested_as
-from alpha_terminal.ideas.bets import STILL, correlations, separate_bets
+from alpha_terminal.ideas.bets import correlations, separate_bets
 from alpha_terminal.ideas.daily import DAY, compounded, paper_returns, stored_returns
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
 from alpha_terminal.journal import JournalError
@@ -219,11 +218,11 @@ def _figures(common: np.ndarray, returns: np.ndarray) -> dict:
     with call("look"):  # the notes of the curve go into the call state
         year, _, fall = curve_figures(np.c_[stamps, equity].tolist(), 1.0, float(equity[-1]))
     root = math.sqrt(measured_bars_per_year(stamps) or 0.0)
-    spread = float(np.std(returns, ddof=1))
+    per_bar = sharpe_per_bar(returns)
     return {
         "year_pct": year if math.isfinite(year) else None,
-        "volatility_pct": spread * root * 100,
-        "sharpe": sharpe(returns) * root if spread > STILL else None,
+        "volatility_pct": float(np.std(returns, ddof=1)) * root * 100,
+        "sharpe": None if per_bar is None else per_bar * root,
         "worst_fall_pct": fall,
     }
 

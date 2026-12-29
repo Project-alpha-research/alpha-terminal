@@ -20,6 +20,7 @@ import numpy as np
 from scipy import stats
 
 from alpha_core import DataError
+from alpha_terminal.engine.stats import sharpe_per_bar
 from alpha_validation.bootstrap import block_bootstrap_ci
 from alpha_validation.trade_dependence import trade_runs_test
 
@@ -40,17 +41,12 @@ def _series(r: np.ndarray) -> np.ndarray:
     return x
 
 
-def _varies(x: np.ndarray) -> bool:
-    # Equal values can still leave a rounding-sized deviation, so look at the values themselves.
-    return bool(np.ptp(x) > 0 and np.std(x, ddof=1) > 0)
-
-
 def moments(r: np.ndarray) -> tuple[float, float, float]:
     """The per-bar Sharpe, the skew and the kurtosis (not excess) of the returns."""
     x = _series(r)
-    if not _varies(x):
+    sharpe = sharpe_per_bar(x)
+    if sharpe is None:
         raise DataError("the returns do not vary, so they have no Sharpe")
-    sharpe = float(np.mean(x) / np.std(x, ddof=1))
     skew = float(stats.skew(x, bias=True))
     kurtosis = float(stats.kurtosis(x, fisher=False, bias=True))
     return sharpe, skew, kurtosis
@@ -86,17 +82,12 @@ def sharpe_interval(
     """
     _positive(bars_per_year)
     x = np.asarray(r, dtype=np.float64)
-    if x.ndim != 1 or x.size < 3 or not _varies(x):
+    if x.ndim != 1 or x.size < 3 or sharpe_per_bar(x) is None:
         return None
     scale = math.sqrt(bars_per_year)
-
-    def sharpe(values: np.ndarray) -> float:
-        spread = float(np.std(values, ddof=1))
-        return float(np.mean(values)) / spread * scale if spread > 0 else 0.0
-
     found = block_bootstrap_ci(
         x,
-        sharpe,
+        lambda values: (sharpe_per_bar(values) or 0.0) * scale,
         confidence=CONFIDENCE,
         n_resamples=RESAMPLES,
         mean_block=max(1.0, x.size ** (1 / 3)),

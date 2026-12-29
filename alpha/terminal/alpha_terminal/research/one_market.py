@@ -2,7 +2,8 @@
 
 The library file is read first because it is on disk and holds the same cleaned bars. A market the
 library does not hold is asked of the running terminal, as Setup Lab does. `as_of` cuts the bars
-before anything reads them, so a call for an earlier day sees that day's past and no more. A bar
+before anything reads them, so a call for an earlier day sees that day's past and no more. A file in
+My Data is read only when the caller asks for it, and then before the library is looked at. A bar
 with a price that cannot be used is left out and named: one bad bar must not withhold a result.
 """
 
@@ -11,21 +12,28 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.research.bars_store import index, load_panel
+from alpha_terminal.research.bars_store import BarsStoreError, index, load_panel
 from alpha_terminal.research.reading import ResearchError
-from alpha_terminal.setup_lab.load import load_bars
+from alpha_terminal.setup_lab.load import MyData, from_file, load_bars, with_hint
 from alpha_terminal.text import day
 
 COLUMNS = ("open", "high", "low", "close", "volume")
 
 
-def market_bars(symbol: str) -> pd.DataFrame:
-    """Completed daily bars: `ts` in seconds, then open, high, low, close and volume."""
-    if not any(row["symbol"] == symbol for row in index()):
-        return load_bars(symbol)
-    panel = load_panel(symbols=[symbol], min_days=0)
-    if symbol in panel.missing:
-        return load_bars(symbol)
+def market_bars(symbol: str, *, my_data: MyData = False, call: str | None = None) -> pd.DataFrame:
+    """Completed daily bars: `ts` in seconds, then open, high, low, close and volume.
+
+    `my_data` and `call` are those of `load_bars`.
+    """
+    if from_file(symbol, my_data):
+        return load_bars(symbol, my_data=my_data)
+    try:
+        held = any(row["symbol"] == symbol for row in index())
+        panel = load_panel(symbols=[symbol], min_days=0) if held else None
+    except BarsStoreError as error:
+        raise BarsStoreError(with_hint(error, symbol, my_data, call) if call else error) from error
+    if panel is None or symbol in panel.missing:
+        return load_bars(symbol, call=call)
     frame = pd.DataFrame({name: getattr(panel, name)[symbol] for name in COLUMNS})
     frame = frame[frame["close"].notna()]
     seconds = frame.index.as_unit("s").asi8
