@@ -708,9 +708,9 @@ def test_when_the_part_tomorrow_raises_the_brief_is_written_without_it(
     monkeypatch.setattr(scan_module, "tomorrow_lines", broken)
     api, _ = terminal(http, lambda _s: weekday_rows())
     report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
-    assert "Tomorrow" not in " ".join(brief_texts(api, report.brief_id))
+    assert "Next trading day" not in " ".join(brief_texts(api, report.brief_id))
     assert (
-        "Daily brief: written without the part Tomorrow. ValueError: no such day"
+        "Daily brief: written without the part Next trading day. ValueError: no such day"
         in report.unwritten
     )
 

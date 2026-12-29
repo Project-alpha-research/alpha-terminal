@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
-from alpha_terminal.ideas.saved import save_idea, saved_ideas
+from alpha_terminal.ideas.saved import save_idea, saved_idea, saved_ideas
 from alpha_terminal.launcher import build_app
 from alpha_terminal.reports.write import write_reports
 from alpha_terminal.setup_lab import setup_lab
@@ -353,6 +353,52 @@ def test_a_page_the_owner_changed_stays_and_a_new_page_is_made(
     assert client.get(url).content == left
     assert texts(pages(api)[f"{NAME} (page 2)"])[0] == NAME
     assert len(stored(state)) == 1
+
+
+def test_a_name_in_other_capitals_is_the_same_idea(
+    client: TestClient, api: TerminalApi, state: Path
+) -> None:
+    first, second = backtest(client), backtest(client, "QQQ")
+    save_idea("Stone trend", run=first, api=api)
+    said = save_idea("stone trend", run=second, api=api)
+    assert said.startswith(f'"Stone trend" was saved before; it now holds run {second}.')
+    (idea,) = stored(state)
+    assert (idea["name"], idea["run"]) == ("Stone trend", second)
+    assert list(pages(api)) == ["Stone trend"]
+
+
+def test_the_exact_name_goes_before_one_in_other_capitals(
+    client: TestClient, api: TerminalApi, state: Path
+) -> None:
+    first, second = backtest(client), backtest(client, "QQQ")
+    save_idea("Stone", run=first, api=api)
+    # An older file may hold two names that differ only in capitals.
+    path = state / "saved-ideas.json"
+    (idea,) = stored(state)
+    path.write_text(json.dumps([idea, {**idea, "id": "saved-2", "name": "STONE"}]))
+    save_idea("Stone", run=second, api=api)
+    assert [(one["name"], one["run"]) for one in stored(state)] == [
+        ("Stone", second),
+        ("STONE", first),
+    ]
+    assert saved_idea("Stone")["run"] == second
+
+
+def test_a_run_number_sent_as_text_is_that_run(
+    client: TestClient, api: TerminalApi, state: Path
+) -> None:
+    for _ in range(5):
+        backtest(client)
+    assert save_idea("X", run="5", api=api).startswith('Saved "X" from run 5.')
+    assert stored(state)[0]["run"] == 5
+    assert save_idea("Y", run="five", api=api) == (
+        "Nothing is saved. run= takes the number of a run, such as 2."
+    )
+
+
+def test_a_long_name_is_cut_in_the_list(client: TestClient, api: TerminalApi) -> None:
+    save_idea("n" * 41, run=backtest(client), api=api)
+    assert f"\n{'n' * 37}...  SPY 1d" in saved_ideas()
 
 
 # --- nothing to save, and things that go wrong ---------------------------------------------------

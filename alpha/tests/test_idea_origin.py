@@ -301,26 +301,26 @@ def test_the_passage_is_kept_at_1000_and_shown_at_300() -> None:
 def test_links_that_differ_only_in_form_are_one_origin() -> None:
     assert sources() == "No sources yet."
     idea_source("One", SOURCE, "https://www.example.org/p/?utm_source=a", result="reported")
-    assert sources().split("\n")[-1] == ("1 card rests on 1 origin, so it is one piece of support.")
+    assert sources().split("\n")[-1] == ("1 idea rests on 1 origin, so it is one piece of support.")
     idea_source("Two", "Another name", "http://example.org/p")
     idea_source("Three", SOURCE, "HTTPS://Example.org/P#part")
     lines = sources().split("\n")
     assert len(lines) == 3
     assert "One, Two, Three" in lines[1]
     assert lines[1].endswith("reported, unknown")
-    assert lines[2] == "3 cards rest on 1 origin, so they are one piece of support."
+    assert lines[2] == "3 ideas rest on 1 origin, so they are one piece of support."
     idea_source("Four", SOURCE)  # no link, so its name is its origin
     idea_source("Five", SOURCE.upper())
     lines = sources().split("\n")
     assert len(lines) == 4
-    assert lines[-1] == "5 cards rest on 2 origins, so they are 2 pieces of support."
+    assert lines[-1] == "5 ideas rest on 2 origins, so they are 2 pieces of support."
 
 
 def test_two_papers_on_one_site_are_two_origins() -> None:
     page = "https://papers.example.org/abstract.cfm?id="
     idea_source("One", SOURCE, f"{page}1111")
     idea_source("Two", "Another, Paper, 2020", f"{page}2222")
-    assert sources().split("\n")[-1].startswith("2 cards rest on 2 origins")
+    assert sources().split("\n")[-1].startswith("2 ideas rest on 2 origins")
     assert withdraw_source(f"{page}2222", "deleted").split("\n")[1:] == ["Marked: Two."]
     assert "withdrawn" not in idea_source("One")
 
@@ -339,14 +339,14 @@ def test_two_papers_on_one_site_are_two_origins() -> None:
 def test_the_part_of_a_link_that_names_the_page_counts(one: str, two: str, origins: int) -> None:
     idea_source("One", SOURCE, f"https://www.example.org{one}")
     idea_source("Two", SOURCE, f"http://example.org{two}")
-    assert f"2 cards rest on {origins} origin" in sources()
+    assert f"2 ideas rest on {origins} origin" in sources()
 
 
 def test_a_link_that_is_no_address_is_still_kept() -> None:
     assert "Link: https://[x" in idea_source("One", SOURCE, "https://[x")
     assert "Marked: One." in withdraw_source("https://[x", "deleted")
     assert "Link: http://http://[x" in idea_source("Two", SOURCE, "http://http://[x")
-    assert sources().split("\n")[-1].startswith("2 cards rest on 2 origins")
+    assert sources().split("\n")[-1].startswith("2 ideas rest on 2 origins")
 
 
 # --- a withdrawn source --------------------------------------------------------------------------
@@ -369,6 +369,21 @@ def test_withdrawing_marks_every_card_on_the_origin_and_no_other() -> None:
     before = notes_path("cards").read_bytes()
     withdraw_source(SOURCE, "retracted by its author")
     assert notes_path("cards").read_bytes() == before
+
+
+def test_the_list_leaves_a_withdrawn_origin_out_of_the_support() -> None:
+    idea_source("One", SOURCE, LINK, result="reported")
+    idea_source("Two", SOURCE, LINK)
+    idea_source("Three", "Somebody, a post, 2020", "https://example.org/q")
+    withdraw_source(LINK, "retracted by its author")
+    head, *rows, last = sources().split("\n")
+    assert head.split() == ["Name", "Link", "Ideas", "Result"]
+    today = datetime.now(UTC).date().isoformat()
+    (marked,) = [row for row in rows if "One, Two" in row]
+    assert marked.endswith(f"  withdrawn {today}: retracted by its author")
+    assert last == "3 ideas rest on 2 origins; 1 is withdrawn, so 1 piece of support is left."
+    withdraw_source("https://example.org/q", "deleted")
+    assert sources().endswith("; 2 are withdrawn, so no support is left.")
 
 
 def test_a_withdrawal_that_names_no_single_origin_writes_nothing() -> None:
@@ -516,7 +531,7 @@ def test_every_text_stays_under_3000_characters() -> None:
     assert len(withdraw_source(LINK, long)) < 3000
     withdraw_source(long, long)
     assert len(sources()) < 3000
-    assert sources().split("\n")[-1].startswith("61 cards rest on ")
+    assert sources().split("\n")[-1].startswith("61 ideas rest on ")
     assert "older origins are not shown" in sources()
     assert len(idea_card(name)) < 3000
 

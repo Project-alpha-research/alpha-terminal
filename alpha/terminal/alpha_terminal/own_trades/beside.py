@@ -13,8 +13,8 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
+from alpha_terminal.ideas.records import key_of
 from alpha_terminal.notes.show import leaving
-from alpha_terminal.notes.write import one_line
 from alpha_terminal.own_trades.read import OpenTrade, OwnTrade
 from alpha_terminal.own_trades.review import count
 from alpha_terminal.text import cut
@@ -130,7 +130,7 @@ def plan_from_start(rows: Sequence[Mapping], follow: Mapping, ended: Mapping | N
     mine = [
         row
         for row in rows
-        if row["idea"] == one_line(follow["name"])
+        if key_of(row["idea"]) == key_of(follow["name"])
         and began - BEFORE <= written_at(row)
         and (ended is None or written_at(row) <= written_at(ended))
     ]

@@ -184,6 +184,51 @@ def test_a_market_nobody_knows_is_stored_and_the_answer_says_how_it_is_counted(
     assert (lines(state)[0]["bars"], lines(state)[0]["last_bar"]) == (21, "")
 
 
+def test_a_terminal_that_is_off_is_not_the_symbols_fault(state: Path, terminal: Terminal) -> None:
+    known, unknown = (my_call(f"{name} up in a month", chance=65) for name in ("GLD", "GOLDX"))
+    terminal.answers = False
+    off = my_call("GLD up in a month", chance=65)
+    reason = "The market could not be looked up: ALPHA Terminal does not answer."
+    assert "GLD (an ETF) higher, 65% chance." in known
+    assert "Check the symbol" not in known and "looked up" not in known
+    assert "GOLDX higher, 65% chance." in unknown
+    assert "Check the symbol." in unknown and "looked up" not in unknown
+    assert off.count(reason) == 1 and "Check the symbol" not in off
+    assert "a week is counted as 5 bars" in off
+    for said in (skip("GLD"), took("GLD")):
+        assert said.count(reason) == 1 and "Check the symbol" not in said
+    assert len(lines(state)) == 5
+
+
+def test_a_refusal_of_bars_does_not_hide_that_the_symbol_is_unknown(
+    terminal: Terminal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    get = terminal.get
+
+    def refusing(path: str, params=None, **more):
+        if path == "/api/candles":
+            raise TerminalApiError("The terminal refused it (404).", 404)
+        return get(path, params, **more)
+
+    monkeypatch.setattr(terminal, "get", refusing)
+    assert "Check the symbol." in my_call("GOLDX up in a month", chance=65)
+    said = my_call("GLD up in a month", chance=65)
+    assert "could not be looked up: The terminal refused it (404)." in said
+
+
+def test_the_answer_names_the_kind_of_market_it_took() -> None:
+    assert "NVDA (a stock) higher, 65% chance." in my_call("nvda up in a month", chance=65)
+
+
+def test_a_call_longer_than_the_longest_is_refused(state: Path) -> None:
+    said = my_call("SPY higher in 9999 months", chance=60)
+    assert said == (
+        "Nothing is stored: a call lasts at most 9999 daily bars, and this one has 209979."
+    )
+    assert lines(state) == []
+    assert my_call("SPY higher in 9999 days", chance=60).startswith("Note 1 is stored")
+
+
 # --- signals and events --------------------------------------------------------------------------
 
 
@@ -211,6 +256,16 @@ def test_an_event_keeps_its_fields(state: Path) -> None:
     assert (row["until"], row["wrong_if"]) == ("2027-01-20", "no word by then")
 
 
+def test_a_last_day_that_is_over_is_refused_and_today_is_not(state: Path) -> None:
+    said = catalyst("NVDA", "new chip", kind="fact", until="2026-12-27")
+    assert said == (
+        "Nothing is stored: the last day 2026-12-27 is before today, which is 2026-12-28 (UTC)."
+    )
+    assert lines(state) == []
+    catalyst("NVDA", "new chip", kind="fact", until="2026-12-28")
+    assert lines(state)[0]["until"] == "2026-12-28"
+
+
 def test_a_wrong_field_is_named_and_nothing_is_stored(state: Path) -> None:
     said = catalyst("NVDA", "new chip", kind="gossip")
     assert all(word in said for word in ("rumour", "fact", "view"))
@@ -231,6 +286,12 @@ def test_what_happened_adds_a_line_and_leaves_the_note(state: Path) -> None:
     assert journal(state).read_bytes().startswith(before)
     last = lines(state)[-1]
     assert (last["n"], last["type"], last["note"], last["text"]) == (4, "outcome", 3, "it rose 4%")
+
+
+def test_a_note_number_sent_as_text_is_that_number(state: Path) -> None:
+    skip("NVDA")
+    assert "what happened to note 1," in what_happened("1", "it rose 4%")
+    assert lines(state)[-1]["note"] == 1
 
 
 def test_what_happened_needs_a_note_that_is_there(state: Path) -> None:
