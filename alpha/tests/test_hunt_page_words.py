@@ -1,12 +1,18 @@
 """The words on the page of the hunt: what a hunt could find, why an idea stands where it stands,
-and which ideas are followed."""
+which ideas are followed, and by what the table sorts."""
 
 from __future__ import annotations
 
+import json
+import re
+import shutil
 import sqlite3
+import subprocess
 from contextlib import closing
 from dataclasses import asdict
+from pathlib import Path
 
+import itables
 import numpy as np
 import pandas as pd
 import pytest
@@ -215,3 +221,121 @@ def test_a_narrow_screen_draws_the_page_in_its_own_width(six: Store) -> None:
     head = page.page_html(six).split("</head>")[0]
     line = '<meta name="viewport" content="width=device-width, initial-scale=1">'
     assert head.count(line) == 1
+
+
+# --- by what the table sorts, and its plain words --------------------------------------------
+# The page hands functions to its table. Node runs them here on the rows of the page, so what is
+# read is what a click gives. The table marks the head of the column that it sorts.
+
+SEARCH, SECOND, CORRECTED, NEXT, HOW = 3, 4, 5, 6, 7
+
+# The table's own way: a `type` that it does not know is sorted by the plain values.
+RUN = """
+const { args, rows, asked } = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const read = (text) => eval(`(${text})`);
+const by = {};
+for (const { targets, render, type } of args.columnDefs) {
+  if (typeof targets !== 'number') continue;
+  const value = (kind) => rows.map((row, at) => read(render)(row[targets], kind, row, { row: at }));
+  by[targets] = { type, sort: value('sort'), display: value('display'), filter: value('filter') };
+}
+const info = asked.map((numbers) => read(args.infoCallback)({}, ...numbers, ''));
+process.stdout.write(JSON.stringify({ by, info }));
+"""
+
+
+def table_args(html: str) -> dict:
+    return json.loads(re.search(r"let dt_args = (\{.*?\n {8}\});", html, re.DOTALL)[1])
+
+
+def run(html: str, asked: tuple = ()) -> dict:
+    node = shutil.which("node")
+    assert node, "Node 18 or newer is needed for this test."
+    held = {"args": table_args(html), "rows": whole_page.table_data(html), "asked": asked}
+    done = subprocess.run(
+        [node, "-e", RUN], input=json.dumps(held), capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def test_the_three_numbers_of_each_idea_are_what_its_columns_sort_by(six: Store) -> None:
+    html = page.page_html(six)
+    by = run(html)["by"]
+    numbers = [int(row[0]) for row in whole_page.rows_of(html)]
+    columns = [by[str(at)]["sort"] for at in (SEARCH, SECOND, CORRECTED)]
+    of = {idea: [column[at] for column in columns] for at, idea in enumerate(numbers)}
+    assert of[4] == pytest.approx([0.05, 0.06, 0.02])
+    assert of[2] == pytest.approx([0.08, 0.04, 0.30])
+    assert of[3][0] == pytest.approx(-0.03)
+    # No second look: below each gain and above each corrected number.
+    assert of[3][1] < min(of[4][1], of[2][1]) - 1
+    assert of[3][2] > 1
+    # An error: none of the three.
+    assert of[6][0] < -1
+    assert of[6][1:] == of[3][1:]
+
+
+def test_the_shown_columns_sort_by_plain_values_and_show_their_texts(six: Store) -> None:
+    html = page.page_html(six)
+    args, rows = table_args(html), whole_page.table_data(html)
+    assert not [rule for rule in args["columnDefs"] if "orderData" in rule]
+    hidden = next(rule["targets"] for rule in args["columnDefs"] if rule.get("visible") is False)
+    by = run(html)["by"]
+    assert sorted(map(int, by)) == [SEARCH, SECOND, CORRECTED, NEXT, HOW]
+    assert not set(map(int, by)) & set(hidden)
+    for at, column in by.items():
+        texts = [row[int(at)] for row in rows]
+        assert column["display"] == column["filter"] == texts
+        assert all(isinstance(value, int | float) for value in column["sort"])
+        # The table knows no such type, or it would sort by its own reading of the values.
+        assert column["type"] == "by-number"
+    bundle = (Path(itables.__file__).parent / "html" / "dt_bundle.js").read_text()
+    assert "by-number" not in bundle
+
+
+def test_places_and_ideas_sort_as_numbers(six: Store) -> None:
+    six.put([whole_page.an_idea(f"more {n}", "calm") for n in range(6)], 1)  # 8 to 13
+    html = page.page_html(six)
+    by, rows = run(html)["by"], whole_page.rows_of(html)
+    assert len(rows) == 12
+
+    def in_order(column: int) -> list[list[str]]:
+        found = by[str(column)]["sort"]
+        return [rows[at] for at in sorted(range(12), key=found.__getitem__)]
+
+    places = [int(re.match(r"Place (\d+) of 12\.", row[HOW])[1]) for row in in_order(HOW)]
+    assert places == list(range(1, 13))
+    ideas = [int(re.search(r"idea (\d+)", row[NEXT])[1]) for row in in_order(NEXT)]
+    assert ideas == [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13]
+
+
+def test_the_line_under_the_table_speaks_of_ideas(six: Store) -> None:
+    html = page.page_html(six)
+    asked = ((1, 50, 180, 180), (1, 12, 180, 12), (1, 0, 180, 0), (51, 100, 5006, 5006))
+    assert run(html, asked)["info"] == [
+        "Ideas 1 to 50 of 180",
+        "Ideas 1 to 12 of 12, chosen from 180",
+        "No idea fits.",
+        "Ideas 51 to 100 of 5,006",
+    ]
+    assert "entries" not in whole_page.text_of(html)
+    assert "entries" not in json.dumps(table_args(html))
+
+
+def test_three_short_lines_stand_once_above_the_map(six: Store) -> None:
+    text = whole_page.text_of(page.page_html(six))
+    said = (
+        "The map of what was searched Small: stocks of small companies. "
+        "Published 2015: 71 formulas from one paper of that year. "
+        "Formula search: formulas that the machine made itself. stocks funds coins small"
+    )
+    assert text.count(said) == 1
+    assert text.count("Small: stocks of small companies.") == 1
+
+
+def test_the_page_stands_without_the_file_of_the_formulas(
+    six: Store, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr("alpha_terminal.hunt.formulas._FILE_2015", tmp_path / "none.py")
+    assert "Published 2015: formulas from one paper of that year." in page.page_html(six)
