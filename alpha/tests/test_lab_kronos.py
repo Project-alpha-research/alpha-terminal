@@ -73,6 +73,24 @@ def test_the_model_is_given_the_context_and_no_more(
     assert bars[-1].ts.timestamp() == walk400["ts"][389]
 
 
+def test_the_model_is_asked_without_cutting_its_far_choices(
+    walk400: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    program, calls = _program("kronos_paths", monkeypatch), []
+
+    class Double:
+        def forecast(self, bars, **more):
+            calls.append((bars[-1].ts.timestamp(), more))
+            return program.FakeForecaster().forecast(bars, **more)
+
+    monkeypatch.setattr(program, "_forecaster", lambda _model: Double())
+    assert program.main(_question(walk400, [399, 389]))["done"] == [399, 389]
+    assert [day for day, _ in calls] == [walk400["ts"][399], walk400["ts"][389]]
+    seeds = [more.pop("seed") for _, more in calls]
+    assert len(set(seeds)) == 2
+    assert [more for _, more in calls] == [{"horizon": 5, "sample_count": 4, "top_p": 1.0}] * 2
+
+
 def test_earlier_days_stop_when_the_seconds_are_used(
     walk400: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
 ) -> None:
