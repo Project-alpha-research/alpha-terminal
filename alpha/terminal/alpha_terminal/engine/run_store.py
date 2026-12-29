@@ -42,13 +42,22 @@ def store_script(text: str) -> str:
     return _put("scripts", ".py", raw, raw)
 
 
-def store_result(payload: Mapping) -> str:
-    raw = json.dumps(
+def _result_bytes(payload: Mapping) -> bytes:
+    return json.dumps(
         {"schema": RESULT_SCHEMA, **payload},
         sort_keys=True,
         separators=(",", ":"),
         allow_nan=False,
     ).encode()
+
+
+def result_hash(payload: Mapping) -> str:
+    """The hash `store_result` gives this result, without a write."""
+    return sha256(_result_bytes(payload)).hexdigest()
+
+
+def store_result(payload: Mapping) -> str:
+    raw = _result_bytes(payload)
     return _put("results", ".json.gz", raw, gzip.compress(raw, mtime=0))
 
 
