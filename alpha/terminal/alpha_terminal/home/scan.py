@@ -36,7 +36,8 @@ from alpha_terminal.home.bars import (
     last_completed_day,
 )
 from alpha_terminal.home.breadth import write_breadth
-from alpha_terminal.home.brief import write_daily_brief
+from alpha_terminal.home.brief import brief_pairs, write_daily_brief
+from alpha_terminal.home.brief_page import write_page
 from alpha_terminal.home.matches import read_matches
 from alpha_terminal.home.matches_table import write_matches_table
 from alpha_terminal.home.momentum import momentum_tables
@@ -248,7 +249,10 @@ def _write_brief(
     setups: Setups | None,
     short: Mapping[str, int],
 ) -> tuple[str | None, list[str]]:
-    """The id of the day's page, and a sentence for each part that could not be written."""
+    """The id of the day's Notebook page, and a sentence for each part that was not written.
+
+    The same lines go into the file for a phone; neither of the two needs the other.
+    """
     notes: list[str] = []
     ahead: list[str] = []
     try:
@@ -259,7 +263,11 @@ def _write_brief(
     agent, more = agent_best.brief_part(day)
     notes += more
     try:
-        page = write_daily_brief(api, done, findings, day, [*ahead, *agent], short)
+        write_page(brief_pairs(done, findings, day, ahead, agent, short), day)
+    except OSError as error:
+        notes.append(f"Brief for the phone: file not written, or an old file not removed. {error}")
+    try:
+        page = write_daily_brief(api, done, findings, day, ahead, agent, short)
     except ReportError as error:
         return None, [*notes, f"Daily brief: not written. {error}"]
     return page, [*notes, *(agent_best.told(day) if agent else [])]
