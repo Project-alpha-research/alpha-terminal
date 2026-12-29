@@ -660,7 +660,8 @@ def test_a_damaged_report_index_leaves_the_brief_out_with_one_note(
     report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
     assert "alpha_trend" in report.tables
     assert report.brief_id is None
-    assert [page["folder"] for page in api.get("/api/notebooks")] == ["Learn"]  # no brief
+    # The cards, the guide and six lessons, and no brief.
+    assert [page["folder"] for page in api.get("/api/notebooks")] == ["Learn"] * 8
     said = [note for note in report.unwritten if note.startswith("Daily brief: not written. ")]
     assert len(said) == 1
     assert "index.json cannot be used" in said[0]
