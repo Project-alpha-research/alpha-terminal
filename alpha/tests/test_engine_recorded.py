@@ -185,6 +185,27 @@ def test_a_look_writes_one_row_with_its_tries(walk400) -> None:
     assert earlier_looks(rows, "TEST|1d", "none")[0] == 3
 
 
+def test_an_equal_look_says_that_it_adds_no_try() -> None:
+    row = {"run_index": 1, "market": "TEST|1d", "look_key": "run", "labels": []}
+    said, tries = [], []
+    for n in (1, 1, 2, 2):
+        said.append(record_look(row, "settings", {"n": n}, variants=4))
+        tries.append(earlier_looks(read_rows(), "TEST|1d", "none")[0])
+    assert said == [
+        "Recorded as run 1; it adds 4 tries on this market.",
+        "Recorded as run 2; the same look was made before, so it adds no try.",
+        "Recorded as run 3; it adds 4 tries on this market.",
+        "Recorded as run 4; the same look was made before, so it adds no try.",
+    ]
+    assert tries == [4, 4, 8, 8]
+    assert [r["variants"] for r in read_rows()] == [4, 4, 4, 4]
+    other = record_look({**row, "market": "OTHER|1d"}, "settings", {"n": 1}, variants=4)
+    assert "adds 4 tries" in other
+    for _ in range(2):
+        said = record_look(row, "costs", {})
+        assert said.endswith("; it adds no try, because it chooses nothing.")
+
+
 def test_a_ledger_that_cannot_be_written_is_said_and_never_raised(walk400) -> None:
     backtest(walk400)
     row = load_run(1).row

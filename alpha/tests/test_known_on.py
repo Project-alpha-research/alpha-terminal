@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.context import known_names, known_on
-from alpha_terminal.context.sources import read_series
+from alpha_terminal.context.sources import find_series, read_series
 from alpha_terminal.local_data import LocalDataError
 
 
@@ -273,6 +273,23 @@ def test_an_unknown_name_gets_a_few_near_ones(name: str) -> None:
         )
         assert text.count("_crowding (") == 5
     assert ("Near it" in text) == (name in ("crowding", "speculators", "treasury yield"))
+
+
+@pytest.mark.parametrize(
+    ("name", "codes"),
+    [
+        ("inflation", ["CPIAUCSL_yoy", "CPILFESL_yoy"]),
+        ("Yield curve", ["T10Y2Y", "T10Y3M"]),
+        ("treasury yield", ["T10Y2Y", "T10Y3M", "DGS2", "DGS10"]),
+        ("crowding", [f"{m}_crowding" for m in ("sp500", "nasdaq", "gold", "oil", "treasury10y")]),
+        ("gold", ["gold_speculators", "gold_crowding"]),
+    ],
+)
+def test_the_words_of_a_series_lead_to_its_code(name: str, codes: list[str]) -> None:
+    with pytest.raises(LocalDataError) as error:
+        find_series(name)
+    near = str(error.value).partition("Near it: ")[2]
+    assert [code for code in known_names() if f"{code} (" in near] == codes
 
 
 def test_what_is_missing_is_said_with_the_name_that_was_asked(folder: Path) -> None:
