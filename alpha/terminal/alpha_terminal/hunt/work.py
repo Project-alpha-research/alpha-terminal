@@ -27,7 +27,7 @@ import pandas as pd
 from alpha_terminal.hunt import bred, formulas
 from alpha_terminal.hunt.going import BY_NIGHT, can_work, is_night, step_lock
 from alpha_terminal.hunt.makers import GROUNDS, TOSS
-from alpha_terminal.hunt.page import write_page
+from alpha_terminal.hunt.page import is_old, write_page
 from alpha_terminal.hunt.reading import part
 from alpha_terminal.hunt.second import Looker, add_series, choose, read_series
 from alpha_terminal.hunt.signals import Scores
@@ -104,6 +104,10 @@ def _step(deadline: float) -> str:
     if not ready:
         is_open = any(hunt["state"] == SEARCHING for hunt in hunts)
         said = f"The edge hunt {BY_NIGHT}" if is_open else NOTHING
+        # A kill after the last write of a hunt left the page of the time before.
+        if hunts and is_old(store):
+            store.safe_copy()
+            said = f"{said} {write_page(store)}"
         return f"{told} {said}".strip()
     if waits := waits_for_memory():
         said = f"{told} {waits}".strip()

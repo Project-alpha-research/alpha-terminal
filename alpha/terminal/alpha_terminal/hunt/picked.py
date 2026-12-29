@@ -55,7 +55,9 @@ def pick(number: int, name: str = "") -> str:
         if isinstance(row, str):
             return row
         if row["state"] == WAITING or row["error"]:
-            why = "Its code raised an error" if row["error"] else "The hunt has not read it yet"
+            why = "The hunt has not read it yet"
+            if row["error"]:
+                why = summary.why_no_number(row["error"])[0]
             return f"Idea {row['number']} cannot be followed now. {why}: {row['name']}."
         there = paper.followed_now().get(row["key"])
         if there:

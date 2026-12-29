@@ -20,6 +20,7 @@ import pandas as pd
 
 from alpha_terminal.files import write_whole
 from alpha_terminal.hunt import bred, formulas, going, leaders, outside, summary
+from alpha_terminal.hunt.compared_with import left_words
 from alpha_terminal.hunt.grounds import SURVIVORS
 from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground
 from alpha_terminal.hunt.paper import followed_keys
@@ -100,6 +101,12 @@ def refresh_page() -> str:
         return write_page(Store())
     except StoreError as error:
         return f"The page of the hunt could not be written: {error}"
+
+
+def is_old(store: Store) -> bool:
+    """Whether the page is missing or older than the last change of the store."""
+    page = hunt_folder() / PAGE
+    return not page.exists() or page.stat().st_mtime_ns < store.path.stat().st_mtime_ns
 
 
 def page_html(store: Store) -> str:
@@ -196,7 +203,7 @@ def _can_find(hunts: Sequence[dict]) -> list[str]:
 
 def _search(idea: Mapping) -> str:
     if idea["error"]:
-        return f"Its code raised an error: {idea['error']}"
+        return ": ".join(summary.why_no_number(idea["error"]))
     return (
         "not searched yet"
         if idea["state"] == WAITING
@@ -214,7 +221,7 @@ def _second(idea: Mapping) -> str:
 def _how_it_did(idea: Mapping, ideas: int, followed: Collection[str] | None) -> str:
     said = [summary.standing(idea, ideas)]
     if pd.notna(idea["look_p"]):
-        said.append(summary.left_words(idea))
+        said.append(left_words(idea))
     if followed and idea["key"] in followed:
         said.append("You follow it on paper.")
     return " ".join(said)
