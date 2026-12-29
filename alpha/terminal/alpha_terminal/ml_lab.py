@@ -36,7 +36,7 @@ NO_LAB = (
     "ALPHA takes these libraries from its lab, which is not installed on this computer. "
     'Ask the assistant: "Install ALPHA\'s lab." It is a download of several GB.'
 )
-_REPLACED = ("python_argv", "dep_installed", "dep_status", "gpu_info")
+_REPLACED = ("python_argv", "dep_installed", "dep_status", "gpu_info", "packages_dir_str")
 # Kept at the import, so a second `build_app` in one process does not wrap our own functions.
 _THEIRS = {name: getattr(env, name, None) for name in _REPLACED}
 _GPU: dict[str, dict[str, Any]] = {}
@@ -83,6 +83,11 @@ def _gpu_info(refresh: bool = False) -> dict[str, Any]:
     if refresh or python not in _GPU:
         _GPU[python] = _ask_lab(python)
     return _GPU[python]
+
+
+def _packages_dir_str() -> str:
+    theirs, site = _THEIRS["packages_dir_str"](), _site()
+    return theirs if site is None else f"{theirs} and ALPHA's lab ({site})"
 
 
 def _ask_lab(python: str) -> dict[str, Any]:
@@ -151,5 +156,6 @@ def front_routes(app: FastAPI) -> list[WebSocketRoute]:
         return []
     env.python_argv = runner.python_argv = blueprint.python_argv = _python_argv
     env.dep_installed, env.dep_status, env.gpu_info = _dep_installed, _dep_status, _gpu_info
+    env.packages_dir_str = _packages_dir_str
     _clean_results(jobs)
     return [WebSocketRoute(INSTALL_PATH, _install)]

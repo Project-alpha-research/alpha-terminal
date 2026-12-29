@@ -35,7 +35,17 @@ NOT_FINITE = '{"metrics": {"a": NaN, "b": 1.5}, "list": [Infinity, 2]}'
 def _their_names_come_back(monkeypatch: pytest.MonkeyPatch) -> None:
     """`build_app` replaces names in their modules; each test starts from theirs, and gives back."""
     for module, names in (
-        (env, ("python_argv", "dep_installed", "dep_status", "gpu_info", "_gpu_cache")),
+        (
+            env,
+            (
+                "python_argv",
+                "dep_installed",
+                "dep_status",
+                "gpu_info",
+                "packages_dir_str",
+                "_gpu_cache",
+            ),
+        ),
         (runner, ("python_argv",)),
         (blueprint, ("python_argv",)),
     ):
@@ -103,7 +113,11 @@ def bars(volume: int = 1000) -> pd.DataFrame:
 def test_the_page_shows_what_the_lab_holds(site: Path) -> None:
     before = list(sys.path)
     page = client(build_app())
-    deps = page.get("/api/ml/env").json()["deps"]
+    shown = page.get("/api/ml/env").json()
+    assert shown["packages_dir"] == (
+        f"this Python environment (site-packages) and ALPHA's lab ({site})"
+    )
+    deps = shown["deps"]
     assert (deps["scikit-learn"]["installed"], deps["scikit-learn"]["version"]) == (True, "9.9")
     assert (deps["torch"]["installed"], deps["torch"]["version"]) == (False, None)
     assert deps["scipy"]["version"] == metadata.version("scipy")
