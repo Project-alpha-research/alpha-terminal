@@ -398,3 +398,17 @@ def test_tested_ideas_names_what_a_run_was_and_what_is_wrong_with_it() -> None:
     for _ in range(40):
         append_row(literal(1, options={"name": text}, market=f"{text}|1d", kind=text))
     assert len(runs_table.tested_ideas(newest=44)) < 3000
+
+
+def test_tested_ideas_tells_a_run_not_checked_for_look_ahead_from_a_checked_one() -> None:
+    paid = {**NO_COSTS, "on": True, "pct": 0.1}
+    for checked, flags, labels in ((8, 0, []), (0, 0, []), (8, 6, ["lookahead-suspected"])):
+        counts = {"alphaLookaheadChecked": checked, "alphaLookaheadFlags": flags}
+        readings = {"sharpeRatio": 1.48, **counts}
+        append_row(literal(1, readings=readings, costs=paid, labels=labels))
+    lines = runs_table.tested_ideas().splitlines()[:0:-1]
+    assert [line.split(" | ")[-1] for line in lines] == [
+        "Sharpe 1.48, 0.10% a side",
+        "Sharpe 1.48, 0.10% a side, not checked for look-ahead",
+        "Sharpe 1.48, 0.10% a side, look-ahead suspected",
+    ]
