@@ -35,6 +35,8 @@ uv run --project alpha alpha-terminal runs-table   # write the Research runs tab
 uv run --project alpha alpha-terminal report   # write one Notebook page per tested idea (--idea ID: one only)
 uv run --project alpha alpha-terminal hunt-step   # do one step, up to 10 minutes, of the edge hunt that was started (--all: go on until it has nothing to do)
 uv sync --frozen --project alpha/workers/lab   # make the lab (several GB): unusual markets, the model that ranks markets, forecasts, vectorbt: a second booking of a small account, and the other heavy engines; after an update of the lab run the same command again
+uv run --project alpha python -m alpha_terminal.exam prepare FOLDER   # an exam for the assistant with planted faults, in a new folder; it prints what to do. By hand, after a change of the rules or of the model
+uv run --project alpha python -m alpha_terminal.exam real NAME        # what the records hold on one idea, from test to paper; with LSE_TERMINAL_CONFIG_DIR set as the terminal in use has it
 ```
 
 ## The ALPHA panel
