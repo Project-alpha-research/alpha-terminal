@@ -12,14 +12,14 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.research import agent, agent_best
 from alpha_terminal.research import agent_files as files
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAY = pd.Timestamp("2026-12-07")
 
 
 @pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
+def no_supervisor(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(agent, "_launch", lambda _job: None)
-    return tmp_path / "state"
 
 
 def factor(earlier: float | None, recent: float = 0.0, flags: int = 0, **more: object) -> dict:

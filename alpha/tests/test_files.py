@@ -17,12 +17,7 @@ from alpha_terminal.ideas import saved, tried
 from alpha_terminal.ideas.records import RecordsError, append_note, notes_path
 from alpha_terminal.reports import write
 
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
+pytestmark = pytest.mark.usefixtures("state")
 
 
 def test_a_file_is_written_in_a_new_folder_and_replaced(tmp_path: Path) -> None:

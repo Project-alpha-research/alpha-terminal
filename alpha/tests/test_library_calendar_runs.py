@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import tomllib
 from collections.abc import Callable
-from pathlib import Path
 from types import SimpleNamespace
 
 import alpha_terminal.setup_lab.load as load_module
@@ -24,10 +23,7 @@ from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import load_bars, setup_lab
 from alpha_terminal.terminal_api import TerminalApi
 
-
-@pytest.fixture(autouse=True)
-def _state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
+pytestmark = pytest.mark.usefixtures("state")
 
 
 def made_up(last: str) -> pd.DataFrame:

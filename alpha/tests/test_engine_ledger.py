@@ -30,13 +30,6 @@ WALK = 'k = int(params.get("k", 1))\ntrades = [{"entry_i": 0, "exit_i": k}]'
 NOT_RECORDED = "Not recorded; not in the try count"
 
 
-@pytest.fixture
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
-
-
 def csv_sha(frame: pd.DataFrame) -> str:
     return hashlib.sha256(
         frame.to_csv(index=False, lineterminator="\n", float_format="%.17g").encode()

@@ -78,13 +78,6 @@ class Recorder(TerminalApi):
 
 
 @pytest.fixture()
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    path = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(path))
-    return path
-
-
-@pytest.fixture()
 def run_scan(state: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., ScanReport]:
     """One scan whose screener answer comes at `received`, minutes after the scan started."""
 

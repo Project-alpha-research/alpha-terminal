@@ -24,17 +24,12 @@ from alpha_terminal.setup_lab import SetupLabError, scan_setup, setup_many
 from alpha_terminal.setup_lab.blocks import DAY_SECONDS, block_days, mean_range, paired_range
 from alpha_terminal.terminal_api import TerminalApi
 
+pytestmark = pytest.mark.usefixtures("state")
+
 SETUP_VOLUME = 7.0
 BROKEN_CLOSE = 666.0
 GAIN_BARS = tuple(range(50, 351, 50))
 WIDEN = "With few blocks the true range is wider."
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def bars(count: int, setup_bars: tuple[int, ...] = (), closes: Mapping | None = None):

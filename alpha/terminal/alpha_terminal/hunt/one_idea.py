@@ -12,6 +12,7 @@ import pandas as pd
 
 from alpha_terminal.hunt import summary
 from alpha_terminal.hunt.account import account_lines
+from alpha_terminal.hunt.held import share_line
 from alpha_terminal.hunt.makers import GROUNDS
 from alpha_terminal.hunt.page import write_page
 from alpha_terminal.hunt.paper import followed_keys
@@ -51,7 +52,7 @@ def idea(number: int) -> str:
         row = find(store, number)
     except StoreError as error:
         return str(error)
-    return row if isinstance(row, str) else _whole(row, store.told, *_as_account(row))
+    return row if isinstance(row, str) else _whole(row, store.told, *_worked_out(store, row))
 
 
 def _whole(row: dict, first: str, *more: str) -> str:
@@ -81,6 +82,7 @@ def _idea_lines(row: dict) -> list[str]:
             _stage_line("Second look", row, "look"),
             f"Range of the second look after {row['cost']:.2f}% a side: {low} to {high} a year.",
             f"Beside known effects: {summary.known_words(row)}.",
+            summary.held_words(row),
             f"Corrected number, on what is left: {summary.number(row['corrected'])}. "
             "Of ideas with this number or a lower one, about that share is luck.",
             row["still_changing"],
@@ -93,12 +95,18 @@ def _idea_lines(row: dict) -> list[str]:
     return lines
 
 
-def _as_account(row: dict) -> list[str]:
-    """The idea as one small account, worked out now; a sentence when it cannot be."""
+def _worked_out(store: Store, row: dict) -> list[str]:
+    """What is worked out now and stored nowhere: the share of an idea that is followed since the
+    look, and the idea as one small account; a sentence when that cannot be."""
     if row["state"] == WAITING or row["error"]:
         return []
     try:
-        return account_lines(idea_of(row), GROUNDS[row["ground"]].load())
+        idea, panel = idea_of(row), GROUNDS[row["ground"]].load()
+        shares = ""
+        if pd.notna(row["look_p"]):
+            cut_day = pd.Timestamp(store.hunt(row["hunt"])["cut"])
+            shares = share_line(idea, panel, cut_day, summary.columns_of(row))
+        return [shares, *account_lines(idea, panel)]
     except (BarsStoreError, LabError) as error:
         return [str(error)]
     except FAILURES as error:

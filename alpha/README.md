@@ -45,7 +45,7 @@ use adds its file there. Two environment variables, read by the terminal, feed t
 
 | Variable | What it names |
 |---|---|
-| `ALPHA_SYSTEM_STATUS` | The JSON file with the state of the jobs, the last scan, the last backup and the disk. |
+| `ALPHA_SYSTEM_STATUS` | The JSON file with the state of the jobs, the last scan, the last backup and the disk. Its `jobs.hunt` is `running` or `waiting` when something outside starts `hunt-step` again and again; the texts of the hunt read it. |
 | `ALPHA_OPS` | The program that "Scan now" and "Back up now" start, with the one argument `scan` or `backup`. An exit code other than 0 means that the job failed; the panel then names `scan.log` or `backup.log`, which the program writes. |
 
 Without them the panel says that the system part is not set up here.

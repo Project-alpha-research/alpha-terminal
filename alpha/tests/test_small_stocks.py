@@ -28,6 +28,8 @@ from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import SetupLabError, scan_setup, setup_many
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
+pytestmark = pytest.mark.usefixtures("state")
+
 FRIDAY, TUESDAY = date(2026, 12, 11), date(2026, 12, 8)
 SCAN_DAY = date(2026, 12, 12)
 BIG = Market("BIG", "stock")
@@ -86,12 +88,6 @@ class Recorder(TerminalApi):
         for n in range(7):
             self.refresh(markets, first + timedelta(days=n))
         return self.read()
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
-    return tmp_path / "state"
 
 
 @pytest.fixture()

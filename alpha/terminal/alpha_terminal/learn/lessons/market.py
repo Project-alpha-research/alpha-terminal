@@ -62,8 +62,7 @@ def backtest(script: str, frame: pd.DataFrame, cost_pct: float) -> dict:
     }
 
 
-# The last trade is closed on the last bar. Left out, it would come and go with the bars that the
-# look-ahead check hides, and an honest rule could be flagged.
+# The last trade is closed on the last bar, so that a trade still open at the end counts too.
 HOLD_WHILE = """state = {condition}
 trades = []; e = None
 for i in range({warmup}, len(df) - 1):
