@@ -82,6 +82,41 @@ trades = [{"entry_i": i, "exit_i": i + 1} for i in range(1, len(df) - 2) if up[i
     assert found.flagged == ["A"] and found.trades
 
 
+def test_an_exit_that_reads_its_own_bar_is_flagged_on_each_of_many_markets() -> None:
+    names = [f"M{n:02}" for n in range(12)]
+    days = pd.bdate_range("2020-01-01", periods=700)
+    for number, symbol in enumerate(names):
+        rng = np.random.default_rng(number)
+        close = 50 * np.exp(np.cumsum(rng.normal(0, 0.01, len(days))))
+        opened = np.r_[50.0, close[:-1]] * (1 + rng.normal(0, 0.002, len(days)))
+        high, low = np.maximum(opened, close) * 1.003, np.minimum(opened, close) * 0.997
+        columns = {"open": opened, "high": high, "low": low, "close": close, "volume": 1e6}
+        bars_store._write_bars(symbol, pd.DataFrame(columns, index=days))
+    bars_store._write_index(
+        {
+            symbol: {
+                "symbol": symbol, "asset_class": "stock", "rows": len(days),
+                "first": f"{days[0]:%Y-%m-%d}", "last": f"{days[-1]:%Y-%m-%d}",
+                "refreshed_at": "2026-12-08", "findings": 0,
+            }
+            for symbol in names
+        }
+    )  # fmt: skip
+    script = """o, c = df.open.to_numpy(), df.close.to_numpy()
+trades = []; i = 1
+while i < len(df) - 1:
+    if c[i] < c[i - 1]:
+        out = next((j for j in range(i + 1, len(df) - 1) if %s), None)
+        if out is None: break
+        trades.append({"entry_i": i + 1, "exit_i": %s}); i = out
+    i += 1"""
+    panel = load_panel(None, names, min_days=2)
+    peeks, _ = find_trades(script % ("c[j] < o[j]", "out"), panel, {})
+    honest, _ = find_trades(script % ("c[j] < c[j - 1]", "out + 1"), panel, {})
+    assert peeks.flagged == names and peeks.checked == 36
+    assert honest.flagged == [] and honest.checked == 36
+
+
 # It decides on the close of bar i and buys at the open of bar i, or of bar i + 1.
 SAME_BAR = """trades = [{"entry_i": i, "exit_i": i + 3}
           for i in range(10, len(df) - 6, 5) if df.close[i] < df.open[i]]"""
@@ -134,8 +169,8 @@ def test_a_script_that_reads_the_volume_of_its_own_bar_is_named_on_each_market(
     got = portfolio_test(script, ["A", "B"])
     assert "Look-ahead suspected on 2 markets (A, B): trades changed when later bars," in got.text
     assert (
-        "A stop inside the bar, a trade that is still open or unseeded random numbers "
-        "can also cause this." in got.text
+        "a stop or limit order inside the bar, a purchase at the same close that the rule reads, "
+        "or unseeded random numbers can also cause this." in got.text
     )
 
 
@@ -146,12 +181,15 @@ def test_sales_at_the_high_are_counted_over_all_the_markets(
     monkeypatch.setattr(study, "run_lab", stand_in())
     script = """trades = [{"entry_i": i, "exit_i": i + 2, "exit": df.high[i + 2]}
           for i in range(1, 60, 10)]"""
+    flagged = find_trades(script, load_panel(None, ["A", "B"], min_days=2), {})[0].flagged
+    assert flagged == ["A", "B"]
+    # Without time for the reruns, Home and the headline know it from the counted fills alone.
+    monkeypatch.setattr("alpha_terminal.portfolio_test.trades.CHECK_PART", 0.0)
     got = portfolio_test(script, ["A", "B"])
     # Six on each market are too few to speak of; the twelve together are not.
     assert "12 of 12 exits are at the best price of their bar." in got.text
     row = read_rows()[-1]
     assert "lookahead-suspected" in row["labels"]
-    # No rerun moved, so Home and the headline know it from the counted fills alone.
     assert runs_frame([row])["lookahead"].tolist() == [1]
     said = [line for line in headline_lines(row) if line.startswith("Look-ahead")]
     assert len(said) == 1
