@@ -1,0 +1,5 @@
+group = "Learn"
+name = "Guide to ALPHA"
+what = "Says where things are, what to ask first, how to read a report and what to do when something looks wrong."
+prompt = "Show me the guide to ALPHA. Print guide() from alpha_terminal.learn."
+call = "alpha_terminal.learn:guide"
