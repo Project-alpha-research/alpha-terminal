@@ -255,3 +255,39 @@ def test_the_span_in_which_each_report_was_taken(state: Path) -> None:
     assert found.taken == [(august, august), november]
     assert found.known_from == pd.Timestamp("2016-01-01T00:00Z")
     assert found.known_until == pd.Timestamp("2026-12-28T00:00Z")
+
+
+# A price that cannot be right
+
+
+def test_a_price_above_all_that_the_option_can_be_worth_gives_no_number() -> None:
+    two_days = {"last_trade_at": "2026-12-26T17:00:00Z", "underlying_price": 40.0}
+    found = explain(Api(row("call", 90, 45.0, **two_days)), "AAA", 90, EXPIRY)
+    assert found.data == {}
+    assert found.text == (
+        "No number: AAA 90 call of 2027-01-15: its last price is more than the whole stock, so it "
+        "is older than the stock price. Give price= from your broker."
+    )
+    good = explain(Api(row("call", 90, 39.0, **two_days)), "AAA", 90, EXPIRY)
+    assert good.data["break_even"] == 129
+    for last in (102.0, 100.0):
+        put = explain(Api(row("put", 100, last, underlying_price=99.0)), kind="put")
+        assert put.data == {}
+        assert "as much as its strike or more, so it cannot be right" in put.text
+    fair = explain(Api(row("put", 100, 3.0, underlying_price=99.0)), kind="put")
+    assert fair.data["break_even"] == 97
+
+
+def test_an_option_that_nobody_bids_for_gives_no_number() -> None:
+    def asked(quote: dict, **more):
+        return explain(
+            Api(row("put", 100, 3.0, underlying_price=99.0, **quote)), kind="put", **more
+        )
+
+    for quote in ({"bid": 0, "ask": 3.2}, {"ask": 3.2}, {"bid": 0, "ask": 0}):
+        assert asked(quote).data == {}
+        assert "nobody bids for it now, so it cannot be sold at this price" in asked(quote).text
+        # The owner's own price still gives numbers.
+        assert asked(quote, price=3).data["break_even"] == 97
+    for quote in ({"bid": 2.95, "ask": 3.05}, {"bid": 3.0, "ask": 3.0}, {}):
+        assert asked(quote).data["break_even"] == 97

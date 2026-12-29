@@ -23,6 +23,7 @@ from fastapi import HTTPException
 from lse_terminal.backtest.contract import run_pin_hash
 from starlette.responses import HTMLResponse
 
+from alpha_terminal.engine.clean import row_source
 from alpha_terminal.engine.trials import earlier_looks
 from alpha_terminal.files import write_whole
 from alpha_terminal.ideas.records import key_of
@@ -92,7 +93,7 @@ def _stations(records: Records) -> list[tuple[str, list[str]]]:
     if not digits and idea and idea.get("code") and idea["run"] == row["run_index"]:
         digits = run_pin_hash(idea["code"])
     tries = earlier_looks(list(records.ledger), str(row.get("market") or ""), "")[0]
-    source = str(readings.get("alphaDataSource") or "source not on record")
+    source = row_source(row) or "source not on record"
     return [
         ("Bars", [market_name(row), f"{row.get('bar_count') or 0:,} {unit}", source]),
         ("Cleaning", [f"{sum(dropped):,} bars dropped" if dropped else "not on record"]),

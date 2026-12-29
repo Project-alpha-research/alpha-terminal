@@ -24,19 +24,21 @@ FIRST_FIT = 500
 REFIT = 252
 MIN_EACH = 10
 DRAWS = 2000
-CALM, STORMY = "calm", "stormy"
+CALM, STORMY, ONE_STATE = "calm", "stormy", "one state"
 
 
 @dataclass(frozen=True)
 class Switch:
     """Two states, calm first: mean and variance of a move, and the chances to stay or change.
 
-    The carried model gives both states the same mean.
+    The carried model gives both states the same mean. With `one_state` it says that a single state
+    describes the moves as well, so its two states mean nothing.
     """
 
     means: tuple[float, float]
     variances: tuple[float, float]
     moves: tuple[tuple[float, float], tuple[float, float]]  # row from, column to
+    one_state: bool = False
 
 
 Fit = Callable[[np.ndarray], Switch | None]
@@ -52,7 +54,10 @@ def fit_switch(past: np.ndarray) -> Switch | None:
     if not found["converged"]:
         return None
     return Switch(
-        tuple(found["means"]), tuple(found["variances"]), tuple(map(tuple, found["transition"]))
+        tuple(found["means"]),
+        tuple(found["variances"]),
+        tuple(map(tuple, found["transition"])),
+        found["one_state"],
     )
 
 
@@ -74,10 +79,11 @@ def calm_chance(moves: np.ndarray, numbers: Switch) -> np.ndarray:
 
 
 def states(close: np.ndarray, fit: Fit = fit_switch) -> tuple[np.ndarray, int]:
-    """ "calm", "stormy" or None for each bar, and how many yearly fits did not settle.
+    """ "calm", "stormy", "one state" or None for each bar, and how many yearly fits did not settle.
 
     The fit of bar s uses the moves into the bars before s and serves the bars from s to the next
-    fit. When it does not settle, last year's numbers go on.
+    fit. When it does not settle, last year's numbers go on. When it finds one state only, its bars
+    are "one state": a market that moves the same all the time has no storm to leave out.
     """
     close = np.asarray(close, dtype=float)
     moves, failed = close[1:] / close[:-1] - 1, 0
@@ -90,6 +96,9 @@ def states(close: np.ndarray, fit: Fit = fit_switch) -> tuple[np.ndarray, int]:
         if numbers is None:
             continue
         end = min(start + REFIT, len(close))
+        if numbers.one_state:
+            out[start:end] = ONE_STATE
+            continue
         chance = calm_chance(moves[: end - 1], numbers)[start - 1 :]
         out[start:end] = np.where(chance >= 0.5, CALM, STORMY)
     return out, failed

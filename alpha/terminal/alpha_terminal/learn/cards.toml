@@ -135,7 +135,7 @@ next = ["exact-settings", "many-tries"]
 [[card]]
 id = "earlier-recent"
 title = "Earlier part beside recent part"
-words = ["earlier", "recent", "still work", "decay"]
+words = ["earlier", "recent", "still work", "decay", "dates"]
 readings = ["alphaSplitDate", "alphaEarlierBars", "alphaRecentBars", "alphaEarlierReturnPerYearPct", "alphaRecentReturnPerYearPct", "alphaEarlierSharpe", "alphaRecentSharpe", "alphaEarlierTrades", "alphaRecentTrades", "alphaEarlierMaxDrawdownPct", "alphaRecentMaxDrawdownPct"]
 asks = "Was the result spread over the whole time, or did one part make it?"
 read = "Look for the same sign in both parts. A smaller figure in the recent part is common, also for rules that go on."
@@ -175,7 +175,7 @@ next = ["start-date", "other-markets"]
 [[card]]
 id = "record"
 title = "The record of a run"
-words = ["run number", "ledger", "hash", "repeat"]
+words = ["run number", "ledger", "hash", "repeat", "every run"]
 readings = ["alphaScriptHash", "alphaEngine", "alphaEngineVersion", "alphaRunId", "alphaDetail", "alphaNotes"]
 asks = "With what script, engine and data was this run made, so that it can be made again?"
 read = "Two runs with the same script and data hash must give the same figures. A new engine version can change them."

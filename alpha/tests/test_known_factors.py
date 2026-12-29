@@ -127,7 +127,7 @@ def data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(parts, "TerminalApi", Screener)
     monkeypatch.setattr(parts, "lookup", lambda symbol: "stock")
 
-    def no_bars(symbol: str) -> pd.DataFrame:
+    def no_bars(symbol: str, **_: object) -> pd.DataFrame:
         raise parts.SetupLabError(f"LSE sent no daily bars for {symbol}.")
 
     monkeypatch.setattr(parts, "load_bars", no_bars)

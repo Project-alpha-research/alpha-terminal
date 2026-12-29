@@ -1,4 +1,5 @@
-"""The lab holds the packages of the model race and of the learning agent; the terminal holds none.
+"""The lab holds the packages of the model race, the learning agent and the second booking of a
+small account; the terminal holds none.
 
 It reads the project files only, so it runs where the lab is not installed. The older versions stand
 here as text: a new package must not move an engine whose results are already recorded.
@@ -14,7 +15,7 @@ import pytest
 
 ALPHA = Path(__file__).resolve().parents[1]
 LAB = ALPHA / "workers" / "lab"
-ADDED = ["xgboost", "catboost", "stable-baselines3", "gymnasium"]
+ADDED = ["xgboost", "catboost", "stable-baselines3", "gymnasium", "vectorbt"]
 BEFORE = {
     "torch": "2.16.0",
     "lightgbm": "4.6.0",

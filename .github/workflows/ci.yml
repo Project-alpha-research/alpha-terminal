@@ -19,15 +19,20 @@ concurrency:
 jobs:
   ours:
     # Our code: ruff, our tests, and the proof that their files still equal the upstream release.
-    # On macOS too: the owner's terminal runs on a Mac and takes in each landing by itself.
+    # The owner's terminal runs on a Mac. The Mac that it runs on makes this same check on what would
+    # land, before the merge queue (alpha-factory, `maccheck.py`): GitHub has too few free Macs
+    # (owner's yes, 2026-12-29). Here a Mac of GitHub's runs it once a week.
+    #
+    # A rollup holds only changes that each passed this check. The merge queue runs it on them
+    # together, so its pull request does not run it a first time.
+    if: ${{ !(github.event_name == 'pull_request' && startsWith(github.head_ref, 'rollup/') && github.event.pull_request.head.repo.full_name == github.repository) }}
     strategy:
       fail-fast: false
       matrix:
-        # GitHub has few free Macs, so a pull request is checked on Linux and the merge queue on both:
-        # nothing reaches main without passing on a Mac (owner's yes, 2026-12-27).
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    # Usually 7 to 15 minutes; GitHub's slowest machine did not end in 20 (2026-12-29).
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6.0.3
         with:
@@ -139,9 +144,11 @@ jobs:
       - name: Require every job to succeed
         env:
           RESULTS: ${{ toJSON(needs) }}
+          # Only our own rollup may leave `ours` out here: the merge queue runs it.
+          ROLLUP: ${{ github.event_name == 'pull_request' && startsWith(github.head_ref, 'rollup/') && github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          failed=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success") | .key] | join(" ")')
+          failed=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result != "success") | select((env.ROLLUP == "true" and .key == "ours" and .value.result == "skipped") | not) | .key] | join(" ")')
           if [ -n "$failed" ]; then
             echo "ci-ok: FAILED, these jobs did not succeed: $failed"
             exit 1

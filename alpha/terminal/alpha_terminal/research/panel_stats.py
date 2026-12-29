@@ -15,7 +15,8 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 
-from alpha_terminal.engine.stats import annual_return
+from alpha_terminal.engine.split import last_third
+from alpha_terminal.engine.stats import annual_return, sharpe_per_bar
 
 MIN_MARKETS = 20
 _COLUMNS = ("ic", "top", "mid", "bottom", "all", "turnover", "n")
@@ -90,10 +91,6 @@ def _mean(values: pd.Series) -> float:
     return float(values.mean()) if len(values) else 0.0
 
 
-def _std(values: pd.Series) -> float:
-    return float(values.std(ddof=1)) if len(values) >= 2 else 0.0
-
-
 def _year(returns: pd.Series, per_year: float) -> float | None:
     """The compounded return a year in percent, by the engine's own formula, like every other
     yearly figure; None when a huge gain over a very short time is too large for a number."""
@@ -103,24 +100,17 @@ def _year(returns: pd.Series, per_year: float) -> float | None:
     return found if math.isfinite(found) else None
 
 
-def _sharpe(values: pd.Series) -> float | None:
-    """The Sharpe of one period, or `None` when the returns do not vary."""
-    spread = _std(values)
-    # Equal returns leave rounding dust, not a spread: a Sharpe on it would be nonsense.
-    return _mean(values) / spread if spread > 1e-12 else None
-
-
 def summarise(table: pd.DataFrame, per_year: float) -> dict:
     """The figures of a table from `with_costs`: returns in percent, never NaN."""
     ic = table["ic"].dropna()
     net = table["top_net"]
-    sharpe, spread_sharpe = _sharpe(net), _sharpe(table["spread_net"])
+    sharpe, spread_sharpe = sharpe_per_bar(net), sharpe_per_bar(table["spread_net"])
     top_year, all_year = _year(net, per_year), _year(table["all"], per_year)
     return {
         "periods": len(table),
         "ic_days": len(ic),
         "ic_mean": _mean(ic),
-        "ic_std": _std(ic),
+        "ic_std": float(ic.std(ddof=1)) if len(ic) >= 2 else 0.0,
         "ic_positive": _mean(ic > 0),
         **{name: _mean(table[name]) * 100 for name in ("top", "mid", "bottom", "all")},
         "turnover": _mean(table["turnover"].iloc[1:]),
@@ -138,7 +128,6 @@ def split_tables(table: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.Ti
     """Earlier part, recent part (the last third of the time), and the first recent entry day."""
     if len(table) < 2:
         return table, table.iloc[0:0], None
-    first, last = table.index[0], table.index[-1]
-    cut = first + (last - first) * 2 / 3
+    cut = last_third(table.index[0], table.index[-1])
     earlier, recent = table[table.index < cut], table[table.index >= cut]
     return earlier, recent, recent.index[0] if len(recent) else None
