@@ -81,7 +81,7 @@ def _check_shelf(*_unused: object) -> int:
 def _scan(api: TerminalApi, args: argparse.Namespace) -> None:
     # The script of a followed idea may use a library the user installed from the ML tab.
     _enable_user_packages(sys)
-    report = scan(api, brief=not args.no_brief, library=True)
+    report = scan(api, brief=not args.no_brief, library=True, notify=args.notify)
     # Read back, because the brief has a second page when the owner wrote on the first.
     page = api.get(f"/api/notebooks/{report.brief_id}") if report.brief_id else None
     print(report.seed.message)
@@ -196,6 +196,7 @@ NO_BRIEF = _flag(
     "--no-brief",
     "write neither the day's page, nor its file for the phone, nor the page that explains a report",
 )
+NOTIFY = _flag("--notify", "show one Mac notification for what is new")
 IDEA = ("--idea", {"help": "write only this idea, for example script-1a2b3c4d"})
 ALL = _flag("--all", "go on until the hunt has nothing to do")
 
@@ -234,7 +235,7 @@ COMMANDS = (
         "read the markets and write the Home tables",
         _scan,
         (TableError, SeedError, BoardError, ScanError, BarsStoreError),
-        (URL, NO_BRIEF),
+        (URL, NO_BRIEF, NOTIFY),
     ),
     Command(
         "runs-table",
