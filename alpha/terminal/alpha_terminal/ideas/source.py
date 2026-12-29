@@ -3,7 +3,9 @@
 Why it is built this way: the idea card shows a source and `ideas/origin.py` changes one, so what
 both need is here: a source put together from its lines, the newest value of each field. A row
 that differs or is not stated decides that a version is no copy. Four equal rows do not make one
-when the card calls it something else, because a stop, a delay or a time to hold has no row.
+when the card calls it something else, because a stop, a delay or a time to hold has no row. The
+words for a copy are a closed list and a passage needs a length, because each list of the words
+that deny one left some out.
 """
 
 from __future__ import annotations
@@ -45,10 +47,18 @@ NO_TEXT_SHAPE = re.compile(
 SHAPE_WORDS = 8  # a longer text says something besides
 # Quotation marks, brackets and dots: "n.a." and "(none)" say no more than "na" and "none".
 AROUND = re.compile(r"""["'`\u2018-\u201f\u00ab\u00bb()\[\]{}<>.\u2026]""")
-# One word may stand before "copy", as in "faithful copy", but not one that denies it.
+# The whole text of a card that calls itself a copy; an unknown word never makes one.
+WHOLE_COPY = re.compile(
+    r"(an? )?((exact|true|faithful|literal|direct|full|complete|perfect|plain|straight|verbatim"
+    r"|word-for-word|one-to-one|1:1) )?copy"
+    r"( of (the|this|their) (paper|post|article|source|original|study|video|idea|rule))?"
+    r"|the same|identical|unchanged|no changes?|not changed|not adapted|no adaptation"
+)
+# A text that begins like a copy is set beside rows that are not equal; it makes no copy.
 CALLED_COPY = re.compile(r"(an? )?((?!(not|no)\b)\S+ )?copy\b", re.IGNORECASE)
 CALLED_CHARS = 80
 PASSAGE_CHARS = 80  # enough to see whether the text is a passage at all
+PASSAGE_WORDS = 10  # a shorter text is too little to check an idea against
 RESULTS = (REPORTED, REPEATED, CHANGED, UNKNOWN)
 NEEDS_RUN = (REPEATED, CHANGED)
 TEXTS = ("name", "source", "link", "passage", "asked", "result", "reason", "facts")
@@ -120,14 +130,19 @@ class Source:
 
     def short_lines(self, limit: int) -> list[str]:
         """What the idea card shows of its source."""
-        begins = cut(self.passage, min(limit, PASSAGE_CHARS))
-        passage = f'A passage is kept: "{begins}"' if self.passage else NO_PASSAGE
+        begins, words = cut(self.passage, min(limit, PASSAGE_CHARS)), len(self.passage.split())
+        passage = f'A passage is kept: "{begins}"' if words else NO_PASSAGE
+        if 0 < words < PASSAGE_WORDS:
+            many = "1 word is" if words == 1 else f"{words} words are"
+            passage = f'Only {many} kept as the passage: "{begins}". '
+            passage += "That is too little to check the idea against."
         return [f"Source: {cut(self.source, limit)}", *self.verdict(), self.outcome(), passage]
 
     def verdict(self) -> list[str]:
         """Copy or adaptation: by the four rows, and by the card's own word when they are equal."""
         differing, missing = self.differing(), self.missing()
-        called = CALLED_COPY.match(self.adapted)
+        plain = plain_text(self.adapted)
+        called, is_copy = CALLED_COPY.match(self.adapted), WHOLE_COPY.fullmatch(plain)
         unstated = f"{listed(missing)} {_verb(missing, 'is', 'are')} not stated."
         if differing:
             said = f"This is an adaptation: {listed(differing)} "
@@ -135,7 +150,7 @@ class Source:
             said += f" {unstated.capitalize()}" if missing else ""
         elif missing:
             said = f"This cannot be called a copy: {unstated}"
-        elif self.adapted and called is None:
+        elif self.adapted and not is_copy:
             words = cut(self.adapted.rstrip("."), CALLED_CHARS)
             return [
                 "The four rows are the same as they were written, but the card says "
@@ -145,10 +160,14 @@ class Source:
             said = "this is a copy."
             if not self.passage:
                 said = "this would be a copy, but no passage is kept to check it."
+            elif len(self.passage.split()) < PASSAGE_WORDS:
+                said = "this would be a copy, but the passage kept is too short to check it."
             return [f"By the four rows as they were written, {said} ALPHA did not read the source."]
-        if called is None:
+        if called:
+            plain = called[0].casefold() + self.adapted[called.end() :].rstrip(".")
+        elif not is_copy:
             return [said]
-        words = cut(called[0].casefold() + self.adapted[called.end() :].rstrip("."), CALLED_CHARS)
+        words = cut(plain, CALLED_CHARS)
         why = "differ" if differing else "are not all stated"
         return [said, f'The card says "{words}", but the rows {why}, so the rows count.']
 
@@ -219,9 +238,14 @@ def is_stated(side: Mapping[str, str], row: str) -> bool:
     return is_answer(row, side.get(row, ""))
 
 
+def plain_text(text: str) -> str:
+    """The text in lower case, without the quotation marks, brackets and dots around its words."""
+    return key_of(AROUND.sub("", text))
+
+
 def is_answer(part: str, text: str) -> bool:
     """Whether the whole text of a row, a passage or a link says something."""
-    text = key_of(AROUND.sub("", text))
+    text = plain_text(text)
     listed_ones, shapes = NO_ANSWER, [NO_ANSWER_SHAPE]
     if part in ("passage", "link"):
         listed_ones, shapes = NO_ANSWER | NO_TEXT, [*shapes, NO_TEXT_SHAPE]

@@ -27,12 +27,20 @@ R = {
 }
 ELSEWHERE = {**R, "market": "corn", "dates": "2010-2020"}
 SOURCE = "A. Invented"
-QUOTE = "We sell a new low."
+QUOTE = "We sold each new 21-day low in tin and bought it back four days later."
 ADAPTATION = "This is an adaptation: market and dates differ."
 ROWS_COUNT = 'The card says "copy", but the rows differ, so the rows count.'
 NO_PASSAGE = "No passage is kept, so this rests on memory and not on the text."
 NOBODY = "No source and no passage are kept, so nobody can check this."
 TWO_ORIGINS = "2 ideas rest on 2 origins"
+# Each begins like a copy, or holds the word, and says that something is not the same.
+CHANGED_COPIES = ["copy but exit on day 6", "copy with a wider stop", "a tweaked copy"]
+CHANGED_COPIES += ["an adapted copy", "modified copy", "partial copy", "copy, long side only"]
+CHANGED_COPIES += ["copy except the exit", "copy? no, an adaptation", "isn't copy", "a zzz copy"]
+COPIES = ["copy", "A copy.", "An exact copy.", "faithful copy", "1:1 copy", "word-for-word copy"]
+COPIES += ["copy of the paper", "a true copy of their post", '"An exact copy"']
+UNCHANGED = ["the same", "identical", "Unchanged.", "no change", "no changes", "not changed"]
+UNCHANGED += ["not adapted", "No adaptation"]
 
 pytestmark = pytest.mark.usefixtures("state")
 
@@ -153,6 +161,7 @@ def test_other_words_are_not_taken_for_copy(adapted: str) -> None:
         "our own version, changed",
         "not a copy",
         "changed: we hold 9 days",
+        *CHANGED_COPIES,
     ],
 )
 def test_equal_rows_do_not_make_a_copy_of_what_the_card_calls_changed(
@@ -174,12 +183,14 @@ def test_equal_rows_do_not_make_a_copy_of_what_the_card_calls_changed(
     assert "this is a copy" not in printed.read_text()
 
 
-@pytest.mark.parametrize("adapted", [None, "copy", "An exact copy.", "faithful copy", "1:1 copy"])
+@pytest.mark.parametrize("adapted", [None, *COPIES, *UNCHANGED])
 def test_equal_rows_are_a_copy_when_the_card_does_not_say_otherwise(adapted: str | None) -> None:
     idea_source("x", SOURCE, passage=QUOTE, original=R, ours=R)
     text = idea_card("x", claim="Wheat falls on", adapted=adapted)
     assert "By the four rows as they were written, this is a copy." in text
-    assert "adaptation." not in text
+    for shown in (text, idea_source("x")):
+        # "Copy or adaptation:" is the card's name for the field, so the verdict is cut out first.
+        assert "adaptation" not in shown.partition("By the four rows")[2]
 
 
 @pytest.mark.parametrize("adapted", ["no copy", "Not copy", "a long text on why we changed it"])
@@ -194,6 +205,26 @@ def test_one_word_before_copy_is_set_beside_the_rows(adapted: str) -> None:
     text = idea_source("x", SOURCE, original=R, ours={**R, "market": "corn"})
     assert "This is an adaptation: market differs." in text
     assert f'The card says "{adapted}", but the rows differ, so the rows count.' in text
+
+
+@pytest.mark.parametrize("adapted", UNCHANGED)
+def test_a_word_for_no_change_is_set_beside_the_rows(adapted: str) -> None:
+    idea_card("x", adapted=adapted)
+    text = idea_source("x", SOURCE, original=R, ours={**R, "market": "corn"})
+    quoted = adapted.casefold().rstrip(".")
+    assert "This is an adaptation: market differs." in text
+    assert f'The card says "{quoted}", but the rows differ, so the rows count.' in text
+
+
+def test_a_copy_with_a_change_reads_as_before_when_the_rows_are_not_equal() -> None:
+    idea_card("x", adapted="copy but exit on day 6")
+    text = idea_source("x", SOURCE, passage=QUOTE, original=R, ours={**R, "market": "corn"})
+    said = 'The card says "copy but exit on day 6", but the rows '
+    assert "This is an adaptation: market differs." in text
+    assert f"{said}differ, so the rows count." in text
+    text = idea_source("x", ours={**R, "costs": "not stated"})
+    assert "This cannot be called a copy: costs are not stated." in text
+    assert f"{said}are not all stated, so the rows count." in text
 
 
 def test_an_adaptation_with_a_row_not_stated_reads_as_before() -> None:

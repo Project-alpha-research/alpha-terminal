@@ -20,9 +20,13 @@ ROWS = {
     "costs": "none",
 }
 SOURCE = "B. Invented"
-QUOTE = "We sell a new low."
+QUOTE = "We sell each new low in wheat and buy it back later."
 NO_PASSAGE = "No passage is kept, so this rests on memory and not on the text."
 WOULD_BE_COPY = "this would be a copy, but no passage is kept to check it."
+TOO_SHORT_COPY = (
+    "By the four rows as they were written, this would be a copy, but the passage kept is too "
+    "short to check it. ALPHA did not read the source."
+)
 
 LISTED = ["not stated", "unknown", "not known", "not given", "none stated", "none given"]
 LISTED += ["not said", "not mentioned", "unclear", "unsure", "n/a", "na", "tbd"]
@@ -39,6 +43,11 @@ AS_PASSAGE += ["not supplied", "not included", "behind a paywall", "None was sup
 AS_PASSAGE += ["no original text was copied", "no quotes were pasted", "Link unavailable."]
 AS_PASSAGE += ["not copied", "not pasted", "text was missing"]
 NO_LINK = ["not provided", "no link available", "n.a."]
+TOO_SHORT = ["Passage not given", "I do not have the passage", "The passage was not shared"]
+TOO_SHORT += ["no transcript", "link broken", "not saved", "only the title is known"]
+TOO_SHORT += ["from the owner's memory", "Lost", "We sell each new low in wheat every day"]
+COUNTS = ["3 words are", "6 words are", "5 words are", "2 words are", "2 words are", "2 words are"]
+COUNTS += ["5 words are", "4 words are", "1 word is", "9 words are"]
 TRUE_PASSAGES = ["None of the 12 markets lost money.", "No, it does not work on corn."]
 TRUE_PASSAGES += ["Not stated is the cost of rolling.", "See the paper trail of each trade."]
 TRUE_PASSAGES += ["Not found in any of the 12 markets that we tested."]
@@ -77,7 +86,30 @@ def test_a_stored_passage_and_link_stay_and_the_other_fields_count(phrase: str) 
 @pytest.mark.parametrize("passage", ["The author gives n/a for small lots", *TRUE_PASSAGES])
 def test_a_passage_that_only_holds_such_a_phrase_is_kept(passage: str) -> None:
     assert f'"{passage}" ({SOURCE})' in idea_source("x", SOURCE, passage=passage)
-    assert f'A passage is kept: "{passage}"' in idea_card("x")
+    card, words = idea_card("x"), len(passage.split())
+    if words < 10:
+        assert f'Only {words} words are kept as the passage: "{passage}".' in card
+    else:
+        assert f'A passage is kept: "{passage}"' in card
+
+
+@pytest.mark.parametrize(("phrase", "words"), zip(TOO_SHORT, COUNTS, strict=True))
+def test_a_few_words_are_kept_and_make_no_copy(phrase: str, words: str) -> None:
+    text = idea_source("x", SOURCE, passage=phrase, original=ROWS, ours=ROWS)
+    card = idea_card("x")
+    assert f'"{phrase}" ({SOURCE})' in text
+    begins, ends = f"Only {words} kept as the passage: ", "That is too little to check the idea"
+    assert f'{begins}"{phrase}". {ends} against.' in card
+    for shown in (text, card):
+        assert TOO_SHORT_COPY in shown
+        assert "A passage is kept" not in shown and "this is a copy" not in shown
+
+
+def test_ten_words_are_a_passage() -> None:
+    passage = "We sell each new low in wheat every single day."
+    idea_source("x", SOURCE, passage=passage, original=ROWS, ours=ROWS)
+    card = idea_card("x")
+    assert f'A passage is kept: "{passage}"' in card and "this is a copy." in card
 
 
 def test_the_card_shows_only_the_beginning_of_a_long_passage() -> None:
