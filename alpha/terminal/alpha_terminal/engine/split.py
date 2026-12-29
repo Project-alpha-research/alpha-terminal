@@ -3,20 +3,22 @@
 The cut is the last third of the run's own time, read after the run from its bar times, so it
 rolls with the data window and cannot change a trade. It is a reading, not a test: nothing
 compares the two parts, no figure decides anything, and a part that is too short only gets a
-plain sentence. The figures come from the carried metrics, so the maths is the project's own.
+plain sentence. The Sharpe is the engine's own; the other figures come from the carried metrics.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Sequence
+from typing import Any
 
 import numpy as np
 from lse_terminal.backtest.contract import Trade
 
 from alpha_core import DataError
-from alpha_terminal.engine.stats import measured_bars_per_year
+from alpha_terminal.engine.stats import measured_bars_per_year, sharpe_per_bar
 from alpha_terminal.text import day
-from alpha_validation.metrics import cagr, max_drawdown, sharpe_ratio, to_returns
+from alpha_validation.metrics import cagr, max_drawdown, to_returns
 
 MIN_BARS = 30
 
@@ -40,27 +42,29 @@ UNDEFINED = (
 )
 
 
+def last_third(first: Any, last: Any) -> Any:
+    """Where the recent part begins, between two times of one kind: seconds or timestamps."""
+    return first + (last - first) * 2 / 3
+
+
 def _figures(
     path: np.ndarray, per_year: int, start: Sequence[float]
-) -> tuple[float, float, float, bool]:
-    """Return per year (%), Sharpe, worst fall (%), and whether a figure was undefined.
+) -> tuple[float | None, float | None, float | None]:
+    """Return per year (%), Sharpe and worst fall (%); None for a figure that is not defined.
 
     `start` is the money before the path, when it is known: only the worst fall counts from it.
     """
-    undefined = False
 
-    def one(compute: Callable[[], float]) -> float:
-        nonlocal undefined
+    def one(compute: Callable[[], float | None]) -> float | None:
         try:
             return compute()
         except DataError:
-            undefined = True
-            return 0.0
+            return None
 
     growth = one(lambda: cagr(path, periods_per_year=per_year) * 100)
-    sharpe = one(lambda: sharpe_ratio(to_returns(path), periods_per_year=per_year))
+    per_bar = one(lambda: sharpe_per_bar(to_returns(path)))
     drop = one(lambda: abs(max_drawdown(np.concatenate([start, path]))) * 100)
-    return growth, sharpe, drop, undefined
+    return growth, None if per_bar is None else per_bar * math.sqrt(per_year), drop
 
 
 def _closed_at(trade: Trade) -> float:
@@ -84,7 +88,7 @@ def split_reading(
 
     ts = np.array([p[0] for p in equity_curve], dtype=np.float64)
     equity = np.array([p[1] for p in equity_curve], dtype=np.float64)
-    cut = first + (last - first) * 2 / 3
+    cut = last_third(first, last)
     first_recent = max(1, int(np.searchsorted(ts, cut, side="left")))
     per_year = max(1, round(measured_bars_per_year(ts) or 1))
     paths = {"Earlier": equity[:first_recent], "Recent": equity[first_recent - 1 :]}
@@ -100,8 +104,9 @@ def split_reading(
     shown: dict[str, tuple[float, float, float, int]] = {}
     flag = False
     for side, path in paths.items():
-        growth, sharpe, drop, undefined = _figures(path, per_year, starts[side])
-        flag = flag or undefined
+        found = _figures(path, per_year, starts[side])
+        flag = flag or None in found
+        growth, sharpe, drop = (figure or 0.0 for figure in found)
         bars = len(path) - 1
         out.update(
             {

@@ -27,13 +27,8 @@ import pandas as pd
 
 from alpha_terminal.company.accepted import Read, time_lines
 from alpha_terminal.company.filings import Filings, is_earnings, taken_between
-from alpha_terminal.company.many import (
-    Times,
-    left_out_lines,
-    reading_lines,
-    timed_filings_of,
-    times_lines,
-)
+from alpha_terminal.company.grouped import left_out_lines, times_lines
+from alpha_terminal.company.many import Times, reading_lines, timed_filings_of
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import largest_faults
 from alpha_terminal.engine.state import call
@@ -230,7 +225,7 @@ def report_month(seconds: float = 300, *, commission_pct: float | None = None) -
     rows, companies = _stock_months(found, times, returns)
     reading = [
         *reading_lines(found, unknown, left),
-        *times_lines(times),
+        *times_lines(times, "report"),
         *time_lines(Read(0, times.missing), "report"),
         *left_out_lines(**companies),
     ]

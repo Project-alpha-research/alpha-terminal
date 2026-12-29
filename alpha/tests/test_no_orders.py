@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import ast
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 import pytest
@@ -17,9 +17,11 @@ from alpha_terminal.launcher import build_app
 from fastapi.routing import APIRoute
 
 ALPHA = Path(__file__).resolve().parents[1]
-CODE = ("terminal/alpha_terminal", "workers")
+# Every folder of ours with Python in it. Only `tests` stays out: its helper replaces the call of
+# `broker_hub` that asks a server.
+CODE = ("terminal/alpha_terminal", "workers", "packages", "scripts")
 # The widgets are JavaScript, so they cannot import broker code, but they can call a route.
-FILES = (*CODE, "packages", "widgets")
+FILES = (*CODE, "widgets")
 BROKER_CODE = (
     # The two parts of this repository that talk to brokers.
     "lse_terminal.engine.broker_hub",
@@ -67,20 +69,36 @@ def order_routes(text: str) -> list[str]:
     return ORDER_ROUTE.findall(text)
 
 
-def files(folders: tuple[str, ...]) -> Iterator[Path]:
+def files(root: Path, folders: Iterable[str]) -> Iterator[Path]:
     for folder in folders:
         found = [
             path
-            for path in (ALPHA / folder).rglob("*")
+            for path in (root / folder).rglob("*")
             if path.is_file()
             # An environment (.venv) holds the code of others.
             and not any(
                 part.startswith(".") or part == "__pycache__"
-                for part in path.relative_to(ALPHA).parts
+                for part in path.relative_to(root).parts
             )
         ]
         assert found, f"{folder} holds no files, so the test reads nothing there"
         yield from found
+
+
+def files_with_broker_code(root: Path) -> dict[str, list[str]]:
+    return {
+        str(path.relative_to(root)): names
+        for path in files(root, CODE)
+        if path.suffix == ".py" and (names := broker_imports(path.read_text(encoding="utf-8")))
+    }
+
+
+def files_with_order_routes(root: Path) -> dict[str, list[str]]:
+    return {
+        str(path.relative_to(root)): names
+        for path in files(root, FILES)
+        if (names := order_routes(path.read_text(encoding="utf-8", errors="replace")))
+    }
 
 
 @pytest.mark.parametrize("name", BROKER_CODE)
@@ -130,18 +148,35 @@ def test_the_routes_are_those_their_server_has() -> None:
 
 
 def test_no_code_of_ours_imports_broker_code() -> None:
-    found = {
-        str(path.relative_to(ALPHA)): names
-        for path in files(CODE)
-        if path.suffix == ".py" and (names := broker_imports(path.read_text(encoding="utf-8")))
-    }
-    assert found == {}
+    assert files_with_broker_code(ALPHA) == {}
 
 
 def test_no_file_of_ours_names_an_order_route() -> None:
-    found = {
-        str(path.relative_to(ALPHA)): names
-        for path in files(FILES)
-        if (names := order_routes(path.read_text(encoding="utf-8", errors="replace")))
+    assert files_with_order_routes(ALPHA) == {}
+
+
+def test_every_folder_with_python_is_read() -> None:
+    """A new folder makes this fail until somebody decides whether it is read."""
+    folders = [p.name for p in ALPHA.iterdir() if p.is_dir() and not p.name.startswith(".")]
+    python = {name for name in folders if any(p.suffix == ".py" for p in files(ALPHA, [name]))}
+    assert python - {"tests"} == {Path(folder).parts[0] for folder in CODE}
+
+
+def test_planted_files_are_named_and_an_environment_is_not(tmp_path: Path) -> None:
+    for folder in FILES:
+        (tmp_path / folder).mkdir(parents=True)
+        (tmp_path / folder / "quiet.py").write_text("import json\n")
+    planted = {
+        "packages/a/src/a/one.py": "import ccxt\n",
+        "scripts/two.py": "import ib_async\n",
+        "scripts/three.py": 'ROUTE = "/api/sim/orders"\n',
+        "workers/lab/.venv/four.py": 'import ccxt\nROUTE = "/api/sim/orders"\n',
     }
-    assert found == {}
+    for name, text in planted.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text)
+    assert files_with_broker_code(tmp_path) == {
+        "packages/a/src/a/one.py": ["ccxt"],
+        "scripts/two.py": ["ib_async"],
+    }
+    assert files_with_order_routes(tmp_path) == {"scripts/three.py": ["/api/sim/orders"]}

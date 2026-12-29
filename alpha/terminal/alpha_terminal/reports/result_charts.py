@@ -24,6 +24,7 @@ from alpha_terminal.engine.crises import Replay
 from alpha_terminal.engine.held import held_trades
 from alpha_terminal.engine.recorded import Recorded
 from alpha_terminal.engine.run_series import returns_by_bar, side_by_bar
+from alpha_terminal.engine.stats import sharpe_of_rows
 from alpha_terminal.notebook import Line
 from alpha_terminal.reports.known_falls import falls_inside, shades
 from alpha_terminal.reports.svg import (
@@ -52,7 +53,6 @@ SECONDS = 86400
 BESIDE, NOTES_AT = 452, 480  # the right edge of a picture with notes, and where the notes start
 ROWS = 18  # the years that fit under each other in 12 px
 WINDOW = 126  # bars of the rolling Sharpe, half a year of a stock
-FLAT = 1e-12  # a deviation up to this is what rounding leaves of returns that do not vary
 
 
 class NoPicture(ValueError):
@@ -167,10 +167,7 @@ class Drawn:
             )
         self.need_percent("it has no rolling Sharpe")
         windows = sliding_window_view(returns.to_numpy(), WINDOW)
-        spread = windows.std(axis=1, ddof=1)
-        known = spread > FLAT
-        sharpe = np.full(len(windows), np.nan)
-        sharpe[known] = windows.mean(axis=1)[known] / spread[known] * np.sqrt(self.rec.per_year)
+        sharpe = sharpe_of_rows(windows) * np.sqrt(self.rec.per_year)
         # A script can drop bars from its frame, and both columns need one value a bar.
         side = side_by_bar(self.rec).reindex(self.ts).abs().to_numpy()[:-1]
         share = sliding_window_view(side, WINDOW).mean(axis=1)

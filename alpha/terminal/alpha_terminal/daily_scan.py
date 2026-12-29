@@ -62,7 +62,8 @@ from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.market_pages import write_market_pages
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.research import agent_best
-from alpha_terminal.research.bars_store import RefreshSummary, library_frame, refresh
+from alpha_terminal.research.bars_store import library_frame, refresh
+from alpha_terminal.research.refresh_summary import RefreshSummary
 from alpha_terminal.research.universe import research_markets, screener_answer
 from alpha_terminal.shapes import unusual_tables
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError

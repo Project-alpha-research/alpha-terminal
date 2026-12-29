@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Many of my own files"
+what = "Tests one idea on your own price files in My Data, one row for each file."
+prompt = "Test the last idea I backtested on my own price files in My Data. Use sweep with my_data=True and ask me which files."
+call = "alpha_terminal.sweep:sweep"
+place = 551

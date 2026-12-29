@@ -42,6 +42,7 @@ NO_ENTRY = {
     "said_lines": "what was left out, in words; ideas_together and mix_ideas print it",
     "update_follows": "the daily scan calls it",
     "write_page_again": "the idea card calls it after a change",
+    "report_pages": "the pages of the saved ideas as data; explain looks a line up on them",
     "card_names": "the names of the cards as data; idea_story reads them",
     "page_card": "the page of a saved idea calls it",
     "reason_lines": "the page of a saved idea calls it",

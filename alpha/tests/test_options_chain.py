@@ -76,3 +76,37 @@ def test_one_stock_price_from_the_newest_row_and_reasons_for_the_rest() -> None:
         straddle(chain, "2027-02-19")
     with pytest.raises(OptionsError, match="no option prices"):
         read_chain("AAA", [], NOW)
+
+
+@pytest.mark.parametrize(
+    ("kind", "strike", "last", "spot", "said"),
+    [
+        ("call", 90, 45.0, 40.0, "its last price is more than the whole stock, so it is older"),
+        ("call", 90, 39.0, 40.0, ""),
+        ("put", 100, 102.0, 99.0, "its last price is as much as its strike or more, so it cannot"),
+        ("put", 100, 100.0, 99.0, "its last price is as much as its strike or more, so it cannot"),
+        ("put", 100, 3.0, 99.0, ""),
+    ],
+)
+def test_a_price_above_all_that_the_option_can_be_worth(kind, strike, last, spot, said) -> None:
+    chain = read_chain("AAA", [row(kind, strike, last, underlying_price=spot)], NOW)
+    [why] = chain.table["why_not"]
+    assert why.startswith(said) if said else why == ""
+
+
+@pytest.mark.parametrize(
+    ("quote", "said"),
+    [
+        ({"bid": 0, "ask": 3.2}, "nobody bids for it now, so it cannot be sold at this price"),
+        ({"ask": 3.2}, "nobody bids for it now, so it cannot be sold at this price"),
+        ({"bid": 0, "ask": 0}, "nobody bids for it now, so it cannot be sold at this price"),
+        ({"bid": 2.95, "ask": 3.05}, ""),
+        ({"bid": 3.0, "ask": 3.0}, ""),
+        ({"bid": 2.95}, ""),
+        ({"bid": None, "ask": None}, ""),
+        ({}, ""),
+    ],
+)
+def test_an_option_without_a_bid_gives_its_reason(quote: dict, said: str) -> None:
+    [why] = read_chain("AAA", [row("put", 100, 3.0, **quote)], NOW).table["why_not"]
+    assert why == said
