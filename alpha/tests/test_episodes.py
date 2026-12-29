@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -15,13 +13,10 @@ from alpha_terminal.paths import state_dir
 from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import setup_lab
 
+pytestmark = pytest.mark.usefixtures("state")
+
 SCRIPT = find_record("halloween-effect").run
 SETUP = find_record("turn-of-the-month").run
-
-
-@pytest.fixture(autouse=True)
-def _state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def bars(first: str = "2024-01-02", last: str = "2025-02-28") -> pd.DataFrame:

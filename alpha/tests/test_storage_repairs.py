@@ -26,14 +26,9 @@ from alpha_terminal.engine.run_store import (
     store_script,
 )
 
+pytestmark = pytest.mark.usefixtures("state")
+
 FRAME = pd.DataFrame({"ts": [1, 2, 3], "close": [1.5, 2.5, 3.5]})
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def test_a_line_cut_by_a_failed_flush_is_taken_back(monkeypatch: pytest.MonkeyPatch) -> None:

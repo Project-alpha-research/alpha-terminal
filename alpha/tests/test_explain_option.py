@@ -13,17 +13,12 @@ from alpha_terminal.options.source import reports_on_disk
 from alpha_terminal.terminal_api import TerminalApiError
 from sec_disk import put_reports
 
+pytestmark = pytest.mark.usefixtures("state")
+
 NOW = datetime(2026, 12, 28, 18, tzinfo=UTC)
 EXPIRY = "2027-01-15"
 CHAIN, NAMES = "/api/options/chain", "/api/options/underlyings"
 OLD = {"last_trade_at": "2026-12-01T17:00:00Z"}
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def row(kind: str = "call", strike: float = 100, last: float | None = 3.0, **more) -> dict:

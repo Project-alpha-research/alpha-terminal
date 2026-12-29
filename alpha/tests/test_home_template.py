@@ -52,11 +52,6 @@ def api(http: TestClient) -> Counting:
     return Counting(http)
 
 
-@pytest.fixture()
-def state(tmp_path: Path) -> Path:
-    return tmp_path / "state"
-
-
 def store(http: TestClient, rows: object) -> None:
     assert http.put(PATH, json=rows).status_code == 200
 

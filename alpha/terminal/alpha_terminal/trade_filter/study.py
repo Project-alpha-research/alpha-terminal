@@ -192,7 +192,7 @@ def _of_rule(
         parts.append(_trades(read.df, at + 1, at + made.held[own], result))
         most[:] = sorted([*most, read], key=lambda r: -len(r.matches))[:CHECKED_MARKETS]
 
-    data = read_library(held, rule, first, use, seconds)
+    data = read_library(held, lambda symbol: rule, first, use, seconds)
     key = library_look_key(KIND, [group, exits, warmup, pct], data.pop("looks"))
     trades, left_out = _joined(parts)
     found = _asked(trades, left_out, block_days(exits["max_bars"]))

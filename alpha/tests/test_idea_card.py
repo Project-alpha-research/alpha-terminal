@@ -24,6 +24,8 @@ from alpha_terminal.launcher import build_app
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 NAME = "Gold in January"
 SCRIPT = 'trades = [{"entry_i": 2, "exit_i": 5}]'
 OPTIONAL = "The card is optional. Any test runs without it."
@@ -48,12 +50,6 @@ ASKED = {
     "why": "Why should it work?",
     "rivals": "What else could cause the same result?",
 }
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
-    return tmp_path / "state"
 
 
 @pytest.fixture

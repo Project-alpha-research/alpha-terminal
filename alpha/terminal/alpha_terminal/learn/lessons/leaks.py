@@ -62,8 +62,8 @@ def run(seed: int = SEED) -> str:
         "close of the next day, a mistake that is easy to make.",
         table(rows),
         "There is nothing to earn in these prices, so the second Sharpe is made by the mistake "
-        "alone. The check takes later bars away and looks if earlier trades change. An honest "
-        "rule decides the same without them.",
+        "alone. The check changes later bars and looks if earlier trades change. An honest "
+        "rule decides the same with other later bars.",
         "The check tries some bars and not all, so a clean check is a good sign and no more. A "
         "Sharpe that looks too good is the other sign. The figures are before costs.",
     )

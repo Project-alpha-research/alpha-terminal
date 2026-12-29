@@ -26,18 +26,13 @@ from alpha_terminal.terminal_api import TerminalApi
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 NAME = "Gold in January"
 SCRIPT = (
     "# Costs $1 & <more>.\n"
     'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(20, len(df) - 6, 7)]'
 )
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture

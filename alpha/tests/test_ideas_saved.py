@@ -25,6 +25,8 @@ from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAY = 86400
 SCRIPT = 'trades = [{"entry_i": 2, "exit_i": 5}]'
 NAME = "Turn of the month on SPY"
@@ -47,13 +49,6 @@ class Bars:
         # Every price falls by 3 a bar, so the same script loses money here.
         prices = self.first[["open", "high", "low", "close"]].sub(4.0 * self.first.index, axis=0)
         return self.first.assign(**prices)
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture

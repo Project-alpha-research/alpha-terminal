@@ -251,13 +251,6 @@ def test_a_wrong_name_is_explained_from_the_run_that_is_named() -> None:
 # --- the printed text ------------------------------------------------------------------------
 
 
-@pytest.fixture
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
-
-
 def store(rows: list[dict]) -> None:
     for one in rows:
         append_row({k: v for k, v in one.items() if k != "run_index"})

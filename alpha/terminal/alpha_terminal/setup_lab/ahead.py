@@ -3,8 +3,10 @@
 Why it is built this way: a rule that reads tomorrow is found when tomorrow changes and an answer of
 today moves with it. Taking the later bars away is not enough. On the last bar of a cut copy "not
 lower tomorrow" is True, because a missing price is not lower, and that is also the answer which
-made the bar a match. So the later bars are also halved and doubled: one of the two turns such an
-answer round. The check only flags; it never withholds a result.
+made the bar a match. So the rule also runs on the two copies of `engine.later_bars`, where the
+later bars all fall and all rise: one of the two turns such an answer round, also when the rule
+compares two later bars with each other. The cut bar itself stays whole, because a rule may read the
+whole bar. The check only flags; it never withholds a result.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.engine.later_bars import changed_copies
 from alpha_terminal.owner_code import RULE_ERRORS
 
 CUTS = 8
@@ -22,15 +25,9 @@ Rule = Callable[[pd.DataFrame], Any]
 
 
 def _copies(df: pd.DataFrame, t: int) -> Iterator[pd.DataFrame]:
-    """The bars without those after `t`, then all bars with those after `t` halved and doubled."""
+    """The bars without those after `t`, then the two copies with other bars after `t`."""
     yield df.iloc[: t + 1].reset_index(drop=True)
-    later = np.arange(len(df)) > t
-    names = [name for name in ("open", "high", "low", "close", "volume") if name in df]
-    for factor in (0.5, 2.0):
-        # Whole numbers become float first: half of 5 shares must stay 2.5.
-        yield df.assign(
-            **{name: df[name].astype(float) * np.where(later, factor, 1.0) for name in names}
-        )
+    yield from changed_copies(df, t)
 
 
 def _same(rule: Rule, bars: pd.DataFrame, before: np.ndarray) -> bool | None:

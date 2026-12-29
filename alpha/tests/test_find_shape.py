@@ -7,7 +7,6 @@ import re
 import sys
 from collections.abc import Mapping
 from datetime import date
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -29,17 +28,14 @@ from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import day
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 module = sys.modules["alpha_terminal.shapes.find_shape"]  # the function hides the module's name
 DAYS = pd.date_range("2020-01-01", periods=1500)
 COUNT = 24
 AT = 900  # the first bar of the stretch that is asked for
 FROM, TO = f"{DAYS[AT]:%F}", f"{DAYS[AT + COUNT - 1]:%F}"
 HORIZONS = (5, 20)
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def walk(seed: int, number: int, count: int = len(DAYS)) -> np.ndarray:

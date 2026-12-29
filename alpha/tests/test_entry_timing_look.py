@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -16,16 +15,11 @@ from alpha_terminal.intraday.entry import entry_timing
 from alpha_terminal.intraday.sessions import sessions
 from alpha_terminal.intraday.timing import Signal, compare
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAY = 86_400
 FREE = {"commission_pct": 0.0, "capital": 1000.0}
 NY = "America/New_York"
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def second(text: str) -> int:

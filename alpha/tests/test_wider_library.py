@@ -29,6 +29,8 @@ from alpha_terminal.research.universe import research_markets
 from alpha_terminal.setup_lab import scan_setup
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAY_1 = date(2026, 12, 1)
 STAY, GONE = Market("STAY", "stock"), Market("GONE", "stock")
 FUNDS = [
@@ -117,12 +119,6 @@ class Recorder:
     def refresh(self, markets: list[Market], today: date):
         pacer = Pacer(clock=lambda: 0.0, sleep=lambda _s: None)
         return refresh(self.api, markets, pacer, today=today)
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
-    return tmp_path / "state"
 
 
 @pytest.fixture()
