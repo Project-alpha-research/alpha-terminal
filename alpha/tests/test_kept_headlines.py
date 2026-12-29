@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from alpha_terminal import daily_scan as scan_module
+from alpha_terminal.daily_scan import ScanReport, scan
 from alpha_terminal.engine.ledger import ledger_path
-from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.scan import ScanReport, scan
 from alpha_terminal.kept import headlines as headlines_module
 from alpha_terminal.kept import keep_post, kept_headlines, kept_posts
 from alpha_terminal.kept import posts as posts_module

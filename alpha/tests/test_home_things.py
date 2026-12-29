@@ -1,6 +1,6 @@
 """The Home "things to know" codes: cases 1 to 12 of the home-things order.
 
-Case 13 (the scan writes `alpha_things` last) is in `test_home_scan.py`, beside the scan tests.
+Case 13 (the scan writes `alpha_things` last) is in `test_daily_scan.py`, beside the scan tests.
 
 The expected codes are written out by hand from the order's table, never recomputed with the same
 bit arithmetic as the code, so a slip in `things.py` shows up as a difference.
