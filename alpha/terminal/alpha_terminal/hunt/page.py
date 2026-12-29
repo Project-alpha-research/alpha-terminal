@@ -1,17 +1,17 @@
 """The page of the hunt: every idea with its reason, also those that led to nothing, and the map.
 
-Why one file: it is written by the last step and only read afterwards, so it opens at once while a
-hunt works, and nothing on it comes from outside. The package `itables` puts DataTables, with all it
-needs, into the file: the owner sorts, filters and turns the pages of some thousand ideas. It
-escapes every text, because an idea's name and reason can come from a model or a paper. No colour
-and no grade stands beside a finding, and no line is drawn: the order the page opens in is ours, and
-look-alikes stand together in it.
+Why one file: it is written when something changes and only read afterwards, so it opens at once
+while a hunt works, and nothing on it comes from outside. The package `itables` puts DataTables,
+with all it needs, into the file: the owner sorts, filters and turns the pages of some thousand
+ideas. It escapes every text, because an idea's name and reason can come from a model or a paper. No
+colour and no grade stands beside a finding, and no line is drawn: the order the page opens in is
+ours, and look-alikes stand together in it.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -93,7 +93,7 @@ def write_page(store: Store) -> str:
 
 
 def refresh_page() -> str:
-    """The page once more after a follow has ended, when there is a page; what `write_page` says."""
+    """The page once more after a change, when there is a page; gives what `write_page` says."""
     if not (hunt_folder() / PAGE).exists():
         return ""
     try:
@@ -111,13 +111,15 @@ def page_html(store: Store) -> str:
         _part("Where the hunt stands", _lines(_standing(hunts, ideas))),
         _part("So far", so_far + _lines([trouble] if trouble else [])),
         _part("What a hunt of this size can find", _lines(_can_find(hunts))),
-        _part("All ideas", _ideas(listed)),
+        _part("All ideas", _ideas(listed, followed)),
         _part("The machine checks itself", _lines(_checks(hunts, ideas)), "checks"),
         _part("The map of what was searched", _wide(the_map(ideas).to_html(escape=True)), "map"),
         _part("What this cannot tell", _lines([*_missing(hunts), *LIMITS])),
     ]
     return (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Edge hunt</title>'
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>Edge hunt</title>"
         f"<style>{_STYLE}</style></head><body><h1>Edge hunt</h1>{_LINKS}{''.join(parts)}"
         "</body></html>"
     )
@@ -209,7 +211,16 @@ def _second(idea: Mapping) -> str:
     return f"{summary.percent(summary.own_cost(idea, 'look'))} ({low} to {high})"
 
 
-def _row(idea: Mapping, ideas: int) -> list[object]:
+def _how_it_did(idea: Mapping, ideas: int, followed: Collection[str] | None) -> str:
+    said = [summary.standing(idea, ideas)]
+    if pd.notna(idea["look_p"]):
+        said.append(summary.left_words(idea))
+    if followed and idea["key"] in followed:
+        said.append("You follow it on paper.")
+    return " ".join(said)
+
+
+def _row(idea: Mapping, ideas: int, followed: Collection[str] | None) -> list[object]:
     corrected = "" if pd.isna(idea["corrected"]) else summary.number(idea["corrected"])
     return [
         idea["number"],
@@ -218,8 +229,8 @@ def _row(idea: Mapping, ideas: int) -> list[object]:
         _search(idea),
         _second(idea),
         corrected,
-        summary.next_words(idea),
-        summary.standing(idea, ideas),
+        summary.next_words(idea, followed),
+        _how_it_did(idea, ideas, followed),
     ]
 
 
@@ -230,11 +241,13 @@ def _sort_values(idea: Mapping) -> list[float]:
     return [other if pd.isna(v) else float(v) for v, other in zip(values, empty, strict=True)]
 
 
-def _ideas(listed: pd.DataFrame) -> str:
+def _ideas(listed: pd.DataFrame, followed: Collection[str] | None) -> str:
     import itables.options
     from itables.javascript import generate_init_offline_itables_html, to_html_datatable
 
-    rows = [[*_row(row, len(listed)), *_sort_values(row)] for row in listed.to_dict("records")]
+    rows = [
+        [*_row(row, len(listed), followed), *_sort_values(row)] for row in listed.to_dict("records")
+    ]
     table = pd.DataFrame(rows, columns=[*COLUMNS, *_SORT_BY])
     hidden = range(len(COLUMNS), table.shape[1])
     drawn = to_html_datatable(

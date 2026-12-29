@@ -7,7 +7,7 @@ rerun goes through our own engine as inner work, so it writes no ledger row; the
 reruns writes one row for all of them with `record_look`, which states how many tries it adds.
 
 A look that chooses nothing adds no try. A look that shows other settings side by side adds one try
-for each, because the owner may keep the best one.
+for each, because the owner may keep the best one. An equal look made again adds none.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_terminal.engine.accounting import account
 from alpha_terminal.engine.ledger import LedgerError, read_rows
-from alpha_terminal.engine.looks import write_look
+from alpha_terminal.engine.looks import made_before, write_look
 from alpha_terminal.engine.run_store import (
     RunStoreError,
     data_path,
@@ -36,7 +36,8 @@ from alpha_terminal.engine.run_store import (
 )
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import call
-from alpha_terminal.engine.walkforward import returns_of, sharpe
+from alpha_terminal.engine.stats import sharpe_per_bar
+from alpha_terminal.engine.walkforward import returns_of
 from alpha_terminal.text import Reading as Reading  # the calls that look at a run import it here
 from alpha_terminal.text import day
 
@@ -318,9 +319,8 @@ def rerun(
             got = AlphaEngine().run(rec.script, frame, *rec.market, options, rec.files)
         equity = np.array([e for _, e in got.equity_curve], dtype="float64")
         returns = returns_of(equity)
-        varies = len(returns) > 1 and float(np.std(returns, ddof=1)) > 0
         ts = np.array([t for t, _ in got.equity_curve], dtype="int64")
-        return Rerun(ts, equity, returns, got.trades, sharpe(returns) if varies else None)
+        return Rerun(ts, equity, returns, got.trades, sharpe_per_bar(returns))
 
     return _guarded(work)
 
@@ -340,13 +340,15 @@ def record_look(
     """
     key = json.dumps([name, row.get("look_key"), dict(settings)], sort_keys=True, default=str)
     kept = ("script_hash", "symbol", "timeframe", "market", "bars_from", "bars_to", "bar_count")
+    look_key = sha256(key.encode()).hexdigest()
+    again = made_before(row.get("market") or "", look_key)
     index, problem = write_look(
         {
             **{k: row.get(k) for k in (*kept, "bars_per_year", "data", "costs")},
             "source": "look",
             "kind": "look",
             "look": name,
-            "look_key": sha256(key.encode()).hexdigest(),
+            "look_key": look_key,
             "options": {"run": row["run_index"], **settings},
             "variants": variants,
             "variant_sharpes": list(sharpes),
@@ -360,5 +362,7 @@ def record_look(
         return problem
     if not variants:
         return f"Recorded as run {index}; it adds no try, because it chooses nothing."
+    if again:
+        return f"Recorded as run {index}; the same look was made before, so it adds no try."
     tries = "1 try" if variants == 1 else f"{variants} tries"
     return f"Recorded as run {index}; it adds {tries} on this market."

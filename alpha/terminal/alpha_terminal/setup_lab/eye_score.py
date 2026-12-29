@@ -15,6 +15,7 @@ from collections.abc import Sequence
 import numpy as np
 from scipy.stats import binomtest
 
+from alpha_terminal.engine.split import last_third
 from alpha_terminal.setup_lab.eye import all_tests, answered, changing, tests_named
 from alpha_terminal.setup_lab.eye_check import lookahead_line
 from alpha_terminal.setup_lab.report import percent
@@ -55,7 +56,7 @@ def _means(charts: Sequence[dict]) -> dict:
 def _split(picks: list[dict], others: list[dict]) -> dict:
     """The split reading: the last third of the time between the first match and the last one."""
     days = [chart["ts"] for chart in (*picks, *others)]
-    edge = min(days) + (max(days) - min(days)) * 2 / 3
+    edge = last_third(min(days), max(days))
     both = {"picks": picks, "others": others}
     return {
         "from": edge,

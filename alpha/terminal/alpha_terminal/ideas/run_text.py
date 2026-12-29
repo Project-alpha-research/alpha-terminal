@@ -3,8 +3,8 @@
 Why it is built this way: the assistant reads up to 3,000 characters of a printed answer, so what a
 longer one loses is said. The head gives way first: the later work, the source, the length of the
 lines on past studies, then the note on data. Whole lines from the end of the tool's text go last. A
-look-ahead sentence, a run number, the commission, the words on survivors and missing names, and
-what was left unread are never lost.
+look-ahead sentence, a run number, the commission, the words on survivors and missing names, the
+lines on files in My Data, and what was left unread are never lost.
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ PAGE_REST = "The page of this idea holds the rest."
 # A line of a tool's text, or a sentence of the note on data, that is never cut.
 _KEPT = re.compile(
     r"look-ahead|not recorded|\brun \d|^commission|survivors only|names that failed|were used up"
-    r"|delisted stocks are absent|^that flatters",
+    r"|delisted stocks are absent|^that flatters|^data: my data |^my data has ",
     re.IGNORECASE,
 )
 

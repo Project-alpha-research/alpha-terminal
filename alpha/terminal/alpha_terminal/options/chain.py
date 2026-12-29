@@ -3,8 +3,9 @@
 Why it is built this way: LSE's chain gives the last traded price, not a bid and an ask, and each
 row carries the stock price of its own last update, which may be weeks old. So the stock price
 is taken from the newest row, and a row whose last trade is older than `STALE_DAYS`, or whose price
-lies below what exercise would pay, gets a reason and no number. If LSE sends a bid and an ask one
-day, a crossed or empty quote gets a reason too.
+lies below what exercise would pay or above all that the option can be worth, gets a reason and no
+number. If LSE sends a bid and an ask one day, a crossed quote or one without a bid gets a reason
+too.
 """
 
 from __future__ import annotations
@@ -47,23 +48,40 @@ def _time(row: dict, *names: str) -> pd.Timestamp:
     return pd.NaT
 
 
+def beyond_limit(kind: str, strike: float, spot: float, paid: float) -> str:
+    """The limit that `paid` breaks beside this stock price: "low", "high", or "" for none.
+
+    The low limit is what exercise pays, less 2% for a stock price of a moment before. The high one
+    is the whole stock for a call and the whole strike for a put.
+    """
+    if paid < (spot - strike if kind == "call" else strike - spot) * 0.98:
+        return "low"
+    return "high" if paid >= (spot if kind == "call" else strike) else ""
+
+
 def why_not(row: dict, kind: str, strike: float, spot: float, now: pd.Timestamp) -> str:
     """The reason a row's price cannot be used, or an empty text."""
     paid, traded = _number(row.get("last_price")), _time(row, "last_trade_at")
     bid, ask = _number(row.get("bid")), _number(row.get("ask"))
     if bid > ask:
         return "its quote is crossed: the bid lies above the ask"
+    if not (math.isnan(bid) and math.isnan(ask)) and not bid > 0:
+        return "nobody bids for it now, so it cannot be sold at this price"
     if not paid > 0:
         return "it has no traded price"
     if pd.isna(traded):
         return "the time of its last trade is not known"
     if now - traded > pd.Timedelta(days=STALE_DAYS):
         return f"its last trade was on {traded:%Y-%m-%d}, more than {STALE_DAYS} days ago"
-    inside = spot - strike if kind == "call" else strike - spot
-    if paid < inside * 0.98:
+    limit = beyond_limit(kind, strike, spot, paid)
+    if limit == "low":
         return (
             "its last price lies below what exercise would pay, so it is older than the stock price"
         )
+    if limit and kind == "call":
+        return "its last price is more than the whole stock, so it is older than the stock price"
+    if limit:
+        return "its last price is as much as its strike or more, so it cannot be right"
     return ""
 
 

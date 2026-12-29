@@ -17,7 +17,7 @@ from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.research import market_state
-from alpha_terminal.research.calm import CALM, STORMY, fit_switch, states
+from alpha_terminal.research.calm import CALM, ONE_STATE, STORMY, fit_switch, states
 from alpha_terminal.research.market_state import only_calm, state_on
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.setup_lab import states as setup_states
@@ -311,10 +311,57 @@ def test_the_words_of_the_text(bars: pd.DataFrame) -> None:
         "Trades were left out; none was added.",
         "A script that waits for its own exit might have taken another trade instead.",
         "Three filters were looked at after the run was known.",
-        "The model always finds two states, also in a market with only one.",
+        "When the two moves are close to each other, the states mean little.",
         SURVIVORS,
     ):
         assert sentence in text
     assert len(text) < 2500
     words = set(re.findall(r"[a-z]+", text.lower()))
     assert not words & {*FORBIDDEN_WORDS, "good", "bad", "better", "worse", "certified"}
+
+
+ON_1501 = 'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(501, 1990, 10)]'
+
+
+def steady_market(*parts: tuple[float, int]) -> pd.DataFrame:
+    """Bars with moves of these volatilities and lengths, around a mean of 0."""
+    rng = np.random.default_rng(500)
+    moves = np.concatenate([rng.normal(0, spread, size) for spread, size in parts])
+    close = 100 * np.cumprod(1 + np.r_[0.0, moves])
+    ts = 1262304000 + np.arange(len(close)) * 86400
+    same = dict.fromkeys(("open", "high", "low", "close"), close)
+    return pd.DataFrame({"ts": ts, **same, "volume": 1e3})
+
+
+def test_a_market_with_one_state_keeps_every_trade() -> None:
+    steady = steady_market((0.01, 2000))
+    table = state_on(steady)
+    assert set(table["state"][500:]) == {ONE_STATE}
+    found = only_calm(backtest(steady, ON_1501))
+    own, kept, *_ = ({**row, "gap": None} for row in found.data["rows"])
+    assert own["trades"] == 149 and kept == own
+    assert "\nNot in a storm " in found.text and "Calm only" not in found.text
+    assert (
+        "On 1,501 of 1,501 bars the model found no two states: this market moved the same all the "
+        "time, so there was nothing to filter."
+    ) in found.text
+    (now,) = [line for line in found.text.split("\n") if line.startswith("Now ")]
+    assert "one state, for 1501 bars" in now and "%" not in now
+    assert found.data["moves"] is None and found.data["states"] is None
+    assert "always finds two states" not in found.text
+    assert read_rows()[-1]["variants"] == 3
+
+
+def test_a_trade_of_one_state_is_kept_and_in_neither_mean() -> None:
+    mixed = steady_market((0.01, 1000), *((0.005, 250), (0.03, 250)) * 2)
+    found = only_calm(backtest(mixed, ON_1501, commission_pct=0))
+    entry = np.arange(501, 1990, 10)
+    before = state_on(mixed)["state"].to_numpy()[entry - 1]
+    assert found.data["rows"][1]["trades"] == (before != STORMY).sum() > (before == CALM).sum()
+    # The bars open at their close, so a trade makes the move between the two closes.
+    close = mixed["close"].to_numpy()
+    made = (close[entry + 5] / close[entry] - 1) * 100
+    for word in (CALM, STORMY):
+        assert found.data["states"][word] == pytest.approx(made[before == word].mean())
+    assert "On 756 of 1,501 bars the model found no two states" in found.text
+    assert "Calm days move about" in found.text

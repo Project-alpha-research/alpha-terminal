@@ -20,6 +20,7 @@ from collections.abc import Mapping, Sequence
 
 from lse_terminal.backtest.contract import _PIN_RE
 
+from alpha_terminal.engine.clean import row_source
 from alpha_terminal.engine.ledger import LedgerError
 from alpha_terminal.engine.lookahead import figures_in
 from alpha_terminal.engine.recorded import SURVIVORS
@@ -150,8 +151,8 @@ def _data(records: Records) -> list[Item]:
             lines.append("The cleaning dropped nothing.")
         named |= {key: readings[key] for key in FLAGS if readings.get(key)}
         lines += [f"{READING_LABELS.get(key, key)}: {value}." for key, value in named.items()]
-        if source := readings.get("alphaDataSource"):
-            lines.append(f"Source: {str(source).rstrip('.')}.")
+        if source := row_source(row):
+            lines.append(f"Source: {source.rstrip('.')}.")
         said.append(" ".join(lines))
     return said
 

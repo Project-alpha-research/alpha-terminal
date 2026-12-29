@@ -39,7 +39,8 @@ from alpha_terminal.engine.recorded import (
 )
 from alpha_terminal.engine.settings_read import name_list, reads_line, recording, settings_seen
 from alpha_terminal.engine.state import call
-from alpha_terminal.engine.stats import curve_figures
+from alpha_terminal.engine.stats import curve_figures, sharpe_per_bar
+from alpha_terminal.engine.walkforward import returns_of
 from alpha_terminal.engine.walkforward_window import on_bars
 from alpha_terminal.reports.words import NOT_DEFINED, text_table
 from alpha_terminal.text import cut
@@ -318,7 +319,7 @@ def _average(rec: Recorded, equity: np.ndarray | None) -> _Version:
     if equity is None:
         return _Version({})
     found = _figures({}, rec.bars["ts"].to_numpy(dtype="int64"), equity, rec.capital)
-    return found if np.ptp(equity) > 0 else replace(found, sharpe=None)
+    return replace(found, sharpe=None) if sharpe_per_bar(returns_of(equity)) is None else found
 
 
 def _text(

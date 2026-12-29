@@ -1,14 +1,16 @@
 """The cards that say what a reading means, and a search for the card of a word or a line.
 
 Why it is built this way: a card is text, so it lives in a file and not in code. `cards.toml` holds
-the readings of a run's row, `more_cards.toml` the lines of the table "More numbers", where a
-reading has no other name than the one printed. A line copied from a report finds its card by what
-it begins with. Everything else is found by the word search of the table of checks: no model is
-asked, so the same words always give the same card.
+the readings of a run's row, `more_cards.toml` the lines that a page works out from the stored
+result, where a reading has no other name than the one printed. A line copied from a report finds
+its card by what it begins with. Everything else is found by the word search of the table of checks:
+no model is asked, so the same words always give the same card. The search guesses, so `explain`
+asks `page_lines.py` first if the text stands on the page of the run.
 """
 
 from __future__ import annotations
 
+import re
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -17,11 +19,41 @@ from pathlib import Path
 
 from alpha_terminal.checks import Check, search
 from alpha_terminal.home.bars import NO_EDGE_LINE
-from alpha_terminal.reports.words import CONFIRMATION_LINE, NO_EDGE_FACT, READING_LABELS
+from alpha_terminal.reports.page import RUN_HEADER
+from alpha_terminal.reports.words import (
+    CONFIRMATION_LINE,
+    LOST_MONEY,
+    NO_EDGE_FACT,
+    READING_LABELS,
+    SAVED_RUN,
+    SPLIT_NOTE,
+)
 
 FILES = ("cards.toml", "more_cards.toml")
-# Sentences of a report page that name no reading, and the card that explains each of them.
-SENTENCES = {NO_EDGE_FACT: "sharpe", CONFIRMATION_LINE: "unseen-part", NO_EDGE_LINE: "bars"}
+# What sentences of a report page begin with that name no reading, and the card of each of them.
+SENTENCES = {
+    NO_EDGE_FACT: "sharpe",
+    CONFIRMATION_LINE: "unseen-part",
+    NO_EDGE_LINE: "bars",
+    LOST_MONEY: "profit",
+    SPLIT_NOTE: "earlier-recent",
+    f"{SAVED_RUN}:": "record",
+    "Last run:": "record",
+    "Details:": "record",
+    "Runs of this idea:": "record",
+    "Runs of this script on this market:": "record",
+    " ".join(RUN_HEADER): "record",  # a page can add a column at its end
+    "Out-of-sample Sharpe": "unseen-part",
+    "fills lie outside their bar's low to high": "fills",
+    "Split reading": "earlier-recent",
+    "Beside Strategy": "holding",
+    "Equity line": "profit",
+    "For pictures, ask:": "profit",
+    "Standard error of the yearly Sharpe:": "sharpe",
+    "Break-even cost:": "costs",
+    "A capture of 1.00 means:": "capture",
+    "Shares: no share": "calm-wild",
+}
 
 
 @dataclass(frozen=True)
@@ -29,7 +61,8 @@ class Card:
     id: str
     title: str
     words: tuple[str, ...]  # what the owner may type
-    readings: tuple[str, ...]  # names in a run's row, or the lines of "More numbers"
+    # Names in a run's row, or lines of "More numbers"; empty for the other lines of a page.
+    readings: tuple[str, ...]
     asks: str
     read: str
     fools: str
@@ -57,8 +90,25 @@ def cards() -> tuple[Card, ...]:
     return tuple(Card(**{**row, **{key: tuple(row[key]) for key in lists}}) for row in raw)
 
 
-def _by_start(said: str) -> Card | None:
+def flat(text: str) -> str:
+    """The text for comparing: without line breaks, repeated spaces and capitals."""
+    return " ".join(str(text).split()).casefold()
+
+
+def _unnumbered(text: str) -> str:
+    """The flat text without the number that a page puts before a title, as in "4. Years"."""
+    return re.sub(r"^\d+\. ", "", flat(text))
+
+
+def named(text: str) -> Card | None:
+    """The card that has exactly this name, else None."""
+    said = _unnumbered(text)
+    return next((card for card in cards() if said in card.names()), None)
+
+
+def by_start(text: str) -> Card | None:
     """The card of a line copied from a report: the longest name of a card the line begins with."""
+    said = _unnumbered(text)
     sentences = [(line.casefold(), card) for line, card in SENTENCES.items()]
     found = [
         (len(start), card)
@@ -84,10 +134,9 @@ def by_words(said: str, known: Mapping[str, str]) -> str | None:
 
 def card_for(text: str) -> Card | None:
     """The card that an id, a title, a word, a reading or a line of a report means, else None."""
-    said = " ".join(str(text).split()).casefold()
-    exact = next((card for card in cards() if said in card.names()), None)
-    if exact is not None or (exact := _by_start(said)) is not None:
-        return exact
+    if (sure := named(text) or by_start(text)) is not None:
+        return sure
+    said = flat(text)
     known = {card.id: " ".join([card.title, *card.words]) for card in cards()}
     # What stands before a colon names the line; the words after it may belong to any card.
     best = by_words(said.partition(":")[0], known) or by_words(said, known)

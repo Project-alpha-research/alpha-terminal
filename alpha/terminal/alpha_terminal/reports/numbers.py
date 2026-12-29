@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_core import DataError
+from alpha_terminal.engine.stats import sharpe_per_bar
 from alpha_validation.metrics import profit_factor
 
 MAX_LAG = 10
@@ -90,12 +91,11 @@ def capture(strategy: pd.Series, market: pd.Series) -> dict:
 
 def lo_sharpe(returns: np.ndarray, bars_per_year: float) -> float | None:
     """The yearly Sharpe after allowing for bars that follow each other."""
-    # Equal values can leave a rounding-sized deviation, so look at the values themselves.
-    if len(returns) < 3 or not bars_per_year > 1 or not np.ptp(returns) > 0:
+    per_bar = sharpe_per_bar(returns)
+    if len(returns) < 3 or not bars_per_year > 1 or per_bar is None:
         return None
     centred = returns - returns.mean()
     total = float(centred @ centred)
-    spread = float(returns.std(ddof=1))
     lags = min(MAX_LAG, len(returns) - 1, math.floor(bars_per_year - 1))
     rho = [float(centred[k:] @ centred[:-k]) / total for k in range(1, lags + 1)]
     scale = bars_per_year + 2 * math.fsum(
@@ -103,4 +103,4 @@ def lo_sharpe(returns: np.ndarray, bars_per_year: float) -> float | None:
     )
     if not scale > 0:
         return None
-    return float(returns.mean()) / spread * bars_per_year / math.sqrt(scale)
+    return per_bar * bars_per_year / math.sqrt(scale)
