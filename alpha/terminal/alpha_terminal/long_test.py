@@ -69,7 +69,7 @@ def _script_of(script: str | int) -> tuple[str, dict, dict[str, str]]:
 
 
 def _pinned_to(symbol: str, script: str) -> str:
-    """The script with its pin, when it has one, on the tested name: the ledger reads it there."""
+    """The script with its pin, when it has one, on the tested name: the kept script names it."""
     if parse_run_pin(script) is None:
         return script
     lines = script.splitlines(keepends=True)
