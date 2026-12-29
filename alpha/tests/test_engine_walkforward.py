@@ -11,8 +11,6 @@ from __future__ import annotations
 import bisect
 import json
 import math
-import statistics
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -23,19 +21,16 @@ from alpha_terminal.engine.walkforward import Variant, folds, sharpe, walk_forwa
 from alpha_terminal.reports.words import reading_rows
 from lse_terminal.backtest.contract import BacktestError
 
+from alpha_oracle_ref.bailey_ldp import psr, sr0
+
+pytestmark = pytest.mark.usefixtures("state")
+
 HOLD = (
     'k = int(params.get("k", 1))\n'
     'trades = [{"entry_i": 0, "exit_i": len(df) - 1}] if k == 1 else []'
 )
 NO_COST = {"commission_pct": 0}
 PER_YEAR = 365.25  # daily bars with no gaps
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture
@@ -50,28 +45,6 @@ def equity(i: int) -> float:
 def reading(r: list[float]) -> float:
     r = np.array(r)
     return float(r.mean() / r.std(ddof=1))
-
-
-def psr(r, sr0_):
-    r = np.asarray(r, float)
-    n = r.size
-    sr = r.mean() / r.std(ddof=1)
-    m2 = ((r - r.mean()) ** 2).mean()
-    skew = ((r - r.mean()) ** 3).mean() / m2**1.5
-    kurt = ((r - r.mean()) ** 4).mean() / m2**2
-    z = (sr - sr0_) * math.sqrt(n - 1) / math.sqrt(1 - skew * sr + (kurt - 1) / 4 * sr * sr)
-    return 0.5 * (1 + math.erf(z / math.sqrt(2)))
-
-
-def sr0(sharpes):
-    n = len(sharpes)
-    g = 0.5772156649015329
-    inv = statistics.NormalDist().inv_cdf
-    if n < 2 or np.var(sharpes, ddof=1) == 0:
-        return 0.0
-    return math.sqrt(np.var(sharpes, ddof=1)) * (
-        (1 - g) * inv(1 - 1 / n) + g * inv(1 - 1 / (n * math.e))
-    )
 
 
 def whole_returns() -> list[float]:
@@ -178,7 +151,9 @@ def test_the_variant_that_trades_beats_the_one_that_does_not_in_every_block(answ
 def test_the_deflated_sharpe_reads_the_best_variant_against_both_tries(answer: dict) -> None:  # 7
     r1 = np.array(whole_returns())
     s1 = reading(whole_returns())
-    assert answer["alphaDeflatedSharpe"] == pytest.approx(psr(r1, sr0([s1, 0.0])), rel=1e-9)
+    assert answer["alphaDeflatedSharpe"] == pytest.approx(
+        psr(r1, sr0(np.var([s1, 0.0], ddof=1), 2)), rel=1e-9
+    )
     assert answer["alphaTrialCount"] == 2
     assert answer["alphaRankedBy"] == "sharpe"
     assert answer["alphaBestParams"] == "k=1"

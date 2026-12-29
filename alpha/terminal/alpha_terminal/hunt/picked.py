@@ -18,6 +18,7 @@ import pandas as pd
 from alpha_terminal.files import write_whole
 from alpha_terminal.hunt import paper, summary
 from alpha_terminal.hunt.account import account_lines
+from alpha_terminal.hunt.held import share_line
 from alpha_terminal.hunt.makers import GROUNDS, Ground
 from alpha_terminal.hunt.one_idea import find
 from alpha_terminal.hunt.page import write_page
@@ -107,6 +108,7 @@ def _pick(store: Store, row: dict, name: str) -> str:
     buys, holds = paper.names_now(idea, panel)
     account = account_lines(idea, panel)
     plan = paper.plan_of(idea, row["number"], name, panel, slope, _second_look(store, row, panel))
+    shares = share_line(idea, panel, pd.Timestamp(store.hunt(row["hunt"])["cut"]))
     plan, page = _begin(row, idea, plan, panel)
     store.set_idea(row["number"], state=FOLLOWED)
     store.safe_copy()
@@ -117,6 +119,7 @@ def _pick(store: Store, row: dict, name: str) -> str:
         f"{_new_days(ground)} "
         'Ask: "What do my followed ideas do?"',
         "" if pd.notna(row["look_p"]) else NO_LOOK,
+        shares,
         row["flag"],
         f"Your private shelf holds it as {page}, with its reason and its code.",
         _names("At the next open it buys", buys),

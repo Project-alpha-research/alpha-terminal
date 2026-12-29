@@ -51,13 +51,6 @@ url = "https://example.org"
 """
 
 
-@pytest.fixture(autouse=True)
-def _own_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LSE_TERMINAL_CONFIG_DIR", str(tmp_path / "config"))
-    monkeypatch.setenv("BRUE_CONNECT_HOME", str(tmp_path / "brue-connect"))
-    monkeypatch.delenv("LSE_API_KEY", raising=False)
-
-
 @pytest.fixture()
 def api(monkeypatch: pytest.MonkeyPatch) -> TerminalApi:
     real = TerminalApi(client=TestClient(build_app(), base_url="http://127.0.0.1"))

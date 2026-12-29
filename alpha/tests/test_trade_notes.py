@@ -219,6 +219,11 @@ NEVER_UP = (2, 6, 70, 100, 70)
     ("trades", "said"),
     [
         ([FELL, (10, 14, 98, 110, 100)], "+10.00% at its best point, +0.00% at the end."),
+        # A best point of +1% that ends at -30% had only that 1% to give back.
+        (
+            [(2, 6, 70, 101, 70), (10, 14, 98, 110, 100)],
+            "+10.00% at its best point, +0.00% at the end.",
+        ),
         ([FELL], None),
         ([NEVER_UP, (10, 14, 98, 120, 99)], "+20.00% at its best point, -1.00% at the end."),
         # 5 given back beside 8: a loss counts only from the best point down to the entry.

@@ -16,11 +16,7 @@ from alpha_terminal.ideas.records import (
     read_notes,
 )
 
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
-    return tmp_path / "state"
+pytestmark = pytest.mark.usefixtures("state")
 
 
 def test_a_note_is_added_and_the_first_stays() -> None:

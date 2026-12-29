@@ -255,6 +255,14 @@ def test_a_block_that_fills_all_bars_has_no_figure() -> None:
     assert not RANDOM_KEYS & set(found)
 
 
+def test_a_trade_that_enters_on_the_bar_of_a_same_bar_trade_overlaps_it() -> None:
+    price = 100.0 + np.arange(9)
+    raw = [{"entry_i": 0, "exit_i": 0, "qty": 100}, {"entry_i": 0, "exit_i": 8, "qty": 100}]
+    found, said = beside(bars(price, price), raw)
+    assert said == "Random dates: not computed, because the trades fill all the bars."
+    assert not RANDOM_KEYS & set(found)
+
+
 def test_a_trade_inside_one_bar_leaves_at_the_price_it_was_booked_at() -> None:
     rising = bars(np.full(20, 100.0), np.full(20, 110.0))
     flat, _ = beside(rising, [{"entry_i": 5, "exit_i": 5}])
@@ -312,6 +320,18 @@ def test_prices_of_the_scripts_own_are_named() -> None:
     assert "the strategy beat" not in said
     assert "alphaDatesReturnPerYearPct" not in at_opens
     assert "own" not in plain_words
+
+
+def test_an_entry_price_of_the_scripts_own_is_named() -> None:
+    df = walk()
+    spans = [{"entry_i": i, "exit_i": i + 3} for i in range(5, 480, 9)]
+    at_lows = [{**t, "entry": float(df["low"].iloc[t["entry_i"]])} for t in spans]
+    at_opens, _ = beside(df, spans)
+    found, said = beside(df, at_lows)
+    dates = found["alphaDatesReturnPerYearPct"]
+    assert dates == pytest.approx(at_opens["alphaReturnPerYearPct"])
+    assert dates < found["alphaReturnPerYearPct"]
+    assert "the run also has prices of its own" in said
 
 
 def test_ten_years_and_500_trades_take_at_most_2_seconds() -> None:

@@ -143,14 +143,16 @@ def _lookahead_notes(checks: dict[str, dict]) -> list[str]:
 
 def read_library(
     held: list[dict],
-    rule: Rule,
+    rule_for: Callable[[str], Rule],
     warmup: int,
     use: Callable[[MarketRead], None],
     seconds: float = math.inf,
     load: Callable[[str], pd.DataFrame] = stored_bars,
 ) -> dict:
-    """Run the rule on every market and give each one to `use`; count what was skipped and why.
+    """Run each market's rule and give the market to `use`; count what was skipped and why.
 
+    `rule_for(symbol)` is the rule of one market: the same one for all in a setup, its own one when
+    the matches come from the market's own events.
     `use` raises `SetupLabError` when the prices of a market cannot be used. The reading stops when
     `seconds` are used up, and `left` says how many markets were not reached. `load` gives the bars
     of one market by its symbol.
@@ -173,7 +175,7 @@ def read_library(
             found["short"] += 1
             continue
         try:
-            mask = answers(df, rule)
+            mask = answers(df, rule_for(symbol))
         except RULE_ERRORS as error:
             found["rule_errors"] += 1
             found["first_error"] = found["first_error"] or _error_words(symbol, error)
@@ -235,7 +237,7 @@ def scan_setup(
             matches.extend(found)
             reads[read.symbol] = read
 
-    data = read_library(held, rule, warmup, use)
+    data = read_library(held, lambda symbol: rule, warmup, use)
     key = library_look_key("setup_scan", [within, warmup], data.pop("looks"))
     last_day = max(row["last"] for row in held)
     today = (now or datetime.now(UTC)).astimezone(UTC).date()

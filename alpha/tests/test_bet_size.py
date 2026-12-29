@@ -6,8 +6,6 @@ gives the wanted profit, on bars wide enough to hold it. The figures are then wo
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -19,14 +17,9 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.sizing import bet_size
 from alpha_terminal.sizing.kelly import _during, growth_optimal, outcome
 
+pytestmark = pytest.mark.usefixtures("state")
+
 IN_TURN = [0.2, -0.1] * 10
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def wide(count: int) -> pd.DataFrame:

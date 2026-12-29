@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -23,12 +22,9 @@ from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.setup_lab.blocks import block_days, paired_range
 from alpha_terminal.setup_lab.study import forward_returns
 
+pytestmark = pytest.mark.usefixtures("state")
+
 BARS = 900
-
-
-@pytest.fixture(autouse=True)
-def _state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 @pytest.fixture

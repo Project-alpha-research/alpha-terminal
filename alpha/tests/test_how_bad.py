@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import re
 from hashlib import sha256
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -23,15 +22,10 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS
 
 from alpha_validation import path_montecarlo
 
+pytestmark = pytest.mark.usefixtures("state")
+
 HOLD = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
 SIX = [0.20, -0.25, 1 / 9, 0.30, 0.0, -0.10]  # falls 25% and 16.7%, then a new high, then 10%
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def bars(returns: np.ndarray) -> pd.DataFrame:

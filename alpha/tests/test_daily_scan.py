@@ -117,13 +117,6 @@ def three_markets(monkeypatch: pytest.MonkeyPatch) -> None:
     )
 
 
-@pytest.fixture()
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    path = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(path))
-    return path
-
-
 def test_the_last_completed_day_is_the_utc_day_before() -> None:
     assert last_completed_day(NOW) == pd.Timestamp("2026-12-07")
     assert last_completed_day(datetime(2026, 12, 8, 23, 59, tzinfo=UTC)) == pd.Timestamp(

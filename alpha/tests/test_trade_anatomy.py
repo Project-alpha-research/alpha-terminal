@@ -23,11 +23,7 @@ from alpha_terminal.engine.run_store import store_result
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
-    return tmp_path / "state"
+pytestmark = pytest.mark.usefixtures("state")
 
 
 def test_a_long_trade_with_a_stop(f10) -> None:

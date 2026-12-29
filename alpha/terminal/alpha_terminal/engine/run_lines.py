@@ -22,7 +22,7 @@ def run_lines(stats: Mapping) -> list[dict]:
     if flags:
         say(
             f"This rule probably uses future prices: {flags} of {checked} checks changed when "
-            "later bars were hidden. Do not trust these figures.",
+            "later bars were changed. Do not trust these figures.",
             warn=True,
         )
     elif not checked:

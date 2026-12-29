@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -28,6 +27,8 @@ from alpha_terminal.engine.shock import (
 from alpha_terminal.how_bad import how_bad
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAY = 86400
 HOLD = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
 # Out over the fall of early 2020: leaves on 10 February and comes back on 10 April.
@@ -35,13 +36,6 @@ ASIDE = """import pandas as pd
 day = pd.to_datetime(df["ts"], unit="s")
 out, back = (int((day == d).to_numpy().argmax()) for d in ("2020-02-10", "2020-04-10"))
 trades = [{"entry_i": 0, "exit_i": out}, {"entry_i": back, "exit_i": len(df) - 1}]"""
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def at(day: str) -> int:

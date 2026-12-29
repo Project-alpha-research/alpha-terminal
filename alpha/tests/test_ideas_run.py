@@ -26,6 +26,8 @@ from alpha_terminal.research import bars_store
 from alpha_terminal.setup_lab import load_bars, setup_lab
 from alpha_terminal.terminal_api import TerminalApi
 
+pytestmark = pytest.mark.usefixtures("state")
+
 RULE = "def rule(df, version):\n    return df.close > df.close.shift(version)"
 # It marks a bar when the next one is higher, so the look-ahead check must flag it.
 LEAK = "def rule(df, version):\n    return df.close.shift(-version) > df.close"
@@ -35,13 +37,6 @@ LUCK = "The best of several is partly luck."
 
 def percent(value: float) -> str:
     return f"{value * 100:+.2f}"
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture
