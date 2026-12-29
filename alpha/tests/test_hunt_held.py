@@ -168,7 +168,7 @@ def test_followed_formulas_of_the_search_are_one_question_to_the_lab(
     held = HeldIdeas(plans, [], ground, scores)
     held.make([third])
     assert [sorted(texts) for texts in asked] == [["a", "b", "c"]]
-    beside = held.beside(try_idea(third, scores, after=CUT).reading.net.index)
+    beside = held.beside(try_idea(third, scores, after=CUT, cost=0.0).reading.gross)
     assert list(beside.columns) == [first.key, second.key] and beside.missing == []
     assert len(asked) == 1
 
