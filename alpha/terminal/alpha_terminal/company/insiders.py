@@ -36,7 +36,7 @@ from alpha_terminal.setup_lab.many_report import (
     BLOCKS_NOTE,
     _fact_lines,
     _horizon_lines,
-    fault_lines,
+    library_fault_lines,
 )
 from alpha_terminal.setup_lab.report import costs_line
 from alpha_terminal.setup_lab.scan import EMPTY, SEED, library_look_key
@@ -329,7 +329,7 @@ def _tail(data: dict, with_names: bool) -> list[str]:
         *_fact_lines(data["groups"]),
         BLOCKS_NOTE,
         *([] if skipped == "none" else [f"Skipped: {skipped}."]),
-        *fault_lines(data, with_names),
+        *library_fault_lines(data, with_names),
         costs_line(data["commission_pct"], data["commission_from"]),
         SOURCE,
         f"Library's last day: {data['last_day']}. UTC days; stock lists hold survivors only.",

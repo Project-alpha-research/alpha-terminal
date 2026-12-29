@@ -198,9 +198,9 @@ def record(
     markets, `after_report`, `big_moves`, `insider_buys`, a setup trade, `when_it_works`,
     `compare_setup`, `event_days`, `take_apart`, `eye_score`, `candle_table`, `correlations`,
     `character`, `character_table`, `two_markets`, `night_day`, `volatility_ahead` and
-    `trade_filter` send no `readings`: they cannot be saved as an idea, so no page is drawn from
-    them. `variant_sharpes` holds the defined Sharpe a bar of each try, and `result_sha256` names
-    the stored result of a call that keeps one.
+    `trade_filter` send no `readings`: the page of a saved idea of these kinds shows no figures.
+    `variant_sharpes` holds the defined Sharpe a bar of each try, and `result_sha256` names the
+    stored result of a call that keeps one.
     `lookahead` is what `cut_counts` gives; a look whose data holds no such check has none. A look
     with the label counts as a try as before: `engine.trials` leaves only its Sharpes out of the
     spread, and it says so.

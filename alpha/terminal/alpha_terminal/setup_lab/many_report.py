@@ -13,7 +13,7 @@ from datetime import date
 from itertools import chain, zip_longest
 
 from alpha_terminal.engine.clean import CONTRACTS_JOINED
-from alpha_terminal.home.bars import GAP_DAYS, JUMP_WORDS
+from alpha_terminal.engine.data_flags import fault_lines
 from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.report import (
     costs_line,
@@ -21,13 +21,7 @@ from alpha_terminal.setup_lab.report import (
     part_text,
     percent,
 )
-from alpha_terminal.setup_lab.scan_report import (
-    first_names,
-    gap_words,
-    jump_words,
-    not_read_text,
-    skipped_text,
-)
+from alpha_terminal.setup_lab.scan_report import not_read_text, skipped_text
 from alpha_terminal.text import MAX_TEXT, fit
 
 WIDE = "crypto-wide"  # the group that also holds the coins that left
@@ -124,19 +118,9 @@ def _fact_lines(groups: dict) -> list[str]:
     ]
 
 
-def fault_lines(data: dict, with_names: bool) -> list[str]:
-    """One line for each kind of fault in the bars, with the markets that have it."""
-    kinds = {
-        "jump": (f"a one-day move {JUMP_WORDS}", jump_words),
-        "gap": (f"a gap over {GAP_DAYS} days", gap_words),
-    }
-    lines = []
-    for kind, (what, words) in kinds.items():
-        if found := data["faults"][kind]:
-            verb = "has" if len(found) == 1 else "have"
-            named = first_names([f"{fault['symbol']} ({words(fault)})" for fault in found])
-            count = f"{len(found)} of {_count(data['markets'], 'market')}"
-            lines.append(f"{count} {verb} {what}" + (f": {named}." if with_names else "."))
+def library_fault_lines(data: dict, with_names: bool) -> list[str]:
+    """`fault_lines` for an answer on the library; without the names it says where they are."""
+    lines = fault_lines(data["faults"], data["markets"], with_names=with_names)
     return [*lines, NO_NAMES] if lines and not with_names else lines
 
 
@@ -233,7 +217,7 @@ def render_many(data: dict) -> str:
             *chain(*rows),
             *cuts,
             *_fact_lines(data["groups"]),
-            *fault_lines(data, with_names),
+            *library_fault_lines(data, with_names),
         ]
 
     full = "\n".join([*head(True), *said, *_tail(data)])

@@ -288,6 +288,8 @@ def test_the_run_table_lists_every_run_newest_first_and_marks_an_error_row() -> 
         "Deflated",
         "Trials",
         "Costs",
+        "Bad",
+        "data",
         "Look-ahead",
     ]
     assert [line.split()[0] for line in lines[1:]] == ["3", "2", "1"]
