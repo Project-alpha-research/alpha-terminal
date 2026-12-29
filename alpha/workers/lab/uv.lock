@@ -86,14 +86,10 @@ version = "1.0.0"
 source = { editable = "../../packages/alpha-core" }
 dependencies = [
     { name = "pydantic" },
-    { name = "pydantic-settings" },
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "pydantic", specifier = ">=2.7" },
-    { name = "pydantic-settings", specifier = ">=2.3" },
-]
+requires-dist = [{ name = "pydantic", specifier = ">=2.7" }]
 
 [[package]]
 name = "alpha-forecast"
@@ -172,6 +168,7 @@ source = { editable = "../../packages/alpha-patterns" }
 dependencies = [
     { name = "alpha-core" },
     { name = "numpy" },
+    { name = "scipy" },
 ]
 
 [package.metadata]
@@ -180,6 +177,7 @@ requires-dist = [
     { name = "llvmlite", marker = "extra == 'lookalike'", specifier = "==0.50.0" },
     { name = "numba", marker = "extra == 'lookalike'", specifier = "==0.68.1" },
     { name = "numpy", specifier = ">=2.4.6" },
+    { name = "scipy", specifier = ">=1.17.1" },
     { name = "stumpy", marker = "extra == 'lookalike'", specifier = "==1.14.1" },
 ]
 provides-extras = ["lookalike"]
