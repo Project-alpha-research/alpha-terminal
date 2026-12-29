@@ -179,11 +179,12 @@ def test_each_row_a_person_can_keep_is_one_try(hold: int, most: int | None, vari
     settings = {"buy": "5", "hold": str(hold), "every": 20, "sleeves": 1, "no_trade": 0.0}
     if most is not None:
         settings["max_per_sector"] = most
-    assert row["look_key"] == look_key(
+    by_code = look_key(
         panel_test.script_hash(None, "", "abc"),
         [panel_test.panel_facts(panel)["data"]],
         {"params": settings, "commission_pct": 0.1, "capital": 100_000.0},
     )
+    assert row["look_key"] == panel_test.values_key(by_code, slow)
 
 
 @pytest.mark.parametrize("most", [None, 2])

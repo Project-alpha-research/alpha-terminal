@@ -44,7 +44,7 @@ def strict_rows(path: Path) -> list[dict]:
 
 
 def test_a_run_writes_one_row(f10, state: Path) -> None:
-    result = AlphaEngine().run("# run: AAPL 1d\n" + S, f10(), "T", "1d")
+    result = AlphaEngine().run("# run: AAPL 1d\n" + S, f10(), "AAPL", "1d")
     (row,) = read_rows()
     assert row["schema"] == "AlphaRunV1"
     assert (row["run_index"], row["kind"], row["source"]) == (1, "run", "engine")

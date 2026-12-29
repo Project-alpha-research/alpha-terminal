@@ -17,15 +17,15 @@ import httpx
 import pandas as pd
 import pytest
 from alpha_terminal import cli
+from alpha_terminal import daily_scan as scan_module
 from alpha_terminal.cli import main
+from alpha_terminal.daily_scan import ScanError, last_completed_day, scan
 from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.follow import follow, followed, unfollow
-from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home import universe as universe_module
 from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.scan import ScanError, last_completed_day, scan
 from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
@@ -763,9 +763,9 @@ def test_when_the_part_tomorrow_raises_the_brief_is_written_without_it(
     monkeypatch.setattr(scan_module, "tomorrow_lines", broken)
     api, _ = terminal(http, lambda _s: weekday_rows())
     report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
-    assert "Tomorrow" not in " ".join(brief_texts(api, report.brief_id))
+    assert "Next trading day" not in " ".join(brief_texts(api, report.brief_id))
     assert (
-        "Daily brief: written without the part Tomorrow. ValueError: no such day"
+        "Daily brief: written without the part Next trading day. ValueError: no such day"
         in report.unwritten
     )
 

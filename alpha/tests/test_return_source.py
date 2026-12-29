@@ -236,6 +236,9 @@ def test_spy_is_named_when_it_is_left_out(monkeypatch: pytest.MonkeyPatch) -> No
     AlphaEngine().run(IN_AND_OUT, market(1), "SPY", "1d", {})
     text = str(where_from(len(read_rows())))
     assert "left out" not in text and "holding SPY" not in text
+    # The bars are those of the call, whatever market the script's first line names.
+    number = backtest(f"# run: SPY_LONG 1d\n{IN_AND_OUT}")
+    assert said() == "SPY is left out: its daily bars could not be loaded."
 
 
 def drawn(rows: list[dict]) -> list[str]:

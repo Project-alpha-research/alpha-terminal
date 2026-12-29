@@ -205,8 +205,8 @@ def test_the_other_calls_do_not_see_a_small_stock(terminal: Recorder) -> None:
     rows = [{"symbol": "BIG"}, {"symbol": "TINY"}]
     assert rows_to_keep({"data": rows}, [BIG, small("TINY")]) == rows[:1]
     terminal.candles = refused
-    assert last_bar("BIG", "stock", terminal) == "2026-12-11"
-    assert last_bar("TINY", "stock", terminal) == ""
+    assert last_bar("BIG", "stock", terminal) == ("2026-12-11", "")
+    assert last_bar("TINY", "stock", terminal) == ("", "no answer")
 
 
 def test_a_setup_on_many_markets_sends_the_small_group_to_the_panel_test(

@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Trade filter"
+what = "Shows whether a model would have kept the better trades of a run or a rule, beside filters that learned from chance; needs the lab."
+prompt = "Could a model have filtered out my losing trades? Print trade_filter(run) from alpha_terminal.trade_filter.study with my newest backtest's run number, with a run_python timeout of 600."
+call = "alpha_terminal.trade_filter.study:trade_filter"
+place = 462

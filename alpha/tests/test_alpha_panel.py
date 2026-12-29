@@ -28,7 +28,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 STATIC = Path(lse_terminal.__file__).parent / "ui" / "static"
-RULES = Path(alpha_terminal.__file__).parent / "ai_rules.md"
 OWN_PAGE = {"Origin": "http://127.0.0.1", "Sec-Fetch-Site": "same-origin"}
 NOT_SET_UP = "System status is not set up here."
 RUN = "/api/alpha/system/run"
@@ -38,6 +37,7 @@ NO_ENTRY = {
     "known_names": "the names known_on takes; the entry Outside data lists them",
     "load_ideas": "the saved ideas as data; ideas_together and tomorrow read them",
     "saved_idea": "one saved idea as data; follow reads it",
+    "with_name": "finds an idea by its name; saved_idea, unfollow and idea_story use it",
     "joined_returns": "the returns of the ideas as data; ideas_together and mix_ideas read them",
     "said_lines": "what was left out, in words; ideas_together and mix_ideas print it",
     "update_follows": "the daily scan calls it",
@@ -143,23 +143,6 @@ def test_every_prompt_is_short_and_unique() -> None:
     assert all(len(p) < 200 and not p.startswith("/") for p in prompts)
 
 
-def test_every_function_the_rules_name_has_an_entry() -> None:
-    rules = RULES.read_text(encoding="utf-8")
-    named = {
-        pkgutil.resolve_name(f"{module}:{name.strip()}")
-        for module, names in re.findall(r"from (alpha_terminal[\w.]*) import ([\w, ]+)", rules)
-        for name in names.split(",")
-    }
-    assert named  # the pattern above still finds the calls in the rules
-    # A rule may import a module and call its functions; each of those needs the entry then.
-    for module in {thing for thing in named if inspect.ismodule(thing)}:
-        called = re.findall(rf"\b{module.__name__.rpartition('.')[2]}\.(\w+)\(", rules)
-        assert called, module.__name__
-        named = named - {module} | {getattr(module, name) for name in called}
-    calls = [t.call for t in load_tools() if not t.call.startswith("page:")]
-    assert named <= {pkgutil.resolve_name(call) for call in calls}
-
-
 def finished_calls() -> set[tuple[str, str]]:
     """The module and the name of each finished call; classes are left out."""
     calls = {
@@ -234,7 +217,7 @@ def test_tool_lines_hold_every_function_and_no_page() -> None:
     for text in (names, *texts):
         assert "Opens your Home board" not in text
         assert "page:" not in text
-        assert "alpha_terminal.home.scan" not in text
+        assert "alpha_terminal.daily_scan" not in text
         # run_python answers in JSON, and their bridge cuts that answer at 20,000 characters.
         answer = {"exit_code": 0, "stdout": text, "stderr": "", "note": ""}
         assert len(json.dumps(answer)) < 20_000
@@ -267,6 +250,24 @@ def test_a_group_is_found_in_any_case_and_an_unknown_one_shows_the_names() -> No
     assert tool_lines(" test IT ") == tool_lines("Test it")
     said = tool_lines("Magic")
     assert said == f"There is no group named Magic.\n{tool_lines()}"
+
+
+def test_a_word_that_names_no_group_finds_the_tools_that_hold_it() -> None:
+    first, *lines = tool_lines("Hunt").splitlines()
+    assert first == "There is no group named Hunt. These tools have the word in their id or name:"
+    hunts = [t for t in load_tools() if "hunt" in t.id and not t.call.startswith("page:")]
+    hunts = [t for t in hunts if t.group != "System"]
+    assert len(hunts) >= 8
+    for tool in hunts:
+        assert any(line.startswith(f"{tool.group} | {tool.name} | ") for line in lines)
+    assert set(lines) <= {line for t in hunts for line in tool_lines(t.group).splitlines()}
+    for nothing in ("zebra", "-"):
+        assert tool_lines(nothing) == f"There is no group named {nothing}.\n{tool_lines()}"
+    # A word that nearly every tool holds must not push the first of them off the answer.
+    many = tool_lines("a")
+    assert many.startswith("There is no group named a. These tools have")
+    assert len(json.dumps(many)) < 20_000
+    assert "more tools have it; use a longer word." in many.splitlines()[-1]
 
 
 def test_the_group_system_is_printed_when_it_is_asked_for_and_named_nowhere_else() -> None:

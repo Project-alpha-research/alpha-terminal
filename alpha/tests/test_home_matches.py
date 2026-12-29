@@ -10,15 +10,15 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal import daily_scan as scan_module
+from alpha_terminal.daily_scan import scan
 from alpha_terminal.engine import state as engine_state
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.home import matches as module
-from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home.bars import clean_daily_bars
 from alpha_terminal.home.matches import SetupToday, read_matches
 from alpha_terminal.home.matches_table import TABLE, matches_frame, write_matches_table
-from alpha_terminal.home.scan import scan
 from alpha_terminal.home.tomorrow import tomorrow_lines
 from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import SavedIdeaError
@@ -303,7 +303,7 @@ def test_a_scan_runs_each_rule_once_and_leaves_the_ledger_as_it_was(
     # The brief words the same answers, as it does when it runs the rules itself.
     lines = tomorrow_lines(api, after(FRIDAY))
     said = [b["text"] for b in api.get(f"/api/notebooks/{report.brief_id}")["blocks"]]
-    assert lines[1].startswith("Pullback matches on SPY. ")
+    assert lines[1].startswith("Pullback matches on SPY on the bar of ")
     assert said[-len(lines) - 1 : -1] == lines
 
 

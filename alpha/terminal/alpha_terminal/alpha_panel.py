@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, mo
 
 from alpha_terminal import owner_settings
 from alpha_terminal.paths import state_dir
+from alpha_terminal.text import alike, fit
 
 TOOLS = Path(__file__).parent / "tools"
 Group = Literal[
@@ -41,6 +42,7 @@ Group = Literal[
 GROUPS = get_args(Group)
 ACTIONS = ("scan", "backup")
 PROMPT_LIMIT = 200
+_LINES_LIMIT = 15_000  # characters of tool lines; as JSON they stay under the 20,000 below
 SETTINGS = "/api/alpha/owner-settings"
 NOT_SET_UP = "System status is not set up here."
 NO_HUNT = (
@@ -113,6 +115,8 @@ def tools_by_group() -> dict[str, list[Tool]]:
 def tool_lines(group: str = "") -> str:
     """The names by group; with a `group`, one line for each of its tools.
 
+    A word that is no group gives the tools that hold it in their id or name.
+
     A line says what the tool does and how to reach it: its `way`, or else the import.
 
     The whole list does not come at once: their `run_python` gives back only the last 20,000
@@ -128,18 +132,40 @@ def tool_lines(group: str = "") -> str:
         if tool.group.casefold() == asked.casefold() and not tool.call.startswith(_PAGE)
     ]
     if not found:
+        if asked and (holding := _holding(asked)):
+            return holding
         groups = tools_by_group()
         head = [f"There is no group named {asked}."] if asked else []
         names = [f"{name}: {'; '.join(t.name for t in tools)}." for name, tools in groups.items()]
         how = 'print(tool_lines("Test it")) says what each tool of one group does and its way in.'
         return "\n".join([*head, *names, how])
-    lines = []
-    for tool in found:
-        module, _, name = tool.call.partition(":")
-        # A method is reached through its class.
-        way = tool.way or f"from {module} import {name.partition('.')[0]}"
-        lines.append(f"{tool.group} | {tool.name} | {tool.what} | {way}")
-    return "\n".join(lines)
+    return "\n".join(_line(tool) for tool in found)
+
+
+def _line(tool: Tool) -> str:
+    module, _, name = tool.call.partition(":")
+    # A method is reached through its class.
+    way = tool.way or f"from {module} import {name.partition('.')[0]}"
+    return f"{tool.group} | {tool.name} | {tool.what} | {way}"
+
+
+def _holding(asked: str) -> str:
+    """The lines of the tools that hold the word `asked`, or nothing when there are none."""
+    word = alike(asked)
+    lines = [
+        _line(tool)
+        for tool in assistant_tools()
+        if word and (word in alike(tool.id) or word in alike(tool.name))
+    ]
+    if not lines:
+        return ""
+    return fit(
+        [f"There is no group named {asked}. These tools have the word in their id or name:"],
+        lines,
+        [],
+        left_out=lambda n: f"{n} more tools have it; use a longer word." if n else "",
+        limit=_LINES_LIMIT,
+    )
 
 
 def _tools() -> list[dict]:

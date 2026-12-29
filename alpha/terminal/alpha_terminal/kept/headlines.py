@@ -117,6 +117,8 @@ def kept_headlines(symbol: str, days: int = 30) -> str:
         f"{' '.join(s['headline'].split())[:HEADLINE_CHARS]}"
         for s in shown
     ]
+    if shown:
+        said.append("The day is the day ALPHA kept the headline.")
     if any(not s["sites"] for s in shown):
         said.append("0 sites: the headline came as a post, and a post names no site.")
     if damaged:

@@ -36,20 +36,10 @@ def realised_vol(p: pd.Series, asset_class: str = "stock") -> pd.Series:
     return daily * np.sqrt(bars_per_year(asset_class))
 
 
-def _share_at_or_below_last(window: np.ndarray) -> float:
-    last = window[-1]
-    if np.isnan(last):
-        return np.nan
-    known = window[~np.isnan(window)]
-    return 100.0 * np.count_nonzero(known <= last) / known.size
-
-
 def vol_percentile(rv: pd.Series, asset_class: str = "stock") -> pd.Series:
     """Share of the last three years' values (today included) at or below today's, from 0 to 100."""
     year = bars_per_year(asset_class)
-    return rv.rolling(HISTORY_YEARS * year, min_periods=year).apply(
-        _share_at_or_below_last, raw=True
-    )
+    return 100 * rv.rolling(HISTORY_YEARS * year, min_periods=year).rank(method="max", pct=True)
 
 
 def vol_state(pct: pd.Series) -> pd.Series:

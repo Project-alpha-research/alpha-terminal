@@ -53,7 +53,9 @@ def test_setup_lab_and_its_saved_page() -> None:
     assert f"h=1: {FACT}" in result.text
     assert "cannot be told apart" not in result.text
     page = json.dumps(setup_document("One", read_rows()[0], "def rule(df): ...", [], []))
-    assert f"h=1: {FACT}" in page
+    assert f"After 1 bar: {FACT}" in page
+    assert "h=1" not in page
+    assert "(1 match)" in page
     assert "+1.00% to" not in page
 
 

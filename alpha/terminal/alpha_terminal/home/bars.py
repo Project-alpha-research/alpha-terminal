@@ -91,7 +91,10 @@ _BARS_PER_YEAR = {"crypto": 365, "forex": 313, "futures": 313, "commodity": 313}
 _BARS_PER_MONTH = {"crypto": 30, "forex": 26, "futures": 26, "commodity": 26}
 
 
-def footer_line(day: pd.Timestamp) -> str:
+def footer_line(day: pd.Timestamp | None) -> str:
+    """The line with the day of the newest bar, or without that part when no bar was read."""
+    if day is None:
+        return FOOTER_LINE.replace(" last bar {day};", "")
     return FOOTER_LINE.format(day=day.strftime("%Y-%m-%d"))
 
 

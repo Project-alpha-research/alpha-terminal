@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 import pytest
 from alpha_terminal.compare_runs import compare
@@ -83,11 +85,13 @@ def test_the_days_seen_hold_the_old_name_of_a_market_and_the_edge_hunt(
     AlphaEngine().run(EVERY, walk400, "SPY", "1d", {})
     add_run(NAME, 1)
     row = {**read_rows()[0], "script_hash": "other", "variants": 1}
-    day = 86400
-    append_row({**row, "market": "SPY_LONG|1d", "look_key": "a", "bars_from": 0})
+    day, old = 86400, {"symbol": "SPY_LONG", "market": "SPY_LONG|1d"}
+    append_row({**row, **old, "look_key": "a", "bars_from": 0})
     late = {"look_key": "b", "bars_to": 20000 * day, "variants": 5}
-    append_row({**row, **late, "kind": "hunt", "market": "GROUP|1d", "symbols": ["SPY", "QQQ"]})
-    append_row({**row, "market": "QQQ|1d", "look_key": "c", "bars_to": 30000 * day})
+    group = {"kind": "hunt", "symbol": "", "market": "GROUP|1d", "symbols": ["SPY", "QQQ"]}
+    append_row({**row, **late, **group})
+    other = {"symbol": "QQQ", "market": "QQQ|1d"}
+    append_row({**row, **other, "look_key": "c", "bars_to": 30000 * day})
     assert "the days from 1970-01-01 to 2024-10-04 (7 tries)." in part("Days already seen")[0]
 
 
@@ -102,10 +106,15 @@ def test_the_source_of_a_card_and_its_withdrawal_are_told(walk400: pd.DataFrame)
     assert any(i.startswith("The source was withdrawn on ") for i in part("The idea"))
 
 
-def test_two_saved_ideas_that_differ_in_capitals_are_two_stories(walk400: pd.DataFrame) -> None:
+def test_two_saved_ideas_that_differ_in_capitals_are_two_stories(
+    walk400: pd.DataFrame, state: Path
+) -> None:
     silent = TerminalApi("http://127.0.0.1:9")
     save_idea("gold", run=quick(walk400), why="the first", api=silent)
-    save_idea("GOLD", run=quick(walk400, "trades = []"), why="the second", api=silent)
+    save_idea("Silver", run=quick(walk400, "trades = []"), why="the second", api=silent)
+    # `save_idea` makes one idea of such names now; an older file may hold both.
+    path = state / "saved-ideas.json"
+    path.write_text(path.read_text().replace('"Silver"', '"GOLD"'))
     assert "Why it was saved: the first" in part("The rule", "gold")
     assert "Why it was saved: the second" in part("The rule", "GOLD")
 

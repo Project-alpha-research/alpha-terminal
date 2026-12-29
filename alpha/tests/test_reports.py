@@ -17,13 +17,14 @@ from pathlib import Path
 import httpx
 import pandas as pd
 import pytest
+from alpha_terminal import daily_scan as scan_module
 from alpha_terminal.cli import main
+from alpha_terminal.daily_scan import scan
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
+from alpha_terminal.engine.run_store import store_script
 from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home import universe as universe_module
 from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.scan import scan
 from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
 from alpha_terminal.reports.beside import comparison_table, random_line
@@ -71,8 +72,8 @@ R1 = {
         "alphaLookaheadChecked": 8,
         "alphaLookaheadReruns": 16,
         "alphaFillsOutsideBar": 0,
-        "alphaDetail": "our engine v9; bars 2020-01-02 00:00 to 2023-12-29 00:00 (1006); "
-        "commission 0.1% (default)",
+        "alphaDetail": "ALPHA's engine, version 9; bars 2020-01-02 00:00 to 2023-12-29 00:00 "
+        "(1006); costs 0.10% a side, the default",
         "alphaSplitDate": "2022-09-02",
         "alphaEarlierBars": 670,
         "alphaRecentBars": 336,
@@ -104,8 +105,8 @@ def r1(change: dict | None = None, **fields: object) -> dict:
 def test_1_the_headline_is_six_plain_sentences() -> None:
     assert headline_lines(R1) == [
         "Last run: run 3, Backtest, AAPL 1d.",
-        "Details: our engine v9; bars 2020-01-02 00:00 to 2023-12-29 00:00 (1006); "
-        "commission 0.1% (default).",
+        "Details: ALPHA's engine, version 9; bars 2020-01-02 00:00 to 2023-12-29 00:00 (1006); "
+        "costs 0.10% a side, the default.",
         "Sharpe 0.84 a year, after costs of 0.10% a side.",
         "Deflated Sharpe 41%: the chance this Sharpe beats the best of 3 no-skill tries. "
         "Lower bound: only the tests recorded in this terminal are counted.",
@@ -247,8 +248,8 @@ def test_5_the_page_of_one_run_has_both_views_and_the_footer() -> None:
     assert blocks[note_at + 1].get("mono") is True
     assert shown[note_at + 1].startswith("Split reading")
     assert (
-        "Confirmation: the forward test on new data. followed() from alpha_terminal.follow shows "
-        "it for the ideas you follow." in shown
+        "Confirmation: the forward test on new data. Ask the assistant how the ideas you follow "
+        "are doing." in shown
     )
     runs = [b["text"].split("\n") for b in blocks if b.get("mono") and b["text"].startswith("Run")]
     assert runs[0][0].startswith("Run")
@@ -515,13 +516,38 @@ def test_an_idea_is_named_by_its_name_or_its_script_and_a_page_says_what_it_is()
     assert idea_of({"idea": "", "script_hash": "abcdef0123456789"}) == "script-abcdef01"
     assert idea_of({}) == "script-unknown"
     row = {**R1, "recorded_at": "2026-12-09T14:35:59+00:00"}
-    assert page_name("script-abcdef01", [row]) == (
-        "script-abcdef01 report (AAPL 1d, first run 2026-12-09)"
-    )
+    # This run stored no script.
+    assert page_name("script-abcdef01", [row]) == "AAPL 1d: script abcdef01 (2026-12-09)"
     assert page_name("script-abcdef01", [row], 2) == (
-        "script-abcdef01 report 2 (AAPL 1d, first run 2026-12-09)"
+        "AAPL 1d: script abcdef01 (2026-12-09, page 2)"
     )
     assert page_name("momentum", [row]) == "momentum report"
+
+
+@pytest.mark.parametrize(
+    ("script", "name"),
+    [
+        ("# run: STONE 1d\n\n# Buy a dip\ntrades = []  # none", "STONE 1d: Buy a dip"),
+        ("import math\n#\n# -----\n  ## Second try\n", "STONE 1d: Second try"),
+        (
+            "# Buy after three red days in an uptrend\ntrades = []",
+            "STONE 1d: Buy after three red days in...",
+        ),
+        ("# run: STONE 1d\ntrades = []", "STONE 1d: script abcdef01"),
+        ("trades = []", "STONE 1d: script abcdef01"),
+    ],
+)
+def test_a_page_is_named_by_its_market_and_the_first_comment_of_its_script(
+    script: str, name: str
+) -> None:
+    row = {
+        "market": "STONE|1d",
+        "recorded_at": "2026-12-09T14:35:59+00:00",
+        "script_sha256": store_script(script),
+    }
+    assert len(name) <= 40
+    assert page_name("script-abcdef01", [row]) == f"{name} (2026-12-09)"
+    assert page_name("script-abcdef01", [row], 2) == f"{name} (2026-12-09, page 2)"
 
 
 # --- over HTTP, against the real terminal in process ---------------------------------------------
@@ -548,9 +574,9 @@ def listed(api: TerminalApi) -> list[dict]:
 def two_ideas(f10) -> tuple[str, str]:
     """Two runs of one pinned script and one of another; returns the two idea names."""
     engine = AlphaEngine()
-    engine.run(S1, f10(), "T", "1d")
-    engine.run(S1, f10(), "T", "1d")
-    engine.run(S2, f10(), "T", "1d")
+    engine.run(S1, f10(), "AAPL", "1d")
+    engine.run(S1, f10(), "AAPL", "1d")
+    engine.run(S2, f10(), "AAPL", "1d")
     first, second = group_ideas(read_rows())
     return first, second
 
@@ -566,7 +592,7 @@ def test_9_a_page_is_written_for_each_idea(api: TerminalApi, two_ideas: tuple[st
     today = datetime.now(UTC).strftime("%Y-%m-%d")
     assert {p["folder"] for p in pages} == {"ALPHA reports"}
     assert [p["name"] for p in pages] == sorted(
-        f"{idea} report (AAPL 1d, first run {today})" for idea in two_ideas
+        f"AAPL 1d: {idea.replace('-', ' ')} ({today})" for idea in two_ideas
     )
     for receipt in receipts:
         assert api.get(f"/api/notebooks/{receipt.page_id}")["blocks"] == expected_blocks(
@@ -598,12 +624,69 @@ def test_11_a_new_run_updates_the_same_page(
     api: TerminalApi, two_ideas: tuple[str, str], f10
 ) -> None:
     first = write_reports(api)
-    AlphaEngine().run(S1, f10(), "T", "1d")
+    AlphaEngine().run(S1, f10(), "AAPL", "1d")
     second = write_reports(api)
     assert [r.action for r in second] == ["updated", "unchanged"]
     assert second[0].page_id == first[0].page_id
     assert len(listed(api)) == 2
     assert api.get(f"/api/notebooks/{first[0].page_id}")["blocks"] == expected_blocks(two_ideas[0])
+
+
+OLD_NAME = "script-042bda97 report (AAPL 1d, first run 2026-12-01)"
+
+
+def with_an_old_name(api: TerminalApi, state: Path, idea: str) -> dict:
+    """Our page of `idea` as an earlier version of ours left it; the page."""
+    (receipt,) = write_reports(api, idea=idea)
+    page = api.get(f"/api/notebooks/{receipt.page_id}")
+    api.put(f"/api/notebooks/{receipt.page_id}", {**page, "name": OLD_NAME})
+    path = state / "reports" / "index.json"
+    index = json.loads(path.read_text())
+    index[idea][-1]["name"] = OLD_NAME
+    path.write_text(json.dumps(index))
+    return api.get(f"/api/notebooks/{receipt.page_id}")
+
+
+def test_a_page_with_an_old_name_gets_the_new_one_and_keeps_its_id(
+    api: TerminalApi, state: Path, two_ideas: tuple[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    idea = two_ideas[0]
+    old = with_an_old_name(api, state, idea)
+    (receipt,) = write_reports(api, idea=idea)
+    assert (receipt.action, receipt.page_id) == ("updated", old["id"])
+    (page,) = listed(api)
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
+    assert page["name"] == receipt.name == f"AAPL 1d: {idea.replace('-', ' ')} ({today})"
+    assert api.get(f"/api/notebooks/{old['id']}")["blocks"] == old["blocks"]
+    puts = count_puts(api, monkeypatch)
+    assert write_reports(api, idea=idea)[0].action == "unchanged"
+    assert puts == []
+
+
+@pytest.mark.parametrize("change", ["blocks", "name"])
+def test_a_page_with_an_old_name_that_the_owner_changed_keeps_it(
+    api: TerminalApi, state: Path, two_ideas: tuple[str, str], change: str
+) -> None:
+    idea = two_ideas[0]
+    page = with_an_old_name(api, state, idea)
+    page = {**page, **{"blocks": {"blocks": page["blocks"][1:]}, "name": {"name": "Mine"}}[change]}
+    api.put(f"/api/notebooks/{page['id']}", page)
+    assert write_reports(api, idea=idea)[0].action == "unchanged"
+    (kept,) = listed(api)
+    assert (kept["id"], kept["name"]) == (page["id"], page["name"])
+
+
+def test_a_new_run_keeps_the_name_the_owner_gave_the_page(
+    api: TerminalApi, two_ideas: tuple[str, str], f10
+) -> None:
+    first = write_reports(api, idea=two_ideas[0])[0]
+    page = api.get(f"/api/notebooks/{first.page_id}")
+    api.put(f"/api/notebooks/{first.page_id}", {**page, "name": "Mine"})
+    for _ in range(2):
+        AlphaEngine().run(S1, f10(), "T", "1d")
+        receipt = write_reports(api, idea=two_ideas[0])[0]
+        assert (receipt.action, receipt.page_id, receipt.name) == ("updated", first.page_id, "Mine")
+        assert [p["name"] for p in listed(api)] == ["Mine"]
 
 
 def test_12_a_page_the_owner_wrote_on_is_never_touched(
@@ -615,16 +698,17 @@ def test_12_a_page_the_owner_wrote_on_is_never_touched(
     doc["blocks"][-1].update(text="my idea", size=16)
     api.put(f"/api/notebooks/{first.page_id}", doc)
     left = client.get(f"/api/notebooks/{first.page_id}").content
-    AlphaEngine().run(S1, f10(), "T", "1d")
+    AlphaEngine().run(S1, f10(), "AAPL", "1d")
     receipts = write_reports(api)
     assert [r.action for r in receipts] == ["written", "unchanged"]
     assert receipts[0].page_id != first.page_id
     assert receipts[0].name is not None
-    assert " report 2 (AAPL 1d, first run " in receipts[0].name
+    assert receipts[0].name.startswith("AAPL 1d: script ")
+    assert receipts[0].name.endswith(", page 2)")
     assert client.get(f"/api/notebooks/{first.page_id}").content == left
     assert len(listed(api)) == 3
     # The next write follows the new page, not the owner's.
-    AlphaEngine().run(S1, f10(), "T", "1d")
+    AlphaEngine().run(S1, f10(), "AAPL", "1d")
     assert [r.action for r in write_reports(api)] == ["updated", "unchanged"]
     assert len(listed(api)) == 3
 
@@ -634,7 +718,7 @@ def test_13_a_deleted_page_is_written_again_as_a_new_page(
 ) -> None:
     first = write_reports(api)[0]
     assert client.delete(f"/api/notebooks/{first.page_id}").status_code < 300
-    AlphaEngine().run(S1, f10(), "T", "1d")
+    AlphaEngine().run(S1, f10(), "AAPL", "1d")
     receipts = write_reports(api)
     assert [r.action for r in receipts] == ["written", "unchanged"]
     assert receipts[0].page_id != first.page_id
@@ -721,13 +805,13 @@ def test_the_command_counts_new_updated_and_unchanged_pages(
     )
     assert main(["report"]) == 0
     assert capsys.readouterr().out == "No runs in the ledger yet.\n"
-    AlphaEngine().run(S1, f10(), "T", "1d")
-    AlphaEngine().run(S2, f10(), "T", "1d")
+    AlphaEngine().run(S1, f10(), "AAPL", "1d")
+    AlphaEngine().run(S2, f10(), "AAPL", "1d")
     assert main(["report"]) == 0
     assert capsys.readouterr().out == (
         "Report pages: 2 new, 0 updated, 0 unchanged. Open Notebooks › ALPHA reports.\n"
     )
-    AlphaEngine().run(S2, f10(), "T", "1d")
+    AlphaEngine().run(S2, f10(), "AAPL", "1d")
     assert main(["report", "--idea", group_ideas(read_rows()).popitem()[0]]) == 0
     assert capsys.readouterr().out == (
         "Report pages: 0 new, 1 updated, 0 unchanged. Open Notebooks › ALPHA reports.\n"
@@ -801,8 +885,8 @@ def test_a_scan_writes_the_report_pages_after_the_runs_table(
 ) -> None:
     api, report = run_scan(client, state, monkeypatch)
     # Both ideas ran on AAPL, so its research page is the third page.
-    folders = [page["folder"] for page in listed(api)]
-    assert folders == ["ALPHA research", "ALPHA reports", "ALPHA reports"]
+    folders = sorted(page["folder"] for page in listed(api))
+    assert folders == ["ALPHA reports", "ALPHA reports", "ALPHA research"]
     assert not [text for text in report.unwritten if "Report pages" in text]
 
 
