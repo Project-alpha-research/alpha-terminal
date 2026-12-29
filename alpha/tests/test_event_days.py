@@ -116,7 +116,7 @@ def test_an_evening_and_a_night_release_fall_on_their_utc_day() -> None:
     assert match_days(result) == [f"{days[9]:%Y-%m-%d}", f"{days[29]:%Y-%m-%d}"]
 
 
-def test_the_released_figures_change_nothing() -> None:
+def test_the_released_figures_change_nothing(without_repeat) -> None:
     texts = []
     for figures in ({"actual": "5.5%", "consensus": "5.25%"}, {"actual": None}, {}):
         terminal = planted()
@@ -124,8 +124,10 @@ def test_the_released_figures_change_nothing() -> None:
         texts.append(terminal.ask().text)
         assert all("released" not in asked for asked in terminal.asked)
     first = "Each horizon counted as one try (run 1)."
-    again = "The same look was made before, so it adds no try (run {})."
-    assert texts == [texts[0], *(texts[0].replace(first, again.format(run)) for run in (2, 3))]
+    again = "The same look as run {}, so no new try (run {})."
+    assert [without_repeat(text) for text in texts[1:]] == [
+        texts[0].replace(first, again.format(run - 1, run)) for run in (2, 3)
+    ]
     assert first in texts[0]
 
 

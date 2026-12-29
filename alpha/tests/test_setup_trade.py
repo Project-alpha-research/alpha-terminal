@@ -233,7 +233,7 @@ def test_one_call_is_one_row_and_another_stop_is_another_try() -> None:
         texts.append(result.text)
         counts.append(earlier_looks(read_rows(), "SPY|1d", "")[0])
     assert "This call counted as one try (run 1)." in texts[0]
-    assert "The same look was made before, so it adds no try (run 2)." in texts[1]
+    assert "The same look as run 1, so no new try (run 2)." in texts[1]
     assert counts == [1, 1, 2]
     rows = read_rows()
     assert len(rows) == 3

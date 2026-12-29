@@ -158,7 +158,8 @@ def fill_pair(days: int = 2500, names: tuple[str, str] = ("GLD", "SLV"), **more:
 
 
 def without_run(text: str) -> str:
-    return text.replace("run 1;", "run N;").replace("run 2;", "run N;")
+    """The text without its last line, which holds the run number."""
+    return text.rpartition("\n")[0]
 
 
 def test_the_parts_of_the_money_add_up_and_without_costs_nothing_is_lost() -> None:
@@ -263,6 +264,7 @@ def test_one_row_with_two_tries_and_the_daily_account() -> None:
     assert keys[0] == keys[1]
     assert str(again) != str(first)
     assert without_run(str(again)) == without_run(str(first))
+    assert str(again).endswith("The same look as run 1, so no new try (run 2).")
     assert "2 ideas on" in str(ideas_together(runs=[1, 2]))
 
 

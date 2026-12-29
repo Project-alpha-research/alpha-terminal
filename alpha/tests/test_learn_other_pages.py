@@ -53,7 +53,8 @@ CARDS = {
     r"Share of the days in the market: ": "random-dates",
     r"Random dates: ": "random-dates",
     r"Each horizon counted as one try \(run \d+\)\. Random dates: ": "random-dates",
-    r"The same look was made before, .* Random dates: ": "random-dates",
+    r"The same test was made before: .* Random dates: ": "random-dates",
+    r"A test with the same matches and settings was made before: .* Random dates: ": "random-dates",
     r"After \d+ bars?: lost money(,| after)": "profit",
     r"Look-ahead (suspected at bar|check: )": "look-ahead",
     r"Saved run: ": "record",
@@ -179,11 +180,26 @@ def test_the_same_look_again_says_so_on_its_page_and_keeps_its_card(api) -> None
     bars = own_file(api, made_up())
     for name in ("one", "two"):
         show_setup(bars, rule, symbol="RIVER", name=name, warmup=11, api=api)
-    (line,) = [x for x in page_of(api, "Setup: two on RIVER") if "The same look was made" in x]
-    assert id_of(line, 2) == "random-dates"
-    piece = line.partition("so it ")[2]
-    assert piece.startswith("adds no try (run 2). Random dates: ")
+    page = page_of(api, "Setup: two on RIVER")
+    check_each(page, 2)
+    (line,) = [x for x in page if x.startswith("The same test was made before: run 1 on ")]
+    piece = line.partition("The same look as run 1, so ")[2]
+    assert piece.startswith("no new try (run 2). Random dates: ")
     assert id_of(piece, 2) == "random-dates"
+    # A page that was written before the sentence named the earlier run keeps its words.
+    older = "The same look was made before, so it adds no try (run 2). " + piece.partition("). ")[2]
+    assert id_of(older, 2) == "random-dates"
+
+
+def test_the_same_matches_on_newer_bars_say_so_and_keep_their_card(api) -> None:
+    bars = own_file(api, made_up())
+    for name, days in (("one", bars.iloc[:-1]), ("two", bars)):
+        show_setup(days, rule, symbol="RIVER", name=name, warmup=11, api=api)
+    page = page_of(api, "Setup: two on RIVER")
+    check_each(page, 2)
+    start = "A test with the same matches and settings was made before: run 1 on "
+    (line,) = [x for x in page if x.startswith(start)]
+    assert "Each horizon counted as one try (run 2). Random dates: " in line
 
 
 def test_the_lines_that_had_a_wrong_card(api) -> None:

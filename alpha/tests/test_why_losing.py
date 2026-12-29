@@ -301,7 +301,9 @@ def test_later_bars_leave_data_releases_and_costs(falling: np.ndarray) -> None:
         assert after == pytest.approx(before)
 
 
-def test_the_call_changes_nothing_and_adds_one_row_without_a_try(falling, state: Path) -> None:
+def test_the_call_changes_nothing_and_adds_one_row_without_a_try(
+    falling, state: Path, without_repeat
+) -> None:
     run = backtest(falling)
     ledger = ledger_path().read_bytes()
     stored = {p: p.read_bytes() for p in (state / "results").iterdir()}
@@ -318,7 +320,8 @@ def test_the_call_changes_nothing_and_adds_one_row_without_a_try(falling, state:
     assert row["options"] == {"run": run, "from": on(299), "to": on(359)}
     second = why_losing(run, on(300), on(359), api=calendar())
     assert "Recorded as run 2; it adds no try" in first.text
-    assert second.text == first.text.replace("Recorded as run 2;", "Recorded as run 3;")
+    again = first.text.replace("Recorded as run 2;", "Recorded as run 3;")
+    assert without_repeat(second.text) == again
 
 
 def test_every_answer_says_what_it_is(falling: np.ndarray) -> None:

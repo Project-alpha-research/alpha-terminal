@@ -79,9 +79,11 @@ def record(kind: str, symbol: str, facts: dict, options: dict, key: str, **more:
         "look_key": key,
         **more,
     }
-    run, problem = write_look(row)
+    run, problem, repeat = write_look(row)
     if problem:
         return problem
     tries = row["variants"]
-    counted = "not counted as a try" if not tries else f"counted as {tries} tries"
-    return f"Recorded as run {run}, {counted if tries != 1 else 'counted as 1 try'}."
+    if not tries:
+        return repeat.before(f"Recorded as run {run}, not counted as a try.")
+    counted = "1 try" if tries == 1 else f"{tries} tries"
+    return repeat.counted(run, f"Recorded as run {run}, counted as {counted}.")

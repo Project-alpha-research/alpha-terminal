@@ -15,12 +15,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import groupby
 
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.recorded import RecordedError
-from alpha_terminal.engine.trials import is_repeat
+from alpha_terminal.engine.repeats import find_repeat
 from alpha_terminal.ideas.saved import SETUP_LAB, WHY, report_pages
 from alpha_terminal.learn.cards import Card, by_start, flat, named
 from alpha_terminal.notebook import SAFE_DOLLAR, Line, layout
@@ -70,11 +70,13 @@ def _setup_lines(row: Mapping) -> list[PageLine]:
     if not _has_table(row):  # an older row, which may lack the other fields too
         return _lines(layout([Line(""), *results_lines(row)])[0])
     before = read_rows()[: row["run_index"] - 1]
-    again = is_repeat(before, row["market"], row.get("look_key"))
     way = row["readings"].get("counted", EVENTS)
     look = {"run_id": row["run_index"], "seed": row["options"]["seed"], "counted": way}
-    lines = [*figure_lines(row), Line(recorded_line(look, again))]
-    return _lines(layout([Line(""), *lines])[0])
+    look["repeat"] = find_repeat(before, row)
+    lines = [*figure_lines(row), Line(recorded_line(look))]
+    *others, last = _lines(layout([Line(""), *lines])[0])
+    # It can begin with the name of an earlier run, as answers without random dates do too.
+    return [*others, replace(last, card=named("random-dates"))]
 
 
 def picture_lines(row: Mapping) -> list[PageLine]:

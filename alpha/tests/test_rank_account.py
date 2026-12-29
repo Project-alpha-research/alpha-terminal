@@ -267,12 +267,14 @@ def test_the_one_row_and_the_stored_account() -> None:
     assert run_line(row, "Last run") == "Last run: run 1, Rank account, PANEL:stock 1d."
 
 
-def test_the_same_call_twice_is_one_look_beside_the_panel_tests() -> None:
+def test_the_same_call_twice_is_one_look_beside_the_panel_tests(without_repeat) -> None:
     panel, factor = made_up(days=200)
     panel_test(factor, name="made up", panel=panel)
     texts = [str(held(panel, factor)) for _ in range(2)]
     assert "(run 2; 3 tries so far)" in texts[0]
-    assert texts[0].replace("(run 2;", "(run 3;") == texts[1]
+    fresh = "Counted as 2 tries at PANEL:stock|1d (run 2;"
+    no_new = "The same look as run 2, so no new try (run 3;"
+    assert texts[0].replace(fresh, no_new) == without_repeat(texts[1]) != texts[0]
     keys = [row["look_key"] for row in read_rows()[1:]]
     assert keys[0] == keys[1]
     held(panel, factor, sleeves=2)

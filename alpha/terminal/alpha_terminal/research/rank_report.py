@@ -195,7 +195,9 @@ def _counted(data: Mapping) -> str:
         return "Not counted as a try."
     tries = "1 try" if data["variants"] == 1 else f"{data['variants']} tries"
     so_far = "1 try" if data["tries"] == 1 else f"{data['tries']} tries"
-    return f"Counted as {tries} at {data['market']} (run {data['run_id']}; {so_far} so far)."
+    run, more = data["run_id"], f"; {so_far} so far"
+    said = f"Counted as {tries} at {data['market']} (run {run}{more})."
+    return data["repeat"].counted(run, said, more)
 
 
 def text_of(data: Mapping, notes: Sequence[str]) -> str:

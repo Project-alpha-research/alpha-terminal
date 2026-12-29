@@ -223,10 +223,12 @@ def _pays_dividends(symbol: str) -> bool:
 def _counted(data: dict) -> list[str]:
     if not data["run_id"]:
         return []  # the notes say that it is not recorded
-    return [
+    so_far = f"{_tries(data['tries'])} so far"
+    said = (
         f"Recorded as run {data['run_id']}; it counts as {_tries(data['own_tries'])} at MIX|1d "
-        f"({_tries(data['tries'])} so far)."
-    ]
+        f"({so_far})."
+    )
+    return [data["repeat"].counted(data["run_id"], said, f"; {so_far}")]
 
 
 def _tries(count: int) -> str:

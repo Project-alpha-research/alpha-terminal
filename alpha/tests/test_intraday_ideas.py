@@ -275,7 +275,7 @@ def test_the_look_key_follows_the_question(state) -> None:
 def test_the_same_look_again_adds_no_try(state) -> None:
     first, again = (night_day("SPY", api=Candles(two_sessions()), now=NOW).text for _ in range(2))
     assert "Recorded as run 1: 2 tries on SPY|30m." in first
-    assert "Recorded as run 2; the same look was made before, so it adds no try." in again
+    assert "The same look as run 1, so no new try (run 2)." in again
 
 
 def test_the_table_the_ranges_and_the_words(state) -> None:

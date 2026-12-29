@@ -68,7 +68,7 @@ def four_markets() -> dict[str, pd.DataFrame]:
     }
 
 
-def test_the_newest_bar_alone_is_listed_by_default() -> None:
+def test_the_newest_bar_alone_is_listed_by_default(without_repeat) -> None:
     fill(four_markets())
     result = scan_setup(rule, name="pullback")
     text = str(result)
@@ -76,7 +76,10 @@ def test_the_newest_bar_alone_is_listed_by_default() -> None:
     assert "\nTODAY 2026-12-07 close 100, 0 bars ago\n" in text
     assert "TWO/AGO" not in text
     assert "NEVER" not in text
-    assert text == str(scan_setup(rule, name="pullback", within=0)).replace("run 2", "run 1")
+    fresh = "Recorded as run 1, a look at 3 markets."
+    again = "The same look as run 1, so no new try (run 2)."
+    same = str(scan_setup(rule, name="pullback", within=0))
+    assert text.replace(fresh, again) == without_repeat(same) != text
 
 
 def test_within_three_also_lists_the_match_of_two_bars_ago() -> None:

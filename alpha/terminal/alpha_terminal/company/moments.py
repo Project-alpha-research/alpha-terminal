@@ -145,8 +145,8 @@ def after_moments(
     key = look_key(cut, [KIND, symbol, event, matches, list(HORIZONS), pct, seed])
     options = {"event": event, "horizons": list(HORIZONS)}
     seen = cut_counts(data["lookahead"])
-    again = record(KIND, data, len(HORIZONS), options, key, source="setup_lab", lookahead=seen)
-    return SetupLabResult(_text(data, head, lines, again), data)
+    record(KIND, data, len(HORIZONS), options, key, source="setup_lab", lookahead=seen)
+    return SetupLabResult(_text(data, head, lines), data)
 
 
 def _percent(value: float | None) -> str:
@@ -166,7 +166,7 @@ def _move_lines(move: dict) -> list[str]:
     ]
 
 
-def _text(data: dict, head: str, lines: Sequence[str], again: bool) -> str:
+def _text(data: dict, head: str, lines: Sequence[str]) -> str:
     left_out = [
         (data["too_close"], f"closer than {CLUSTER_GAP_BARS} bars to the one before"),
         (data["outside"], "outside the bars"),
@@ -181,6 +181,6 @@ def _text(data: dict, head: str, lines: Sequence[str], again: bool) -> str:
         f"The bars begin at the first match, {day_text(data['bars_from'])}, so the random dates "
         "come from the same years.",
         *(_move_lines(data["move"]) if data["move"] else []),
-        render(data, again),
+        render(data),
     ]
     return "\n".join(text)

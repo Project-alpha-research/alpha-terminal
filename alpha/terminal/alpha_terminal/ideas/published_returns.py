@@ -22,8 +22,7 @@ from difflib import get_close_matches
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
-from alpha_terminal.engine.ledger import LedgerError, append_row
+from alpha_terminal.engine.looks import write_look
 from alpha_terminal.ideas.library import Record, load_records
 from alpha_terminal.local_data import LocalDataError, data_dir, read_table
 from alpha_terminal.reports.words import NOT_DEFINED
@@ -259,8 +258,6 @@ def _record(data: dict, rows: pd.DataFrame) -> str:
     row = {
         "source": KIND,
         "kind": KIND,
-        "engine": ENGINE_NAME,
-        "engine_version": ENGINE_VERSION,
         "symbol": symbol,
         "timeframe": "1mo",
         "market": f"{symbol}|1mo",
@@ -275,10 +272,8 @@ def _record(data: dict, rows: pd.DataFrame) -> str:
         "error": None,
         "look_key": look.hexdigest(),
     }
-    try:
-        return f"Recorded as run {append_row(row)['run_index']}."
-    except LedgerError as error:
-        return f"NOT RECORDED: this look is not in the run ledger. {str(error)[:300]}"
+    index, problem, repeat = write_look(row)
+    return problem or repeat.counted(index, f"Recorded as run {index}.")
 
 
 def published(name: str, keep: float | None = None) -> Reading:

@@ -150,7 +150,8 @@ def _text(data: Mapping) -> str:
         *data["notes"],
     ]
     if data["run_id"]:
-        lines.append(f"Recorded as run {data['run_id']}; no rule is tested, so it is not a try.")
+        said = f"Recorded as run {data['run_id']}; no rule is tested, so it is not a try."
+        lines.append(data["repeat"].before(said))
     return "\n".join(lines)
 
 

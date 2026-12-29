@@ -26,7 +26,7 @@ from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_history import long_names
 from alpha_terminal.long_test import LongRun, long_run
 from alpha_terminal.reports.words import NOT_DEFINED
-from alpha_terminal.text import MAX_TEXT, Reading, cut, day, fit
+from alpha_terminal.text import MAX_TEXT, Reading, cut, day, first_names, fit
 
 MAX_REASON = 160
 YEAR = pd.Timedelta(days=366)
@@ -51,6 +51,7 @@ def _figures(run: LongRun) -> dict:
     return {
         "ok": True,
         "run_id": stats["alphaRunId"],
+        "repeat_of": stats.get("alphaRepeatOfRun", 0),
         "first": run.bars_from,
         "last": run.result.equity_curve[-1][0],
         "commission_pct": stats["alphaCostPct"],
@@ -200,6 +201,11 @@ def _no_rate_line(good: Sequence[dict]) -> list[str]:
 def _ends(rows: Sequence[dict], start: str | None, more: Sequence[str]) -> list[str]:
     good = [row for row in rows if row["ok"]]
     lost = sum(not row["run_id"] for row in good)
+    before = [
+        f"{row['idea']} {row['market']} (run {row['repeat_of']})"
+        for row in good
+        if row.get("repeat_of")
+    ]
     count = "1 test."
     if len(good) != 1:
         count = (
@@ -211,6 +217,7 @@ def _ends(rows: Sequence[dict], start: str | None, more: Sequence[str]) -> list[
         *more,
         *_no_rate_line(good),
         *([f"{lost} of the tests NOT RECORDED in the run ledger."] if lost else []),
+        *([f"Made before with the same settings: {first_names(before)}."] if before else []),
         count,
         *WORDS,
     ]

@@ -116,7 +116,7 @@ def test_later_closes_change_no_earlier_forecast() -> None:
 
 
 @pytest.mark.usefixtures("fixed")
-def test_one_row_and_the_same_answer_twice() -> None:
+def test_one_row_and_the_same_answer_twice(without_repeat) -> None:
     fill(SPY=closes())
     first, second = str(volatility_ahead("SPY")), str(volatility_ahead("SPY"))
     rows = read_rows()
@@ -124,7 +124,7 @@ def test_one_row_and_the_same_answer_twice() -> None:
     assert rows[0]["kind"] == "market_study" and rows[0]["costs"]["from"] == "not used"
     assert rows[0]["options"]["horizon"] == 10
     assert first != second
-    assert re.sub(r"run \w+", "", first) == re.sub(r"run \w+", "", second)
+    assert re.sub(r"run \w+", "", first) == re.sub(r"run \w+", "", without_repeat(second))
 
 
 @pytest.mark.usefixtures("fixed")

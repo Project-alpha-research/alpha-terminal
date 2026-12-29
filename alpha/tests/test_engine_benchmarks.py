@@ -160,6 +160,7 @@ def test_two_calls_give_equal_figures() -> None:
     # The second call also says that the same test was made before.
     notes, repeated = second["alphaNotes"].split("; The same script, settings and market ")
     assert repeated.startswith("were tested before: run 1 on ")
+    assert second.pop("alphaRepeatOfRun") == 1
     assert {**second, "alphaNotes": notes} == first
 
 
