@@ -20,6 +20,7 @@ import pandas as pd
 
 from alpha_terminal.files import write_whole
 from alpha_terminal.hunt import bred, going, summary
+from alpha_terminal.hunt.bar_faults import all_lines
 from alpha_terminal.hunt.compared_with import left_words
 from alpha_terminal.hunt.grounds import SURVIVORS
 from alpha_terminal.hunt.makers import GROUNDS, MORE
@@ -198,7 +199,7 @@ def _standing(hunts: Sequence[dict], ideas: pd.DataFrame) -> list[str]:
         'To hear how it goes now, ask: "How is the edge hunt going?"'
     )
     lines = [summary.hunt_line(hunt, ideas, then) for hunt in reversed(hunts)]
-    return [*lines, f"More ideas would come from: {MORE}."]
+    return [*lines, *all_lines(hunts), f"More ideas would come from: {MORE}."]
 
 
 def _missing(hunts: Sequence[dict]) -> list[str]:
