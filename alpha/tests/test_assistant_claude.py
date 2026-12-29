@@ -1,4 +1,4 @@
-"""The page knows Claude is signed in and carries our two scripts, tested over HTTP.
+"""The page knows Claude is signed in and carries our three scripts, tested over HTTP.
 
 `claude` is a small shell script first on PATH that writes down how it was started, so no case
 reads a real sign-in. HOME is a temporary folder: their own check finds no credentials file there,
@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from lse_terminal.engine import server
 
 INDEX = (Path(lse_terminal.__file__).parent / "ui" / "static" / "index.html").read_bytes()
-TAG = b'<script src="/api/alpha/ui.js"></script>'
+TAGS = b'<script src="/api/alpha/assistant.js"></script>\n<script src="/api/alpha/ui.js"></script>'
 AFTER_TAG = b'<script src="/api/alpha/after.js"></script>'
 THEIR_TAG = b'<script src="./app.js"></script>'
 UI_FOLDER = Path(__file__).resolve().parents[1] / "widgets" / "ui"
@@ -103,11 +103,11 @@ def test_no_claude_installed_is_left_as_they_say() -> None:
     assert claude["installed"] is False
 
 
-def test_their_page_gains_our_two_scripts_and_nothing_else() -> None:
+def test_their_page_gains_our_three_scripts_and_nothing_else() -> None:
     res = client_of(build_app()).get("/?view=workspace/sub-ws-dash")
     assert res.status_code == 200
     assert res.headers["content-type"].startswith("text/html")
-    around = TAG + b"\n" + THEIR_TAG + b"\n" + AFTER_TAG
+    around = TAGS + b"\n" + THEIR_TAG + b"\n" + AFTER_TAG
     assert res.content.count(around) == 1
     assert res.content.replace(around, THEIR_TAG) == INDEX
 
@@ -126,7 +126,7 @@ def test_a_page_without_the_marker_is_unchanged_and_logged_once(
     assert len([r for r in caplog.records if "app.js" in r.getMessage()]) == 1
 
 
-@pytest.mark.parametrize("name", ["ui.js", "after.js"])
+@pytest.mark.parametrize("name", ["assistant.js", "ui.js", "after.js"])
 def test_our_scripts_are_served(name: str) -> None:
     res = client_of(build_app()).get(f"/api/alpha/{name}")
     assert res.status_code == 200

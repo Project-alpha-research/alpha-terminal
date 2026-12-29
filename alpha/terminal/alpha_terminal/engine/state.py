@@ -13,9 +13,13 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
+
+if TYPE_CHECKING:  # `best_price` reads `accounting`, which reads this module
+    from alpha_terminal.engine.best_price import BestPrice
 
 
 @dataclass
@@ -31,7 +35,8 @@ class CallState:
     cost: dict = field(default_factory=dict)
     fills_outside: int = 0  # fills outside their bar, counted by the latest `_normalize`
     fills_flagged: bool = False  # any run of the call had a fill outside its bar
-    lookahead_flagged: bool = False  # the call's look-ahead check found a change
+    lookahead_flagged: bool = False  # the look-ahead check found a change, or `best_price` did
+    best_price: BestPrice | None = None  # the counted fills of the latest run that ended
     check_inner: bool = False  # the inner run being made is to be checked for look-ahead
     # What the time limit of a call counts beside the runs it bounds: the look-ahead check
     # (`lookahead.left_out`) and the shuffled histories of a Monte Carlo.

@@ -34,11 +34,11 @@ def find(store: Store, number: object) -> dict | str:
         number = int(number)
     except (TypeError, ValueError):
         return "Give the number of an idea, for example 12."
-    ideas = store.ideas()
-    listed = summary.ranked(ideas)
+    ideas, hunts = store.ideas(), store.hunts()
+    listed = summary.ranked(ideas, hunts)
     found = listed[listed["number"] == number].to_dict("records")
     if found:
-        changing = summary.still_changing(store.hunts(), ideas)
+        changing = summary.still_changing(hunts, ideas)
         return found[0] | {"of": len(listed), "still_changing": changing}
     if store.idea(number) is not None:
         return f"Number {number} is a coin toss, made to check the machine."

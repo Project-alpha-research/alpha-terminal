@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine import clean
-from alpha_terminal.engine.ledger import append_row, read_rows
+from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.follow import follow, followed, unfollow, update_follows
 from alpha_terminal.follow.book import journal as follow_journal
 from alpha_terminal.follow.show import usual_range
@@ -858,6 +858,77 @@ def test_a_match_inside_an_open_trade_or_the_warmup_is_left_out(
     update_follows(api)
     held = [row["day"] for row in lines(state, "day") if row["position"] == "long"]
     assert (held[0], held[-1], len(held)) == ("2020-01-07", "2020-01-25", 19)
+
+
+FIFTHS = "def rule(df):\n    return df.index % 5 == 0"
+# The script of a plan from before a rule could be counted as trades, as the journals hold it.
+OLD_SCRIPT = """def rule(df):
+    return df.index % 5 == 0
+
+# From here on: one trade for each match, written by the follow journal of ALPHA Terminal.
+import numpy as np
+import pandas as pd
+from alpha_terminal.setup_lab.controls import separate_matches as _separate_matches
+from alpha_terminal.setup_lab.study import answers as _answers
+
+trades, _free_from = [], 0
+_true_bars = [int(_p) for _p in np.flatnonzero(_answers(df, rule)) if _p >= 0]
+for _match in _separate_matches(_true_bars):
+    if _match < _free_from or _match + 1 >= len(df):
+        continue
+    _free_from = _match + 3
+    _left = min(_free_from, len(df) - 1)
+    trades.append(
+        {"entry_i": _match + 1, "exit_i": _left, "exit": float(df["close"].iloc[_left])}
+    )
+"""
+
+
+@pytest.fixture
+def forty(bars: Bars) -> Bars:
+    """50 bars, of which the first 40 are shown."""
+    opened = 100.0 + np.arange(50)
+    prices = {"open": opened, "high": opened + 2, "low": opened - 2, "close": opened + 1}
+    bars.frame = pd.DataFrame(
+        {"ts": 1577836800 + np.arange(50) * 86400, **prices, "volume": 1000.0}
+    )
+    bars.shown = 40
+    return bars
+
+
+def test_a_rule_that_is_true_often_trades_each_match_with_no_trade_open(
+    setup: Callable[..., None], forty: Bars, api: TerminalApi, state: Path
+) -> None:
+    setup(FIFTHS)
+    said = follow(NAME, hold=3, api=api)
+    assert "The days of the rule lie close together, so each match that comes when no" in said
+    assert lines(state, "start")[0]["counted"] == "trades"
+    forty.shown = 50
+    update_follows(api)
+    # Bar 40 is a match: in at the open of bar 41 and out at the close of bar 43; so is bar 45.
+    none, long = "none", "long"
+    wanted = [none, long, long, none, none, none, long, long, none, none]
+    assert [row["position"] for row in lines(state, "day")] == wanted
+
+
+def test_a_run_from_before_this_count_is_followed_as_it_was_counted(
+    setup: Callable[..., None], forty: Bars, api: TerminalApi, state: Path
+) -> None:
+    setup(FIFTHS)
+    row = read_rows()[0]
+    row["readings"] = {
+        key: value for key, value in row["readings"].items() if key not in ("counted", "match_runs")
+    }
+    ledger_path().unlink()
+    append_row(row)
+    said = follow(NAME, hold=3, api=api)
+    assert "Its run joined 8 days into 1 match, and the follow counts in the same way." in said
+    assert "run the rule again with setup_lab, save it and follow that run." in said
+    (plan,) = lines(state, "start")
+    assert (plan["script"], plan["counted"]) == (OLD_SCRIPT, "events")
+    forty.shown = 50
+    update_follows(api)
+    assert [day["position"] for day in lines(state, "day")] == ["none"] * 10
 
 
 def test_a_rule_that_cannot_run_starts_nothing(

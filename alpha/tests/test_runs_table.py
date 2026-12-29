@@ -143,6 +143,9 @@ def test_a_market_with_no_name_is_unknown_and_a_zero_reading_is_kept() -> None:
         ({"alphaLookaheadChecked": 8, "alphaLookaheadFlags": 3}, 3),
         ({"alphaLookaheadFlags": 0}, 0),  # a panel test counts its checks under another key
         ({"alphaLookaheadFlags": 2}, 2),
+        # Suspected by the price of its fills alone, with the rerun check made or skipped.
+        ({"alphaLookaheadChecked": 8, "alphaLookaheadFlags": 0, "alphaBestPriceFlag": 1}, 1),
+        ({"alphaLookaheadChecked": 0, "alphaLookaheadFlags": 0, "alphaBestPriceFlag": 1}, 1),
     ],
 )
 def test_a_run_not_checked_for_look_ahead_is_minus_one(readings: dict, value: int) -> None:

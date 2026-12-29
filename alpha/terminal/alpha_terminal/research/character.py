@@ -17,7 +17,7 @@ import httpx
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.clean import UNKNOWN_CLASS
+from alpha_terminal.engine.clean import UNKNOWN_CLASS, contract_note, contracts_note
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research.bars_store import BarsStoreError, index, load_panel, stored_bars
@@ -94,6 +94,8 @@ def character(symbol: str, *, my_data: bool = False) -> SetupLabResult:
         data["notes"].append(source)
     if UNKNOWN_CLASS in bars.attrs.get("note", ""):
         data["notes"].append(UNKNOWN_CLASS)
+    if contracts := contract_note(symbol, bars):
+        data["notes"].append(contracts)
     record(KIND, data, 0, {"study": "character"}, look_key(bars, ["character", symbol]))
     return SetupLabResult(text=_text(data), data=data)
 
@@ -235,7 +237,9 @@ def _table_text(data: dict) -> str:
         ]
         for market in markets
     ]
+    printed = markets
     if count > 2 * SHOWN:
+        printed = [*markets[:SHOWN], *markets[-SHOWN:]]
         shown = [
             f"The {SHOWN} strongest signs that moves carry on:",
             table([head, *rows[:SHOWN]]),
@@ -258,6 +262,7 @@ def _table_text(data: dict) -> str:
         "Picking a market from this list and testing a trend rule on the same days finds the same "
         "luck twice.",
         _left_out(data),
+        contracts_note(market["symbol"] for market in printed),
         *data["notes"],
         *_WORDS,
         _counted(data),

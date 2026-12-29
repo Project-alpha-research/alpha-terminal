@@ -127,7 +127,7 @@ def test_the_printed_figures_of_four_trades() -> None:
     assert "worst run of losses 2; ended by stop 2, target 2, time 0; mean bars held 1.5" in text
     assert "earlier +0.00R (n=3) | recent +2.00R (n=1)" in text
     assert "Same exits on random dates: mean " in text
-    assert "(95% range " in text
+    assert "(no range: too few matches)" in text
     assert "survivors only" in text
     assert not set(FORBIDDEN_WORDS) & set(text.lower().split())
 
@@ -155,7 +155,7 @@ def test_a_match_during_an_open_trade_is_dropped_and_counted() -> None:
 
 def test_a_rule_that_is_often_true_gives_a_result() -> None:
     always = trade_setup(market(300), lambda df: df.close > 0, symbol="SPY")
-    assert always.data["trades"]["n"] == 1
+    assert always.data["trades"]["n"] == 28  # bars 14, 24 ... 284: trades that do not overlap
     often = trade_setup(market(300), lambda df: df.index % 12 == 0, symbol="SPY", max_bars=20)
     assert often.data["trades"]["n"] == 11  # bars 24, 48 ... 264: each other match is dropped
 

@@ -9,13 +9,17 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.data_flags import gap_words, jump_words
 from alpha_terminal.home.bars import GAP_DAYS
 from alpha_terminal.home.universe import KINDS
+from alpha_terminal.setup_lab.controls import TRADES
 from alpha_terminal.setup_lab.report import part_text, percent
 from alpha_terminal.text import day as day_text
 from alpha_terminal.text import first_names, fit
 
+# What a line says of a rule that is true often.
+CLOSE_TOGETHER = "days close together, so trades that do not overlap are counted"
 MAX_MARKETS = 25
 MAX_NAMES_TEXT = 1200  # characters for the names of the matches without a block
 OLD_AFTER_DAYS = 4  # a long weekend is shorter, so it does not make a library old
@@ -43,6 +47,8 @@ def _match_lines(match: dict) -> str:
             f"n={past['n']} mean {percent(past['mean'])} random {percent(past['random_mean'])} "
             f"({part_text(past['earlier'])} | {part_text(past['recent'])})"
         )
+        if match["counted"] == TRADES:
+            line += f"; {CLOSE_TOGETHER}"
     faults = match["faults"]
     said = [
         *([f"Largest one-day move {jump_words(faults['jump'])}."] if "jump" in faults else []),
@@ -136,7 +142,9 @@ def render_scan(data: dict) -> str:
     ]
     if data["first_error"]:
         tail.append(f"First error, on {data['first_error']}")
+    figures = [m["symbol"] for m in matches[:MAX_MARKETS] if not isinstance(m["past"], str)]
     tail += [
+        *([contracts] if (contracts := contracts_note(figures)) else []),
         f"Library's last day: {data['last_day']}; survivors only.",
         "A match is a reading, not a signal to buy.",
         *data["notes"],

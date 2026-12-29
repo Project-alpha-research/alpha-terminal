@@ -28,7 +28,7 @@ from alpha_terminal.home.universe import SMALL
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research.bars_store import BarsStoreError, listed, stored_bars
 from alpha_terminal.setup_lab.ahead import check_lookahead, cut_counts
-from alpha_terminal.setup_lab.controls import separate_matches
+from alpha_terminal.setup_lab.controls import counted_as, kept_matches, match_list
 from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.scan_report import MAX_MARKETS, render_scan
@@ -59,7 +59,8 @@ class MarketRead:
     df: pd.DataFrame
     mask: np.ndarray
     true_bars: list[int]  # every bar where the rule is True, from the warm-up on
-    matches: list[int]  # the separate matches among them
+    counted: str  # how this market alone is counted
+    matches: list[int]  # the separate matches among them, or as trades all of them
 
 
 def _error_words(symbol: str, error: Exception) -> str:
@@ -123,8 +124,9 @@ def _match(read: MarketRead, within: int) -> list:
             "bars_since": len(df) - 1 - latest,
             "bars_to": int(df["ts"].iloc[-1]),
             "dollar_volume": 0.0 if pd.isna(traded) else float(traded),
+            "counted": read.counted,
             # The last separate match is the present one, however long it has been true.
-            "earlier": read.matches[:-1],
+            "earlier": kept_matches(read.matches[:-1], read.counted, HORIZON),
         }
     ]
 
@@ -137,7 +139,7 @@ def _past(match: dict, df: pd.DataFrame, warmup: int) -> dict | str:
         return str(error)
     ts = df["ts"].to_numpy(dtype=np.int64)
     seed_text = f"{match['symbol']}|{HORIZON}|{SEED}"
-    return horizon_figures(ts, match["earlier"], eligible, HORIZON, seed_text)
+    return horizon_figures(ts, match["earlier"], eligible, HORIZON, seed_text, match["counted"])
 
 
 def _lookahead_notes(checks: dict[str, dict]) -> list[str]:
@@ -202,9 +204,11 @@ def read_library(
             found["first_error"] = found["first_error"] or _error_words(symbol, error)
             continue
         true_bars = [int(p) for p in np.flatnonzero(mask) if p >= warmup]
-        matches = separate_matches(true_bars)
+        way = counted_as(true_bars)
+        matches = match_list(true_bars, way)
         try:
-            use(MarketRead(symbol, row.get("asset_class") or "", df, mask, true_bars, matches))
+            kind = row.get("asset_class") or ""
+            use(MarketRead(symbol, kind, df, mask, true_bars, way, matches))
         except SetupLabError:
             found["bad_prices"] += 1
             continue

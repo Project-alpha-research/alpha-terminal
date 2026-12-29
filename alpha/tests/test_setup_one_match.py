@@ -1,4 +1,7 @@
-"""One match gives no range: every draw from it is the same, which would look like certainty."""
+"""One match gives no range: every draw from it is the same, which would look like certainty.
+
+From 2 to 9 matches there is none either, because it would be much too narrow.
+"""
 
 from __future__ import annotations
 
@@ -59,11 +62,15 @@ def test_setup_lab_and_its_saved_page() -> None:
     assert "+1.00% to" not in page
 
 
-def test_two_matches_have_a_range() -> None:
-    df = market({301: 0.01, 601: 0.03})
-    result = setup_lab(df, at(300, 600), symbol="SPY", horizons=1, commission_pct=0)
-    # Two draws from +1% and +3%: a quarter of them take +1% twice, a quarter +3% twice.
-    assert result.data["horizons"][1]["range"] == pytest.approx((0.01, 0.03), abs=2e-4)
+TEN = range(300, 900, 60)
+
+
+def test_ten_matches_have_a_range() -> None:
+    df = market({bar + 1: 0.01 + 0.02 * (i % 2) for i, bar in enumerate(TEN)})
+    result = setup_lab(df, at(*TEN), symbol="SPY", horizons=1, commission_pct=0)
+    # Ten draws from five of +1% and five of +3%: the number of +3% has 2 and 8 as its 2.5% and
+    # 97.5% points, so the mean goes from 1.4% to 2.6%.
+    assert result.data["horizons"][1]["range"] == pytest.approx((0.014, 0.026), abs=2e-4)
     assert "no range" not in result.text
     assert FACT not in result.text
 
@@ -109,21 +116,20 @@ def test_compare_setup() -> None:
     assert f"h=20: {FACT}" in result.text
 
 
-def test_compare_setup_where_dates_of_the_same_kind_have_a_range() -> None:
-    # Varied returns: only here does the "same kind" range hold 0, so the random dates are read.
+def test_one_match_among_varied_dates_of_the_same_kind_is_not_called_better() -> None:
+    # Varied returns: the dates of the same kind differ here, and one match still has no range.
     closes = 100 * np.cumprod(1 + np.random.default_rng(1).normal(0, 0.01, 600))
     df = market({bar: close / 100 - 1 for bar, close in enumerate(closes)}, 600)
     df["open"] = df["close"].shift(fill_value=100.0)
     df["high"] = df[["open", "close"]].max(axis=1) * 1.005
     df["low"] = df[["open", "close"]].min(axis=1) * 0.995
     result = compare_setup(df, at(400), symbol="SPY", seconds=0)
-    low, high = result.data["lines"]["same_kind"]["range"]
-    assert low <= 0 <= high
+    assert result.data["lines"]["same_kind"]["range"] is None
     assert result.data["horizons"][20]["range"] is None
     assert BETTER_THAN_ANY_DATE not in result.text
 
 
-def test_two_equal_matches_keep_their_range_in_compare_setup() -> None:
-    df = market({320: 0.01, 620: 0.01})
-    drift = compare_setup(df, at(300, 600), symbol="SPY", seconds=0).data["lines"]["drift"]
+def test_ten_equal_matches_keep_their_range_in_compare_setup() -> None:
+    df = market({bar + 20: 0.01 for bar in TEN})
+    drift = compare_setup(df, at(*TEN), symbol="SPY", seconds=0).data["lines"]["drift"]
     assert drift["range"] == pytest.approx((drift["diff"], drift["diff"]))

@@ -105,13 +105,14 @@ def choose(store: Store, hunt: int, ground: str, series: pd.DataFrame) -> tuple[
     return count, chosen[: max(AT_LEAST, math.ceil(SHARE * count))]
 
 
-def _left(found: Reading, known: pd.DataFrame, held: pd.DataFrame) -> correct.Line:
-    """What the columns leave. They are before costs, so a copy of a held idea is found there."""
+def _left(found: Reading, known: pd.DataFrame, held: pd.DataFrame, rows: range) -> correct.Line:
+    """What the columns leave on `rows`. They are before costs, so a copy of a held idea is found
+    there."""
     if len(held.columns):
-        copy = correct.line(found.gross, held)
+        copy = correct.line(found.gross.iloc[rows], held.iloc[rows])
         if copy.explained >= 1:
             return copy
-    return correct.line(found.net, pd.concat([known, held], axis=1))
+    return correct.line(found.net.iloc[rows], pd.concat([known, held], axis=1).iloc[rows])
 
 
 class Looker:
@@ -163,12 +164,16 @@ class Looker:
         found = try_idea(idea, self.scores, after=self.cut)
         days = found.reading.net.index
         known = self._known_at(idea.hold).reindex(days)
-        beside_held = self._held.beside(days, own=row["key"])
+        beside_held = self._held.beside(found.reading.gross, own=row["key"])
         held = beside_held.frame(days)
         group = beside(idea, found.reading)
         if group is not None:
             known = pd.concat([known, group], axis=1)
-        left = found.line if found.sharpe is None else _left(found.reading, known, held)
+        if found.sharpe is None:
+            left, rows, asked_by = found.line, range(len(days)), []
+        else:
+            rows, asked_by = beside_held.read_on()
+            left = _left(found.reading, known, held, rows)
         # The series goes first: a kill between the two leaves a look to do again, not a gap.
         whole = [try_idea(idea, self.searched).reading.net, found.reading.net]
         add_series(_LOOKS, {row["number"]: pd.concat(whole)})
@@ -176,6 +181,8 @@ class Looker:
             "compared": len(beside_held.columns),
             "missing": beside_held.missing,
             "itself": row["key"] in self._plans,
+            "parts": beside_held.parts(asked_by),
+            "read_on": len(rows),
         }
         columns = [*known.columns, *held.columns]
         return self._write(row, found, left, columns, asked, look_held=json.dumps(compared))

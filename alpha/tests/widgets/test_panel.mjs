@@ -16,7 +16,7 @@ const TOOLS = [
 ];
 const STATUS = {
   written: '2026-12-27T01:00:00Z',
-  jobs: { terminal: 'running', scan: 'waiting', update: 'waiting', line: 'running' },
+  jobs: { terminal: 'running', scan: 'waiting', update: 'waiting', line: 'running', hunt: 'waiting' },
   last_scan_day: '2026-12-26', last_backup: '2026-12-26T14:00:00Z', free_disk_gb: 20,
   version: '6f98c8f', version_taken_in: '6f98c8f',
 };
@@ -84,9 +84,11 @@ function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }]
     '/api/alpha/system/run': run,
     '/api/alpha/owner-settings': contact,
   };
-  const warnings = [];
+  const warnings = [], waits = [];
   vm.runInNewContext(code, {
-    document, Event, setTimeout, console: { warn: (...a) => warnings.push(a.join(' ')) },
+    document, Event, console: { warn: (...a) => warnings.push(a.join(' ')) },
+    // The wait of 3 seconds ends when a test says so.
+    setTimeout: (fn, ms, ...more) => (ms === 3000 ? waits.push(fn) : setTimeout(fn, ms, ...more)),
     TerminalModels: { managed: () => false, defaultManaged: () => 'x', refreshCatalogue: async () => true },
     MutationObserver: class {
       constructor(fn) { this.fn = fn; }
@@ -105,7 +107,7 @@ function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }]
   const buttons = (text) => body.all().filter((n) => n.tag === 'button' && n.textContent.includes(text));
   const shown = (node) => { for (let n = node; n; n = n.parent) if (n.hidden) return false; return true; };
   const welcome = (on) => msgs.replaceChildren(make('div', on ? 'air-welcome' : ''));
-  return { page, make, find, answers, input, rail, chat, requests, views, tabs, sent, heard, warnings, buttons, shown, welcome,
+  return { page, make, find, answers, input, rail, chat, requests, views, tabs, sent, heard, warnings, waits, buttons, shown, welcome,
     panel: () => find('alpha-panel') };
 }
 const settle = () => new Promise((done) => setTimeout(done, 5));
@@ -279,7 +281,7 @@ test('a good status is told in plain words with nothing marked', async () => {
 });
 
 test('an old status, a failed job, a missing job and a full disk are marked', async () => {
-  const jobs = { terminal: 'running', scan: 'failed', update: 'waiting' };
+  const jobs = { terminal: 'running', scan: 'failed', update: 'waiting', hunt: 'waiting' };
   const it = await opened({ status: { ...STATUS, written: '2026-12-27T00:44:00Z', jobs, free_disk_gb: 4.9 } });
   const found = marked(it).join('\n');
   assert.equal(marked(it).length, 4);
@@ -291,18 +293,107 @@ test('an old status, a failed job, a missing job and a full disk are marked', as
   assert.deepEqual(marked(edge), []);
 });
 
-test('each started job has one line, and only one that did not finish is marked', async () => {
-  const lines = async (started) => {
+test('a started job is told with its own words as text, and never as done', async () => {
+  const texts = async (started) => {
     const it = await opened({ status: { ...STATUS, started } });
-    return [it.find('alpha-system').textContent, marked(it)];
+    const rows = it.find('alpha-system').children.map((n) => n.textContent);
+    assert.ok(!rows.join('\n').includes('is done'));
+    assert.equal(it.panel().all().some((n) => n.tag === 'b'), false);
+    const first = rows.findIndex((row) => row.includes('you started'));
+    return [first < 0 ? [] : rows.slice(first, rows.findIndex((row) => row.startsWith('Free disk'))), marked(it)];
   };
-  const [bad, badMarks] = await lines({ scan: 'failed', backup: 'running' });
-  assert.deepEqual(badMarks, ['⚠ The scan you started did not finish. The reason is in scan.log.']);
-  assert.ok(bad.includes('The backup you started is running.'));
-  const [good, goodMarks] = await lines({ scan: 'done', backup: 'failed' });
-  assert.deepEqual(goodMarks, ['⚠ The backup you started did not finish. The reason is in backup.log.']);
-  assert.ok(good.includes('The scan you started is done.'));
-  assert.ok(!(await lines(undefined))[0].includes('you started'));
+  const lines = ['a <b>scan</b> is already running', 'bye'];
+  assert.deepEqual(await texts({ scan: { state: 'ended', lines }, backup: { state: 'running', lines: ['copies'] } }),
+    [['The scan you started has ended. It said:', ...lines, 'The backup you started is running.'], []]);
+  const fault = '⚠ The backup you started did not finish. It said:';
+  assert.deepEqual(await texts({ backup: { state: 'failed', lines } }), [[fault, ...lines], [fault]]);
+  assert.deepEqual(await texts({ scan: { state: 'ended', lines: [] } }),
+    [['The scan you started has ended. It said nothing.'], []]);
+  assert.deepEqual(await texts(undefined), [[], []]);
+});
+
+test('the edge hunt stands by its name after the daily scan', async () => {
+  const rows = (await opened()).find('alpha-system').children.map((n) => n.textContent);
+  assert.equal(rows[rows.indexOf('Daily scan: waiting') + 1], 'Edge hunt: waiting');
+  assert.equal(rows.some((row) => row.startsWith('hunt')), false);
+});
+
+const SYSTEM = '/api/alpha/system';
+const asks = (it) => it.requests.filter(([url]) => url === SYSTEM).length;
+const scanIs = (it, state, lines = []) => {
+  it.answers[SYSTEM] = [200, { ...STATUS, started: { scan: { state, lines } } }];
+};
+const pass3s = async (it) => {
+  for (const fn of it.waits.splice(0)) fn();
+  await settle();
+};
+
+test('an open panel follows a started scan to its end and then asks no more', async () => {
+  const it = await opened({ status: { ...STATUS, started: { scan: { state: 'ended', lines: ['old words'] } } } });
+  const text = () => it.find('alpha-system').textContent;
+  assert.ok(text().includes('old words'));
+  scanIs(it, 'running');
+  it.buttons('Scan now')[0].click();
+  await settle();
+  assert.equal(asks(it), 2);
+  assert.ok(text().includes('The scan you started is running.') && !text().includes('old words'));
+  assert.equal(it.find('alpha-ran').textContent, 'The scan was started.');
+  await pass3s(it);
+  assert.equal(asks(it), 3);
+  // One question that gets no answer does not end the reading.
+  it.answers[SYSTEM] = undefined;
+  await pass3s(it);
+  scanIs(it, 'failed', ['no network']);
+  await pass3s(it);
+  assert.ok(text().includes('The scan you started did not finish. It said:no network'));
+  assert.equal(it.find('alpha-ran').textContent, '');
+  assert.equal(asks(it), 5);
+  await pass3s(it);
+  assert.equal(asks(it), 5);
+});
+
+test('a scan that ended before the first look leaves no "was started"', async () => {
+  const it = await opened();
+  scanIs(it, 'ended', ['a scan is already running']);
+  it.buttons('Scan now')[0].click();
+  await settle();
+  assert.equal(it.find('alpha-ran').textContent, '');
+  assert.equal(it.waits.length, 0);
+});
+
+test('a closed panel asks nothing, and a new opening follows with one reading at a time', async () => {
+  const it = await opened();
+  scanIs(it, 'running');
+  it.buttons('Scan now')[0].click();
+  await settle();
+  it.panel().close();
+  await pass3s(it);
+  assert.equal(asks(it), 2);
+  assert.equal(it.waits.length, 0);
+  it.find('alpha-open').click();
+  await settle();
+  assert.equal(it.find('alpha-ran').textContent, '');
+  // Closed and opened again within the 3 seconds: the wait of the first opening counts no more.
+  it.panel().close();
+  it.find('alpha-open').click();
+  await settle();
+  assert.equal(asks(it), 4);
+  await pass3s(it);
+  assert.equal(asks(it), 5);
+});
+
+test('a refused start keeps its sentence while an older scan has ended', async () => {
+  const run = [503, { detail: 'Scan and backup are not set up here.' }];
+  const it = await opened({ run, status: { ...STATUS, started: { scan: { state: 'ended', lines: [] } } } });
+  it.buttons('Scan now')[0].click();
+  await settle();
+  assert.equal(it.find('alpha-ran').textContent, 'Scan and backup are not set up here.');
+});
+
+test('with no started job the panel asks once at its opening', async () => {
+  const it = await opened();
+  await pass3s(it);
+  assert.equal(asks(it), 1);
 });
 
 test('a scan or a backup older than 2 days, or not known, is marked', async () => {
@@ -331,7 +422,7 @@ test('the two buttons ask for their job and show the answer', async () => {
   it.buttons('Scan now')[0].click();
   it.buttons('Back up now')[0].click();
   await settle();
-  assert.deepEqual(it.requests.slice(-2), [
+  assert.deepEqual(it.requests.filter(([, body]) => body !== undefined), [
     ['/api/alpha/system/run', '{"action":"scan"}'], ['/api/alpha/system/run', '{"action":"backup"}'],
   ]);
   assert.equal(it.find('alpha-ran').textContent, 'The backup was started.');

@@ -186,17 +186,15 @@ def refresh(
                     slow = count_slow(error, slow)
                     failed[symbol] = str(error)
                     # Only a 404 says that LSE no longer knows it; another error can pass by itself.
-                    unknown = error.status == 404 and held is not None and symbol in rows
-                    if unknown and (last := _ended(held.index, today)):
-                        rows[symbol]["ended"] = last
+                    if 404 in (error.status, error.source_status):
+                        _mark_ended(rows.get(symbol), held, today)
                     continue
             if grown is not None:
                 cleaned = grown
                 extended.append(symbol)
             elif cleaned.frame.empty:
                 failed[symbol] = "LSE sent no daily bars"
-                if symbol in rows:
-                    rows[symbol]["ended"] = rows[symbol].get("last", "")
+                _mark_ended(rows.get(symbol), held, today)
                 continue
             elif held is not None:
                 cleaned = _with_older(held, cleaned, market, now)
@@ -277,6 +275,12 @@ def _ended(days: pd.DatetimeIndex, today: date) -> str:
     if days.empty or (today - days[-1].date()).days <= ENDED_AFTER_DAYS:
         return ""
     return f"{days[-1]:%Y-%m-%d}"
+
+
+def _mark_ended(row: dict | None, held: pd.DataFrame | None, today: date) -> None:
+    """For a market LSE gave no bars of: one such answer alone ends no market that still trades."""
+    if row is not None and held is not None and (last := _ended(held.index, today)):
+        row["ended"] = last
 
 
 def _index_row(market: Market, cleaned: CleanBars, today: date, before: Mapping | None) -> dict:
@@ -360,6 +364,13 @@ def _read_bars(symbol: str) -> pd.DataFrame:
         raise BarsStoreError(
             f"The bars file for {symbol} cannot be read. Run alpha-terminal scan to write it again."
         ) from error
+
+
+def count_stopped(close: pd.DataFrame) -> int:
+    """How many markets of a panel are marked as ended, on a day that the panel reaches."""
+    last = f"{close.index[-1]:%Y-%m-%d}"
+    ended = {row["symbol"]: row.get("ended") for row in rows_or_copy()[0]}
+    return sum(bool(ended.get(symbol)) and ended[symbol] <= last for symbol in close.columns)
 
 
 def _wide(bars: Mapping[str, pd.DataFrame], name: str) -> pd.DataFrame:

@@ -25,6 +25,12 @@ def run_lines(stats: Mapping) -> list[dict]:
             "later bars were changed. Do not trust these figures.",
             warn=True,
         )
+    elif stats.get("alphaBestPriceFlag"):
+        say(
+            f"This rule probably uses future prices: {stats['alphaBestPriceFills']} fills are at "
+            "the best price of their bar. Do not trust these figures.",
+            warn=True,
+        )
     elif not checked:
         say("Not checked for future prices.")
     if not stats["alphaCostsOn"]:

@@ -14,6 +14,7 @@ from itertools import chain, zip_longest
 
 from alpha_terminal.engine.clean import CONTRACTS_JOINED
 from alpha_terminal.engine.data_flags import fault_lines
+from alpha_terminal.setup_lab.controls import TRADES
 from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.report import (
     costs_line,
@@ -21,7 +22,7 @@ from alpha_terminal.setup_lab.report import (
     part_text,
     percent,
 )
-from alpha_terminal.setup_lab.scan_report import not_read_text, skipped_text
+from alpha_terminal.setup_lab.scan_report import CLOSE_TOGETHER, not_read_text, skipped_text
 from alpha_terminal.text import MAX_TEXT, fit
 
 WIDE = "crypto-wide"  # the group that also holds the coins that left
@@ -59,7 +60,10 @@ def _group_word(group: str) -> str:
 def _horizon_lines(horizon: int, row: dict, in_full: bool) -> list[str]:
     if not row["n"]:
         return [f"h={horizon} n=0 no complete matches"]
-    limits = "no range: all matches fall in one block of days"
+    one_block = row["blocks"] < 2
+    limits = (
+        f"no range: {'all matches fall in one block of days' if one_block else 'too few matches'}"
+    )
     if row["range"]:
         low, high = row["range"]
         limits = f"{percent(low)} to {percent(high)}, {row['blocks']} blocks"
@@ -93,7 +97,8 @@ def _side_lines(side: dict, with_parts: bool) -> list[str]:
 
 def _group_lines(group: str, found: dict, with_years: bool, in_full: bool) -> list[str]:
     sides = found.get("sides")  # only the wide group has them
-    lines = [f"{'all ' if sides else ''}{_group_word(group)} ({found['markets']} read)"]
+    close = f"; {CLOSE_TOGETHER}" if found["counted"] == TRADES else ""
+    lines = [f"{'all ' if sides else ''}{_group_word(group)} ({found['markets']} read{close})"]
     for horizon, row in found["horizons"].items():
         lines += _horizon_lines(horizon, row, in_full or bool(sides))
         if sides:

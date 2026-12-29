@@ -121,7 +121,8 @@ def test_2_a_line_changes_or_drops_with_its_reading() -> None:
     suspected = headline_lines(r1({"alphaLookaheadFlags": 2}))
     assert (
         "Look-ahead suspected at 2 cut points: may read future bars; "
-        "a stop inside the bar or unseeded random numbers can also cause this."
+        "a stop or limit order inside the bar, a purchase at the same close that the rule reads, "
+        "or unseeded random numbers can also cause this."
     ) in suspected
     unchecked = headline_lines(r1({"alphaLookaheadChecked": 0, "alphaLookaheadReruns": 0}))
     assert "Look-ahead: not checked." in unchecked

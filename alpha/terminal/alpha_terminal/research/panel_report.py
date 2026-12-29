@@ -23,6 +23,7 @@ from alpha_terminal.research.small_stocks import group_sentence
 NO_FILLS = "A panel reading: no order fills were simulated."
 NO_READING = "No day had enough markets, so no reading was made."
 _SURVIVORS = "{} lists hold survivors only: delisted names are absent."
+_LEFT_EARLIER = "Names that left before the library began are absent."
 _NO_DIVIDENDS = "Prices leave dividends out."
 FED_DAYS = 60  # more days than this before the first entry are worth a sentence
 WIDE = "crypto-wide"  # the coins with those that left
@@ -44,6 +45,7 @@ _CLASS_SENTENCES = {
         "A day without a bar stays empty.",
     ),
 }
+_LISTED = ("stock", "etf", "crypto")  # the first sentence of these is `_SURVIVORS`
 _FIXED_NOTES = (
     "Rank correlation and the three thirds are before costs. The two figures a year are after a "
     f"commission of {COMMISSION_PCT:.2f}% a side on each name replaced; top third minus all "
@@ -61,7 +63,18 @@ def class_sentences(call: dict) -> tuple[str, ...]:
     """The sentences on the markets of this class; the first line and the notes both carry them."""
     if call["asset_class"] == SMALL:
         return group_sentence(call["first_list_day"]), _NO_DIVIDENDS
-    return tuple(s.format_map(call) for s in _CLASS_SENTENCES.get(call["asset_class"], ()))
+    said = tuple(s.format_map(call) for s in _CLASS_SENTENCES.get(call["asset_class"], ()))
+    if call.get("stopped") and call["asset_class"] in _LISTED:
+        return _stopped_sentence(call["stopped"], call["markets"]), *said[1:]
+    return said
+
+
+def _stopped_sentence(stopped: int, markets: int) -> str:
+    are, their = ("is", "its") if stopped == 1 else ("are", "their")
+    return (
+        f"{stopped} of these {markets} markets stopped trading and {are} in it to {their} last "
+        f"day. {_LEFT_EARLIER}"
+    )
 
 
 def list_sentences(call: dict) -> list[str]:

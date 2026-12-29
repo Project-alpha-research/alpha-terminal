@@ -1,4 +1,4 @@
-// Our script before their app.js (widgets/ui/ui.js), with a fake `TerminalModels` and page.
+// Our script before their app.js (widgets/ui/assistant.js), with a fake `TerminalModels` and page.
 // Why: their `app.js` keeps the chosen assistant to itself, so the script works through the two
 // calls it makes and the rows of its model menu; the fakes stand for those, the list's status and
 // the welcome text of an empty chat.
@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const code = fs.readFileSync(new URL('../../widgets/ui/ui.js', import.meta.url), 'utf8');
+const code = fs.readFileSync(new URL('../../widgets/ui/assistant.js', import.meta.url), 'utf8');
 const signedIn = (installed, authed) => async () => ({
   ok: true, json: async () => ({ meta: { claude: { installed, authed } } }),
 });

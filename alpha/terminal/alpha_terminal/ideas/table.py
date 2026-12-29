@@ -16,6 +16,7 @@ from time import monotonic
 import pandas as pd
 from lse_terminal.backtest.contract import BacktestError
 
+from alpha_terminal.engine.lookahead import suspected
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.ideas.library import Record, load_records
@@ -62,7 +63,7 @@ def _figures(run: LongRun) -> dict:
         "recent": stats["alphaRecentReturnPerYearPct"],
         "hold_earlier": held["alphaEarlierReturnPerYearPct"],
         "hold_recent": held["alphaRecentReturnPerYearPct"],
-        "lookahead_flags": stats.get("alphaLookaheadFlags", 0),
+        "lookahead_flags": suspected(stats),
         "fills_outside": stats.get("alphaFillsOutsideBar", 0),
         "no_rate": run.no_rate,
     }

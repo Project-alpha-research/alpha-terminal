@@ -130,6 +130,17 @@ def test_a_common_setup_has_no_hint(terminal: dict) -> None:
     assert HINT not in run_idea("trend-template", symbol="AAA")
 
 
+def test_the_trend_template_says_how_its_days_are_counted(terminal: dict) -> None:
+    # A price that only rises: the rule is true on each bar from the first with 252 bars.
+    close = 100.0 + np.arange(400)
+    days = pd.date_range("2018-01-01", periods=400, freq="D").as_unit("s").asi8
+    prices = dict.fromkeys(("open", "high", "low", "close"), close)
+    terminal["AAA"] = pd.DataFrame({"ts": days, **prices, "volume": 1000.0})
+    text = run_idea("trend-template", symbol="AAA")
+    assert "So trades that do not overlap are counted: the next match counts from" in text
+    assert "When the answer says so, trades that do not overlap are counted instead." in text
+
+
 # --- two rules by hand that the drawn examples leave out ---------------------------------------
 
 

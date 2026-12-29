@@ -116,7 +116,7 @@ def _pick(store: Store, row: dict, name: str) -> str:
         return _since(row["number"], plan)
     lines = [
         f'"{plan["name"]}" (idea {row["number"]}) is followed on paper after {plan["start"]}. '
-        f"{_new_days(ground)} "
+        f"{_new_days(ground, plan)} "
         'Ask: "What do my followed ideas do?"',
         "" if pd.notna(row["look_p"]) else NO_LOOK,
         shares,
@@ -131,15 +131,23 @@ def _pick(store: Store, row: dict, name: str) -> str:
     return summary.whole(lines, grounds=[ground.name])
 
 
-def _new_days(ground: Ground) -> str:
-    """When a paper day comes: the bars of the grounds do not grow at the same pace."""
+def _new_days(ground: Ground, plan: Mapping) -> str:
+    """When a paper day comes, for the bars of the grounds do not grow at the same pace, and what
+    is taken off it."""
+    coins, taken = "It then stands", "beside the same money in the whole group."
+    if less := paper.less_group(plan):
+        coins = "Its return is its own gain,"
+        taken = (
+            f"{less} the whole group earned: so much of the group's moves the idea carried until "
+            "now. A day without a position also has a return."
+        )
     if ground.coins:
         return (
             "The scan adds no days to the files of the coins, so a paper day comes only when newer "
-            "files are on this computer. It then stands beside the same money in the whole group."
+            f"files are on this computer. {coins} {taken}"
         )
     more = " The bars of small stocks can be a week old." if ground.name == "small" else ""
-    return f"Each daily scan adds the new days, beside the same money in the whole group.{more}"
+    return f"Each daily scan adds the new days, {taken}{more}"
 
 
 def _names(what: str, parts: pd.Series) -> str:

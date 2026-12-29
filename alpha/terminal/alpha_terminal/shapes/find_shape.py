@@ -21,7 +21,6 @@ import pandas as pd
 from alpha_terminal.engine.clean import contract_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.state import call
-from alpha_terminal.ideas.setup_notes import FEW_MATCHES
 from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
 from alpha_terminal.research.one_market import market_bars, whole_bars
 from alpha_terminal.research.reading import (
@@ -32,7 +31,7 @@ from alpha_terminal.research.reading import (
     whole,
 )
 from alpha_terminal.setup_lab.blocks import block_days, mean_range
-from alpha_terminal.setup_lab.controls import eligible_returns
+from alpha_terminal.setup_lab.controls import FEW_MATCHES, eligible_returns
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.many import markets_of
 from alpha_terminal.setup_lab.scan import EMPTY
