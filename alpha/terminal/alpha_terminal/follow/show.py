@@ -91,7 +91,13 @@ def _figures(rows: Sequence[Mapping], plan: Mapping) -> list[str]:
     paid = plan["options"]["commission_pct"] > 0
     few = ": too few days to tell" if len(returns) < FEW_DAYS else ""
     made = math.prod(1 + ret for ret in returns) - 1
-    group = ", beside the same money in its whole group" if plan.get("kind") == HUNT else ""
+    group = ""
+    if plan.get("kind") == HUNT:
+        from alpha_terminal.hunt.paper import less_group
+
+        group = ", beside the same money in its whole group"
+        if less := less_group(plan):
+            group = f", {less} its whole group earned"
     hides = plan.get("hides_open")
     finished = " Finished trades only, and not all of their days." if hides else ""
     lines = [

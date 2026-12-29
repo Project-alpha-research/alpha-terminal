@@ -341,7 +341,7 @@ def status() -> str:
         summary.tosses(ideas),
         summary.still_changing(hunts, ideas),
     ]
-    listed = summary.ranked(ideas)
+    listed = summary.ranked(ideas, hunts)
     lines += [summary.error_words(listed), *_look_lines(summary.second_looks(listed))]
     best = summary.best_of_the_rest(listed).head(SHOWN)
     rest = [_row_line(row) for row in best.to_dict("records")]
