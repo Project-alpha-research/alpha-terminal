@@ -21,6 +21,7 @@ from collections.abc import Callable, Mapping, Sequence
 from alpha_terminal.engine.benchmarks import DRAWS
 from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
+from alpha_terminal.engine.recording import NOT_DAILY
 from alpha_terminal.home.bars import DAY_DEFINITION, GAP_DAYS, JUMP_WORDS, Pacer
 from alpha_terminal.home.universe import build_universe
 from alpha_terminal.setup_lab.load import (
@@ -125,6 +126,8 @@ def row_from_answer(symbol: str, answer: Mapping) -> dict:
         "runId": stats.get("alphaRunId", 0),
         "source": stats.get("alphaDataSource", ""),
         "flags": _flags(stats),
+        # Not a flag: it is true of every market of the call, so one line under the table says it.
+        "notDaily": NOT_DAILY in stats.get("alphaNotes", ""),
     }
 
 
@@ -218,6 +221,8 @@ def render(
     lines = [HEADER, *(_row_line(row) for row in rows), _summary_line(summary), RANDOM_LINE]
     if any(JUMP in flag for row in rows if row["ok"] for flag in row["flags"]):
         lines.append(JUMP_LINE)
+    if any(row["ok"] and row["notDaily"] for row in rows):
+        lines.append(NOT_DAILY)
     files = [r["symbol"] for r in rows if r["ok"] and r["source"].startswith("My Data file")]
     contracts = contracts_note(r["symbol"] for r in rows if r["ok"] and r["symbol"] not in files)
     lines += [line for line in (file_line(files), hint, contracts) if line]
