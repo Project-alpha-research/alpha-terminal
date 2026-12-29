@@ -13,6 +13,7 @@ from datetime import date, time
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.intraday.hours import NEW_YORK, OPEN, close_of, is_session
 from alpha_terminal.intraday.load import MINUTES, IntradayError
 
@@ -68,6 +69,17 @@ def sessions(bars: pd.DataFrame, timeframe: str = "30m", opening: int = 30) -> p
     closes = by_day["close"].last()
     known["prior_close"] = inside["day"].map(closes.shift(1))
     return out.join(known.astype("float64"))[[*bars.columns, *COLUMNS]]
+
+
+def session_faults(marked: pd.DataFrame) -> list[str]:
+    """The sentences on price jumps and gaps between the closes of the sessions, by the daily rule.
+
+    Read from `sessions` and not from `day_table`: a session left out as incomplete still has bars,
+    so it must not look like a hole.
+    """
+    closes = marked[marked["regular"]].groupby("day", sort=True)["close"].last()
+    ts = pd.to_datetime(closes.index).as_unit("s").asi8
+    return data_flags(pd.DataFrame({"ts": ts, "close": closes.to_numpy()}), ())[1]
 
 
 def day_table(marked: pd.DataFrame, timeframe: str = "30m") -> pd.DataFrame:

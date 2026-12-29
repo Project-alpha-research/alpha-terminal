@@ -16,6 +16,7 @@ from datetime import date
 import pandas as pd
 
 from alpha_terminal.hunt import bred, going, outside, summary, work
+from alpha_terminal.hunt.bar_faults import all_lines
 from alpha_terminal.hunt.grounds import ground_of
 from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground, left_out
 from alpha_terminal.hunt.open_hunts import at_their_looks, hunt_for, without_search
@@ -260,6 +261,7 @@ def status() -> str:
         store.told,
         *top,
         f"All hunts: {', '.join(steps)}.",
+        *all_lines(hunts),
         summary.compared_words(hunts[-1], ideas),
         trouble,
         *summary.newest_can_find(hunts),

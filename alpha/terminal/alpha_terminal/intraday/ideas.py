@@ -41,7 +41,7 @@ from alpha_terminal.intraday.report import (
     hours_lines,
     running_session,
 )
-from alpha_terminal.intraday.sessions import day_table, sessions
+from alpha_terminal.intraday.sessions import day_table, session_faults, sessions
 from alpha_terminal.setup_lab.blocks import mean_range
 from alpha_terminal.setup_lab.study import read_market, record
 from alpha_terminal.sweep import sweep
@@ -254,7 +254,8 @@ def night_day(
     except (IntradayError, TerminalApiError) as error:
         return Reading(str(error), {})
     running = running_session(now)
-    whole = day_table(marked[marked["day"] != running], timeframe)
+    over = marked[marked["day"] != running]
+    whole = day_table(over, timeframe)
     moves = night_and_day(whole)
     lead = [f"{symbol}: {bars.attrs['note']}", *hours_lines(symbol, timeframe)]
     lead.append(
@@ -280,6 +281,7 @@ def night_day(
         "parts": _parts(moves, ts),
         "ranges": _ranges(moves, ts, symbol),
     }
+    data["notes"] += session_faults(over)
     pct = data["commission_pct"]
     data["after_costs"] = {half: float(moves[half].mean()) - 2 * pct for half in moves}
     key = json.dumps([KIND, symbol, timeframe, data["bars_to"], pct])
