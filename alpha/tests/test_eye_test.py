@@ -534,9 +534,10 @@ def test_a_damaged_key_file_is_a_sentence(state: Path, client) -> None:
     (state / "eye-tests" / f"{test_id}.key.json").write_text("{")
     with pytest.raises(SetupLabError, match="cannot be read"):
         run()
-    for said in (client.get(path(test_id)), answer(client, test_id, 1, "L")):
-        assert said.status_code == 500
-        assert "cannot be read" in said.json()["detail"]
+    page, answered = client.get(path(test_id)), answer(client, test_id, 1, "L")
+    assert (page.status_code, answered.status_code) == (500, 500)
+    assert "cannot be read" in page.text
+    assert "cannot be read" in answered.json()["detail"]
 
 
 def test_the_terminal_starts_without_the_page_when_its_code_cannot_be_loaded(

@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.clean import UNKNOWN_CLASS, contracts_note
+from alpha_terminal.engine.data_flags import fault_lines, panel_faults
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research.bars_store import BarsStoreError, rows_or_copy, stored_bars
 from alpha_terminal.research.market_links import MIN_DAYS, common_returns, compare, middle, weather
@@ -91,6 +92,15 @@ def read_closes(
     """`read_markets` for a caller that needs the closes alone."""
     frames, unread, said = read_markets(symbols, my_data)
     return {symbol: bars["close"] for symbol, bars in frames.items()}, unread, said
+
+
+def shared_faults(
+    closes: Mapping[str, pd.Series], symbols: Sequence[str], common: pd.DatetimeIndex
+) -> dict[str, list[dict]]:
+    """The jumps and gaps of each market over the common days, on its own bars: from Friday to
+    Monday is no one-day move of a coin beside a stock."""
+    own = pd.DataFrame({symbol: closes[symbol] for symbol in symbols})
+    return panel_faults(own.loc[common[0] : common[-1]])
 
 
 def chosen_files(asked: Sequence[str], my_data: MyData) -> list[str]:
@@ -344,6 +354,8 @@ def correlations(symbols: Sequence[str], *, my_data: MyData = False) -> SetupLab
     contracts = contracts_note(symbol for symbol in closes if symbol not in files)
     said += filter(None, [source, file_hint(call, asked, unread, files), contracts])
     left_out = {symbol: str(error) for symbol, error in unread.items()}
-    data |= {"left_out": left_out, "said": said, "bars_note": source}
+    faults = shared_faults(closes, data["symbols"], prices.index)
+    said += fault_lines(faults, len(data["symbols"]))
+    data |= {"left_out": left_out, "said": said, "bars_note": source, "faults": faults}
     record(KIND, data, 0, {"symbols": data["symbols"]}, prices_key("correlations", prices))
     return SetupLabResult(text=_text(data), data=data)

@@ -573,19 +573,22 @@ test('our style holds the rules for their page, and what it names is in their pa
   const it = load();
   const style = it.page.head.children.map((n) => n.textContent).join('\n').replace(/\s+/g, ' ');
   for (const rule of [
-    '@media (min-width: 1400px) { #topline { gap: 10px; } #rail-guide, #rail-data { white-space: nowrap; letter-spacing: .04em; } }',
+    '@media (min-width: 1420px) { #topline { gap: 10px; } #rail-guide, #rail-data { white-space: nowrap; letter-spacing: .04em; } }',
     '#alpha-panel button:not(.alpha-tool) { padding: 6px 12px; background: var(--bg2); border-color: var(--line-strong); }',
     '#md-form { max-width: 100%; box-sizing: border-box; }',
     '#md-location { overflow-wrap: anywhere; }',
     '.ml-hist-name { flex: 0 1 220px; min-width: 60px; }',
     '#news-articles-body { flex-shrink: 0; }',
+    '#wsx-err { z-index: 3; }',
   ]) assert.ok(style.includes(rule), rule);
+  assert.ok(!style.includes('1400px'));
   const theirs = ['index.html', 'style.css', 'app.js'].map((name) =>
     fs.readFileSync(new URL('../../../lse_terminal/ui/static/' + name, import.meta.url), 'utf8')).join('\n');
   const selectors = [...style.matchAll(/([^{}]+)\{/g)].map((found) => found[1]).join(' ');
   const named = new Set([...selectors.matchAll(/[#.]([a-z][\w-]*)/g)].map((found) => found[1]));
   const outside = [...named].filter((name) => !name.startsWith('alpha-'));
   assert.deepEqual(outside.sort(),
-    ['md-form', 'md-location', 'ml-hist-name', 'news-articles-body', 'rail-data', 'rail-guide', 'topline']);
+    ['md-form', 'md-location', 'ml-hist-name', 'news-articles-body', 'rail-data', 'rail-guide', 'topline', 'wsx-err']);
+  assert.match(fs.readFileSync(new URL('../../../lse_terminal/ui/static/index.html', import.meta.url), 'utf8'), /id="wsx-err"/);
   for (const name of outside) assert.match(theirs, new RegExp(`(?<![\\w-])${name}(?![\\w-])`), name);
 });

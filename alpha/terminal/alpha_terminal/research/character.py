@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.clean import UNKNOWN_CLASS, contract_note, contracts_note
+from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research.bars_store import BarsStoreError, index, load_panel, stored_bars
@@ -90,6 +91,7 @@ def character(symbol: str, *, my_data: bool = False) -> SetupLabResult:
         "split_day": day(bars["ts"].iloc[split + 1]),
         "bars_note": source,
     }
+    data["notes"] += data_flags(bars, ())[1]
     if source:
         data["notes"].append(source)
     if UNKNOWN_CLASS in bars.attrs.get("note", ""):

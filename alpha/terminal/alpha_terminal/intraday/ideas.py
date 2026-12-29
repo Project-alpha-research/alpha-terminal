@@ -29,6 +29,7 @@ from datetime import UTC, datetime
 
 import pandas as pd
 
+from alpha_terminal.engine.clean import contract_note
 from alpha_terminal.engine.costs import cost_note
 from alpha_terminal.engine.ledger import LedgerError, market_key, read_rows
 from alpha_terminal.engine.split import last_third
@@ -260,6 +261,8 @@ def night_day(
         f"{len(moves):,} sessions. Left out: {whole.attrs['incomplete']:,} incomplete (without "
         f"their first or last bar), {len(whole) - len(moves):,} without a whole session before."
     )
+    if contracts := contract_note(symbol, bars):
+        lead.append(contracts)
     if running:
         lead.append(f"The session of {running} is still running, so it is not counted.")
     if moves.empty:

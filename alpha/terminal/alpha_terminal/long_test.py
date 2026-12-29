@@ -26,8 +26,9 @@ from alpha_terminal.context import known_on
 from alpha_terminal.engine.accounting import Account
 from alpha_terminal.engine.benchmarks import PUTS_BACK, hold
 from alpha_terminal.engine.clean import prepare
+from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.lookahead import suspected
-from alpha_terminal.engine.recorded import load_run, warnings_of
+from alpha_terminal.engine.recorded import load_run, script_doubts
 from alpha_terminal.engine.runner import AlphaEngine, AlphaResult
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import curve_figures
@@ -188,7 +189,7 @@ def _doubts(window: pd.DataFrame, stats: Mapping) -> list[str]:
         "fills-outside-bar": stats.get("alphaFillsOutsideBar"),
     }
     labels = [label for label, count in flagged.items() if count]
-    lines = warnings_of({"labels": labels, "readings": stats})
+    lines = script_doubts({"labels": labels, "readings": stats})
     if missing := _no_rate(window):
         lines.append(
             f"No Fed funds rate is known on {missing} of the {len(window)} bars; idle cash "
@@ -215,9 +216,11 @@ def _text(
 ) -> str:
     stats, curve, income = result.stats, result.equity_curve, test.income
     lead = [READS_THEM] if read_them else []
+    _, faults = data_flags(window, [(trade.entry_ts, trade.exit_ts) for trade in result.trades])
     if not stats["alphaRunId"]:
-        # The engine puts the reason first in its notes.
-        lead.append(cut(stats["alphaNotes"], 400))
+        # The engine puts the reason first in its notes; the faults of the bars stand below.
+        notes = [note for note in stats["alphaNotes"].split("; ") if note not in faults]
+        lead.append(cut("; ".join(notes), 400))
     first, last = curve[0][0], curve[-1][0]
     split = split_table({"readings": stats, "bars_from": first, "bars_to": last})
     pct = stats["alphaCostPct"]
@@ -237,6 +240,7 @@ def _text(
             f"{test.symbol}, {len(curve):,} daily bars from {day(first)} to {day(last)}, from "
             "files on this computer (Yahoo Finance, regular trading hours).",
             *_doubts(_kept(window, result), stats),
+            *faults,
             "",
             _table(rows, _income_words(income)),
             *([PUTS_BACK] if "dividend" in income else []),

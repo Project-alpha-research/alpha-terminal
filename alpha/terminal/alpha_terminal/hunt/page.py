@@ -19,13 +19,12 @@ from pathlib import Path
 import pandas as pd
 
 from alpha_terminal.files import write_whole
-from alpha_terminal.hunt import bred, formulas, going, leaders, outside, summary
+from alpha_terminal.hunt import bred, going, summary
 from alpha_terminal.hunt.compared_with import left_words
 from alpha_terminal.hunt.grounds import SURVIVORS
-from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground
+from alpha_terminal.hunt.makers import GROUNDS, MORE
 from alpha_terminal.hunt.paper import followed_keys
-from alpha_terminal.hunt.reading import MIN_MARKETS
-from alpha_terminal.hunt.signals import COIN_FAMILY, NEEDS
+from alpha_terminal.hunt.searched_map import map_words, the_map
 from alpha_terminal.hunt.store import SEARCHING, WAITING, Store, StoreError, hunt_folder
 from alpha_terminal.research.bars_store import BarsStoreError
 
@@ -41,16 +40,29 @@ COLUMNS = [
     "What to say next",
     "How it did",
 ]
-# Hidden columns by which the browser sorts the texts of the table, and where an empty cell goes: a
-# missing gain is below every gain, a missing corrected number above every number.
-_SORT_BY = {"search": (3, -99.0), "second": (4, -99.0), "corrected": (5, 99.0)}
+# Hidden columns with the numbers of three texts, and where an empty cell goes: a missing gain is
+# below every gain, a missing corrected number above every number.
+_SORT_BY = {"search": -99.0, "second": -99.0, "corrected": 99.0}
+# The number by which the browser sorts a column of texts. The column itself is sorted, and not a
+# hidden one, or no arrow would show it. The rows are written in the order of their places.
+_NUMBER_OF = {
+    **{3 + i: f"row[{len(COLUMNS) + i}][1]" for i in range(len(_SORT_BY))},
+    COLUMNS.index("What to say next"): "Number(row[0])",
+    COLUMNS.index("How it did"): "meta.row + 1",
+}
+# What stands under the table; their own words speak of "entries".
+_INFO = """function (settings, start, end, all, fit) {
+  const said = (n) => n.toLocaleString("en-US");
+  if (!fit) return "No idea fits.";
+  const chosen = fit === all ? "" : `, chosen from ${said(all)}`;
+  return `Ideas ${said(start)} to ${said(end)} of ${said(fit)}${chosen}`;
+}"""
 _PAGE_ROWS = 50
 # The table is long, so what stands below it has a link at the top.
 _LINKS = (
     '<p><a href="#checks">The machine checks itself</a> · '
     '<a href="#map">The map of what was searched</a></p>'
 )
-NOBODY = "nobody has looked"
 MEANING = (
     "Corrected number 8% means: of ideas with this number or a lower one, about 8 in 100 are luck. "
     "In our trials it was nearer 13, and up to 26 when good ideas are rare. No line is drawn; "
@@ -120,7 +132,11 @@ def page_html(store: Store) -> str:
         _part("What a hunt of this size can find", _lines(_can_find(hunts))),
         _part("All ideas", _ideas(listed, followed)),
         _part("The machine checks itself", _lines(_checks(hunts, ideas)), "checks"),
-        _part("The map of what was searched", _wide(the_map(ideas).to_html(escape=True)), "map"),
+        _part(
+            "The map of what was searched",
+            _lines(map_words()) + _wide(the_map(ideas).to_html(escape=True)),
+            "map",
+        ),
         _part("What this cannot tell", _lines([*_missing(hunts), *LIMITS])),
     ]
     return (
@@ -244,12 +260,22 @@ def _row(idea: Mapping, ideas: int, followed: Collection[str] | None) -> list[ob
 def _sort_values(idea: Mapping) -> list[float]:
     own = (summary.own_cost(idea, stage) for stage in ("search", "look"))
     values = *own, idea["corrected"]
-    empty = (instead for _, instead in _SORT_BY.values())
+    empty = _SORT_BY.values()
     return [other if pd.isna(v) else float(v) for v, other in zip(values, empty, strict=True)]
+
+
+def _by_number(column: int) -> dict[str, object]:
+    from itables import JavascriptFunction
+
+    number = _NUMBER_OF[column]
+    render = f"function (data, type, row, meta) {{ return type === 'sort' ? {number} : data; }}"
+    # A type of our own: their type for numbers would also move the texts to the right.
+    return {"targets": column, "type": "by-number", "render": JavascriptFunction(render)}
 
 
 def _ideas(listed: pd.DataFrame, followed: Collection[str] | None) -> str:
     import itables.options
+    from itables import JavascriptFunction
     from itables.javascript import generate_init_offline_itables_html, to_html_datatable
 
     rows = [
@@ -270,17 +296,17 @@ def _ideas(listed: pd.DataFrame, followed: Collection[str] | None) -> str:
         pageLength=_PAGE_ROWS,
         lengthMenu=[_PAGE_ROWS, 200, {"label": "all", "value": -1}],
         language={"search": "Filter the ideas:", "lengthMenu": "_MENU_ ideas on a page"},
+        infoCallback=JavascriptFunction(_INFO),
         columnDefs=[
-            {"targets": shown, "orderData": at}
-            for (shown, _), at in zip(_SORT_BY.values(), hidden, strict=True)
-        ]
-        + [{"targets": list(hidden), "visible": False, "searchable": False}],
+            *map(_by_number, _NUMBER_OF),
+            {"targets": list(hidden), "visible": False, "searchable": False},
+        ],
     )
     program = generate_init_offline_itables_html(itables.options.dt_bundle)
     return f"{_lines((MEANING, HOW_READ))}{program}{_wide(drawn)}"
 
 
-# --- the checks and the map ------------------------------------------------------------------
+# --- the checks ------------------------------------------------------------------------------
 
 
 def _checks(hunts: Sequence[dict], ideas: pd.DataFrame) -> list[str]:
@@ -316,66 +342,3 @@ def _long_check() -> list[str]:
         return ["The long check of the whole machine is not stored on this computer."]
     said = [line for line in text.splitlines() if line.startswith(("Date: ", "In short: "))]
     return [f"The long check of the whole machine. {' '.join(said)}"]
-
-
-def the_map(ideas: pd.DataFrame) -> pd.DataFrame:
-    """Kinds of idea down, grounds across: the tries and the last day read, or what is missing."""
-    rows, grounds = list(FAMILIES), list(GROUNDS)
-    done = ideas[(ideas["maker"] != TOSS) & ideas["search_days"].notna()]
-    last = done["look_last"].fillna(done["search_last"]).astype(str)
-    count = pd.crosstab(done["family"], done["ground"]).reindex(
-        index=rows, columns=grounds, fill_value=0
-    )
-    newest = pd.crosstab(done["family"], done["ground"], values=last, aggfunc="max").reindex(
-        index=rows, columns=grounds
-    )
-    empty = {name: _no_data(name) for name in grounds}
-    cells = {}
-    for name in grounds:
-        # Worked out once for a ground: for coins each of them reads a file.
-        more = {} if empty[name] else _what_is_there(GROUNDS[name])
-        cells[name] = [
-            _cell(int(count.loc[row, name]), newest.loc[row, name], empty[name], more.get(row, ""))
-            for row in rows
-        ]
-    return pd.DataFrame(cells, index=rows)
-
-
-def _what_is_there(ground: Ground) -> dict[str, str]:
-    """What the map adds for the kinds of idea that need more than the prices and the volume."""
-    days, there = ground.days(), ground.frames()
-    lost = [words for frame, words in NEEDS.items() if frame not in there]
-    trades = f"no data yet: {', '.join(lost)}" if lost else ""
-    more = {family: outside.cell(family, ground.coins, days) for family in outside.FAMILIES}
-    lab = (*formulas.FAMILIES, bred.FAMILY)
-    more |= dict.fromkeys(lab, formulas.needs(len(ground.symbols())))
-    leads = leaders.needs(ground) or leaders.left_out(ground)
-    return {COIN_FAMILY: trades, leaders.FAMILY: leads, **more}
-
-
-def _cell(tries: int, last: object, empty: str, more: str) -> str:
-    if tries:
-        said = f"{_tries(tries)}, last day {last}"
-        return f"{said}. {more}" if more else said
-    # Few years to search or a few stocks left out are no reason why nobody has looked; a missing
-    # file is one.
-    return empty or (f"{NOBODY}. {more}" if more.startswith("This") else more or NOBODY)
-
-
-def _tries(count: int) -> str:
-    return f"{count} {'try' if count == 1 else 'tries'}"
-
-
-def _no_data(ground: str) -> str:
-    """What is missing before this ground can be searched, or nothing."""
-    place = GROUNDS[ground]
-    try:
-        held = len(place.symbols())
-    except BarsStoreError:
-        if not place.coins:
-            raise
-        return "no data yet: the files of the coins are not on this computer"
-    if held >= MIN_MARKETS:
-        return ""
-    said = place.held(held)
-    return f"no data yet: {said[0].lower()}{said[1:]}, and {MIN_MARKETS} are needed"

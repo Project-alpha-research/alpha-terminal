@@ -130,6 +130,23 @@ def fault_lines(
     return lines
 
 
+def counted_jumps(count: int) -> str:
+    return f"{count} one-day {'move' if count == 1 else 'moves'} {JUMP_WORDS}"
+
+
+def counted_gaps(count: int) -> str:
+    return f"{count} {'gap' if count == 1 else 'gaps'} over {GAP_DAYS} days"
+
+
+def kept_faults(readings: Mapping) -> str:
+    """The sentence on a kept run, from the two counts of its row; empty without a fault."""
+    jumps, gaps = readings.get("alphaDataJumps"), readings.get("alphaDataGaps")
+    found = [*([counted_jumps(jumps)] if jumps else []), *([counted_gaps(gaps)] if gaps else [])]
+    if not found:
+        return ""
+    return f"The bars of this run have {' and '.join(found)}: check that the prices are real."
+
+
 def data_flags(candles: pd.DataFrame, trades: Iterable[Span]) -> tuple[dict[str, int], list[str]]:
     """The two counts and one sentence per kind found, for clean daily bars with a `ts` column."""
     gaps, jumps = _found(candles)
@@ -137,7 +154,7 @@ def data_flags(candles: pd.DataFrame, trades: Iterable[Span]) -> tuple[dict[str,
     if jumps:
         top, one = _largest(jumps), len(jumps) == 1
         sentences.append(
-            f"{len(jumps)} one-day {'move' if one else 'moves'} {JUMP_WORDS} "
+            f"{counted_jumps(len(jumps))} "
             f"(largest {top.size:+.0%} on {top.day:%Y-%m-%d}): "
             f"check that {'it is a real price' if one else 'they are real prices'}."
             + _open_then(jumps, list(trades))
@@ -145,7 +162,6 @@ def data_flags(candles: pd.DataFrame, trades: Iterable[Span]) -> tuple[dict[str,
     if gaps:
         top = _largest(gaps)
         sentences.append(
-            f"{len(gaps)} {'gap' if len(gaps) == 1 else 'gaps'} over {GAP_DAYS} days "
-            f"(longest {top.size} days, from {top.day:%Y-%m-%d})."
+            f"{counted_gaps(len(gaps))} (longest {top.size} days, from {top.day:%Y-%m-%d})."
         )
     return {"alphaDataJumps": len(jumps), "alphaDataGaps": len(gaps)}, sentences

@@ -59,11 +59,13 @@ test('the arrow keys pick too, and after the last pair the page says done', asyn
   page.key('a');
   await settle();
   assert.equal(page.sent.length, 1);
+  assert.equal(page.nodes.how.hidden, false);
   page.key('ArrowLeft');
   await settle();
   assert.deepEqual(page.sent.map((s) => s[2]), [{ pair: 3, side: 'R' }, { pair: 4, side: 'L' }]);
   assert.equal(page.nodes.ask.textContent, 'Done. Ask the assistant for your score.');
   assert.equal(page.nodes.charts.hidden, true);
+  assert.equal(page.nodes.how.hidden, true);
   page.key('ArrowLeft');
   await settle();
   assert.equal(page.sent.length, 2);
