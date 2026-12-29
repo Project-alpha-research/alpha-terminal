@@ -3,7 +3,7 @@
 Why it is built this way: `after_report` and `big_moves` both sort days by facts that were known on
 them, and read what followed over the stocks of the bars library. What a group is differs; the
 pooling, the one ledger row for all groups and the way a long text gets shorter are the same, so
-they live here once.
+they live here once. `report_month` compares months and uses only the lines on what was left out.
 """
 
 from __future__ import annotations
@@ -55,6 +55,17 @@ def times_lines(times: Times, word: str) -> list[str]:
     still = waiting_line(sum(times.waiting.values()), word)
     lines = [f"{who} not in the figures yet: {still}"]
     return [*lines, *([times.why] if times.why else [])]
+
+
+def left_out_lines(no_results: int, no_bars: int) -> list[str]:
+    """How many companies a study of reports could not use, and why."""
+    lines = []
+    if no_results:
+        files = count_of(no_results, "company files", "companies file")
+        lines.append(f"{files} no results as an 8-K with item 2.02, so its reports are unknown.")
+    if no_bars:
+        lines.append(f"The bars of {count_of(no_bars, 'company', 'companies')} could not be read.")
+    return lines
 
 
 def study_groups(
