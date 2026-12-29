@@ -16,6 +16,7 @@ from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
 from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.research import bars_store, crypto_wide
 from alpha_terminal.research.bars_store import BarsStoreError
+from alpha_terminal.text import alike
 
 SURVIVORS = (
     "These are today's markets only. Those that went under are missing (survivors only), so "
@@ -41,6 +42,7 @@ class Ground:
     words: str = ""
     first: str = ""  # stands at the top of every text on this ground
     coins: bool = False
+    typed: tuple[str, ...] = ()  # what people call it, beside its name and `words`
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "words", self.words or self.name)
@@ -121,7 +123,7 @@ class Ground:
 
 
 GROUNDS = {
-    "stocks": Ground("stocks", "stock", split_markets=True),
+    "stocks": Ground("stocks", "stock", split_markets=True, typed=("stock", "shares", "us stocks")),
     # The rule for halves would put all bond funds in one of them, so a bond idea could never be
     # looked at twice. With so few markets a moment is read against their average.
     "funds": Ground(
@@ -130,6 +132,7 @@ GROUNDS = {
         split_markets=False,
         against={"rank": "day", "when": "average"},
         library=("multi", "futures"),
+        typed=("etf", "etfs"),
     ),
     "coins": Ground(
         "coins", crypto_wide.FOLDER, split_markets=True, library=("crypto", "multi"), coins=True
@@ -143,3 +146,9 @@ GROUNDS = {
         first=SMALL_FIRST,
     ),
 }
+
+
+def ground_of(word: object) -> Ground | None:
+    """The ground that a typed word means. Only the whole word counts: no part of it is guessed."""
+    asked = alike(str(word))
+    return next((g for g in GROUNDS.values() if asked in (g.name, g.words, *g.typed)), None)

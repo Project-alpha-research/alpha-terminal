@@ -6,6 +6,8 @@ the second look; it is counted and written in the same way, and an idea has only
 
 from __future__ import annotations
 
+import json
+
 import pandas as pd
 
 from alpha_terminal.hunt import summary
@@ -17,7 +19,7 @@ from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
 from alpha_terminal.hunt.second import Looker
 from alpha_terminal.hunt.store import FOLLOWED, WAITING, Store, StoreError
 from alpha_terminal.hunt.tried import FAILURES, idea_of
-from alpha_terminal.hunt.tries import append, count, facts_of, hash_of, look_row
+from alpha_terminal.hunt.tries import append, count, count_looks, facts_of, hash_of, look_row
 from alpha_terminal.lab import LabError
 from alpha_terminal.research.bars_store import BarsStoreError
 from alpha_terminal.text import cut
@@ -31,10 +33,12 @@ def find(store: Store, number: object) -> dict | str:
         number = int(number)
     except (TypeError, ValueError):
         return "Give the number of an idea, for example 12."
-    listed = summary.ranked(store.ideas())
+    ideas = store.ideas()
+    listed = summary.ranked(ideas)
     found = listed[listed["number"] == number].to_dict("records")
     if found:
-        return found[0] | {"of": len(listed)}
+        changing = summary.still_changing(store.hunts(), ideas)
+        return found[0] | {"of": len(listed), "still_changing": changing}
     if store.idea(number) is not None:
         return f"Number {number} is a coin toss, made to check the machine."
     return f"The edge hunt has no idea {number}. {'' if len(listed) else summary.NONE_YET}".strip()
@@ -79,6 +83,7 @@ def _idea_lines(row: dict) -> list[str]:
             f"Beside known effects: {summary.known_words(row)}.",
             f"Corrected number, on what is left: {summary.number(row['corrected'])}. "
             "Of ideas with this number or a lower one, about that share is luck.",
+            row["still_changing"],
         ]
     followed, trouble = followed_keys()
     if followed is None and row["state"] == FOLLOWED:
@@ -136,11 +141,15 @@ def _look_now(store: Store, row: dict) -> str:
     cut = pd.Timestamp(hunt["cut"])
     looker = Looker(store, ground.load(), ground, cut)
     looker.ask_lab([row])  # first: without an answer there is no look to count
-    facts = facts_of(looker.searched.panel, looker.scores.panel, cut)
     # The search was counted when it was made; this counts it when that row is still missing.
     trouble = count(store, hunt)
-    key = hash_of([row["key"]], "second look")
-    trouble = append(hunt, "hunt_look", key, look_row(facts, [row["number"]])) or trouble
+    if row["number"] in json.loads(hunt["chosen"] or "[]"):
+        # The hunt's own row names it: that row is written now or stands there, never a second one.
+        trouble = count_looks(store, hunt) or trouble
+    else:
+        facts = facts_of(looker.searched.panel, looker.scores.panel, cut)
+        key = hash_of([row["key"]], "second look")
+        trouble = append(hunt, "hunt_look", key, look_row(facts, [row["number"]])) or trouble
     looker.look(row, asked=True)
     store.safe_copy()
     return f"{trouble} {write_page(store)}".strip()
