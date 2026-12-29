@@ -12,7 +12,8 @@ import json
 import math
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +22,10 @@ import pytest
 from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import append_row, read_rows
 from alpha_terminal.follow import follow, followed, unfollow, update_follows
+from alpha_terminal.follow.book import journal as follow_journal
 from alpha_terminal.follow.show import usual_range
+from alpha_terminal.follow.table import follows_frame
+from alpha_terminal.follow_health import health
 from alpha_terminal.home import bars as home_bars
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
@@ -47,6 +51,7 @@ class Bars:
 
     def __init__(self, frame: pd.DataFrame) -> None:
         self.frame, self.first, self.shown = frame, 0, 5
+        self.gone: set[int] = set()  # the bars that the source does not send now
 
     def configured(self) -> bool:
         return True
@@ -54,7 +59,8 @@ class Bars:
     def candles(self, symbol: str, timeframe: str, **kwargs: object) -> pd.DataFrame:
         if symbol == "GONE":
             raise ValueError("no such market")
-        return self.frame.iloc[self.first : self.shown].reset_index(drop=True)
+        sent = self.frame.iloc[self.first : self.shown]
+        return sent.drop(index=[i for i in self.gone if i in sent.index]).reset_index(drop=True)
 
 
 @pytest.fixture(autouse=True)
@@ -368,6 +374,107 @@ def test_the_lost_first_days_and_a_later_split_change_nothing(
     assert second["return"] == pytest.approx(980.392157 / 103821.568627)
 
 
+# --- a bar that comes late -----------------------------------------------------------------------
+
+# The rule is long from bar 2 on. The start is bar 4 (2020-01-05), so bar 6 is the second paper day.
+CAME_LATE = (
+    "1 day came late, 2020-01-07. The day after it held its move already, so it is not counted "
+    "twice."
+)
+
+
+def follow_long(save: Save, bars: Bars, api: TerminalApi, *later: float) -> None:
+    """Follow the rule after five closes of 100, without commission."""
+    bars.frame = frame_of([100, 100, 100, 100, 100, *later])
+    save(commission_pct=0)
+    follow(NAME, api=api)
+
+
+def scan(bars: Bars, api: TerminalApi, shown: int, *gone: int) -> None:
+    """One scan on which the source sends the first `shown` bars but for those in `gone`."""
+    bars.shown, bars.gone = shown, set(gone)
+    assert update_follows(api)
+
+
+def second_day_late(bars: Bars, api: TerminalApi) -> None:
+    scan(bars, api, 6)
+    scan(bars, api, 7, 6)
+    scan(bars, api, 8, 6)
+    scan(bars, api, 9)
+
+
+@pytest.mark.parametrize(("last", "made", "equity"), [(110, "+10.00%", 1.10), (99, "-1.00%", 0.99)])
+def test_a_day_that_comes_late_is_counted_once(
+    save: Save,
+    bars: Bars,
+    api: TerminalApi,
+    state: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    last: float,
+    made: str,
+    equity: float,
+) -> None:
+    follow_long(save, bars, api, 100, 110, 110, last)
+    second_day_late(bars, api)
+    found = lines(state, "day")
+    assert [row["day"][-2:] for row in found] == ["06", "08", "07", "09"]
+    # The line of the late day keeps its own return; only the account does not move again.
+    assert [row["return"] for row in found[:3]] == pytest.approx([0, 0.1, 0.1])
+    assert [row["equity"] for row in found] == pytest.approx([1, 1.1, 1.1, equity])
+    text = followed()
+    assert "4 days followed" in text
+    assert f"Paper return {made} (not after costs)" in text
+    assert CAME_LATE in text
+    monkeypatch.setattr(clean, "clock", lambda: datetime(2020, 1, 10, 1, tzinfo=UTC))
+    assert f"Paper return so far {made[:-2]}%." in str(health(NAME, api=api))
+
+
+@pytest.mark.parametrize("scans", [[6, 7, 8, 9], [6, 9]], ids=["each day", "missed scans"])
+def test_days_written_in_order_are_all_counted_and_none_is_late(
+    save: Save, bars: Bars, api: TerminalApi, state: Path, scans: list[int]
+) -> None:
+    follow_long(save, bars, api, 100, 110, 110, 121)
+    for shown in scans:
+        scan(bars, api, shown)
+    assert lines(state, "day")[-1]["equity"] == pytest.approx(1.21)
+    text = followed()
+    assert "4 days followed" in text and "Paper return +21.00%" in text
+    assert "came late" not in text
+
+
+def test_two_late_days_are_counted_once(
+    save: Save, bars: Bars, api: TerminalApi, state: Path
+) -> None:
+    follow_long(save, bars, api, 100, 110, 121, 121)
+    scan(bars, api, 6)
+    scan(bars, api, 9, 6, 7)
+    scan(bars, api, 9)
+    assert lines(state, "day")[-1]["equity"] == pytest.approx(1.21)
+    text = followed()
+    assert "4 days followed" in text and "Paper return +21.00%" in text
+    assert (
+        "2 days came late, the newest 2020-01-08. The day after a hole held its move already, so "
+        "they are not counted twice."
+    ) in text
+
+
+def test_an_old_journal_with_a_late_day_is_right_without_a_rewrite(
+    save: Save, bars: Bars, api: TerminalApi
+) -> None:
+    follow_long(save, bars, api)
+    (plan,) = follow_journal().read()[0]
+    written = [("06", 0.0, 1.0), ("08", 0.1, 1.1), ("07", 0.1, 1.21), ("09", 0.0, 1.21)]
+    old = [
+        {"type": "day", "follow": plan["follow"], "day": f"2020-01-{on}", "position": "long"}
+        | {"return": made, "equity": equity}
+        for on, made, equity in written
+    ]
+    follow_journal().add(lambda _rows: old)
+    assert "Paper return +10.00%" in followed()
+    (row,) = follows_frame(follow_journal().read()[0]).to_dict("records")
+    assert (row["paper_pct"], row["days"]) == pytest.approx((10.0, 4))
+
+
 # --- a script that writes a trade only after it ended --------------------------------------------
 
 # In when the close is above its 3-day average, out when it is below, each at the next open.
@@ -395,10 +502,15 @@ NEW_REASON = "the script wrote this trade only after it ended"
 
 
 def on_closes(bars: Bars, *later: float) -> None:
-    """The nine closes and the later ones; each bar opens at the close before it."""
-    close = np.array([*CLOSES, *later], dtype="float64")
+    """The nine closes and the later ones."""
+    bars.frame, bars.shown = frame_of([*CLOSES, *later]), len(CLOSES)
+
+
+def frame_of(closes: Sequence[float]) -> pd.DataFrame:
+    """Daily bars from 2020-01-01 on; each opens at the close before it."""
+    close = np.array(closes, dtype="float64")
     opened = np.r_[close[0], close[:-1]]
-    bars.frame = pd.DataFrame(
+    return pd.DataFrame(
         {
             "ts": 1577836800 + np.arange(len(close)) * 86400,
             "open": opened,
@@ -408,7 +520,6 @@ def on_closes(bars: Bars, *later: float) -> None:
             "volume": 1000.0,
         }
     )
-    bars.shown = len(CLOSES)
 
 
 def test_a_script_that_hides_its_open_trade_is_said_and_never_reads_none(
@@ -505,6 +616,59 @@ def test_a_day_of_a_trade_written_later_has_its_own_reason(
     assert f"2 days read differently later, the newest 2020-01-12: {NEW_REASON}." in text
     assert NEW_REASON in said
     assert OLD_REASON not in said + text
+
+
+# In for two bars after a close below the low of the seven days before.
+DIP = "(df.close < df.low.rolling(7).min().shift(1)).to_numpy()"
+BUYS_THE_DIP = f"""dip, last = {DIP}, len(df) - 1
+trades = [{{"entry_i": i + 1, "exit_i": min(i + 3, last)}} for i in range(last) if dip[i]]"""
+NOT_CHECKED = (
+    "LSE changed its history, the script reads later bars, or it wrote this trade only after it "
+    "ended"
+)
+
+
+@pytest.mark.parametrize(
+    ("dip", "hides", "reason"), [(98, False, OLD_REASON), (100, None, NOT_CHECKED)]
+)
+def test_an_old_close_that_the_source_corrected_gets_a_reason_that_was_checked(
+    save: Save,
+    bars: Bars,
+    api: TerminalApi,
+    state: Path,
+    dip: float,
+    hides: bool | None,
+    reason: str,
+) -> None:
+    # With the dip there is a trade before the start, so the start could check the script.
+    bars.frame, bars.shown = frame_of([100] * 8 + [dip] + [100] * 11), 16
+    save(BUYS_THE_DIP, commission_pct=0)
+    follow(NAME, api=api)
+    assert lines(state, "start")[0].get("hides_open") is hides
+    grow(bars, api, 4)
+    assert {row["position"] for row in lines(state, "day")} == {"none"}
+    bars.frame.loc[16, "close"] = 95  # 2020-01-17, the first paper day: in on the 18th and 19th
+    said = " ".join(update_follows(api))
+    assert f"2 written days now read differently, the first 2020-01-18: {reason}." in said
+    text = followed()
+    assert f"2 days read differently later, the newest 2020-01-19: {reason}." in text
+    if hides is False:
+        assert NEW_REASON not in said + text
+
+
+def test_a_changed_day_of_a_setup_is_never_a_trade_written_late(
+    setup: Callable[..., None], bars: Bars, api: TerminalApi, state: Path
+) -> None:
+    bars.frame, bars.shown = frame_of([100] * 18), 16
+    setup(f"def rule(df):\n    return {DIP}")
+    assert "held for 2 bars" in follow(NAME, hold=2, api=api)
+    grow(bars, api, 2)
+    bars.frame.loc[16, "close"] = 95
+    said = " ".join(update_follows(api))
+    (row,) = lines(state, "changed")
+    assert (row["was"]["position"], row["now"]["position"]) == ("none", "long")
+    assert f"1 written day now reads differently, on 2020-01-18: {OLD_REASON}." in said
+    assert f"1 day read differently later, the newest 2020-01-18: {OLD_REASON}." in followed()
 
 
 def test_a_changed_return_with_the_same_position_keeps_the_old_reason(

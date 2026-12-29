@@ -125,14 +125,27 @@ def limits(
     )
 
 
-def watch(now: pd.DataFrame, sides: dict[str, tuple[str, int]], found: Limits) -> pd.DataFrame:
-    """One row a measure over the days of the present watch.
+def watch_number(days: int, looks: int = LOOKS) -> int:
+    """The number of the watch that the newest of `days` days lies in; the first watch is 1."""
+    return max(days - 1, 0) // looks + 1
 
-    A watch holds `looks` days; after it the next begins at 0. Columns: `height` today, `level`,
-    `first` (the first day of this watch above the level, else NaT) and `days`.
+
+def days_of_watch(now: pd.DataFrame, number: int, looks: int = LOOKS) -> pd.DataFrame:
+    """The days of watch `number`: a watch holds `looks` days, and after it the next begins."""
+    return now.iloc[(number - 1) * looks : number * looks]
+
+
+def watch(
+    now: pd.DataFrame, sides: dict[str, tuple[str, int]], found: Limits, number: int | None = None
+) -> pd.DataFrame:
+    """One row a measure over the days of watch `number`, or of the present watch without one.
+
+    Each watch begins at 0, because the rate of `found` is that of one watch. The limits stay the
+    same, so an earlier watch reads today as it read on its last day. Columns: `height` on the last
+    day, `level`, `first` (the first day of this watch above the level, else NaT) and `days`.
     """
-    start = (len(now) - 1) // found.looks * found.looks if len(now) else 0
-    part, rows = now.iloc[start:], {}
+    part = days_of_watch(now, number or watch_number(len(now), found.looks), found.looks)
+    rows = {}
     for name, level in found.level.items():
         values = part[sides[name][0]].to_numpy(dtype=float)
         path = drift(values, found.mean[name], found.spread[name], found.sign[name])

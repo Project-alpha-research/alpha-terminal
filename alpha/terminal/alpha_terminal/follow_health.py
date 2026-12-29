@@ -2,15 +2,19 @@
 
 `health("Turn of the month on SPY")` prints four lines, always the same four: the data, the costs
 and fills, the exposure and the market, the result. Each begins with `Nothing unusual`,
-`Unusual since <day>` or `Unknown`.
+`Unusual since <day>`, `Unusual in an earlier watch, since <day>` or `Unknown`.
 Prompt for the assistant: "Is my followed idea still healthy?"
 
 Why it is built this way: an idea is looked at every day, and luck alone soon crosses a range that
 was made for one day. So the limits come from `engine/watch.py`: the test's own days are redrawn in
 blocks, each redrawn stretch is watched every day exactly as this follow is, and the limits are set
 so that 5 in 100 stretches reach any of them on any day. They use the days before the follow alone,
-so they stay the same for the whole follow and a later day never moves an earlier finding. A day
-that is missing is unknown: the text never says that nothing is unusual for a day it has not seen.
+so they stay the same for the whole follow and a later day never moves an earlier finding.
+A watch holds 250 days and the next begins at 0, because the 5 in 100 are those of one watch. So
+each watch is worked out again, and what an earlier one found stays in its line.
+
+A day that is missing is unknown: the text never says that nothing is unusual for a day it has not
+seen.
 Days missing after the newest paper day make all four lines unknown; a day missing inside the
 follow makes the data line unknown, because the other three measure the days that did come.
 
@@ -37,7 +41,15 @@ from alpha_terminal.engine.run_series import (
     side_by_bar,
 )
 from alpha_terminal.engine.run_store import RunStoreError, load_result
-from alpha_terminal.engine.watch import LOOKS, Limits, limits, watch
+from alpha_terminal.engine.watch import (
+    LOOKS,
+    RATE,
+    Limits,
+    days_of_watch,
+    limits,
+    watch,
+    watch_number,
+)
 from alpha_terminal.follow.book import cost_words
 from alpha_terminal.follow.losing import PaperRun, followed_run
 from alpha_terminal.follow.missing import missing_days, named, no_bar_inside, no_paper_day
@@ -68,12 +80,25 @@ CALM = "Nothing unusual"
 UNKNOWN = "Unknown"
 _FALSE_ALARMS = (
     f"These limits are for a whole watch of {LOOKS} daily looks, not for one day. About 5 in 100 "
-    "ideas that did not change reach at least one of them in that time. In checks with new made-up "
-    "days it was nearer 10 in 100, because the test's own average is only an estimate. A quiet "
-    "line is weak news too: made-up ideas that turned from a small gain to a small loss were "
-    "noticed in about 1 of 3 watches."
+    "ideas that did not change reach at least one of them in that time."
+)
+_CHECKED = (
+    " In checks with new made-up days it was nearer 10 in 100, because the test's own average is "
+    "only an estimate. A quiet line is weak news too: made-up ideas that turned from a small gain "
+    "to a small loss were noticed in about 1 of 3 watches."
 )
 _NOT_CHANGED = "Paper only. Nothing was stopped or changed."
+
+
+def _false_alarms(watches: int, checked: str) -> str:
+    """How often luck alone reaches a limit; from the second watch on also over all of them."""
+    if watches == 1:
+        return _FALSE_ALARMS + checked
+    return (
+        f"{_FALSE_ALARMS}{checked} Each watch of {LOOKS} days has its own 5 in 100, so over "
+        f"{watches} watches about {100 * (1 - (1 - RATE) ** watches):.0f} in 100 unchanged ideas "
+        "had an alarm at least once."
+    )
 
 
 @dataclass(frozen=True)
@@ -84,13 +109,15 @@ class Line:
     first: str | None  # YYYY-MM-DD of the first unusual day
     known: bool  # False when no limit could be made for it, or a day inside the follow is missing
     said: str
+    earlier: bool = False  # True when `first` lies in a watch before the present one
 
     def text(self, last: str, missing: Sequence[str]) -> str:
+        since = f"{'in an earlier watch, ' if self.earlier else ''}since {self.first}"
         if missing:
-            found = f"unusual since {self.first}. " if self.first else ""
+            found = f"unusual {since}. " if self.first else ""
             return f"Unknown since {missing[0]}: {self.name}. Up to {last}: {found}{self.said}"
         word = CALM if self.known else UNKNOWN
-        return f"{f'Unusual since {self.first}' if self.first else word}: {self.name}. {self.said}"
+        return f"{f'Unusual {since}' if self.first else word}: {self.name}. {self.said}"
 
 
 def _costs_by_bar(rec: Recorded) -> pd.Series:
@@ -201,17 +228,15 @@ def _beside(now: float | None, test: float | None) -> str:
 
 
 def _first_days(
-    past: pd.DataFrame, now: pd.DataFrame, found: Limits | None
-) -> dict[str, pd.Timestamp] | None:
-    """The first unusual day of each measure in this watch, NaT for none; `None` without limits.
+    past: pd.DataFrame, now: pd.DataFrame, found: Limits, number: int
+) -> dict[str, pd.Timestamp]:
+    """The first unusual day of each measure in watch `number`, NaT for none.
 
     A measure that never varied in the test has no limit. An idea that was in the market on every
     day of its test and then stays out is no quiet line, so the first day that differs counts.
     """
-    if found is None:
-        return None
-    first = watch(now, MEASURES, found)["first"].to_dict()
-    this_watch = now.iloc[(len(now) - 1) // LOOKS * LOOKS :]
+    first = watch(now, MEASURES, found, number)["first"].to_dict()
+    this_watch = days_of_watch(now, number)
     for name, (column, sign) in MEASURES.items():
         if name not in first:
             off = sign * (this_watch[column] - past[column].mean()) > SAME
@@ -221,20 +246,29 @@ def _first_days(
 
 
 def _measured(
-    name: str, measures: Sequence[str], said: str, seen: dict[str, pd.Timestamp] | None
+    name: str,
+    measures: Sequence[str],
+    said: str,
+    seen: Sequence[dict[str, pd.Timestamp]],
+    began: str,
 ) -> Line:
-    """A line that rests on limits: its first unusual day over its measures."""
-    if seen is None:
+    """A line that rests on limits: the first unusual day over its measures, in the newest watch
+    that has one. `seen` holds the first days of each watch, the present one first and none without
+    limits; `began` is the first day of the present watch."""
+    if not seen:
         return Line(name, None, False, f"{said} No limit: the test has too few bars.")
-    made = [measure for measure in measures if measure in seen]
-    over = [m for m in made if not pd.isna(seen[m])]
-    first = min((f"{seen[m]:%Y-%m-%d}" for m in over), default=None)
+    unusual = [[m for m in measures if not pd.isna(one.get(m, pd.NaT))] for one in seen]
+    place = next((place for place, over in enumerate(unusual) if over), 0)
+    over, made = unusual[place], [measure for measure in measures if measure in seen[place]]
+    first = min((f"{seen[place][m]:%Y-%m-%d}" for m in over), default=None)
+    if place:
+        said = f"The present watch began at 0 on {began} and has reached no limit so far. {said}"
     if over:
         said = f"{'; '.join(DRIFTS[m] for m in over)}. {said}"
         said = said[:1].upper() + said[1:]
     if not made:
         said += " No limit: this did not vary in the test."
-    return Line(name, first, bool(made), said)
+    return Line(name, first, bool(made), said, earlier=place > 0)
 
 
 def _usual(paper: PaperRun, days: int) -> str:
@@ -259,7 +293,10 @@ def _lines(
     inside: Sequence[str],
 ) -> list[Line]:
     last = f"{now.index[-1]:%Y-%m-%d}"
-    seen = _first_days(past, now, found)
+    present = watch_number(len(now))
+    began = f"{days_of_watch(now, present).index[0]:%Y-%m-%d}"
+    numbers = range(present, 0, -1) if found is not None else ()
+    seen = [_first_days(past, now, found, number) for number in numbers]
     paid, far = _fills(paper, (_start(paper), midnight(last)))
     paid_test, far_test = _fills(paper, (0, _start(paper)))
     costs = (
@@ -274,9 +311,9 @@ def _lines(
     result = f"Paper return so far {paper.made:+.1%}. {_usual(paper, len(now))}"
     return [
         _data_line(paper, last, inside),
-        _measured("costs and fills", ("costs",), costs, seen),
-        _measured("exposure and market", ("more", "less", "wild"), market, seen),
-        _measured("result", ("result",), result, seen),
+        _measured("costs and fills", ("costs",), costs, seen, began),
+        _measured("exposure and market", ("more", "less", "wild"), market, seen, began),
+        _measured("result", ("result",), result, seen, began),
     ]
 
 
@@ -298,22 +335,25 @@ def _text(paper: PaperRun) -> Reading:
         *([no_bar_inside(inside)] if inside else []),
         f"{who}: {plan['symbol']} 1d, run {plan['run']}, followed since {plan['start']}, "
         f"{cost_words(rec.cost_pct)}. "
-        f"Day {(count - 1) % LOOKS + 1} of watch {(count - 1) // LOOKS + 1}.",
+        f"Day {(count - 1) % LOOKS + 1} of watch {watch_number(count)}.",
         *warnings_of(rec.row),
         *(line.text(last, after) for line in four),
     ]
     if count < FEW_DAYS:
         followed = "1 day is" if count == 1 else f"{count} days are"
         lines.append(f"Only {followed} followed. That says little.")
-    if found is not None:
-        lines.append(_FALSE_ALARMS)
-    text = fit(
-        lines,
-        paper.problems,
-        [SURVIVORS, _NOT_CHANGED],
-        left_out=lambda n: f"Lines of the journal with a problem, not shown: {n}." if n else "",
-        limit=MAX_TEXT,
-    )
+    # What an earlier watch found goes before how the limits were checked, when both do not fit.
+    for checked in (_CHECKED, ""):
+        alarms = [_false_alarms(watch_number(count), checked)] if found is not None else []
+        text = fit(
+            [*lines, *alarms],
+            paper.problems,
+            [SURVIVORS, _NOT_CHANGED],
+            left_out=lambda n: f"Lines of the journal with a problem, not shown: {n}." if n else "",
+            limit=MAX_TEXT,
+        )
+        if len(text) < MAX_TEXT:
+            break
     data = {
         "lines": {line.name: line for line in four},
         "limits": found,
