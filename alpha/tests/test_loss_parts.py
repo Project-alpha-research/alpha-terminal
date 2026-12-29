@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -19,14 +17,11 @@ from alpha_terminal.engine.recorded import Recorded, load_run
 from alpha_terminal.engine.run_series import equity_by_bar, returns_by_bar
 from alpha_terminal.engine.runner import AlphaEngine
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAY = 86400
 START = 1577836800
 EVERY_10 = 'trades = [{"entry_i": i, "exit_i": i + 8} for i in range(1, len(df) - 9, 10)]'
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def bars(moves: np.ndarray) -> pd.DataFrame:

@@ -19,14 +19,9 @@ from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.real_costs import real_costs
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 
+pytestmark = pytest.mark.usefixtures("state")
+
 LATE = ("next_open", "next_close", "day_late")
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def backtest(frame: pd.DataFrame, trades: list[dict] | str, pct: float = 0, **options) -> int:

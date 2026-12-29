@@ -18,17 +18,14 @@ from alpha_terminal.setup_lab import SetupLabError, when_it_works
 from alpha_terminal.setup_lab.states import QUESTIONS, states
 from alpha_terminal.setup_lab.when import SINCE, bars_since_match, corrected, surprise
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAY = 86400
 START = 1420070400  # Thursday 2015-01-01
 SLICE_LINE = re.compile(
     r"^.+ \| \d+ [+-]\d+\.\d\d [+-]\d+\.\d\d \| "
     r"(none|[+-]\d+\.\d\d) \d+, (none|[+-]\d+\.\d\d) \d+ \| \d\.\d{4} \d\.\d{3}$"
 )
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def frame(opened, close, high=None, low=None, volume=0.0) -> pd.DataFrame:

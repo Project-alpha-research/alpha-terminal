@@ -1,18 +1,24 @@
-"""The look-ahead check: rerun the script on a cut history and see whether its trades move.
+"""The look-ahead check: rerun the script with other later bars and see whether its trades move.
 
-A script can decide on a bar's close and fill at that same bar's open, read `shift(-1)`, or use a
-centred window or a full-sample statistic. Their engine cannot tell, and the numbers then look like
-an edge nobody could trade. At a few cut points `t` the script is run twice more:
+A script can decide on a bar's close or volume and fill at that same bar's open, read `shift(-1)` or
+five bars ahead, or use a centred window or a full-sample statistic. Their engine cannot tell, and
+the numbers then look like an edge nobody could trade. At a few cut points `t` the script is run
+twice more, on the two copies of `later_bars`, whose bars after `t` are changed:
 
-- test A drops every bar after `t`: a trade that closed before `t` must come back unchanged;
-- test B keeps all bars but sets bar `t`'s high, low and close to its open, so only what was known
-  at that open is left: every entry and every exit at or before `t` must come back unchanged.
+- entries: at three quarters of the cut points, bars where a trade begins, bar `t` too keeps only
+  its open: every entry and every exit up to `t` must come back unchanged;
+- exits: at the other cut points, bars where a trade ends, every exit up to `t` must come back
+  unchanged. Bar `t` stays whole when a trade leaves inside it or at its close, which may use it.
+
+A trade that is still open in the copy is no evidence: many scripts write a trade down only when it
+ends, and with other later prices it may never end. So when a copy has no entry after `t`, a trade
+that was open on bar `t` and is missing there is left out of the comparison.
 
 It is built as a rerun of the script itself, not as a rule about its text, because a script is free
 Python and only its trades say what it used. A difference is a reading, never a refusal: the result
 still comes back with a plain note. The same difference also appears for a stop or limit inside the
-bar (test B hides that bar's range) and for a script that is not repeatable, so the note says to
-check the script rather than that it cheats.
+bar (that bar's range is hidden) and for a script that is not repeatable, so the note says to check
+the script rather than that it cheats.
 
 A Monte Carlo is checked on its base run. A walk-forward is checked on one variant, the best over
 all bars, which is run once more for it: checking every variant would take 17 runs for each.
@@ -32,7 +38,9 @@ import pandas as pd
 from lse_terminal.backtest.contract import BacktestError, BacktestResult, Trade
 from lse_terminal.backtest.runner import PythonRunner
 
+from alpha_terminal.engine.accounting import FILL_TOLERANCE
 from alpha_terminal.engine.datastore import RecordedDatasets
+from alpha_terminal.engine.later_bars import changed_copies
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import CallState, note
 from alpha_terminal.text import day, minute
@@ -50,14 +58,14 @@ SIDE_NOTE = "Side datasets were not cut for the look-ahead check."
 
 @dataclass(frozen=True)
 class Lookahead:
-    checked: int  # cut points checked
+    checked: int  # cut points checked, those at entries and those at exits together
     reruns: int  # script runs made: two for each cut point
-    flags: tuple[tuple[int, str], ...]  # (bar, "A" or "B") for each test with a difference
+    flags: tuple[tuple[int, str], ...]  # (bar, "entry" or "exit") for each cut point that moved
     errors: int  # reruns that raised, which is no evidence either way
 
     @property
     def flagged_cuts(self) -> int:
-        return len({bar for bar, _ in self.flags})
+        return len(self.flags)
 
     @property
     def first_bar(self) -> int | None:
@@ -68,9 +76,9 @@ UNCHECKED = -1  # a number, because the table for Home holds nothing else
 NOT_CHECKED = Lookahead(checked=0, reruns=0, flags=(), errors=0)
 
 
-def cut_points(entry_bars: Iterable[int], k: int) -> list[int]:
-    """Up to `k` distinct entry bars spread evenly from the first to the last."""
-    bars = sorted(set(entry_bars))
+def cut_points(trade_bars: Iterable[int], k: int) -> list[int]:
+    """Up to `k` distinct bars spread evenly from the first to the last."""
+    bars = sorted(set(trade_bars))
     if k == 0 or not bars:
         return []
     picks = [bars[int(j)] for j in np.linspace(0, len(bars) - 1, min(k, len(bars)))]
@@ -100,42 +108,54 @@ def _equal(first: Sequence[tuple], second: Sequence[tuple]) -> bool:
     )
 
 
-def _whole(trades: Sequence[Trade], before: int) -> list[tuple]:
-    return [
-        (t._entry_i, t._exit_i, t.direction, t.entry_price, t.exit_price, t.qty)
-        for t in trades
-        if t._exit_i < before
-    ]
+def _entry(t: Trade) -> tuple:
+    return (t._entry_i, t.direction, t.entry_price, t.qty)
 
 
 def _entries(trades: Sequence[Trade], bar: int) -> list[tuple]:
-    return [(t._entry_i, t.direction, t.entry_price, t.qty) for t in trades if t._entry_i <= bar]
+    return [_entry(t) for t in trades if t._entry_i <= bar]
 
 
 def _exits(trades: Sequence[Trade], bar: int) -> list[tuple]:
     return [(t._entry_i, t._exit_i, t.exit_price) for t in trades if t._exit_i <= bar]
 
 
-def _moved_by_a(base: Sequence[Trade], rerun: Sequence[Trade], bar: int) -> bool:
-    return not _equal(_whole(base, bar), _whole(rerun, bar))
+def _exits_moved(base: Sequence[Trade], rerun: Sequence[Trade], bar: int) -> bool:
+    return not _equal(_exits(base, bar), _exits(rerun, bar))
 
 
-def _moved_by_b(base: Sequence[Trade], rerun: Sequence[Trade], bar: int) -> bool:
-    return not _equal(_entries(base, bar), _entries(rerun, bar)) or not _equal(
-        _exits(base, bar), _exits(rerun, bar)
-    )
+def _trades_moved(base: Sequence[Trade], rerun: Sequence[Trade], bar: int) -> bool:
+    return not _equal(_entries(base, bar), _entries(rerun, bar)) or _exits_moved(base, rerun, bar)
 
 
-def _hide(df: pd.DataFrame, bar: int) -> pd.DataFrame:
-    # By position: the labels of a frame are the script's business, not ours.
-    # The prices become float64 first: a whole-number or float32 column cannot hold a float open.
-    hidden = df.copy()
-    for column in ("open", "high", "low", "close"):
-        hidden[column] = hidden[column].astype("float64")
-    opened = hidden.iloc[bar, hidden.columns.get_loc("open")]
-    for column in ("high", "low", "close"):
-        hidden.iloc[bar, hidden.columns.get_loc(column)] = opened
-    return hidden
+def _evidence(base: Sequence[Trade], rerun: Sequence[Trade], bar: int) -> list[Trade]:
+    """The trades of `base` whose absence from `rerun` says something.
+
+    Without an entry after `bar` the rerun may still be in a trade that it never wrote down, so a
+    trade that was open on `bar` and is not in the rerun is left out.
+    """
+    if any(t._entry_i > bar for t in rerun):
+        return list(base)
+    entered = {t._entry_i for t in base if t._entry_i <= bar <= t._exit_i}
+    unmatched = [_entry(t) for t in rerun if t._entry_i in entered]
+    kept = []
+    # In the order of the exits: of two equal entries the one that ended first is the one written.
+    for trade in sorted(base, key=lambda t: t._exit_i):
+        if trade._entry_i in entered:
+            row = _entry(trade)
+            twin = next((other for other in unmatched if _equal([row], [other])), None)
+            if twin is not None:
+                unmatched.remove(twin)
+            elif trade._exit_i >= bar:
+                continue
+        kept.append(trade)
+    return kept
+
+
+def _leaves_at_open(base: Sequence[Trade], seen: pd.DataFrame, bar: int) -> bool:
+    opened = float(seen["open"].iloc[bar])
+    prices = [t.exit_price for t in base if t._exit_i == bar]
+    return all(math.isclose(price, opened, rel_tol=FILL_TOLERANCE) for price in prices)
 
 
 def _source_row(df: pd.DataFrame, seen: pd.DataFrame, bar: int) -> int | None:
@@ -163,7 +183,7 @@ def check(
     k: int,
     seen: pd.DataFrame | None = None,
 ) -> Lookahead:
-    """Rerun `script` at up to `k` cut points and list the tests whose trades moved.
+    """Rerun `script` at up to `k` cut points and list those whose trades moved.
 
     `df` is the frame as it was before the script first ran: the script gets `df` itself and may
     re-index it or drop rows. `seen` is the frame as the script left it, which the bar numbers of
@@ -171,24 +191,27 @@ def check(
     """
     seen = df if seen is None else seen
     fresh = datasets.fresh if isinstance(datasets, RecordedDatasets) else lambda: datasets
-    points = cut_points((t._entry_i for t in base), k)
+    points = [(bar, "entry") for bar in cut_points((t._entry_i for t in base), k - k // 4)]
+    points += [(bar, "exit") for bar in cut_points((t._exit_i for t in base), k // 4)]
     flags: list[tuple[int, str]] = []
     errors = 0
-    for bar in points:
+    for bar, kind in points:
         row = _source_row(df, seen, bar)
         if row is None:
             errors += 2
             continue
-        tests = (("A", df.iloc[: row + 1].copy(), _moved_by_a), ("B", _hide(df, row), _moved_by_b))
-        for name, frame, moved in tests:
+        moved = _trades_moved if kind == "entry" else _exits_moved
+        differs = False
+        for frame in changed_copies(df, row, kind == "entry" or _leaves_at_open(base, seen, bar)):
             try:
                 raw, _ = runner._execute(script, frame, params, fresh(), timeout)
                 rerun = PythonRunner._normalize(runner, raw, frame)
             except FAILURES:
                 errors += 1
                 continue
-            if moved(base, rerun, bar):
-                flags.append((row, name))
+            differs |= moved(_evidence(base, rerun, bar), rerun, bar)
+        if differs:
+            flags.append((row, kind))
     return Lookahead(len(points), 2 * len(points), tuple(flags), errors)
 
 
@@ -204,8 +227,8 @@ def readings(found: Lookahead, first_bar: str) -> dict:
 
 def flagged_note(ts: int) -> str:
     return (
-        f"Look-ahead suspected: trades up to {day(ts)} changed when later bars were removed "
-        "or that bar's high, low and close were hidden. The script may read future bars; "
+        f"Look-ahead suspected: trades up to {day(ts)} changed when later bars, or "
+        "that bar's high, low, close and volume, were changed. The script may read future bars; "
         "a stop inside the bar or unseeded random numbers can also cause this."
     )
 

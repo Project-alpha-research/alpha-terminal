@@ -122,8 +122,9 @@ def _script_facts(found: Found) -> list[str]:
     if found.flagged:
         facts.append(
             f"Look-ahead suspected on {len(found.flagged)} markets ({_named(found.flagged)}"
-            "): trades changed when later bars were removed or hidden. A stop inside the bar, a "
-            "trade still open on the last bar or unseeded random numbers can also cause this."
+            "): trades changed when later bars, or the bar's own high, low, close and volume, were "
+            "changed. A stop inside the bar, a trade that is still open or unseeded random "
+            "numbers can also cause this."
         )
     facts.append(
         f"Look-ahead: checked at {found.checked} cut points"

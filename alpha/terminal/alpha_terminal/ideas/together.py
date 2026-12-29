@@ -25,19 +25,19 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.recorded import SURVIVORS, RecordedError, find_row, warnings_of
-from alpha_terminal.engine.run_store import RunStoreError, load_result
+from alpha_terminal.engine.run_store import RunStoreError
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year
 from alpha_terminal.engine.walkforward import sharpe
-from alpha_terminal.follow.book import GONE, active, cost_words, journal, newest_seen, tested_as
+from alpha_terminal.follow.book import active, cost_words, journal, tested_as
 from alpha_terminal.ideas.bets import STILL, correlations, separate_bets
+from alpha_terminal.ideas.daily import DAY, compounded, paper_returns, stored_returns
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.ideas import KINDS
 from alpha_terminal.reports.words import NOT_DEFINED, kind_words, market_parts
 from alpha_terminal.text import MAX_TEXT, Reading, cut, day, fit, table
 
-DAY = 86400
 FEW_DAYS = 60
 # The kinds that store one for each bar.
 KEEP_RETURNS = (*KINDS, "rank_account", "pair_trade", "portfolio_test")
@@ -75,11 +75,7 @@ class _Idea:
 
     def on(self, common: np.ndarray) -> np.ndarray:
         """One return for each common day, with the returns since the common day before it."""
-        place = np.searchsorted(common, self.days)
-        used = (self.days >= common[0]) & (place < len(common))
-        growth = np.ones(len(common))
-        np.multiply.at(growth, place[used], 1 + self.returns[used])
-        return growth - 1
+        return compounded(self.days, self.returns, common)
 
 
 @dataclass(frozen=True)
@@ -103,8 +99,8 @@ def _stored(name: str, run: int) -> _Idea:
         raise _LeftOut(f"a run of the kind {kind_words(kind)} keeps no daily returns.")
     if "error" in (row.get("labels") or []):
         raise _LeftOut("the run ended with an error, so it has no returns.")
-    result = load_result(row.get("result_sha256") or "")
-    if not result["returns"]:
+    days, returns = stored_returns(row.get("result_sha256") or "")
+    if not len(returns):
         raise _LeftOut("the run has no returns.")
     pct = float((row.get("costs") or {}).get("pct") or 0.0)
     symbol, frame = market_parts(row)
@@ -112,24 +108,19 @@ def _stored(name: str, run: int) -> _Idea:
     known = "" if name == f"run {run}" else f"run {run}, "
     doubts = (*warnings_of(row), *([BEST_SETTINGS] if kind == "walkforward" else []))
     about = " ".join([f"{known}{market}, {cost_words(pct)}.", *doubts])
-    days = np.array(result["ts"], dtype="int64") // DAY
-    returns = np.array(result["returns"], dtype="float64")
     return _Idea(name, run, symbol, about, doubts, pct, days, returns)
 
 
 def _paper(rows: Sequence[Mapping], plan: Mapping) -> _Idea:
     """A followed idea, with the newest value of each day; a day that lost its bar has no data."""
-    seen = newest_seen(rows, plan["follow"])
-    seen = {on: value for on, value in seen.items() if value.position != GONE.position}
-    if not seen:
+    days, returns = paper_returns(rows, plan["follow"])
+    if not len(days):
         raise _LeftOut("it has no completed day on paper yet.")
     pct = float(plan["options"]["commission_pct"])
     about = (
         f"paper days after {plan['start']}, {tested_as(plan)}, {plan['symbol']} 1d, "
         f"{cost_words(pct)}."
     )
-    days = np.array(list(seen), dtype="datetime64[D]").astype("int64")
-    returns = np.array([value.ret for value in seen.values()])
     return _Idea(plan["name"], plan["run"], plan["symbol"], about, (), pct, days, returns)
 
 

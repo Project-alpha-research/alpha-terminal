@@ -25,13 +25,14 @@ from alpha_terminal.lab import LAB_FOLDER, LabError, lab_installed, lab_python, 
 
 from alpha_core import DataError
 
+pytestmark = pytest.mark.usefixtures("state")
+
 CARRIED = LAB_FOLDER.parents[1] / "packages" / "alpha-forecast" / "src"
 real_lab = pytest.mark.skipif(not lab_installed(), reason="the lab is not installed here")
 
 
 @pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
+def no_hub_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     for name in ("HF_HUB_OFFLINE", "HF_HOME", "HF_HUB_DISABLE_TELEMETRY"):
         monkeypatch.setenv(name, "")  # a program sets these; the old value comes back after a test
 

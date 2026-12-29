@@ -310,7 +310,7 @@ def test_time_memory_the_owner_and_the_night_end_a_step(
     assert "goes on where it was: 22 of them are left" in small()
     Store().set_hunt(1, night=1)
     monkeypatch.setattr(work, "is_night", lambda: False)
-    assert work.step() == "The edge hunt goes on from 22:00."
+    assert work.step() == "The edge hunt works only from 22:00 to 06:30."
     monkeypatch.setattr(work, "is_night", lambda: True)
     assert [said.endswith(work.AT_ITS_END) for said in work.steps()] == [True, False]
     assert tried() == 36

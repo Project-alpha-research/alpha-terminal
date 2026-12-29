@@ -21,12 +21,7 @@ from alpha_terminal.reports.write import ReportError
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
+pytestmark = pytest.mark.usefixtures("state")
 
 
 @pytest.fixture
