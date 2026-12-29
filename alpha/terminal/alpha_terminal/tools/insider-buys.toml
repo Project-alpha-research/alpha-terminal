@@ -1,0 +1,5 @@
+group = "Test it"
+name = "Insider buys, all stocks"
+what = "Shows what the stocks of the library did after 3 insiders bought within 30 days, beside random dates; survivors only."
+prompt = "What happens after insiders buy a stock? Use insider_buys from alpha_terminal.company.insiders, with a run_python timeout of 600."
+call = "alpha_terminal.company.insiders:insider_buys"

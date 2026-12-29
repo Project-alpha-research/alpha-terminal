@@ -38,8 +38,8 @@ THEIR_TOOLS = {
 }
 _LEFT_OUT = (
     "{count} more calls are left out here. In run_python, tool_lines() from "
-    "alpha_terminal.alpha_panel names the groups, tool_lines(group) prints the calls of one, and "
-    'tool_lines("System") those that look after the terminal.'
+    "alpha_terminal.alpha_panel names the groups, tool_lines(group) the calls of one, and "
+    'tool_lines("System") those for the terminal.'
 )
 
 
@@ -92,8 +92,8 @@ def rules() -> str:
     """The research rules the assistant in the terminal has, and ALPHA's calls below them."""
     text = rules_block().removeprefix(RULES_START).removesuffix(RULES_END).strip()
     head = (
-        "## ALPHA's calls\n\nRun an import line in the tool run_python and print what the call "
-        "returns; help() of it says how to call it. Where a line names a tool, use that tool."
+        "## ALPHA's calls\n\nRun an import line in the tool run_python and print the result; "
+        "help() says how to call it. Where a line names a tool, use that."
     )
     return _with_calls(f"{text}\n\n{head}\n")
 

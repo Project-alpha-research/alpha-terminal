@@ -6,14 +6,14 @@ both leave out the small stocks, which are read once a week. `trade_setup` trade
 stop, a target and a time limit. `when_it_works` reads the matches of one market over fixed slices,
 each beside ordinary dates of the same slice, and `compare_setup` puts five fair comparisons beside
 one setup. `event_days` reads what the market did around scheduled releases such as Fed days, or
-after a company's own earnings reports, and `show_setup` draws the matches as small charts on a
-Notebook page. `when_trades` asks of a recorded run what was different at entry when its trades won
-or lost. `confirm_setup` comes before all of them: it shows what a rule of named conditions marks
-and just misses, with the outcome hidden. `answer_setup` keeps the owner's yes and no to those
-pictures. `take_apart` removes the parts of such a rule one at a time, to show which of them do any
-work. `eye_test` shows pairs of charts of a setup without name or date, and the owner picks the
-better one; `eye_score` says how those picks did beside a coin and four simple rules.
-`candle_table` tests 18 common candles as one family, corrected for their number.
+after a company's own earnings reports or purchases by its insiders, and `show_setup` draws the
+matches as small charts on a Notebook page. `when_trades` asks of a recorded run what was different
+at entry when its trades won or lost. `confirm_setup` comes before all of them: it shows what a rule
+of named conditions marks and just misses, with the outcome hidden. `answer_setup` keeps the owner's
+yes and no to those pictures. `take_apart` removes the parts of such a rule one at a time, to show
+which of them do any work. `eye_test` shows pairs of charts of a setup without name or date, and the
+owner picks the better one; `eye_score` says how those picks did beside a coin and four simple
+rules. `candle_table` tests 18 common candles as one family, corrected for their number.
 """
 
 from __future__ import annotations
