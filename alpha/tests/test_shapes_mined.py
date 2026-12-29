@@ -131,7 +131,8 @@ def both(mined: Mined) -> tuple[str, str]:
     """The text of the answer and that of its page, each on one line."""
     facts = {"group": "all", "window": 24, "horizon": 10, "commission_pct": 0.1, "wide": False}
     facts |= {"commission_from": "default", "bars_from": START, "bars_to": START + DAYS * DAY}
-    data = mine_report.answer_data(mined, {**facts, "notes": [], "recorded": "", "page": ""})
+    facts |= {"faults": {"jump": [], "gap": []}, "notes": [], "recorded": "", "page": ""}
+    data = mine_report.answer_data(mined, facts)
     page = " ".join(block.get("text", "") for block in mine_report.page_blocks(data, "Shapes"))
     return " ".join(mine_report.render(data).split()), " ".join(page.split())
 

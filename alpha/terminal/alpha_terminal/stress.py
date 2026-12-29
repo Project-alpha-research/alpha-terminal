@@ -33,7 +33,7 @@ from alpha_terminal.engine.recorded import (
     RecordedError,
     load_run,
     run_number,
-    warnings_of,
+    said_of,
 )
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.script_errors import FAILURES
@@ -315,7 +315,7 @@ def _head(row: Mapping, run: int) -> list[str]:
         f"{day(row['bars_from'])} to {day(row['bars_to'])}, {row['bar_count']} bars. "
         f"Commission {costs['pct']:g}% a side{after}."
     )
-    return [line, *warnings_of(row)]
+    return [line, *said_of(row)]
 
 
 def stress(

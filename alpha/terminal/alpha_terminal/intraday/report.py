@@ -17,10 +17,11 @@ from datetime import UTC, date, datetime
 
 import pandas as pd
 
+from alpha_terminal.engine.clean import contract_note, file_source
 from alpha_terminal.intraday.hours import NEW_YORK, OPEN, close_of, is_session
 from alpha_terminal.intraday.load import COLUMNS, IntradayError, load_intraday
 from alpha_terminal.intraday.sessions import day_table, sessions
-from alpha_terminal.setup_lab.load import call_text, from_file, with_hint
+from alpha_terminal.setup_lab.load import call_text, from_file, line_of, with_hint
 from alpha_terminal.sizing.position import _price
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import Reading
@@ -158,6 +159,8 @@ def day_sessions(
     table = _table(marked[marked["day"] != running], timeframe)
     figures = _figures(table)
     lines = [f"{symbol}: {bars.attrs['note']}", *hours_lines(symbol, timeframe)]
+    if contracts := contract_note(symbol, None, file_source(line_of([symbol], my_data))):
+        lines.append(contracts)
     counted = f"{figures['sessions']:,} whole sessions, {figures['incomplete']:,} incomplete"
     lines.append(f"{counted} (without their first or last bar, left out).")
     if running:

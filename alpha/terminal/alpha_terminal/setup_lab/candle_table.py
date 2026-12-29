@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.clean import contract_note, dividend_note
+from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.setup_lab.ahead import check_lookahead, cut_counts
 from alpha_terminal.setup_lab.candles import WARMUP, candles
@@ -185,7 +186,7 @@ def candle_table(
         "lookahead": seen,
         # The dividend sentence is the one place that tells a stock or a fund by its name.
         "stock_or_fund": bool(dividend_note(symbol, df)),
-        "notes": [*data["notes"], *lookahead_facts(seen)],
+        "notes": [*data["notes"], *lookahead_facts(seen), *data_flags(df, ())[1]],
     }
     if sentence := contract_note(symbol, df):
         data["notes"].append(sentence)

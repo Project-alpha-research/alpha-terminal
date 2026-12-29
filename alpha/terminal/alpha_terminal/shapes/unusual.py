@@ -19,6 +19,7 @@ from collections.abc import Mapping, Sequence
 
 import pandas as pd
 
+from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.home.bars import Panel
 from alpha_terminal.home.universe import build_universe, default_markets
 from alpha_terminal.lab import run_lab
@@ -81,6 +82,9 @@ def unusual_now(
     # First, because the text shows only the first few of them.
     left_out = unread | left_out | dict.fromkeys(panel.missing, "not in the bars library")
     note = "\n".join(filter(None, [note, source, hint]))
+    shown = [row["symbol"] for row in known[:SHOWN]]
+    contracts = contracts_note(symbol for symbol in shown if not from_file(symbol, my_data))
+    note = "\n".join(filter(None, [note, contracts]))
     data = {"window": window, "rows": known, "left_out": left_out, "note": note}
     data["recorded"] = _record(closes, window, source)
     return Reading(_render(data), data)

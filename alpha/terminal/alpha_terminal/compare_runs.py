@@ -33,6 +33,7 @@ from alpha_terminal.engine.recorded import (
     Reading,
     Recorded,
     RecordedError,
+    headlines,
     load_run,
     record_look,
 )
@@ -362,7 +363,7 @@ def _reason(causes: Sequence[str], differ: bool) -> str:
 
 
 def _head(first: Recorded, second: Recorded) -> list[str]:
-    lines = [first.headline(), second.headline()]
+    lines = headlines(first, second)
     if first.market[0] == second.market[0]:
         return lines
     line = f"Two different markets, {_name(first)} and {_name(second)}"

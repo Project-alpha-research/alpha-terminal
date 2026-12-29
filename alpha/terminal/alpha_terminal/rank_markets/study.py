@@ -14,6 +14,7 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.engine.clean import group_contracts
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import panel_faults
 from alpha_terminal.engine.state import call
@@ -218,6 +219,7 @@ def rank_markets(
         "bars_to": int(days[-1].timestamp()),
         "bar_count": len(days),
         "faults": panel_faults(panel.close),
+        "contracts": group_contracts("" if symbols is not None else asset_class or "", names),
     }
     question = _question(frames, horizon, seed)
     if lines is not None:

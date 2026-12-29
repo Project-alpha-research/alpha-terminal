@@ -24,6 +24,7 @@ import pandas as pd
 
 from alpha_terminal.engine.clean import contract_note
 from alpha_terminal.engine.costs import cost_pct
+from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.one_market import bars_until, market_bars, whole_bars
 from alpha_terminal.research.reading import (
@@ -90,6 +91,7 @@ def lookalike(
         **bars_facts(bars),
         "window": window,
         "bars_note": bars.attrs.get("note", ""),
+        "bars_faults": data_flags(bars, ())[1],
         "commission_pct": cost,
         "commission_from": source,
         "seed": seed,
@@ -202,6 +204,7 @@ def _render(data: dict, groups: dict[str, dict], said: list[str]) -> str:
         f"({day(data['query_from'])} to {day(data['bars_to'])}) beside {data['searched']} earlier "
         f"stretches since {day(data['bars_from'])}. UTC days; stock lists hold survivors only.",
         *([data["bars_note"]] if data["bars_note"] else []),
+        *data["bars_faults"],
     ]
     tail = [
         *said,
