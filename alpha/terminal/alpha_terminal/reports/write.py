@@ -6,13 +6,13 @@ research on a market, and the shapes that repeat in a class of markets.
 
 Why it is built this way: a Notebook `PUT` replaces the whole page, so the index remembers the
 sha256 of each page as we wrote it, and a page is rewritten only while it still has that sha256.
-When the owner changed the page or deleted it, the report writes a NEW page and the owner's stays
-as it is. `write_reports` does not send a page whose content would not change. The page of a saved
-idea, the daily brief, the pages of a setup, the pictures of a run and the shapes are always checked
-and sent, because the owner was told to open them. The story of an idea and the research on a market
-are always checked too, but sent only when they changed: the same records give the same page. The
-whole call holds a lock because a Home scan and the `report` command may run together, and two
-writers would otherwise each create the first page of an idea.
+When the owner changed the page or deleted it, the report writes a NEW page and the owner's stays as
+it is. `write_reports` does not send a page whose content and name would not change. The page of a
+saved idea, the daily brief, the pages of a setup, the pictures of a run and the shapes are always
+checked and sent, because the owner was told to open them. The story of an idea and the research on
+a market are always checked too, but sent only when they changed: the same records give the same
+page. The whole call holds a lock because a Home scan and the `report` command may run together, and
+two writers would otherwise each create the first page of an idea.
 """
 
 from __future__ import annotations
@@ -74,6 +74,19 @@ def _save(path: Path, index: Index) -> None:
     write_whole(path, json.dumps(index, indent=2, sort_keys=True).encode())
 
 
+def _name_to_have(api: TerminalApi, entry: dict, wanted: str) -> str | None:
+    """`wanted`, or the name the owner gave the page; None when its content is not ours any more."""
+    try:
+        page = api.get(f"/api/notebooks/{entry['id']}")
+    except TerminalApiError as error:
+        if error.status == 404:
+            return None
+        raise
+    if page_sha256(page.get("blocks", [])) != entry["sha256"]:
+        return None
+    return wanted if page["name"] == entry["name"] else page["name"]
+
+
 def _write_page(
     api: TerminalApi,
     path: Path,
@@ -85,18 +98,23 @@ def _write_page(
 ) -> ReportReceipt:
     """Replace the last page of `key` while it is as we wrote it, else write a new page.
 
-    `name_of(n)` names the n-th page of the key.
+    `name_of(n)` names the n-th page of the key. The index keeps the name we gave last, so that a
+    name the owner gave the page is seen and stays.
     """
     entries = index.get(key, [])
     last = entries[-1] if entries else None
     sha, now = page_sha256(blocks), datetime.now(UTC).isoformat()
-    if last is not None and replace_own_page(
-        api, last["id"], last["name"], folder, blocks, expected_sha=last["sha256"]
-    ):
-        action = "unchanged" if last["sha256"] == sha else "updated"
-        last.update(sha256=sha, written_at=now)
-        _save(path, index)
-        return ReportReceipt(key, action, last["id"], last["name"])
+    if last is not None:
+        wanted = name_of(len(entries))
+        name = _name_to_have(api, last, wanted)
+        if name is not None and replace_own_page(
+            api, last["id"], name, folder, blocks, expected_sha=last["sha256"]
+        ):
+            ours = wanted if name == wanted else last["name"]
+            same = (last["sha256"], last["name"]) == (sha, ours)
+            last.update(sha256=sha, name=ours, written_at=now)
+            _save(path, index)
+            return ReportReceipt(key, "unchanged" if same else "updated", last["id"], name)
     name = name_of(len(entries) + 1)
     page_id = create_page(api, name, folder, blocks)
     index.setdefault(key, []).append(
@@ -112,7 +130,10 @@ def _write_idea(
     blocks = idea_document(idea, rows)
     entries = index.get(idea, [])
     if entries and entries[-1]["sha256"] == page_sha256(blocks):
-        return ReportReceipt(idea, "unchanged", entries[-1]["id"], entries[-1]["name"])
+        last, wanted = entries[-1], page_name(idea, rows, len(entries))
+        # Only a page that is still ours gets a new name; one the owner changed is left alone.
+        if last["name"] == wanted or _name_to_have(api, last, wanted) != wanted:
+            return ReportReceipt(idea, "unchanged", last["id"], last["name"])
     return _write_page(
         api, path, index, idea, REPORT_FOLDER, blocks, lambda copy: page_name(idea, rows, copy)
     )
@@ -180,17 +201,6 @@ def write_named_page(
             client.close()
 
 
-def _stands(api: TerminalApi, entry: dict) -> bool:
-    """Whether the Notebook still holds the page as we wrote it."""
-    try:
-        page = api.get(f"/api/notebooks/{entry['id']}")
-    except TerminalApiError as error:
-        if error.status == 404:
-            return False
-        raise
-    return page_sha256(page.get("blocks", [])) == entry["sha256"]
-
-
 def write_changed_page(
     api: TerminalApi, key: str, name: str, blocks: list[dict], folder: str = REPORT_FOLDER
 ) -> ReportReceipt:
@@ -199,7 +209,11 @@ def write_changed_page(
     def work(path: Path) -> ReportReceipt:
         index = _load(path)
         last = (index.get(key) or [None])[-1]
-        if last is not None and last["sha256"] == page_sha256(blocks) and _stands(api, last):
+        if (
+            last is not None
+            and last["sha256"] == page_sha256(blocks)
+            and _name_to_have(api, last, name) is not None
+        ):
             return ReportReceipt(key, "unchanged", last["id"], last["name"])
         return _write_page(
             api, path, index, key, folder, blocks, lambda copy: numbered_name(name, copy)

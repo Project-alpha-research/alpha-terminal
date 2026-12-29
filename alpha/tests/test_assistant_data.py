@@ -13,14 +13,18 @@ import pandas as pd
 import pytest
 from alpha_terminal.assistant_data import carry_market, choose_provider
 from alpha_terminal.engine.ledger import read_rows
+from alpha_terminal.follow import follow
+from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
+from alpha_terminal.reports.page import idea_document
+from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 from lse_terminal.engine import server
 from lse_terminal.providers import userdata
 
 KEPT_NOTE = (
     "My Data file 'SPY', a local file and not LSE market data "
-    "(send provider lse for LSE market data)"
+    "(ask for LSE market data to test on newer bars)"
 )
 NOTE = "LSE market data (My Data has no dataset named 'SPY')"
 ONE_TRADE = 'trades = [{"entry_i": 2, "exit_i": 5}]'
@@ -154,6 +158,27 @@ def test_a_backtest_on_a_dataset_in_my_data_stays_in_my_data(
     stats = res.json()["stats"]
     assert stats["alphaDataSource"].startswith("My Data file 'SPY'")
     assert "Data: My Data file 'SPY'" in stats["alphaNotes"]
+
+
+def test_the_page_of_a_run_on_a_my_data_file_holds_no_code_words(
+    client: TestClient, lse: Recorder
+) -> None:
+    userdata.import_csv("SPY", CSV)
+    assert client.post("/api/backtest", json=body()).status_code == 200
+    (row,) = read_rows()
+    blocks = idea_document("Idea", [row])
+    shown = "\n".join(block["text"] for block in blocks if block["type"] == "text")
+    code = ("followed()", "alpha_terminal", "commission_pct", "provider", "engine v")
+    assert [word for word in code if word in shown] == []
+    assert KEPT_NOTE in shown
+    assert "costs 0.10% a side, the default." in shown
+    # A follow knows the file by the first words of that note.
+    said = save_idea("Mine", run=1, api=TerminalApi(client=client))
+    assert said.startswith('Saved "Mine"')
+    assert follow("Mine", api=TerminalApi(client=client)) == (
+        "This run is on a My Data file, which gets no new bars. "
+        "Test the idea on LSE market data (provider lse), save that run, then follow it."
+    )
 
 
 def test_the_dataset_imported_while_the_terminal_runs_is_seen(
