@@ -29,7 +29,7 @@ from starlette.routing import Mount, Route
 from starlette.types import Receive, Scope, Send
 
 import alpha_terminal
-from alpha_terminal import alpha_panel, assistant_claude
+from alpha_terminal import alpha_panel, assistant_claude, screener_quick
 from alpha_terminal.assistant_claude import add_script
 from alpha_terminal.assistant_data import front_routes
 
@@ -147,6 +147,7 @@ def build_app() -> FastAPI:
         *front_routes(app),
         *assistant_claude.front_routes(app),
         *alpha_panel.front_routes(app),
+        *screener_quick.front_routes(app),
         *_eye_routes(app),
     ]
     root = Route("/", endpoint=_Root(_ui_app(app), home_view), methods=["GET"])
