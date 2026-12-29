@@ -29,6 +29,7 @@ from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.why_losing import why_losing
 from fastapi.testclient import TestClient
+from paper_steps import Steps
 
 NAME = "Turn of the month on SPY"
 FIRST, DAY = 1577836800, 86400  # 2020-01-01
@@ -162,11 +163,27 @@ def test_a_day_the_source_changed_later_is_named_and_the_journal_is_the_record(
     own = 1 - math.prod(1 + ret for day, ret in written(state).items() if on(25) < day <= on(30))
     assert own == pytest.approx(1 - 0.99**5)
     assert "On 1 day since the start the rerun gives another return than the journal" in found.text
-    assert f"The journal is the record: it lost {own:.1%} in this stretch." in found.text
+    assert (
+        f"The journal is the record: its paper account lost {own:.1%} in this stretch."
+        in found.text
+    )
     assert "The shares come from the rerun." in found.text
     assert found.data["journal_lost"] == pytest.approx(own)
     assert found.data["lost"] == pytest.approx(1 - 0.99**4 * 0.97)
     assert journal(state).read_bytes() == before
+
+
+def test_a_trade_that_was_written_afterwards_is_no_loss_of_the_paper_account(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = Steps(monkeypatch, before=120)
+    steps.follow("B")
+    steps.each_day()
+    found = why_losing("B", api=steps.api)
+    assert "the rerun lost 11.5%" in found.text
+    assert "On 3 days since the start the rerun gives another return than the journal" in found.text
+    assert "its paper account lost 0.0% in this stretch." in found.text
+    assert (found.data["days_differ"], found.data["journal_lost"]) == (3, 0)
 
 
 def test_days_the_scan_has_not_written_yet_are_named(start, show, bars, api) -> None:

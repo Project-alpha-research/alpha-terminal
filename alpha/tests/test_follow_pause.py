@@ -88,13 +88,16 @@ def test_the_newest_value_of_a_day_is_used_and_the_commission_of_the_idea(by_han
     by_hand([*FALLS[:2], 0.5, 0.0], pct=1.0)
     was, now = ({"position": "long", "return": value} for value in (0.5, -0.04))
     new = {"type": "changed", "follow": "saved-1", "day": "2026-01-04", "was": was, "now": now}
-    journal().add(lambda _rows: [new])
+    journal().add(lambda _rows: [new | {"counts": now}])
     said = str(pause_and_rival(NAME))
     (paused,) = [line for line in said.splitlines() if line.startswith("Follow, with the pause")]
     # Two days, then the 1% to leave the open position.
     assert f"{0.94 * 0.95 * 0.99 - 1:+.1%}" in paused
     assert "commission 1.00% a side" in said
-    assert "1 day reads differently later; its newest value is used here." in said
+    assert (
+        "1 day reads differently later. Each day counts on the prices of now, read on the bars up "
+        "to that day."
+    ) in said
 
 
 def test_the_tests_own_days_before_the_start_have_the_same_two_lines(

@@ -74,7 +74,7 @@ def missing_days(paper: PaperRun, now: datetime) -> list[str]:
     end = today if now.astimezone(UTC).hour >= SCAN_DONE_HOUR else today - timedelta(days=1)
     first = pd.Timestamp(paper.plan["start"]) + pd.Timedelta(days=1)
     days = pd.date_range(first, pd.Timestamp(end) - pd.Timedelta(days=1))
-    days = days[~days.isin(pd.DatetimeIndex(list(paper.written)))]
+    days = days[~days.isin(pd.DatetimeIndex(list(paper.account.returns)))]
     return [f"{on:%Y-%m-%d}" for on in _traded(paper, days)]
 
 

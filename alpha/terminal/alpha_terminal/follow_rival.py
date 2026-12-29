@@ -33,13 +33,14 @@ from alpha_terminal.engine.run_series import returns_by_bar, side_by_bar
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.stats import measured_bars_per_year, sharpe_per_bar
 from alpha_terminal.follow.book import (
+    FINISHED_ONLY,
     GONE,
     HUNT,
     active,
     challenger_of,
     cost_words,
     journal,
-    newest_seen,
+    paper_days,
     tested_as,
 )
 from alpha_terminal.follow.replay import kept_bars
@@ -76,17 +77,16 @@ def _sharpe(returns: np.ndarray, per_year: float | None) -> str:
 
 
 def _paper_returns(rows: Sequence[Mapping], follow_id: str) -> pd.Series:
-    """The newest value of each paper day, by epoch seconds."""
-    seen = newest_seen(rows, follow_id)
-    stamps = [midnight(on) for on in seen]
-    return pd.Series([one.ret for one in seen.values()], index=stamps, dtype="float64")
+    """What the paper account made on each day, by epoch seconds."""
+    made = paper_days(rows, follow_id).returns
+    return pd.Series(list(made.values()), index=[midnight(on) for on in made], dtype="float64")
 
 
 # --- the pause -----------------------------------------------------------------------------------
 
 
 def _followed_line(rows: Sequence[Mapping], follow_id: str) -> Line:
-    positions = [seen.position for seen in newest_seen(rows, follow_id).values()]
+    positions = [seen.position for seen in paper_days(rows, follow_id).seen.values()]
     # The first day is counted as not held: what was carried into it was not a paper position.
     held = [False, *(position not in ("none", GONE.position) for position in positions[:-1])]
     returns = _paper_returns(rows, follow_id)
@@ -141,13 +141,13 @@ def _span(line: Line) -> str:
 
 
 def _changed_words(rows: Sequence[Mapping], follow_id: str) -> str:
-    """Why a figure here can differ from the one `followed()` prints; empty when it cannot."""
-    count = len({r["day"] for r in rows if r["type"] == "changed" and r["follow"] == follow_id})
-    if not count:
+    """How the days count that read differently later; empty when there is none."""
+    changed = {r["day"] for r in rows if r["type"] == "changed" and r["follow"] == follow_id}
+    if not changed:
         return ""
-    days = "1 day reads" if count == 1 else f"{count} days read"
-    its = "its newest value is" if count == 1 else "their newest values are"
-    return f"{days} differently later; {its} used here."
+    days = "1 day reads" if len(changed) == 1 else f"{len(changed)} days read"
+    how = paper_days(rows, follow_id).how_counted(changed)
+    return f"{days} differently later. {how}"
 
 
 def _pause_text(rows: Sequence[Mapping], plan: Mapping, fall: float, back: float) -> str:
@@ -163,6 +163,8 @@ def _pause_text(rows: Sequence[Mapping], plan: Mapping, fall: float, back: float
         made, paused = _pause_rows("Follow", seen, fall, back, rate)
         shown += made
         said.append(f"Follow: {_span(seen)}.")
+        if plan.get("hides_open"):
+            said.append(FINISHED_ONLY)
         now = f"The line with the pause is {'paused' if paused else 'not paused'} now."
     else:
         said.append("Follow: no paper day yet.")
@@ -254,6 +256,8 @@ def _rival_text(rows: Sequence[Mapping], plan: Mapping, rival: Mapping | None) -
         )
     if changed := _changed_words(rows, rival["follow"]):
         lines.append(f"Challenger: {changed}")
+    if rival.get("hides_open"):
+        lines.append(f"Challenger: {FINISHED_ONLY}")
     compared, data = _side_by_side(rows, plan, rival)
     lines += compared
     last = [row for row in rows if row["follow"] == rival["follow"]][-1]
