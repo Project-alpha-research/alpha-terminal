@@ -286,6 +286,74 @@ def test_a_rule_that_fails_on_the_cut_bars_was_not_checked_and_says_so() -> None
     assert "This was found on 2 of the 2 markets checked; B is the first." in text
 
 
+SAYS_NOTHING = (
+    "A rule that reads later bars cannot be true on the newest bar, so this count says nothing "
+    "about today."
+)
+NEVER_TRUE = "The rule was never true on any market, so it was not checked for look-ahead."
+
+
+def seven_markets(count: int = 7) -> None:
+    """60 closes of 100, 101, 100, 101 and so on; the last one is 101."""
+    bars = market(days=pd.date_range(end="2026-12-07", periods=60))
+    bars["close"] = np.tile([100.0, 101.0], 30)
+    fill({f"M{n}": bars for n in range(count)})
+
+
+def test_a_rule_that_reads_tomorrow_is_flagged_without_a_match_now() -> None:
+    seven_markets()
+    text = str(scan_setup(lambda df: df.close.shift(-1) > df.close))
+    assert "0 of 7 markets match" in text
+    assert "\nM0: Look-ahead suspected at bar " in text
+    assert "This was found on 5 of the 5 markets checked; M0 is the first." in text
+    assert SAYS_NOTHING in text and NEVER_TRUE not in text
+    readings = read_rows()[-1]["readings"]
+    assert readings["alphaLookaheadChecked"] == readings["alphaLookaheadFlags"] == 40
+
+
+def test_the_markets_with_the_most_earlier_matches_are_checked() -> None:
+    earlier = {0: [5], 1: [5, 17, 29], 2: [5, 17], 3: [5], 4: [5], 5: [], 6: [5]}
+    # Each market has its own close, so that the rule can write down which one it was given.
+    fill({f"M{n}": market(*bars, close=100.0 + n / 10) for n, bars in earlier.items()})
+    given: list[int] = []
+
+    def writes_down(df: pd.DataFrame) -> pd.Series:
+        given.append(round(10 * (df.close.iloc[0] - 100)))
+        return rule(df)
+
+    assert "0 of 7 markets match" in str(scan_setup(writes_down))
+    # The first seven are the scan itself. M0, M3, M4 and M6 have one match each: M6 is too many.
+    assert list(dict.fromkeys(given[7:])) == [1, 2, 0, 3, 4]
+
+
+def test_an_honest_rule_without_a_match_now_is_checked_and_nothing_is_said() -> None:
+    seven_markets()
+    text = str(scan_setup(lambda df: df.close < df.close.shift(1)))
+    assert "0 of 7 markets match" in text
+    assert "ook-ahead" not in text and SAYS_NOTHING not in text
+    readings = read_rows()[-1]["readings"]
+    assert readings["alphaLookaheadChecked"] > 0 and readings["alphaLookaheadFlags"] == 0
+
+
+def test_a_rule_that_is_never_true_was_not_checked_and_says_so() -> None:
+    seven_markets()
+    text = str(scan_setup(lambda df: df.close > 1000))
+    assert "0 of 7 markets match" in text and NEVER_TRUE in text
+
+
+def test_one_match_now_keeps_the_check_on_the_markets_with_a_match() -> None:
+    fill({"NOW": market(5, 20, 39), "PAST": market(2, 10, 18, 26)})
+    result = scan_setup(rule)
+    assert "1 of 2 markets match" in str(result) and result.data["notes"] == []
+    assert read_rows()[-1]["readings"]["alphaLookaheadChecked"] == 3
+
+
+def test_a_rule_that_fails_everywhere_gets_no_word_on_look_ahead() -> None:
+    fill({"A": market(5, close=BROKEN_CLOSE), "B": market(5, close=BROKEN_CLOSE)})
+    text = str(scan_setup(rule))
+    assert "2 where the rule raised an error" in text and "ook-ahead" not in text
+
+
 def ends(day: str) -> pd.DataFrame:
     """A match on the last bar, on this day."""
     return market(5, 39, days=pd.date_range(end=day, periods=BARS))

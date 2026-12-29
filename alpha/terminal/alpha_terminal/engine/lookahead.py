@@ -5,14 +5,21 @@ five bars ahead, or use a centred window or a full-sample statistic. Their engin
 the numbers then look like an edge nobody could trade. At a few cut points `t` the script is run
 twice more, on a pair of copies of `later_bars`, whose bars after `t` are changed:
 
-- entries: at three quarters of the cut points, bars where a trade begins, bar `t` too keeps only
+- entries: at most of the cut points, bars where a trade begins, bar `t` too keeps only
   its open: every entry up to `t` and every exit before `t` must come back unchanged;
 - exits: at the other cut points, bars where a trade ends, every exit up to `t` must come back
-  unchanged. Bar `t` stays whole when a trade leaves inside it or at its close, which may use it.
+  unchanged. What a trade may know of bar `t` depends on its price. When all trades leave at the
+  open of `t`, the bar is hidden too. When they leave at its close, it stays whole. When one leaves
+  inside it, the bar is widened: a stop or a limit keeps its price there, and a price made from the
+  high or the low, which only the finished day shows, moves.
+
+A full check has one exit cut for each of these kinds that the run has, so that no kind goes
+unseen. A small one, as on each of many markets, still has one exit cut.
 
 A hidden bar `t` has two pairs of copies, a flat one and a shaped one, because a rule in a "not"
 form gives its old answer on a flat bar. The cut points take the pairs in turn; when they are few,
-each gets both. What counts as a change is in `trades_moved`.
+each gets both. What counts as a change is in `trades_moved`, which excuses an honest purchase at
+the close of a hidden bar.
 
 It is built as a rerun of the script itself, not as a rule about its text, because a script is free
 Python and only its trades say what it used. A difference is a reading, never a refusal: the result
@@ -23,8 +30,8 @@ the script rather than that it cheats.
 A Monte Carlo is checked on its base run. A walk-forward is checked on one variant, the best over
 all bars, which is run once more for it: checking every variant would take 17 runs for each.
 
-A sale at the high of the day moves in no rerun. `best_price` counts such fills on the trades as
-they are, so a run whose check was skipped is counted too, and `suspected` joins the two.
+`best_price` counts the fills at the high or the low of their bar on the trades as they are, so a
+run whose check was skipped is looked at too, and `suspected` joins the two.
 
 Their `_normalize` reads the rerun trades, not ours: ours would also count a fill on the hidden bar,
 which is not a difference in trades.
@@ -45,12 +52,19 @@ from alpha_terminal.engine.datastore import RecordedDatasets
 from alpha_terminal.engine.later_bars import changed_copies
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import CallState, note
-from alpha_terminal.engine.trades_moved import leaves_at_open, moved
+from alpha_terminal.engine.trades_moved import exit_kinds, moved
 from alpha_terminal.text import day, minute
 
 DEFAULT_CHECKS = 8
 FEW_ENTRIES = 3  # up to this many entry bars, each is checked on both pairs of copies
-FEW_EXITS = 1
+# Each pair of copies of `later_bars` by its name.
+PAIRS: dict[str, dict[str, bool]] = {
+    "whole": {},
+    "flat": {"hide": True},
+    "shaped": {"hide": True, "shaped": True},
+    "widened": {"widen": True},
+}
+PAIR_OF_EXIT = {"close": "whole", "inside": "widened"}  # a bar left at its open is hidden
 # The check runs the script up to 17 times: a first run near this length would take 85 s, and one
 # twice as long would pass the assistant tool's 150 s wait.
 SKIP_AFTER_SECONDS = 5.0
@@ -94,12 +108,10 @@ def cut_points(trade_bars: Iterable[int], k: int) -> list[int]:
     return list(dict.fromkeys(picks))
 
 
-def _frames(
-    df: pd.DataFrame, row: int, hide: bool, pairs: Iterable[bool]
-) -> Iterator[tuple[bool, pd.DataFrame]]:
-    for shaped in pairs:
-        for frame in changed_copies(df, row, hide, shaped):
-            yield shaped, frame
+def _frames(df: pd.DataFrame, row: int, pairs: Iterable[str]) -> Iterator[tuple[str, pd.DataFrame]]:
+    for pair in pairs:
+        for frame in changed_copies(df, row, **PAIRS[pair]):
+            yield pair, frame
 
 
 def _source_row(df: pd.DataFrame, seen: pd.DataFrame, bar: int) -> int | None:
@@ -121,26 +133,39 @@ def most_reruns(k: int) -> int:
     return 2 * min(DEFAULT_CHECKS, 2 * k)
 
 
-def _pairs(bars: Sequence[int], few: int) -> list[tuple[int, tuple[bool, ...]]]:
-    """Each bar with the pairs of copies it is checked on: False is the flat one, True the shaped.
+def _hidden_pairs(bars: Sequence[int], both: int) -> dict[int, tuple[str, ...]]:
+    """Each hidden bar with its pairs of copies: the first `both` bars get two."""
+    return {
+        bar: ("flat", "shaped") if place < both else (("flat", "shaped")[place % 2],)
+        for place, bar in enumerate(bars)
+    }
 
-    The bars take the two in turn; with `few` bars or less, each gets both.
-    """
-    if len(bars) <= few:
-        return [(bar, (False, True)) for bar in bars]
-    return [(bar, (place % 2 == 1,)) for place, bar in enumerate(bars)]
+
+def _exit_cuts(kinds: Mapping[int, str], k: int) -> list[int]:
+    """The exit bars to cut at: in a full check the first of each kind, else a quarter, spread."""
+    first = {kind: bar for bar, kind in reversed(kinds.items())}
+    if k == DEFAULT_CHECKS and len(first) > 1:
+        return sorted(first.values())
+    return cut_points(kinds, max(1, k // 4))
 
 
 def _plan(
     base: Sequence[Trade], seen: pd.DataFrame, k: int
-) -> list[tuple[int, str, bool, tuple[bool, ...]]]:
-    """The cut points: bar, kind, whether the bar is hidden, and the pairs of copies."""
-    entries = cut_points((t._entry_i for t in base), k - k // 4)
-    exits = cut_points((t._exit_i for t in base), k // 4)
-    hidden = [bar for bar in exits if leaves_at_open(base, seen, bar)]
-    shapes = dict(_pairs(hidden, FEW_EXITS if len(exits) == 1 else 0))
-    plan = [(bar, "entry", True, pairs) for bar, pairs in _pairs(entries, FEW_ENTRIES)]
-    return plan + [(bar, "exit", bar in shapes, shapes.get(bar, (False,))) for bar in exits]
+) -> list[tuple[int, str, tuple[str, ...]]]:
+    """The cut points: bar, "entry" or "exit", and the names of the pairs of copies."""
+    kinds = exit_kinds(base, seen)
+    exits = _exit_cuts(kinds, k)
+    entries = cut_points((t._entry_i for t in base), k - max(1, k // 4, len(exits)))
+    # With three exit cuts, one entry fewer gets both pairs, or the check would run the script more
+    # often than `most_reruns` says.
+    both = FEW_ENTRIES - (len(exits) > 2) if len(entries) <= FEW_ENTRIES else 0
+    hidden = [bar for bar in exits if kinds[bar] == "open"]
+    if len(exits) > 1 and len(hidden) == 1:
+        pairs = {hidden[0]: ("shaped",)}  # it finds more of the exits that read their own bar
+    else:
+        pairs = _hidden_pairs(hidden, 1 if len(exits) == 1 else 0)
+    plan = [(bar, "entry", names) for bar, names in _hidden_pairs(entries, both).items()]
+    return plan + [(bar, "exit", pairs.get(bar) or (PAIR_OF_EXIT[kinds[bar]],)) for bar in exits]
 
 
 def check(
@@ -165,13 +190,13 @@ def check(
     plan = _plan(base, seen, k)
     flags: list[tuple[int, str]] = []
     errors = reruns = 0
-    for bar, kind, hide, pairs in plan:
+    for bar, kind, pairs in plan:
         row = _source_row(df, seen, bar)
         if row is None:
             errors += 2
             continue
         differs = False
-        for shaped, frame in _frames(df, row, hide, pairs):
+        for pair, frame in _frames(df, row, pairs):
             reruns += 1
             try:
                 raw, _ = runner._execute(script, frame, params, fresh(), timeout)
@@ -179,7 +204,10 @@ def check(
             except FAILURES:
                 errors += 1
                 continue
-            differs |= moved(base, rerun, bar, kind, seen, shaped)
+            # Read after the run, as `seen` is: the script may drop rows of the copy or round it.
+            own = _source_row(frame, df, row)
+            close = float("nan") if own is None else float(frame["close"].iloc[own])
+            differs |= moved(base, rerun, bar, kind, seen, pair, close)
         if differs:
             flags.append((row, kind))
     return Lookahead(len(plan), reruns, tuple(flags), errors)

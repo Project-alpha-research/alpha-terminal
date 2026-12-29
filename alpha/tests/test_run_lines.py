@@ -22,8 +22,9 @@ trades = [{"entry_i": i + 1, "exit_i": i + 1} for i in range(len(df) - 1) if up.
 """
 # Not 8: the last trade is cut twice, and in the quiet copy no later entry shows that it went on.
 WARNING = (
-    "This rule probably uses future prices: 6 of 8 checks changed when later bars were changed. "
-    "Do not trust these figures."
+    "This rule may use future prices: 6 of 8 checks changed when later bars were changed. "
+    "A stop or limit order inside the bar can also cause this. "
+    "Do not trust these figures before the script is checked."
 )
 NOT_CHECKED = "Not checked for future prices."
 DEFAULT_COSTS = "Costs: 0.10% a side, the default."

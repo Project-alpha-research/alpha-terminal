@@ -1,4 +1,4 @@
-"""The look-ahead check and the bar a trade begins on: what a script may know of it at its open.
+"""The look-ahead check and the bar of a fill: what a script may know at its entry or exit.
 
 First 100 still weekdays, where each flagged bar is worked out by hand. Then one fixed walk of 1,300
 bars, where each script that reads its own bar must be flagged and each honest one must not.
@@ -203,3 +203,116 @@ def test_the_note_names_the_honest_causes() -> None:
         "a stop or limit order inside the bar, a purchase at the same close that the rule reads, "
         "or unseeded random numbers can also cause this."
     ) in notes.stats["alphaNotes"]
+
+
+def after_such_a_day(
+    entry: str, exit_price: str | None = None, first: int = 1, side: str = "long", size: str = ""
+) -> str:
+    """In `first` bars after a close over the open, out one bar later; `e` and `x` are the bars."""
+    sold = f', "exit_price": {exit_price}' if exit_price else ""
+    return f"""o, h, l, c = (df[n].to_numpy() for n in ("open", "high", "low", "close"))
+trades = []
+for i in range(len(df)):
+    e, x = i + {first}, i + {first} + 1
+    if e >= 0 and x < len(df) and c[i] > o[i]:
+        trades.append({{"entry_i": e, "exit_i": x, "dir": "{side}",
+                       "entry_price": {entry}{sold}{size}}})"""
+
+
+@pytest.mark.parametrize(
+    ("price", "side"),
+    [
+        ("l[x] + 0.98 * (h[x] - l[x])", "long"),
+        ("l[x] + 0.05 * (h[x] - l[x])", "short"),
+        ("h[x] * 0.999", "long"),
+    ],
+    ids=["98% of the range", "short, 5% of the range", "the high less 0.1%"],
+)
+def test_an_exit_price_made_from_the_range_is_flagged_by_hand(price: str, side: str) -> None:
+    found = look(after_such_a_day("o[e]", price, side=side), still())
+    assert found.flags == ((12, "exit"), (96, "exit")) and found.errors == 0
+
+
+@pytest.mark.parametrize(
+    "price",
+    [
+        "100.8 if h[x] >= 100.8 else o[x]",
+        "99.2 if l[x] <= 99.2 else o[x]",
+        "(h[x] + l[x] + c[x]) / 3",
+    ],
+    ids=["a limit", "a stop", "the mean of high, low and close"],
+)
+def test_an_order_inside_the_bar_is_not_flagged_by_hand(price: str) -> None:
+    found = look(after_such_a_day("o[e]", price), still())
+    assert found.flags == () and found.checked == 5
+
+
+def test_the_higher_of_open_and_close_is_flagged_where_it_is_the_open() -> None:
+    script = """trades = [{"entry_i": e, "exit_i": e + 1,
+           "exit_price": max(df.open[e + 1], df.close[e + 1])} for e in (9, 49, 93)]"""
+    # Sold at the close on 10 and 94 and at the open on 50: one cut for each kind of exit.
+    found = look(script, still())
+    assert found.flags == ((50, "exit"),) and found.checked == 5
+
+
+def test_three_kinds_of_exit_get_a_cut_each_and_no_more_reruns() -> None:
+    script = """trades = [{"entry_i": e, "exit_i": e + 5, "exit_price": price}
+          for e, price in ((9, 100.0), (29, 99.5), (49, 100.7), (69, 100.0))][:%d]"""
+    assert look(script % 4, still()).checked == 7
+    few = look(script % 3, still())
+    assert few.checked == 6 and few.reruns == most_reruns(8) == 16
+
+
+@pytest.mark.parametrize(
+    ("side", "size"),
+    [("long", ""), ("short", ', "qty": 1000 / c[e]')],
+    ids=["one size", "a short for a fixed amount"],
+)
+def test_an_honest_purchase_at_the_close_is_not_flagged_by_hand(side: str, size: str) -> None:
+    found = look(after_such_a_day("c[e]", side=side, size=size), still())
+    assert found.flags == () and found.checked == 5 and found.errors == 0
+
+
+@pytest.mark.parametrize("first", [0, -1], ids=["such a day itself", "the bar before such a day"])
+def test_a_purchase_at_a_close_that_the_rule_reads_stays_flagged(first: int) -> None:
+    found = look(after_such_a_day("c[e]", first=first), still())
+    assert bars_flagged(found) == [10 + first, 30 + first, 94 + first]
+
+
+def test_a_purchase_at_the_lower_of_open_and_close_is_flagged() -> None:
+    script = """trades = [{"entry_i": e, "exit_i": e + 1,
+           "entry_price": min(df.open[e], df.close[e])} for e in (9, 30, 49, 93)]"""
+    assert {30, 93} <= set(bars_flagged(look(script, still())))
+
+
+def test_a_script_that_drops_rows_or_rounds_and_buys_at_the_close_is_not_flagged() -> None:
+    buy = """c = df.close.to_numpy()
+trades = [{"entry_i": i, "exit_i": i + 1, "entry_price": c[i]} for i in range(1, len(df) - 1)]"""
+    for change in ("df.drop(df.index[:20], inplace=True)", 'df["close"] = df.close.round(1)'):
+        found = look(f"{change}\n{buy}", walk(2))
+        assert found.flags == () and found.checked == 8 and found.errors == 0, change
+
+
+def test_the_widened_copies_by_hand() -> None:
+    given = still()
+    for bars in (given, given.drop(columns="volume"), given.round().astype("int64")):
+        kept = bars.copy()
+        plain = changed_copies(bars, 30)
+        for copy, other in zip(changed_copies(bars, 30, widen=True), plain, strict=True):
+            assert (copy.high[30], copy.low[30]) == pytest.approx((101.2, 98.8))
+            assert (copy.open[30], copy.close[30]) == (bars.open[30], bars.close[30])
+            assert copy[:30].to_numpy().tolist() == bars[:30].to_numpy().tolist()
+            pd.testing.assert_frame_equal(copy.drop(index=30), other.drop(index=30))
+            if "volume" in bars:
+                assert copy.volume[30] == 1000
+        pd.testing.assert_frame_equal(bars, kept)
+
+
+@pytest.mark.parametrize("k", [2, 3])
+def test_a_check_of_few_cut_points_looks_at_one_exit(k: int) -> None:
+    script = """o, c = df.open.to_numpy(), df.close.to_numpy()
+down = [i for i in range(len(df)) if c[i] < o[i]]
+trades = [{"entry_i": e, "exit_i": next(i for i in down if i > e)}
+          for e in range(1, 90, 9) if down[-1] > e]"""
+    found = look(script, still(), k)
+    assert found.checked == k and [at for _, at in found.flags] == ["exit"]
