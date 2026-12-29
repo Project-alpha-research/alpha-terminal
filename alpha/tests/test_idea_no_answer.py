@@ -29,11 +29,22 @@ LISTED += ["not said", "not mentioned", "unclear", "unsure", "n/a", "na", "tbd"]
 ADDED = ["not specified", "not reported", "not disclosed", "not clear", "not available"]
 ADDED += ["unspecified", "undisclosed", "no information", "no idea", "missing", "see paper"]
 NO_TEXT = ["none", "no", "no passage", "no passage is kept", "no quote", "no text", "no link"]
+IN_A_ROW = ["not provided", "n.a.", "(not stated)", "see the paper", "not stated in the paper"]
+IN_A_ROW += ['"not found"', "[None reported by the author.]", "see their post", "not said here"]
+AS_PASSAGE = [*IN_A_ROW, "(none)", "nothing", "not found", "no passage available"]
+AS_PASSAGE += ["not given in the post", "paywalled", "link only", "null", "offline"]
+AS_PASSAGE += ["no excerpt", "No link given."]
+NO_LINK = ["not provided", "no link available", "n.a."]
+TRUE_PASSAGES = ["None of the 12 markets lost money.", "No, it does not work on corn."]
+TRUE_PASSAGES += ["Not stated is the cost of rolling.", "See the paper trail of each trade."]
+TRUE_PASSAGES += ["Not found in any of the 12 markets that we tested."]
 
 pytestmark = pytest.mark.usefixtures("state")
 
 
-@pytest.mark.parametrize("phrase", [*LISTED, *ADDED, *NO_TEXT, "?", "Not stated.", " No  Passage "])
+@pytest.mark.parametrize(
+    "phrase", [*LISTED, *ADDED, *NO_TEXT, *AS_PASSAGE, "?", "Not stated.", " No  Passage "]
+)
 def test_a_passage_that_gives_no_answer_is_no_passage(phrase: str) -> None:
     text = idea_source("x", SOURCE, passage=phrase, original=ROWS, ours=ROWS)
     for shown in (text, idea_card("x")):
@@ -57,13 +68,13 @@ def test_a_stored_passage_and_link_stay_and_the_other_fields_count(phrase: str) 
     assert "passage" not in written and "link" not in written
 
 
-def test_a_passage_that_only_holds_such_a_phrase_is_kept() -> None:
-    passage = "The author gives n/a for small lots"
+@pytest.mark.parametrize("passage", ["The author gives n/a for small lots", *TRUE_PASSAGES])
+def test_a_passage_that_only_holds_such_a_phrase_is_kept(passage: str) -> None:
     assert f'"{passage}" ({SOURCE})' in idea_source("x", SOURCE, passage=passage)
     assert "A passage is kept." in idea_card("x")
 
 
-@pytest.mark.parametrize("phrase", ["not stated", "N/A.", "no link", "none"])
+@pytest.mark.parametrize("phrase", ["not stated", "N/A.", "no link", "none", *NO_LINK])
 def test_two_papers_without_a_true_link_are_two_origins(phrase: str) -> None:
     idea_source("one", "C. Paper of wheat", phrase)
     assert "Link: " not in idea_source("two", "D. Post on corn", phrase)
@@ -90,13 +101,15 @@ def test_a_line_that_is_in_the_notes_already_is_read_by_the_same_rule() -> None:
     assert path.read_bytes().startswith(before)
 
 
-@pytest.mark.parametrize("phrase", ADDED)
+@pytest.mark.parametrize("phrase", [*ADDED, *IN_A_ROW])
 def test_a_usual_phrase_in_a_row_on_both_sides_is_no_copy(phrase: str) -> None:
     both = {**ROWS, "costs": phrase}
     text = idea_source("x", SOURCE, passage=QUOTE, original=both, ours=both)
     assert "This cannot be called a copy: costs are not stated." in text
 
 
-def test_costs_of_none_are_still_an_answer() -> None:
-    text = idea_source("x", SOURCE, passage=QUOTE, original=ROWS, ours=ROWS)
+@pytest.mark.parametrize("costs", ["none", "(none)", "nothing"])
+def test_costs_of_none_are_still_an_answer(costs: str) -> None:
+    both = {**ROWS, "costs": costs}
+    text = idea_source("x", SOURCE, passage=QUOTE, original=both, ours=both)
     assert "this is a copy." in text
