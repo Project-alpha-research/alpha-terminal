@@ -18,13 +18,6 @@ from alpha_terminal.engine.runner import AlphaEngine
 S = 'trades = [{"entry_i": 2, "exit_i": 5}, {"entry_i": 6, "exit_i": 8}]'
 
 
-@pytest.fixture
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
-
-
 def test_a_script_that_reads_side_data_in_a_thread_is_still_recorded(
     tmp_path: Path, f10, state: Path
 ) -> None:

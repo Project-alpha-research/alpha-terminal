@@ -325,7 +325,10 @@ def eye_test(
         return Reading(EMPTY, {"pairs": 0})
     matches: list[Match] = []
     found = read_library(
-        held, rule, warmup, lambda read: matches.extend(_matches(read, warmup, horizon))
+        held,
+        lambda symbol: rule,
+        warmup,
+        lambda read: matches.extend(_matches(read, warmup, horizon)),
     )
     skipped = skipped_text(found)
     chosen = _pairs(matches, pairs, name, seed)

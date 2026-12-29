@@ -32,7 +32,8 @@ def _run_on(
         use(read, np.flatnonzero(read.df["ts"].isin(days[read.symbol])).tolist())
 
     # No warm-up: the matches are known, and only the rule's answer on their bars is asked.
-    return read_library([row for row in held if row["symbol"] in days], rule, 0, placed)
+    asked = [row for row in held if row["symbol"] in days]
+    return read_library(asked, lambda symbol: rule, 0, placed)
 
 
 def first_error(found: Mapping) -> list[str]:

@@ -22,19 +22,14 @@ from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
 from alpha_terminal.reports.words import FORBIDDEN_WORDS, KIND_WORDS
 from lse_terminal.backtest.contract import BacktestError
 
+pytestmark = pytest.mark.usefixtures("state")
+
 HOLD = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
 DAILY = (
     'side = params.get("side", "long")\n'
     'trades = [{"entry_i": i, "exit_i": i + 1, "direction": side} for i in range(len(df) - 1)]'
 )
 FREE = {"commission_pct": 0}
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def bars(returns: np.ndarray, days: np.ndarray | None = None) -> pd.DataFrame:

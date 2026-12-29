@@ -15,13 +15,10 @@ from alpha_terminal.engine.trials import earlier_looks
 from alpha_terminal.reports.words import FORBIDDEN_WORDS, headline_lines
 from alpha_terminal.setup_lab import SetupLabError, SetupLabResult, trade_setup
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAY = 86400
 MATCH = 20  # a trade of this match enters at the open of bar 21
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def market(count: int = 60, **bars: tuple[float, float, float, float]) -> pd.DataFrame:

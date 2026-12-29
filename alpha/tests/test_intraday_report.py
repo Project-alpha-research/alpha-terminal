@@ -12,12 +12,9 @@ from alpha_terminal.intraday import load
 from alpha_terminal.intraday.report import day_sessions
 from alpha_terminal.terminal_api import TerminalApiError
 
+pytestmark = pytest.mark.usefixtures("state")
+
 NOW = datetime(2024, 3, 13, 1, tzinfo=UTC)
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def day_bars(

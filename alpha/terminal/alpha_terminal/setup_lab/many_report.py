@@ -124,7 +124,7 @@ def _fact_lines(groups: dict) -> list[str]:
     ]
 
 
-def _fault_lines(data: dict, with_names: bool) -> list[str]:
+def fault_lines(data: dict, with_names: bool) -> list[str]:
     """One line for each kind of fault in the bars, with the markets that have it."""
     kinds = {
         "jump": (f"a one-day move {JUMP_WORDS}", jump_words),
@@ -233,7 +233,7 @@ def render_many(data: dict) -> str:
             *chain(*rows),
             *cuts,
             *_fact_lines(data["groups"]),
-            *_fault_lines(data, with_names),
+            *fault_lines(data, with_names),
         ]
 
     full = "\n".join([*head(True), *said, *_tail(data)])

@@ -23,17 +23,12 @@ from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.setup_lab import SetupLabError, scan_setup, setup_lab, setup_many
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
+pytestmark = pytest.mark.usefixtures("state")
+
 BARS = 40
 DAYS = pd.date_range(end="2026-12-07", periods=BARS)
 SETUP_VOLUME = 7.0
 BROKEN_CLOSE = 666.0
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def market(*setup_bars: int, days: pd.DatetimeIndex = DAYS, close: float = 100.0) -> pd.DataFrame:

@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import contextlib
 import re
-from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -29,6 +28,8 @@ from alpha_terminal.stress import stress
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 from lse_terminal.backtest.contract import BacktestError
+
+pytestmark = pytest.mark.usefixtures("state")
 
 NAME = "Gold in January"
 SCRIPT = (
@@ -51,13 +52,6 @@ class Bars:
 
     def candles(self, symbol: str, timeframe: str, **kwargs) -> pd.DataFrame:
         return self.frame.copy()
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture

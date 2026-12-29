@@ -209,14 +209,6 @@ def test_the_constants_are_the_ones_the_order_names() -> None:
 # --- cases 9 to 12 -----------------------------------------------------------------------------
 
 
-def panel_of(markets: dict[str, tuple[str, pd.Series]]) -> Panel:
-    index = pd.DatetimeIndex([])
-    for _, close in markets.values():
-        index = index.union(close.index)
-    close = pd.DataFrame({s: c.reindex(index) for s, (_, c) in markets.items()}, index=index)
-    return Panel(close, close, close, close, {s: k for s, (k, _) in markets.items()})
-
-
 def three_stocks() -> dict[str, tuple[str, pd.Series]]:
     return {
         "AAA": ("stock", line(300, 100.0, 1.0)),
@@ -230,7 +222,7 @@ def crypto_week(count: int = 300) -> pd.Series:
     return pd.Series([100.0 + t for t in range(count)], index=days)
 
 
-def test_9_breadth_is_the_share_of_markets_above_zero() -> None:
+def test_9_breadth_is_the_share_of_markets_above_zero(panel_of) -> None:
     tables = trend_tables(panel_of(three_stocks()), {})
     breadth = tables["alpha_trend_breadth"]
     assert breadth["all"].iloc[-1] == pytest.approx(200 / 3, abs=1e-9)
@@ -238,7 +230,7 @@ def test_9_breadth_is_the_share_of_markets_above_zero() -> None:
     assert "crypto" not in breadth.columns
 
 
-def test_10_a_stock_still_counts_on_a_crypto_only_weekend_row() -> None:
+def test_10_a_stock_still_counts_on_a_crypto_only_weekend_row(panel_of) -> None:
     markets = {**three_stocks(), "BTC/USD": ("crypto", crypto_week())}
     breadth = trend_tables(panel_of(markets), {})["alpha_trend_breadth"]
     saturday = pd.Timestamp("2026-11-28")
@@ -250,7 +242,7 @@ def test_10_a_stock_still_counts_on_a_crypto_only_weekend_row() -> None:
     assert list(breadth.columns) == ["all", "stock", "crypto"]
 
 
-def test_11_a_market_has_a_forecast_only_on_its_own_dates() -> None:
+def test_11_a_market_has_a_forecast_only_on_its_own_dates(panel_of) -> None:
     own = line(300, 100.0, 1.0)
     markets = {"AAA": ("stock", own), "BTC/USD": ("crypto", crypto_week(420))}
     panel = panel_of(markets)
@@ -261,7 +253,7 @@ def test_11_a_market_has_a_forecast_only_on_its_own_dates() -> None:
     assert column[own.index].iloc[255:].notna().all()
 
 
-def test_12_no_look_ahead_in_the_tables() -> None:
+def test_12_no_look_ahead_in_the_tables(panel_of) -> None:
     markets = {**three_stocks(), "BTC/USD": ("crypto", crypto_week())}
     changed = {}
     for symbol, (kind, close) in markets.items():

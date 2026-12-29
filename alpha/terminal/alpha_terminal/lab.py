@@ -40,6 +40,10 @@ def lab_installed() -> bool:
     return lab_python().exists()
 
 
+def install_command() -> str:
+    return f"uv sync --frozen --project {LAB_FOLDER}"
+
+
 def run_lab(program: str, payload: dict, timeout: float) -> dict:
     """Run `alpha/workers/lab/<program>.py` on `payload` for at most `timeout` seconds."""
     script = LAB_FOLDER / f"{program}.py"
@@ -48,7 +52,7 @@ def run_lab(program: str, payload: dict, timeout: float) -> dict:
     if not lab_installed():
         raise LabError(
             f"The lab is not installed on this computer, so {program} cannot run. "
-            f"Install it once with: uv sync --frozen --project {LAB_FOLDER}"
+            f"Install it once with: {install_command()}"
         )
     with tempfile.TemporaryDirectory(prefix="alpha-lab-") as name:
         folder = Path(name)

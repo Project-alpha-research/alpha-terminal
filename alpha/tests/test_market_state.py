@@ -7,7 +7,6 @@ one through our engine, then reads the printed text, the figures and the ledger.
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -23,16 +22,15 @@ from alpha_terminal.research.market_state import only_calm, state_on
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.setup_lab import states as setup_states
 
+pytestmark = pytest.mark.usefixtures("state")
+
 SPREADS, MEANS = (0.007, 0.02), (0.0006, -0.004)
 EVERY_TEN = """trades = [{"entry_i": i, "exit_i": i + 5} for i in range(501, 2482, 10)]"""
 
 
 @pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
+def no_kept_fits() -> None:
     market_state._FITS.clear()
-    return folder
 
 
 def market(seed: int = 5, size: int = 2500) -> pd.DataFrame:

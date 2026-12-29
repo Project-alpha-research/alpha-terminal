@@ -27,6 +27,8 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS, KIND_WORDS
 from alpha_terminal.stress import stress
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 GAP_UP = """trades = [
     {"entry_i": i - 1, "exit_i": i, "entry": df.close[i - 1], "exit": df.open[i]}
     for i in range(1, len(df)) if df.open[i] > df.close[i - 1]]"""
@@ -39,13 +41,6 @@ for i in range(60, len(df) - 1):
         trades.append({"entry_i": e, "exit_i": i + 1}); e = None"""
 FREE = {"commission_pct": 0}
 Run = Callable[..., int]
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture

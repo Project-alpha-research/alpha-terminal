@@ -26,6 +26,8 @@ from alpha_terminal.launcher import build_app
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 ROOT = Path(__file__).resolve().parents[2]
 EMPTY = "The shelf is empty. Run alpha-terminal add-shelf <folder>."
 CLEAN = "0 sentences of the shelf are in the public folder."
@@ -123,13 +125,6 @@ def put(folder: Path, made: dict[str, str]) -> Path:
 
 def ids(text: str) -> list[str]:
     return re.findall(r"^([a-z0-9-]+) \| ", text, flags=re.MULTILINE)
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture

@@ -3,21 +3,17 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from pathlib import Path
 
 import pytest
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.options.view import one_view
 from alpha_terminal.terminal_api import TerminalApiError
 
+pytestmark = pytest.mark.usefixtures("state")
+
 NOW = datetime(2026, 12, 28, 18, tzinfo=UTC)
 EXPIRY = "2027-02-11"  # 45 days away
 VIEW = {"target": 108, "days": 20, "wrong_at": 96, "risk": 500, "rate": 0, "option_fee": 0}
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def row(kind: str = "call", strike: float = 100, last: float | None = 4.2, **more) -> dict:

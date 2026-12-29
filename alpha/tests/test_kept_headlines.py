@@ -24,6 +24,8 @@ from alpha_terminal.launcher import build_app
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 NOW = datetime(2026, 12, 9, 0, 30, tzinfo=UTC)
 FED = "Fed holds rates steady as growth slows"
 ROWS = [
@@ -59,13 +61,6 @@ class Feed:
         if isinstance(self.answer, Exception):
             raise self.answer
         return self.answer
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    path = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(path))
-    return path
 
 
 def file_of(state: Path, day: int = 9) -> Path:
