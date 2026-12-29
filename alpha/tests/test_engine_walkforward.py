@@ -106,6 +106,52 @@ def test_the_totals_add_the_test_slices(answer: dict) -> None:  # 3
     assert all(isinstance(f["oosTrades"], int) for f in answer["folds"])
 
 
+def on_prices(f10, prices: list[float], folds: int, script: str = HOLD) -> dict:
+    """A walk-forward of two values on ten bars, each of which has one price."""
+    df = f10().assign(**dict.fromkeys(("open", "high", "low", "close"), prices))
+    got = AlphaEngine().walkforward(
+        script, df, {"k": "1,2"}, folds=folds, train=0.6, options=NO_COST
+    )
+    assert "__NaN" not in json.dumps(got, allow_nan=False)
+    return got
+
+
+LONG = 'trades = [{"entry_i": 0, "exit_i": len(df) - int(params["k"])}]'
+
+
+def test_efficiency_is_none_when_every_fold_lost_in_training(answer: dict, f10) -> None:
+    got = on_prices(f10, [100.0 - i for i in range(10)], 3, LONG)
+    assert [fold["efficiency"] for fold in got["folds"]] == [None, None, None]
+    assert got["meanEfficiency"] is None
+    assert (
+        "Efficiency is not defined in any of the 3 folds, because the chosen settings lost money "
+        "in training." in got["alphaNotes"]
+    )
+    assert "Efficiency" not in answer["alphaNotes"]
+
+
+def test_the_mean_efficiency_is_over_the_folds_that_have_one(f10) -> None:
+    # The first fold trains on bars 3 to 5, which fall; the second on bars 5 to 7, which rise.
+    got = on_prices(f10, [100, 99, 98, 97, 96, 90, 95, 100, 102, 104], 2, LONG)
+    first, second = got["folds"]
+    assert first["trainNetProfit"] < 0 < second["trainNetProfit"]
+    assert first["efficiency"] is None
+    assert got["meanEfficiency"] == second["efficiency"] > 0
+    assert (
+        "Efficiency is not defined in 1 of 2 folds, because the chosen settings lost money in "
+        "training there; the mean is over the other folds." in got["alphaNotes"]
+    )
+
+
+def test_settings_that_made_no_trade_in_training_did_not_lose_money(f10) -> None:
+    got = on_prices(f10, [100.0 - i for i in range(10)], 1)
+    assert got["folds"][0]["bestParams"] == {"k": 2.0}  # the one that never trades
+    assert (
+        "Efficiency is not defined in the only fold, because the chosen settings made no money "
+        "in training." in got["alphaNotes"]
+    )
+
+
 def test_the_train_metric_is_the_annual_sharpe_of_the_train_slice(answer: dict) -> None:  # 4
     r0 = [1000 / 103000, 1000 / 104000, 1000 / 105000]
     r1 = [1000 / 105000, 1000 / 106000, 1000 / 107000]

@@ -18,6 +18,7 @@ from alpha_terminal.engine.accounting import account
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.state import call
+from alpha_terminal.engine.stats import annual_return
 from alpha_terminal.launcher import build_app
 from fastapi.testclient import TestClient
 
@@ -177,8 +178,7 @@ def test_the_note_says_the_comparison_in_plain_words() -> None:
     ("spans", "why"),
     [
         ([], "Random dates: not computed, because there are no trades."),
-        ([(1, 8), (4, 9)], "Random dates: not computed, because some trades overlap."),
-        ([(2, 2), (2, 6)], "Random dates: not computed, because some trades overlap."),
+        ([(0, 499)], "Random dates: not computed, because the trades fill all the bars."),
     ],
 )
 def test_when_random_dates_cannot_be_done_the_result_says_why(spans, why) -> None:
@@ -199,6 +199,119 @@ def test_the_sizes_are_shares_of_the_account_at_each_entry() -> None:
     trades, _ = booked(df, raw, 0.001)
     first = 100.0 * trades[0].entry_price / 100_000.0
     assert benchmarks.shares(trades, 100_000.0) == pytest.approx([first, 1.0])
+
+
+def beside(df: pd.DataFrame, raw: list[dict], cost: float = 0.0) -> tuple[dict, str]:
+    """The comparison of these trades, drawn from one fixed seed text."""
+    trades, acct = booked(df, raw, cost)
+    found, said = benchmarks.compare(trades, df, acct, 100_000.0, cost, "seed")
+    return found, " ".join(said)
+
+
+@pytest.mark.parametrize("cost", [0.0, 0.001])
+def test_trades_that_held_no_money_are_left_out(cost: float) -> None:
+    df = walk(n=1300)
+    every_10 = [{"entry_i": i, "exit_i": i + 25} for i in range(20, 1270, 10)]
+    found, said = beside(df, every_10, cost)
+    # The whole account is in the trade of bar 20 up to bar 45, so the next one with money is at 50.
+    alone, said_alone = beside(df, every_10[::3], cost)
+    assert len(every_10) == 125
+    assert "83 trades held no money and are left out here." in said
+    assert "held no money" not in said_alone
+    assert {k: found[k] for k in RANDOM_KEYS} == pytest.approx({k: alone[k] for k in RANDOM_KEYS})
+
+
+def test_one_trade_without_money_is_said_in_the_singular() -> None:
+    _, said = beside(walk(), [{"entry_i": 2, "exit_i": 9}, {"entry_i": 4, "exit_i": 6}])
+    assert "1 trade held no money and is left out here." in said
+
+
+def test_no_trade_with_money_has_no_random_dates() -> None:
+    found, said = beside(walk(), [{"entry_i": 2, "exit_i": 9, "qty": 0}])
+    assert said == "Random dates: not computed, because no trade held money."
+    assert not RANDOM_KEYS & set(found)
+
+
+def test_trades_that_overlap_move_as_one_block() -> None:
+    price = 100.0 + np.arange(9)
+    raw = [{"entry_i": 1, "exit_i": 5, "qty": 100}, {"entry_i": 3, "exit_i": 8, "qty": 100}]
+    found, said = beside(bars(price, price), raw)
+    per_year = 365.25
+    # A earns 400 and B 500. The block of 7 bars can start at bar 0 or at bar 1, its own place.
+    own = annual_return(1.0, 1.009, 9, per_year)
+    first = annual_return(1.0, 1 + 0.101 * 4 / 100 + 0.103 * 5 / 102, 9, per_year)
+    assert found["alphaReturnPerYearPct"] == pytest.approx(own)
+    assert found["alphaRandomLowPct"] == pytest.approx(own)
+    assert found["alphaRandomHighPct"] == pytest.approx(first)
+    assert found["alphaRandomBeatPct"] == 0.0
+    assert "not computed" not in said
+
+
+def test_a_block_that_fills_all_bars_has_no_figure() -> None:
+    price = 100.0 + np.arange(9)
+    raw = [{"entry_i": 0, "exit_i": 5, "qty": 100}, {"entry_i": 3, "exit_i": 8, "qty": 100}]
+    found, said = beside(bars(price, price), raw)
+    assert said == "Random dates: not computed, because the trades fill all the bars."
+    assert not RANDOM_KEYS & set(found)
+
+
+def test_a_trade_inside_one_bar_leaves_at_the_price_it_was_booked_at() -> None:
+    rising = bars(np.full(20, 100.0), np.full(20, 110.0))
+    flat, _ = beside(rising, [{"entry_i": 5, "exit_i": 5}])
+    assert flat["alphaReturnPerYearPct"] == flat["alphaRandomHighPct"] == 0.0
+    assert flat["alphaRandomBeatPct"] == 0.0
+    gained, _ = beside(rising, [{"entry_i": 5, "exit_i": 5, "exit": 110}])
+    up = annual_return(1.0, 1.1, 20, 365.25)
+    for key in ("alphaReturnPerYearPct", "alphaRandomLowPct", "alphaDatesReturnPerYearPct"):
+        assert gained[key] == pytest.approx(up)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_the_strategy_beats_the_draws_below_its_own_return(
+    seed: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    drawn: list[float] = []
+
+    def kept(*args) -> float:
+        drawn.append(annual_return(*args))
+        return drawn[-1]
+
+    monkeypatch.setattr(benchmarks, "annual_return", kept)
+    rng = np.random.default_rng(seed)
+    entries = np.sort(rng.integers(0, 280, 25))
+    raw = [
+        {"entry_i": int(i), "exit_i": int(i + rng.integers(0, 15)), "qty": 50 + 10 * k}
+        | ({"dir": "short"} if k % 3 == 0 else {})
+        for k, i in enumerate(entries)
+    ]
+    found, _ = beside(walk(seed, 300), raw, 0.0005)
+    assert len(drawn) == 1000
+    below = (np.array(drawn) < found["alphaReturnPerYearPct"]).mean() * 100
+    assert found["alphaRandomBeatPct"] == pytest.approx(below)
+    assert "alphaDatesReturnPerYearPct" not in found
+
+
+def test_prices_of_the_scripts_own_are_named() -> None:
+    df = walk()
+    spans = [{"entry_i": i, "exit_i": i + 3} for i in range(5, 480, 9)]
+    at_highs = [{**t, "exit": float(df["high"].iloc[t["exit_i"]])} for t in spans]
+    at_opens, plain_words = beside(df, spans, 0.001)
+    found, said = beside(df, at_highs, 0.001)
+    booked_at_highs = booked(df, at_highs, 0.001)[1]
+    own = annual_return(100_000.0, booked_at_highs.final_equity, len(df), 365.25)
+    assert found["alphaReturnPerYearPct"] == pytest.approx(own)
+    dates = found["alphaDatesReturnPerYearPct"]
+    assert dates == pytest.approx(at_opens["alphaReturnPerYearPct"])
+    assert dates < own - 5
+    for key in RANDOM_KEYS:
+        assert found[key] == pytest.approx(at_opens[key])
+    assert (
+        f"%. Its own dates with the same fills made {dates:.1f}% a year and beat "
+        f"{found['alphaRandomBeatPct']:.0f}% of them; the run also has prices of its own. Holding"
+    ) in said
+    assert "the strategy beat" not in said
+    assert "alphaDatesReturnPerYearPct" not in at_opens
+    assert "own" not in plain_words
 
 
 def test_ten_years_and_500_trades_take_at_most_2_seconds() -> None:

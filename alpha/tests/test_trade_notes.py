@@ -208,3 +208,35 @@ def test_a_largest_loss_smaller_than_every_gain_keeps_its_dot(shown_run) -> None
     assert len(lost) == 1
     rings = [one for one in shown.pictures[DOTS].iter() if one.get("class") == "ring"]
     assert [(float(r.get("cx")), float(r.get("cy"))) for r in rings] == [centre(lost[0])]
+
+
+# In, out, low, high, exit price, as in PLAN; each trade enters at a bar that opens at 100.
+FELL = (2, 6, 80, 100, 80)
+NEVER_UP = (2, 6, 70, 100, 70)
+
+
+@pytest.mark.parametrize(
+    ("trades", "said"),
+    [
+        ([FELL, (10, 14, 98, 110, 100)], "+10.00% at its best point, +0.00% at the end."),
+        ([FELL], None),
+        ([NEVER_UP, (10, 14, 98, 120, 99)], "+20.00% at its best point, -1.00% at the end."),
+        # 5 given back beside 8: a loss counts only from the best point down to the entry.
+        (
+            [(2, 6, 98, 130, 125), (10, 14, 98, 108, 99)],
+            "+8.00% at its best point, -1.00% at the end.",
+        ),
+        # A gain that kept all of it is still the only trade that was ever up.
+        ([NEVER_UP, (10, 14, 98, 110, 110)], "+10.00% at its best point, +10.00% at the end."),
+    ],
+)
+def test_the_trade_that_gave_back_the_most_was_up_first(shown_run, trades, said) -> None:
+    bars = flat(20)
+    for first, last, low, high, out in trades:
+        bars.loc[first + 1, "low"] = low
+        bars.loc[first + 2, "high"] = high
+        bars.loc[last, ["open", "high", "low"]] = [out, max(out, 100), min(out, 100)]
+    spans = [{"entry_i": first, "exit_i": last} for first, last, *_ in trades]
+    notes = shown_run(backtest(bars, f"trades = {spans}")).notes(DOTS)
+    given = [note for note in notes if note.startswith("Gave back")]
+    assert given == ([f"Gave back the most: {said}"] if said else [])

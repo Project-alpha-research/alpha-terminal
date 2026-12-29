@@ -42,13 +42,20 @@ def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: Path) -> Calla
         (root / folder).mkdir(parents=True)
 
     def write(
-        rate: float = 0.0, prices: np.ndarray | float = 100.0, rates_from: str = "2019-12-01"
+        rate: float = 0.0,
+        prices: np.ndarray | float = 100.0,
+        rates_from: str = "2019-12-01",
+        paid_on: tuple[int, ...] = (50,),
+        last_close: float | None = None,
     ) -> None:
-        bars = {"ts": DAYS.tz_localize("UTC"), "volume": 1.0}
-        bars |= dict.fromkeys(("open", "high", "low", "close"), prices)
-        pd.DataFrame(bars).to_parquet(root / "store/bars/AAA.parquet", index=False)
-        paid = {"action_type": "dividend", "ex_date": f"{DAYS[50]:%Y-%m-%d}", "amount": 1.0}
-        (root / "store/actions/AAA.json").write_text(json.dumps([paid]))
+        count = len(prices) if isinstance(prices, np.ndarray) else len(DAYS)
+        bars = {"ts": DAYS[:count].tz_localize("UTC"), "volume": 1.0}
+        frame = pd.DataFrame(bars | dict.fromkeys(("open", "high", "low", "close"), prices))
+        frame.loc[count - 1, ["high", "close"]] = last_close or frame["close"].iloc[-1]
+        frame.to_parquet(root / "store/bars/AAA.parquet", index=False)
+        kind = {"action_type": "dividend", "amount": 1.0}
+        paid = [{**kind, "ex_date": f"{DAYS[bar]:%Y-%m-%d}"} for bar in paid_on]
+        (root / "store/actions/AAA.json").write_text(json.dumps(paid))
         days = pd.date_range(rates_from, DAYS[-1]).date
         rates = {"series_id": "DFF", "obs_date": days, "value": rate, "known_from": days}
         path = root / "context/fred/DFF.parquet"
@@ -69,6 +76,7 @@ def test_a_dividend_is_in_both_rows_with_it_and_in_no_row_without(store) -> None
     assert finals(found.data) == {
         "strategy with": 101_000.0,
         "holding with": 101_000.0,
+        "holding put back": 101_000.0,
         "strategy without": 100_000.0,
         "holding without": 100_000.0,
     }
@@ -116,6 +124,52 @@ def test_idle_cash_earns_the_rate_and_holding_earns_none(store) -> None:
     assert "alphaDividends" not in row["readings"]
 
 
+EARNS_NONE = "Holding earns none, because all its money is invested."
+EARNS_TOO = "Holding earns it too, on the dividends that it keeps as cash."
+PUT_BACK = (
+    "A strategy puts its dividends into its next trade. The first holding row keeps them as cash; "
+    "the row 'put back' buys more of the fund at the open of the ex-date, without a commission."
+)
+FIVE = np.array([100.0, 100.0, 50.0, 50.0, 50.0])
+
+
+def test_dividends_put_back_buy_more_of_the_fund(store) -> None:
+    store(prices=FIVE, last_close=60.0, paid_on=(2, 3))
+    found = long_test("trades = []", "AAA", cash=False, commission_pct=0)
+    ends = finals(found.data)
+    # 1,000 shares grow to 1,020 and to 1,040.4, each worth 60 at the end.
+    assert ends["holding put back"] == pytest.approx(62_424)
+    assert ends["holding with"] == pytest.approx(62_000)
+    assert ends["holding without"] == pytest.approx(60_000)
+    assert "Holding, dividends put back" in found.text and PUT_BACK in found.text
+    assert [row["variants"] for row in read_rows()] == [1]
+
+
+def test_a_dividend_on_the_first_bar_goes_to_no_holder(store) -> None:
+    store(prices=FIVE, last_close=60.0, paid_on=(0,))
+    ends = finals(long_test("trades = []", "AAA", cash=False, commission_pct=0).data)
+    assert ends["holding put back"] == ends["holding with"] == pytest.approx(60_000)
+
+
+def test_the_dividends_that_holding_keeps_earn_the_rate(store) -> None:
+    store(rate=5.0)
+    rated = long_test("trades = []", "AAA", commission_pct=0)
+    bare = long_test("trades = []", "AAA", cash=False, commission_pct=0)
+    ends, without = finals(rated.data), finals(bare.data)
+    assert ends["holding with"] > without["holding with"]
+    assert ends["holding put back"] == without["holding put back"]
+    assert EARNS_TOO in rated.text and "Holding earns none" not in rated.text
+    assert "Holding earns" not in bare.text
+
+
+@pytest.mark.parametrize("dividends", [False, True], ids=["switched-off", "none-paid"])
+def test_without_dividends_nothing_is_put_back(store, dividends: bool) -> None:
+    store(rate=5.0, paid_on=())
+    found = long_test("trades = []", "AAA", dividends=dividends, commission_pct=0)
+    assert EARNS_NONE in found.text and EARNS_TOO not in found.text
+    assert "put back" not in found.text + str(list(found.data["rows"]))
+
+
 def test_both_switches_off_is_one_run_on_prices(store) -> None:
     found = long_test(HOLD_ON, "AAA", dividends=False, cash=False)
     assert set(found.data["rows"]) == {"strategy without", "holding without"}
@@ -133,7 +187,7 @@ def test_the_switch_changes_no_trade_and_a_window_holds_for_both(store) -> None:
     found = long_test(script, "AAA", **window)
     assert found.text.startswith("AAA")
     ends = finals(found.data)
-    assert len(ends) == 4
+    assert len(ends) == 5
     # The same window on prices alone, as a run of its own, gives the rows without the income.
     alone = long_test(script, "AAA", dividends=False, cash=False, **window)
     assert finals(alone.data) == {k: v for k, v in ends.items() if k.endswith("without")}
@@ -152,7 +206,7 @@ def test_the_switch_changes_no_trade_and_a_window_holds_for_both(store) -> None:
 def test_a_script_that_reads_the_new_columns_is_named_first(store, script: str) -> None:
     found = long_test(script, "AAA")
     assert "The script reads the dividends or the rate" in found.text.splitlines()[0]
-    assert set(found.data["rows"]) == {"strategy with", "holding with"}
+    assert set(found.data["rows"]) == {"strategy with", "holding with", "holding put back"}
     assert "Strategy, on prices alone" not in found.text
     assert len(read_rows()) == 1
 
@@ -172,6 +226,7 @@ def test_holding_covers_the_days_that_the_script_kept(store) -> None:
     ends = finals(found.data)
     assert ends["holding without"] == pytest.approx(held * 200)
     assert ends["holding with"] == pytest.approx(held * 201)
+    assert ends["holding put back"] == pytest.approx(held * (1 + 1 / prices[50]) * 200)
     rows = found.data["rows"]
     growth = [rows[f"holding {kind}"]["return_per_year_pct"] for kind in ("with", "without")]
     assert growth[0] > growth[1]
@@ -183,7 +238,7 @@ def test_days_that_differ_without_the_columns_are_not_set_side_by_side(store) ->
     script = 'df.dropna(inplace=True)\ntrades = [{"entry_i": len(df) - 50, "exit_i": len(df) - 10}]'
     found = long_test(script, "AAA")
     assert "The script reads the dividends or the rate" in found.text.splitlines()[0]
-    assert set(found.data["rows"]) == {"strategy with", "holding with"}
+    assert set(found.data["rows"]) == {"strategy with", "holding with", "holding put back"}
 
 
 def test_a_pin_to_another_market_is_changed_to_the_tested_name(store) -> None:
