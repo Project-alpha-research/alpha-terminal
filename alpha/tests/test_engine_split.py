@@ -23,6 +23,7 @@ from lse_terminal.backtest.contract import BacktestError, Trade
 
 BASE = 1577836800  # 2020-01-01 UTC
 DAY = 86400
+YEAR = 31_557_600  # seconds in 365.25 days
 U = [100.0, 102.0, 101.0, 103.0, 104.0, 106.0, 105.0, 107.0, 107.0, 110.0]
 S = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
 S3 = (
@@ -40,13 +41,13 @@ def trades_on(days, shift=0):
     return [Trade(BASE, BASE + (d + shift) * DAY, "long", 1.0, 1.0, 1.0, 0.0, 0.0, 1) for d in days]
 
 
-def sharpe(e, ppy=365):
+def sharpe(e, ppy=365.25):
     e = np.asarray(e, dtype=float)
     r = e[1:] / e[:-1] - 1
     return r.mean() / r.std(ddof=1) * math.sqrt(ppy)
 
 
-def per_year(e, ppy=365):
+def per_year(e, ppy=365.25):
     return ((e[-1] / e[0]) ** (ppy / (len(e) - 1)) - 1) * 100
 
 
@@ -84,8 +85,8 @@ def test_the_parts_of_a_small_run_join_and_carry_the_plain_figures() -> None:
     assert (got["alphaEarlierTrades"], got["alphaRecentTrades"]) == (2, 2)
     assert got["alphaEarlierMaxDrawdownPct"] == approx(100 * (1 - 101 / 102))
     assert got["alphaRecentMaxDrawdownPct"] == approx(100 * (1 - 105 / 106))
-    assert got["alphaEarlierReturnPerYearPct"] == approx((1.06**73 - 1) * 100)
-    assert got["alphaRecentReturnPerYearPct"] == approx(((110 / 106) ** (365 / 4) - 1) * 100)
+    assert got["alphaEarlierReturnPerYearPct"] == approx((1.06 ** (365.25 / 5) - 1) * 100)
+    assert got["alphaRecentReturnPerYearPct"] == approx(((110 / 106) ** (365.25 / 4) - 1) * 100)
     assert got["alphaEarlierSharpe"] == approx(sharpe(U[:6]))
     assert got["alphaRecentSharpe"] == approx(sharpe(U[5:]))
 
@@ -149,7 +150,7 @@ def test_two_bars_leave_the_earlier_part_empty() -> None:
     assert got["alphaEarlierBars"] == 0 and got["alphaRecentBars"] == 1
     for key in ("ReturnPerYearPct", "Sharpe", "MaxDrawdownPct"):
         assert got[f"alphaEarlier{key}"] == 0.0
-    assert got["alphaRecentReturnPerYearPct"] == approx((1.01**365 - 1) * 100)
+    assert got["alphaRecentReturnPerYearPct"] == approx((1.01**365.25 - 1) * 100)
     assert got["alphaRecentSharpe"] == 0.0
     assert "The earlier part has 0 bars" in " ".join(notes)
 
@@ -170,13 +171,41 @@ def test_a_run_that_cannot_be_split_says_so(points) -> None:
 def test_a_gap_moves_the_cut_by_time_not_by_bar_count() -> None:
     days = [0, 1, 2, 3, 4, 5, 6, 7, 8, 30]
     got, notes = split_reading(curve(U, days), [])
-    ppy = round(9 * 365.25 / 30)
-    assert ppy == 110
     assert got["alphaSplitDate"] == "2020-01-31"
     assert (got["alphaEarlierBars"], got["alphaRecentBars"]) == (8, 1)
-    assert got["alphaEarlierSharpe"] == approx(sharpe(U[:9], ppy))
-    assert got["alphaRecentReturnPerYearPct"] == approx(((110 / 107) ** 110 - 1) * 100)
+    assert got["alphaEarlierSharpe"] == approx(sharpe(U[:9]))  # 8 steps in 8 days
+    # One step of 22 days.
+    assert got["alphaRecentReturnPerYearPct"] == approx(((110 / 107) ** (365.25 / 22) - 1) * 100)
     assert got["alphaRecentSharpe"] == 0.0
+    assert "are not defined" in " ".join(notes)
+
+
+def growing_with_more_bars_later() -> list[list[float]]:
+    """Each part makes 1.331 in 1.5 years: the earlier one in 3 steps, the recent one in 11."""
+    years = [0, 0.5, 1, 1.5, *(2 + np.arange(11) / 10)]
+    equity = [100.0, 110.0, 120.0, *np.linspace(133.1, 177.1561, 12)]
+    return [[BASE + year * YEAR, e] for year, e in zip(years, equity, strict=True)]
+
+
+def test_each_part_is_measured_on_its_own_time() -> None:
+    points = growing_with_more_bars_later()
+    got, _ = split_reading(points, [])
+    assert (got["alphaEarlierBars"], got["alphaRecentBars"]) == (3, 11)
+    assert got["alphaEarlierReturnPerYearPct"] == approx(21.0)
+    assert got["alphaRecentReturnPerYearPct"] == approx(21.0)
+    equity = [e for _, e in points]
+    assert got["alphaEarlierSharpe"] == approx(sharpe(equity[:4], 2))
+    assert got["alphaRecentSharpe"] == approx(sharpe(equity[3:], 11 / 1.5))
+
+
+def test_a_part_may_have_less_than_one_bar_a_year() -> None:
+    got, _ = split_reading([[BASE, 100.0], [BASE + 3 * YEAR, 133.1]], [])
+    assert got["alphaRecentReturnPerYearPct"] == approx(10.0)
+
+
+def test_a_growth_too_large_for_a_number_is_not_defined() -> None:
+    got, notes = split_reading([[BASE, 1.0], [BASE + 60, 2.0]], [])
+    assert got["alphaRecentReturnPerYearPct"] == 0.0
     assert "are not defined" in " ".join(notes)
 
 

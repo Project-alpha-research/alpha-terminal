@@ -42,6 +42,7 @@ STARTS = {
     "Bars ": "bars",
     "Return a year ": "profit",
     "Worst fall ": "worst-fall",
+    "Holding, ": "holding",
     "Random dates ran ": "random-dates",
     "Equity line ": "profit",
     "For pictures, ask: ": "profit",

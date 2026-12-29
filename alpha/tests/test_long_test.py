@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.engine import benchmarks
+from alpha_terminal.engine import benchmarks, checks
 from alpha_terminal.engine.accounting import account
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.recorded import load_run, sizes_used
@@ -24,6 +25,7 @@ from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_test import long_test
 from alpha_terminal.luck import luck_check
 from alpha_terminal.reports.page import idea_document
+from alpha_terminal.reports.words import NO_EDGE_FACT
 from alpha_terminal.sizing import bet_size, compare_sizes
 from alpha_terminal.split_by import split_by
 
@@ -153,7 +155,7 @@ def test_every_place_shows_the_one_holding(store) -> None:
     yearly = ((shares * 200 / 100_000) ** (365.25 / days) - 1) * 100
     assert held["return_per_year_pct"] == pytest.approx(yearly)
     shown = f"{yearly:.1f}%"
-    assert f"Holding the market made {shown} a year." in stats["alphaNotes"]
+    assert f"Holding the market made {shown} a year: " in stats["alphaNotes"]
     [row] = [line for line in found.text.splitlines() if line.startswith("Holding, with")]
     assert shown in row
     page = [block.get("text", "") for block in idea_document("idea", read_rows())]
@@ -477,3 +479,40 @@ def test_the_random_dates_stand_once_when_the_ledger_cannot_be_written(store) ->
     ledger_path().write_text("damaged\n")
     text = long_test(HOLD_ON, "AAA").text
     assert text.count("Random dates: ") == 1 and text.count("Holding the market made") == 0
+
+
+def test_holding_shows_its_earlier_and_its_recent_part(store) -> None:
+    store(paid_on=(), last_close=110.0)
+    script = 'trades = [{"entry_i": 5, "exit_i": 20}]'
+    found = long_test(script, "AAA", dividends=False, cash=False, commission_pct=0)
+    stats = found.data["stats"]
+    assert stats["alphaSplitDate"] == "2020-04-22"
+    assert stats["alphaEarlierReturnPerYearPct"] == stats["alphaRecentReturnPerYearPct"] == 0.0
+    # The recent path runs from 2020-04-21 to 2020-06-16: 56 days, in which 100 became 110.
+    recent = (1.10 ** (365.25 / 56) - 1) * 100
+    assert stats["alphaHoldEarlierReturnPerYearPct"] == 0.0
+    assert stats["alphaHoldRecentReturnPerYearPct"] == pytest.approx(recent)
+    rows = [re.split(r"\s{2,}", line) for line in found.text.splitlines()]
+    assert ["Holding, return a year", "0.0%", "86.2%"] in rows
+    assert [row[0] for row in rows].count("Holding, Sharpe") == 1
+    assert ["Holding, worst fall", "0.0%", "0.0%"] in rows
+    assert "a year: 0.0% in the earlier part and 86.2% in the recent part." in stats["alphaNotes"]
+
+
+@pytest.mark.parametrize(
+    ("ends", "said", "no_edge"),
+    [((0.50, 1.08), "0.50 to 1.08", 0), ((-0.30, 1.20), "-0.30 to 1.20", 1), ((0.0, 0.0), "", 0)],
+)
+def test_the_text_states_the_sharpe_range_after_the_split_table(
+    store, monkeypatch: pytest.MonkeyPatch, ends: tuple[float, float], said: str, no_edge: int
+) -> None:
+    monkeypatch.setattr(checks, "sharpe_interval", lambda *_: ends)
+    store(prices=moving())
+    text = long_test(HOLD_ON, "AAA").text
+    assert text.count(NO_EDGE_FACT) == no_edge
+    assert text.count("Sharpe range (95%") == bool(said)
+    if said:
+        lines = text.splitlines()
+        (at,) = [i for i, line in enumerate(lines) if said in line]
+        assert lines[at - 1].startswith("Holding, worst fall")
+        assert (lines[at + 1] == NO_EDGE_FACT) == no_edge

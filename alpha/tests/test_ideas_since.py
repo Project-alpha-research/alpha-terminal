@@ -150,7 +150,7 @@ def test_the_run_the_text_and_the_page_show_one_holding(add) -> None:
     days = (bars["ts"].iloc[-1] - bars["ts"].iloc[0]) / 86_400 * len(bars) / (len(bars) - 1)
     shown = f"{(end ** (365.25 / days) - 1) * 100:.1f}%"
     assert f"{row['readings']['alphaHoldReturnPerYearPct']:.1f}%" == shown
-    assert f"Holding the market made {shown} a year." in row["readings"]["alphaNotes"]
+    assert f"Holding the market made {shown} a year: " in row["readings"]["alphaNotes"]
     (line,) = [one for one in text.splitlines() if one.startswith("Holding, with")]
     assert shown in line
     page = [block.get("text", "") for block in idea_document("idea", [row])]

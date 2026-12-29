@@ -23,6 +23,11 @@ from alpha_terminal.launcher import build_app
 from fastapi.testclient import TestClient
 
 HOLD_KEYS = {"alphaHoldReturnPerYearPct", "alphaHoldSharpe", "alphaHoldMaxDrawdownPct"}
+PARTS = [
+    f"{part}{name}"
+    for name in ("ReturnPerYearPct", "Sharpe", "MaxDrawdownPct")
+    for part in ("Earlier", "Recent")
+]
 RANDOM_KEYS = {
     "alphaRandomDraws",
     "alphaRandomReturnPerYearPct",
@@ -105,6 +110,37 @@ def test_the_comparison_leaves_the_strategys_own_figures_alone(walk400: pd.DataF
     own = {k: v for k, v in stats.items() if not k.startswith("alpha")}
     own |= own.pop("extended")
     assert own == pytest.approx(GOLDEN, rel=1e-12)
+
+
+def test_a_script_that_holds_has_the_parts_of_holding(walk400: pd.DataFrame) -> None:
+    script = (
+        """trades = [{"entry_i": 0, "exit_i": len(df) - 1, "exit": float(df["close"].iloc[-1])}]"""
+    )
+    stats = AlphaEngine().run(script, walk400, "T", "1d").stats
+    own = [stats[f"alpha{part}"] for part in PARTS]
+    assert all(own)
+    assert [stats[f"alphaHold{part}"] for part in PARTS] == pytest.approx(own, rel=1e-12)
+    assert stats["alphaNotes"].count("Split reading") == 1
+
+
+def test_later_bars_do_not_move_the_parts_of_holding(walk400: pd.DataFrame) -> None:
+    ends = {"to": f"{pd.Timestamp(walk400['ts'].iloc[299], unit='s'):%Y-%m-%d}"}
+    changed = walk400.copy()
+    changed.loc[300:, ["open", "high", "low", "close"]] *= 3
+    script = 'trades = [{"entry_i": 10, "exit_i": 200}]'
+    first, *others = (
+        AlphaEngine().run(script, bars, "T", "1d", ends).stats
+        for bars in (walk400.iloc[:300], walk400, changed)
+    )
+    keys = [f"alpha{whose}{part}" for whose in ("", "Hold") for part in PARTS]
+    for other in others:
+        assert other["alphaBarCount"] == 300
+        assert [other[key] for key in keys] == [first[key] for key in keys]
+
+
+def test_one_bar_has_no_parts_of_holding(walk400: pd.DataFrame) -> None:
+    stats = AlphaEngine().run("trades = []", walk400.iloc[:1], "T", "1d").stats
+    assert not [key for key in stats if key.startswith(("alphaHoldEarlier", "alphaHoldRecent"))]
 
 
 def test_flat_prices_with_no_cost_give_zero_everywhere() -> None:
@@ -227,7 +263,9 @@ def test_the_note_says_the_comparison_in_plain_words() -> None:
         f"{stats['alphaRandomReturnPerYearPct']:.1f}% a year (middle), from "
         f"{stats['alphaRandomLowPct']:.1f}% to {stats['alphaRandomHighPct']:.1f}%; the strategy "
         f"beat {stats['alphaRandomBeatPct']:.0f}% of them. Holding the market made "
-        f"{stats['alphaHoldReturnPerYearPct']:.1f}% a year."
+        f"{stats['alphaHoldReturnPerYearPct']:.1f}% a year: "
+        f"{stats['alphaHoldEarlierReturnPerYearPct']:.1f}% in the earlier part and "
+        f"{stats['alphaHoldRecentReturnPerYearPct']:.1f}% in the recent part."
     ) in stats["alphaNotes"]
 
 

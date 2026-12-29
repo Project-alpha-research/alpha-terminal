@@ -171,6 +171,29 @@ def test_3_the_split_reading_sets_the_earlier_part_beside_the_recent_part() -> N
     assert split_table(r1(kind="walkforward")) is None
 
 
+HELD_PARTS = {
+    "alphaHoldEarlierReturnPerYearPct": 9.0,
+    "alphaHoldRecentReturnPerYearPct": 6.0,
+    "alphaHoldEarlierSharpe": 0.7,
+    "alphaHoldRecentSharpe": 0.5,
+    "alphaHoldEarlierMaxDrawdownPct": 20.0,
+    "alphaHoldRecentMaxDrawdownPct": 11.5,
+}
+
+
+def test_the_split_reading_ends_with_the_parts_of_holding() -> None:
+    table = split_table(r1(HELD_PARTS))
+    assert table is not None
+    own, held = cells(table)[:7], cells(table)[7:]
+    assert own == cells(split_table(R1) or "")
+    assert own[0] == ["Split reading", "Earlier part", "Recent part"]
+    assert held == [
+        ["Holding, return a year", "9.0%", "6.0%"],
+        ["Holding, Sharpe", "0.70", "0.50"],
+        ["Holding, worst fall", "20.0%", "11.5%"],
+    ]
+
+
 HELD_AND_RANDOM = {
     "alphaReturnPerYearPct": 7.25,
     "maxDrawdownPct": 12.0,
@@ -415,7 +438,13 @@ LABELLED = [
     "alphaFillsOutsideBar",
     "alphaFlatTrades",
     "alphaGrossLeverageMax",
+    "alphaHoldEarlierMaxDrawdownPct",
+    "alphaHoldEarlierReturnPerYearPct",
+    "alphaHoldEarlierSharpe",
     "alphaHoldMaxDrawdownPct",
+    "alphaHoldRecentMaxDrawdownPct",
+    "alphaHoldRecentReturnPerYearPct",
+    "alphaHoldRecentSharpe",
     "alphaHoldReturnPerYearPct",
     "alphaHoldSharpe",
     "alphaLeverageFlag",
