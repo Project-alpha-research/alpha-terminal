@@ -9,6 +9,7 @@ plain sentence. The figures come from the carried metrics, so the maths is the p
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from typing import Any
 
 import numpy as np
 from lse_terminal.backtest.contract import Trade
@@ -38,6 +39,11 @@ UNDEFINED = (
     "Some split figures are not defined (too few bars, returns that do not vary, or equity at "
     "or below zero); they are shown as 0."
 )
+
+
+def last_third(first: Any, last: Any) -> Any:
+    """Where the recent part begins, between two times of one kind: seconds or timestamps."""
+    return first + (last - first) * 2 / 3
 
 
 def _figures(
@@ -84,7 +90,7 @@ def split_reading(
 
     ts = np.array([p[0] for p in equity_curve], dtype=np.float64)
     equity = np.array([p[1] for p in equity_curve], dtype=np.float64)
-    cut = first + (last - first) * 2 / 3
+    cut = last_third(first, last)
     first_recent = max(1, int(np.searchsorted(ts, cut, side="left")))
     per_year = max(1, round(measured_bars_per_year(ts) or 1))
     paths = {"Earlier": equity[:first_recent], "Recent": equity[first_recent - 1 :]}

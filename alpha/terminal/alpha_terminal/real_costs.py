@@ -39,7 +39,7 @@ from alpha_terminal.engine.recorded import (
 )
 from alpha_terminal.engine.small_account import Terms, section, small_account
 from alpha_terminal.engine.state import call
-from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year
+from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year, sharpe_per_bar
 from alpha_terminal.engine.walkforward import returns_of
 from alpha_terminal.reports.words import NOT_DEFINED, break_even_line, text_table
 
@@ -73,7 +73,7 @@ class _Book:
             "final": got.final_equity,
             "return_pct": (got.final_equity / self.capital - 1) * 100,
             "year_pct": year,
-            "sharpe": sharpe if len(returns) > 1 and np.ptp(returns) > 0 else None,
+            "sharpe": None if sharpe_per_bar(returns) is None else sharpe,
             "worst_fall_pct": fall,
         }
         return figures, got, booked

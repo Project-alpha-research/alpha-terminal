@@ -31,7 +31,7 @@ from alpha_terminal.engine.pause import pause_line
 from alpha_terminal.engine.recorded import SURVIVORS, Recorded, RecordedError, load_run
 from alpha_terminal.engine.run_series import returns_by_bar, side_by_bar
 from alpha_terminal.engine.run_store import RunStoreError, load_result
-from alpha_terminal.engine.stats import measured_bars_per_year
+from alpha_terminal.engine.stats import measured_bars_per_year, sharpe_per_bar
 from alpha_terminal.follow.book import (
     GONE,
     HUNT,
@@ -69,10 +69,10 @@ def _total(returns: np.ndarray) -> float:
 
 
 def _sharpe(returns: np.ndarray, per_year: float | None) -> str:
-    # The spread of equal values is not always exactly 0.
-    if len(returns) < 2 or not np.ptp(returns) > 0 or not per_year:
+    per_bar = sharpe_per_bar(returns)
+    if per_bar is None or not per_year:
         return "not defined"
-    return f"{float(returns.mean() / returns.std(ddof=1)) * math.sqrt(per_year):.2f}"
+    return f"{per_bar * math.sqrt(per_year):.2f}"
 
 
 def _paper_returns(rows: Sequence[Mapping], follow_id: str) -> pd.Series:

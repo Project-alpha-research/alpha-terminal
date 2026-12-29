@@ -23,6 +23,7 @@ import pandas as pd
 
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import largest_faults
+from alpha_terminal.engine.split import last_third
 from alpha_terminal.engine.state import call
 from alpha_terminal.home.universe import SMALL
 from alpha_terminal.research.bars_store import index, stored_bars
@@ -168,7 +169,7 @@ def _pooled(markets: list[dict], horizon: int, group: str) -> tuple[dict, dict]:
     above = [d.mean() > 0 for d in np.split(diff, np.cumsum(sizes)[:-1])]
     first, last = min(m["bars_from"] for m in markets), max(m["bars_to"] for m in markets)
     # The split reading of `horizon_figures`, over the time of the whole group.
-    earlier = entry < first + (last - first) * 2 / 3
+    earlier = entry < last_third(first, last)
     limits, blocks = mean_range(ts, diff, block_days(horizon), f"many|{group}|{horizon}|{SEED}")
     years = pd.DatetimeIndex(pd.to_datetime(ts, unit="s")).year.to_numpy()
     return {

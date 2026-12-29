@@ -23,6 +23,7 @@ from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.ledger import market_key
 from alpha_terminal.engine.looks import made_before, write_look
+from alpha_terminal.engine.split import last_third
 from alpha_terminal.engine.state import call
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.setup_lab.controls import (
@@ -118,7 +119,7 @@ def generator(seed_text: str) -> np.random.Generator:
 
 def split_parts(ts: np.ndarray, matches: np.ndarray, own: np.ndarray) -> dict:
     """The split reading: the last third of the bars' own time, by the entry bar."""
-    earlier = ts[matches + 1] < ts[0] + (ts[-1] - ts[0]) * 2 / 3
+    earlier = ts[matches + 1] < last_third(ts[0], ts[-1])
     return {"earlier": part(own[earlier]), "recent": part(own[~earlier])}
 
 

@@ -36,7 +36,8 @@ from alpha_terminal.engine.recorded import (
     raw_trades,
     record_look,
 )
-from alpha_terminal.engine.walkforward import returns_of, sharpe
+from alpha_terminal.engine.stats import sharpe_per_bar
+from alpha_terminal.engine.walkforward import returns_of
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research.calm import (
     CALM,
@@ -118,8 +119,7 @@ def _booked(
     booked = account(own, frame, rec.capital, rec.cost_pct / 100)
     equity = np.array([value for _, value in booked.equity_curve], dtype="float64")[start:]
     returns = returns_of(equity)
-    varies = len(returns) > 1 and float(np.std(returns, ddof=1)) > 0
-    per_bar = sharpe(returns) if varies else None
+    per_bar = sharpe_per_bar(returns)
     try:
         grown, fall = cagr(equity, periods_per_year=rec.per_year), -max_drawdown(equity)
     except DataError:  # the account was lost: a yearly figure has no meaning
