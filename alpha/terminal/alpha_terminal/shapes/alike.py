@@ -15,6 +15,8 @@ tilt comes back. The likeness is the carried rescaling of each stretch to mean 0
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
 
 from alpha_patterns.lookalike import _constant, _znorm_rows
@@ -26,8 +28,25 @@ def likeness(close: np.ndarray, window: int) -> np.ndarray:
     Item i is the stretch that starts at bar i; a flat stretch has no shape and gives NaN.
     """
     rows = _znorm_rows(close, window)
-    alike = rows[: len(close) - 2 * window + 1] @ rows[-1] / window
-    alike[_constant(close, window)[: len(alike)]] = np.nan
+    count = len(close) - 2 * window + 1
+    return _correlation(rows[:count], rows[-1], _constant(close, window)[:count])
+
+
+def likeness_to(shape: np.ndarray, close: np.ndarray) -> np.ndarray:
+    """The correlation of the closes `shape` with every stretch of `close` of the same length.
+
+    `close` may be another market's; item i is the stretch that starts at bar i, as above.
+    """
+    window = len(shape)
+    if len(close) < window:
+        return np.empty(0)
+    rows = _znorm_rows(close, window)
+    return _correlation(rows, _znorm_rows(shape, window)[0], _constant(close, window))
+
+
+def _correlation(rows: np.ndarray, shape: np.ndarray, flat: np.ndarray) -> np.ndarray:
+    alike = rows @ shape / len(shape)
+    alike[flat] = np.nan
     return alike
 
 
@@ -54,3 +73,28 @@ def closest(alike: np.ndarray, count: int, apart: int) -> tuple[list[int], float
             break
         chosen, reached = found, level
     return chosen, reached
+
+
+def shared_level(
+    markets: Sequence[np.ndarray], count: int, apart: int, *, floor: float
+) -> float | None:
+    """The lowest likeness above `floor` that at most `count` separate stretches of all reach.
+
+    `closest` for many markets at once: a stretch is separate from the others of its own market.
+    """
+    kept = [np.flatnonzero(alike > floor) for alike in markets]
+    values = np.concatenate([alike[at] for alike, at in zip(markets, kept, strict=True)])
+    owner = np.repeat(np.arange(len(markets)), [len(at) for at in kept])
+    order = np.argsort(-values, kind="stable")
+    values, owner = values[order], owner[order]
+    # Equal values count together: a level takes in every stretch that reaches it.
+    ends = np.append(np.flatnonzero(np.diff(values)) + 1, len(values)).tolist()
+    found, reached, begin = [0] * len(markets), None, 0
+    for end in ends if len(values) else []:
+        level = float(values[begin])
+        for market in set(owner[begin:end].tolist()):
+            found[market] = len(first_days(markets[market], level, apart))
+        if sum(found) > count:
+            break
+        reached, begin = level, end
+    return reached
