@@ -8,6 +8,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
 import pandas as pd
 import pytest
 from alpha_terminal import cli
@@ -19,13 +20,14 @@ from alpha_terminal.follow import unfollow
 from alpha_terminal.follow.book import journal
 from alpha_terminal.home import matches as matches_module
 from alpha_terminal.home import notify as module
-from alpha_terminal.home.bars import clean_daily_bars
+from alpha_terminal.home.bars import Pacer, clean_daily_bars
 from alpha_terminal.home.matches import SetupToday, read_matches
 from alpha_terminal.home.notify import MOST_CHARS, SCRIPT, tell
 from alpha_terminal.home.seed import SeedResult
 from alpha_terminal.home.universe import Market
 from alpha_terminal.journal import Journal, JournalError
 from alpha_terminal.launcher import build_app
+from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
@@ -158,6 +160,39 @@ def test_the_match_before_a_holiday_is_told_once_on_the_holiday(
         scan_day("2026-11-25", "2026-11-26")
     assert sent.texts() == ["Up matches on SPY."]
     assert json.loads((state / "told.json").read_text()) == ["match|saved-Up|2026-11-25"]
+
+
+def test_a_match_on_a_bar_that_came_between_two_scans_is_told_once(
+    sent: Recorder, state: Path
+) -> None:
+    only_then = "return df['ts'] == pd.Timestamp('2026-10-15').timestamp()"
+    idea = {"id": "saved-Euro", "name": "Euro dip", "symbol": "EUR/USD", "run": 1}
+    idea |= {"kind": "setup_lab", "code": f"def rule(df):\n    {only_then}", "why": ""}
+    idea |= {"timeframe": "1d", "saved_at": "2026-10-01T00:00:00+00:00"}
+    state.mkdir()
+    (state / "saved-ideas.json").write_text(json.dumps([idea]))
+    came = {"last": "2026-10-14"}
+
+    def answer(_request: httpx.Request) -> httpx.Response:
+        days = pd.bdate_range("2026-01-01", came["last"])
+        return httpx.Response(200, json={"candles": [[d.timestamp(), *[10.0] * 5] for d in days]})
+
+    client = httpx.Client(transport=httpx.MockTransport(answer), base_url="http://x")
+    api = TerminalApi(client=client)
+
+    def scan_at(hour: int) -> None:
+        now = datetime(2026, 10, 16, hour, 30, tzinfo=UTC)
+        refresh(api, [Market("EUR/USD", "forex")], Pacer(), today=now.date())
+        found, _ = read_matches(api, pd.Timestamp("2026-10-15"), now)
+        assert [one.error for one in found] == [""]
+        assert tell(found, pd.Timestamp("2026-10-15")) == []
+
+    scan_at(0)
+    assert sent.commands == []
+    came["last"] = "2026-10-15"
+    for hour in (1, 2):
+        scan_at(hour)
+        assert sent.texts() == ["Euro dip matches on EUR/USD."]
 
 
 def test_a_followed_idea_is_told_when_it_enters_and_when_it_leaves(sent: Recorder) -> None:
