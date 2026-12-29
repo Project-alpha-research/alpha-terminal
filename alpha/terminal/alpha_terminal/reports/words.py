@@ -48,6 +48,7 @@ KIND_WORDS = {
     "lookalike": "Lookalike",
     "unusual": "Unusual now",
     "market_study": "Market study",
+    "night_day": "Night and day",
     "mix": "Mix of ideas",
     "grow": "Savings plan",
     "mine_shapes": "Mined shapes",

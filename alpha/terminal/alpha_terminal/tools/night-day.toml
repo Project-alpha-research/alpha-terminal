@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Night against day"
+what = "Compares what a market made from the close to the next open with what it made from the open to the close."
+prompt = "Does SPY earn its money at night or during the day? Use night_day from alpha_terminal.intraday.ideas."
+call = "alpha_terminal.intraday.ideas:night_day"
+place = 554
