@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from alpha_terminal.setup_lab.conditions import sentence
 from alpha_terminal.setup_lab.confirm import suspicion_line
-from alpha_terminal.setup_lab.report import costs_line, market_line, percent
+from alpha_terminal.setup_lab.report import costs_line, count_bars, market_line, percent
 from alpha_terminal.text import MAX_TEXT, cut, fit
 
 CONDITION = "condition"
@@ -52,10 +52,6 @@ FORMS = (
     _Form(60, 400, 2, grouped=True),
     _Form(20, 200, 1, grouped=True),
 )
-
-
-def count_bars(count: int) -> str:
-    return f"{count} bar{'' if count == 1 else 's'}"
 
 
 def _leave(data: dict) -> str:

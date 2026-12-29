@@ -31,6 +31,10 @@ def percent(value: float | None) -> str:
     return "none" if value is None else f"{value * 100:+.2f}%"
 
 
+def count_bars(count: int) -> str:
+    return f"{count} bar{'' if count == 1 else 's'}"
+
+
 def range_words(
     limits: tuple[float, float] | None, form: Callable[[float | None], str] = percent
 ) -> str:

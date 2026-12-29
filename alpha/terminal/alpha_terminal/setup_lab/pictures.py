@@ -8,8 +8,6 @@ ledger row; this module only picks the matches and draws them.
 
 from __future__ import annotations
 
-import textwrap
-
 import numpy as np
 import pandas as pd
 
@@ -17,8 +15,21 @@ from alpha_terminal.notebook import REPORT_FOLDER, Line, layout
 from alpha_terminal.reports.svg import image_block, one_line, svg_document, svg_text
 from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.setup_lab.load import SetupLabError
-from alpha_terminal.setup_lab.report import day_text, percent
-from alpha_terminal.setup_lab.study import Rule, complete_returns, forward_returns, setup_lab
+from alpha_terminal.setup_lab.page_lines import plain_note, setup_tables
+from alpha_terminal.setup_lab.report import (
+    costs_line,
+    day_text,
+    market_line,
+    matches_line,
+    percent,
+)
+from alpha_terminal.setup_lab.study import (
+    Rule,
+    SetupLabResult,
+    complete_returns,
+    forward_returns,
+    setup_lab,
+)
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 BEFORE, AFTER = 40, 20  # bars drawn on each side of the match
@@ -27,7 +38,7 @@ WIDTH, HEIGHT = 360, 260  # one chart, in the page's own units
 LEFT, RIGHT, TOP, BOTTOM = 8, 352, 28, 200  # the part of a chart that holds the candles
 COLUMNS, GAP, MARGIN = 3, 16, 40
 PAGE_WIDTH = COLUMNS * (WIDTH + GAP) - GAP
-WRAP = 125  # characters of the table's font that fit in the page's width
+TABLE_SIZE = 12  # the font size at which the table of returns fits in the width of a text
 TITLE_CHARS = 48
 LEGEND = (
     "Each chart: 40 bars before the match and 20 after it. The orange band is the match bar, the "
@@ -135,7 +146,7 @@ def place_charts(
 ) -> tuple[list[dict], int]:
     """The heading and the charts (name, SVG) in rows from `y` on, to add to `blocks`; and the y
     after them."""
-    placed, y = layout([Line(heading, 18, bold=True)], y=y, w=PAGE_WIDTH, first_id=len(blocks) + 1)
+    placed, y = layout([Line(heading, 18, bold=True)], y=y, first_id=len(blocks) + 1)
     for place, (name, svg) in enumerate(charts):
         row, column = divmod(place, COLUMNS)
         x, top = MARGIN + column * (WIDTH + GAP), y + row * (HEIGHT + GAP)
@@ -158,10 +169,26 @@ def _rows(matches: list[int], after_twenty: dict[int, float]) -> list[tuple[str,
     ]
 
 
+def _lines(result: SetupLabResult) -> list[Line]:
+    """What Setup Lab measured, in the words and the tables of a saved setup's page."""
+    data = result.data
+    notes = [note for note in (data["bars_note"], *data["notes"]) if note]
+    # The last printed line says whether the look is recorded, and names the random dates.
+    recorded = result.text.rsplit("\n", 1)[-1]
+    return [
+        Line(market_line(data)),
+        Line(matches_line(data["match_days"], len(data["match_bars"]))),
+        Line(costs_line(data["commission_pct"], data["commission_from"])),
+        *setup_tables(data["horizons"], TABLE_SIZE),
+        Line("\n".join([*map(plain_note, notes), recorded])),
+    ]
+
+
 def _document(
-    df: pd.DataFrame, table: str, title: str, symbol: str, data: dict
+    df: pd.DataFrame, result: SetupLabResult, title: str, symbol: str
 ) -> tuple[list[dict], int]:
     """The blocks of the page and the number of charts on it."""
+    data = result.data
     pct = data["commission_pct"]
     matches = data["match_bars"]
     returns: dict[int, dict[int, float]] = {}
@@ -169,9 +196,7 @@ def _document(
         usable = forward_returns(df, data["warmup"], horizon, pct)
         complete, own = complete_returns(matches, usable)
         returns[horizon] = dict(zip(complete.tolist(), own.tolist(), strict=True))
-    wrapped = "\n".join(textwrap.fill(line, WRAP) for line in table.split("\n"))
-    lines = [Line(wrapped, size=14, mono=True), Line(LEGEND)]
-    blocks, y = layout(lines, w=PAGE_WIDTH)
+    blocks, y = layout([*_lines(result), Line(LEGEND)])
     drawn = 0
     costs = "after costs" if pct > 0 else "not after costs"
     for heading, chosen in _rows(matches, returns[20]):
@@ -213,7 +238,7 @@ def show_setup(
         said = f"The rule matched no bar of {shown}, so there is nothing to draw and no page."
         # The first note says that the ledger could not be written.
         return said if result.data["run_id"] else f"{said} {result.data['notes'][0]}"
-    blocks, drawn = _document(df, result.text, f"{shown}: {name}", shown, result.data)
+    blocks, drawn = _document(df, result, f"{shown}: {name}", shown)
     try:
         title = f"Setup: {name} on {shown}"
         page = write_named_page(title, title, blocks, api).name

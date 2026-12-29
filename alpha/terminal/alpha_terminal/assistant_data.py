@@ -29,7 +29,7 @@ from starlette.types import Message, Receive, Scope, Send
 
 KEPT = (
     "My Data file '{symbol}', a local file and not LSE market data "
-    "(send provider lse for LSE market data)"
+    "(ask for LSE market data to test on newer bars)"
 )
 _MARKET_CHARS = 40
 TEST_PATHS = ("/api/backtest", "/api/backtest/montecarlo", "/api/backtest/walkforward")
