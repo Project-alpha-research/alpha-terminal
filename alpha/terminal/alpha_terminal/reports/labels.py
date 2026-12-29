@@ -72,9 +72,19 @@ READING_LABELS: dict[str, str] = {
     "alphaEarlierMaxDrawdownPct": "Worst fall of the earlier part, percent",
     "alphaRecentMaxDrawdownPct": "Worst fall of the recent part, percent",
     "alphaReturnPerYearPct": "Return a year of the strategy, percent",
+    "alphaPanelTopBeforeCostsPerYearPct": "Return a year of the top third before costs, percent",
     "alphaHoldReturnPerYearPct": "Return a year of holding the market, percent",
     "alphaHoldSharpe": "Sharpe of holding the market",
     "alphaHoldMaxDrawdownPct": "Worst fall of holding the market, percent",
+    "alphaHoldEarlierReturnPerYearPct": "Return a year of holding the market in the earlier part, "
+    "percent",
+    "alphaHoldRecentReturnPerYearPct": "Return a year of holding the market in the recent part, "
+    "percent",
+    "alphaHoldEarlierSharpe": "Sharpe of holding the market in the earlier part",
+    "alphaHoldRecentSharpe": "Sharpe of holding the market in the recent part",
+    "alphaHoldEarlierMaxDrawdownPct": "Worst fall of holding the market in the earlier part, "
+    "percent",
+    "alphaHoldRecentMaxDrawdownPct": "Worst fall of holding the market in the recent part, percent",
     "alphaRandomDraws": "Draws of the same trades on random dates",
     "alphaRandomReturnPerYearPct": "Return a year on random dates, middle draw, percent",
     "alphaRandomLowPct": "Return a year on random dates, 5th percentile",

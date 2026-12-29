@@ -36,7 +36,13 @@ from alpha_terminal.engine.trials import SAME_TRADES_BEFORE, TESTED_BEFORE
 from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_history import load_long
 from alpha_terminal.reports.labels import READING_LABELS
-from alpha_terminal.reports.words import NOT_DEFINED, split_table
+from alpha_terminal.reports.words import (
+    NO_EDGE_FACT,
+    NOT_DEFINED,
+    plain_reading,
+    range_sentence,
+    split_table,
+)
 from alpha_terminal.text import Reading, cut, day, table
 
 # The column of the bars that carries each income, and its words.
@@ -224,7 +230,8 @@ def _text(
         notes = [note for note in stats["alphaNotes"].split("; ") if note not in faults]
         lead.append(cut("; ".join(notes), 400))
     first, last = curve[0][0], curve[-1][0]
-    split = split_table({"readings": stats, "bars_from": first, "bars_to": last})
+    row = {"readings": stats, "bars_from": first, "bars_to": last}
+    sharpe_range = range_sentence(stats)
     pct = stats["alphaCostPct"]
     limits = [
         "Dividends are paid on the ex-date here; in life they come some weeks later."
@@ -249,7 +256,9 @@ def _text(
             *([random_dates] if random_dates else []),
             "",
             f"The strategy {_income_words(income)}, its earlier part beside its recent part:",
-            split or "",
+            split_table(row) or "",
+            *([sharpe_range] if sharpe_range else []),
+            *([NO_EDGE_FACT] if NO_EDGE_FACT in plain_reading(row) else []),
             "",
             *_income_lines(stats),
             f"Trades: {stats['totalTrades']}.",

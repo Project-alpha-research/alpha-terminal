@@ -246,7 +246,7 @@ def _saved_setups(
     except SavedIdeaError as error:
         return None, [f"Saved setups: not looked at. {error}"]
     try:
-        write_matches_table(api, setups[0])
+        write_matches_table(api, *setups)
     except TableError as error:
         return setups, [f"Matches today: table not written. {error}"]
     return setups, []
@@ -353,7 +353,8 @@ def scan(
         brief_id, more = _write_brief(api, done, findings, now, setups, short)
         notes += more
     if notify:
-        notes += tell(setups[0] if setups else [], day)
+        found, left_out = setups or ([], 0)
+        notes += tell(found, day, left_out)
     return ScanReport(
         seed=seed,
         markets=len(universe.markets),

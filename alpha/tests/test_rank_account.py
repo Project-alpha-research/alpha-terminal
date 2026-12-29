@@ -172,6 +172,36 @@ def test_a_short_list_of_own_funds() -> None:
     assert len(read_rows()) == 2
 
 
+WINNERS = (
+    "The markets are today's list. This flatters a rule that buys past winners, because many names "
+    "are on the list because they rose.",
+    "The accounts by chance use the same list, so they do not take this out.",
+)
+PLAIN = "The markets are those of today's list, not of the list of each past day."
+CHOSEN = "You chose these markets knowing how they did."
+
+
+@pytest.mark.parametrize(
+    ("more", "said"),
+    [
+        ({}, WINNERS),
+        ({"asset_class": "crypto"}, WINNERS),
+        ({"asset_class": "etf"}, (PLAIN,)),
+        ({"asset_class": "small"}, (PLAIN,)),
+        ({"asset_class": "forex"}, (PLAIN,)),
+        ({"asset_class": "futures"}, (PLAIN,)),
+        ({"symbols": [f"M{i:02d}" for i in range(30)]}, (CHOSEN,)),
+    ],
+)
+def test_the_list_of_today_flatters_past_winners_and_chance_does_not_take_it_out(
+    more: dict, said: tuple[str, ...]
+) -> None:
+    text = str(held(*made_up(days=100), **more))
+    for sentence in (*WINNERS, PLAIN, CHOSEN):
+        assert text.count(sentence) == (sentence in said)
+    assert len(text) < 3000
+
+
 def test_the_small_stocks_say_what_their_list_leaves_out() -> None:
     panel, factor = made_up(days=100)
     text = str(held(panel, factor, asset_class="small"))

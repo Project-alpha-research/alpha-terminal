@@ -6,6 +6,7 @@ as `follow/table.py` makes its own: one row a setup on a made-up date (`RUN_EPOC
 row number in days), and each text as the name of a column that holds 1 on its row:
 `n_<number>_<name>` and `m_<market>`. Their importer refuses an empty table and
 would keep the one of yesterday, so with no saved setup the table is one row with `ideas` 0.
+`left_out`, how many setups a scan that ran out of time did not reach, is a column only then.
 
 The rows come in the order the widget draws them: matches first, one on an old bar after the others.
 """
@@ -34,7 +35,7 @@ def _place(one: SetupToday) -> int:
     return int(one.stale) if one.match else 2
 
 
-def matches_frame(found: Sequence[SetupToday]) -> pd.DataFrame:
+def matches_frame(found: Sequence[SetupToday], left_out: int = 0) -> pd.DataFrame:
     """One row a setup in the order Home draws them."""
     rows = []
     for number, one in enumerate(sorted(found, key=_place), start=1):
@@ -51,8 +52,11 @@ def matches_frame(found: Sequence[SetupToday]) -> pd.DataFrame:
         )
     rows = rows or [{"ideas": 0.0}]
     index = [RUN_EPOCH + pd.Timedelta(days=number) for number in range(1, len(rows) + 1)]
-    return pd.DataFrame(rows, index=pd.DatetimeIndex(index))
+    frame = pd.DataFrame(rows, index=pd.DatetimeIndex(index))
+    return frame.assign(left_out=float(left_out)) if left_out else frame
 
 
-def write_matches_table(api: TerminalApi, found: Sequence[SetupToday]) -> TableReceipt:
-    return write_table(api, TABLE, matches_frame(found), title=TITLE)
+def write_matches_table(
+    api: TerminalApi, found: Sequence[SetupToday], left_out: int = 0
+) -> TableReceipt:
+    return write_table(api, TABLE, matches_frame(found, left_out), title=TITLE)

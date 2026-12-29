@@ -148,8 +148,8 @@ def _table(paper: PaperRun) -> pd.DataFrame:
 
 
 def _paper_days(paper: PaperRun, table: pd.DataFrame) -> pd.DataFrame:
-    """The days of the journal, with its own returns: the journal is the record."""
-    noted = pd.Series({midnight(on): seen.ret for on, seen in paper.written.items()})
+    """The days of the journal, with the returns of the paper account: they are the record."""
+    noted = pd.Series({midnight(on): ret for on, ret in paper.account.returns.items()})
     # A bar that the source took away later was a day without a position (`GONE` in `book.py`).
     now = table.reindex(noted.index).fillna(0.0).assign(ret=noted)
     return now.set_axis(pd.to_datetime(now.index, unit="s"))
@@ -318,7 +318,7 @@ def _lines(
 
 
 def _text(paper: PaperRun) -> Reading:
-    plan, rec, days = paper.plan, paper.rec, paper.written
+    plan, rec, days = paper.plan, paper.rec, paper.account.returns
     last, who = max(days, default=plan["start"]), f'"{cut(plan["name"], 80)}"'
     missing = missing_days(paper, clean.clock())
     after, inside = [on for on in missing if on > last], [on for on in missing if on < last]

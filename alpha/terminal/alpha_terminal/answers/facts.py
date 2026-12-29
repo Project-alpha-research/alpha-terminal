@@ -74,6 +74,11 @@ _HOLDING = {
     "alphaHoldReturnPerYearPct": "alphaReturnPerYearPct",
     "alphaHoldSharpe": "sharpeRatio",
     "alphaHoldMaxDrawdownPct": "maxDrawdownPct",
+    **{
+        f"alphaHold{part}{name}": f"alpha{part}{name}"
+        for name in ("ReturnPerYearPct", "Sharpe", "MaxDrawdownPct")
+        for part in ("Earlier", "Recent")
+    },
 }
 _NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.])")
 

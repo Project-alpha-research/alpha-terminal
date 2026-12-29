@@ -144,7 +144,7 @@ def test_equal_stated_rows_are_a_copy_only_as_they_were_written(costs: str) -> N
     text = idea_source(NAME, SOURCE, original=both, ours=both)
     assert WOULD_BE_COPY in text and WOULD_BE_COPY in idea_card(NAME)
     assert IS_COPY not in text
-    text = idea_source(NAME, passage="Gold went up.")
+    text = idea_source(NAME, passage="Gold went up in most of the Januaries we looked at.")
     assert IS_COPY in text and IS_COPY in idea_card(NAME)
     text = idea_source(NAME, ours={"signal": "buy in May"})
     assert "This is an adaptation: signal differs." in text and AS_WRITTEN not in text
@@ -326,7 +326,7 @@ def test_the_passage_is_kept_at_1000_and_shown_at_300() -> None:
     assert f'"{"x" * 300}..." ({SOURCE})' in text
     assert NO_PASSAGE not in text
     card = idea_card(NAME)
-    assert f'A passage is kept: "{"x" * 77}..."' in card
+    assert f'Only 1 word is kept as the passage: "{"x" * 77}...".' in card
     assert "x" * 78 not in card
 
 

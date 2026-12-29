@@ -289,7 +289,8 @@ def _all_readings(newest: Mapping) -> list[Line]:
     readings = newest.get("readings") or {}
     lines = [Line(f"All readings of run {newest.get('run_index')}", 18, bold=True)]
     if rows := reading_rows(readings):
-        lines.append(Line(text_table(rows), mono=True))
+        # A size smaller than the page: it is the longest block, and a long page cannot be read.
+        lines.append(Line(text_table(rows), 15, mono=True))
     if notes := _notes(readings):
         lines.append(Line(f"Notes: {notes}"))
     return lines

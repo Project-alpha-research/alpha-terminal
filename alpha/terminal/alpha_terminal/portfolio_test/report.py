@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.costs import SHORT_COST
 from alpha_terminal.engine.data_flags import fault_lines
 from alpha_terminal.engine.lookahead import OTHER_CAUSES
 from alpha_terminal.portfolio_test.trades import Found, days_with_both
 from alpha_terminal.reports.words import LOST_MONEY, NO_EDGE_FACT, NOT_DEFINED
+from alpha_terminal.research.panel_report import CHOSEN, sentences_of
 from alpha_terminal.text import day, fit
 
 NO_RANDOM_DATES = (
@@ -71,11 +71,17 @@ def _left_out(count: int) -> str:
     return f"{count} more note{' is' if count == 1 else 's are'} in .data['notes']."
 
 
+def _idle_cash(share: float) -> str:
+    """What the rest of the account earned; "" when there was no rest to speak of."""
+    rest = 100 - round(share * 100)  # so that it adds up to 100% with the share as printed
+    return f" The rest, {rest}% on average, was cash and earned nothing." if rest > 0 else ""
+
+
 def render(data: dict) -> str:
     pct = data["commission_pct"]
     source = "default" if data["commission_from"] == "default" else "as sent"
     costs = f"{pct:.2f}% a side ({source})" + ("" if pct > 0 else ", not after costs")
-    survivors = " Stock lists hold survivors only." if data["stocks"] else ""
+    limits = " ".join([*sentences_of(data["classes"]), CHOSEN])
     inside = (
         f" {data['inside']} fills use the script's own price inside the bar."
         if data["inside"]
@@ -84,7 +90,7 @@ def render(data: dict) -> str:
     lines = [
         f"Portfolio test: {len(data['symbols'])} markets as one account, daily bars "
         f"{day(data['bars_from'])} to {day(data['bars_to'])} ({data['bar_count']} days). "
-        f"UTC days.{survivors}",
+        f"UTC days. {limits}",
         f"Engine: Nautilus. Fills at the open of the bar the script names.{inside} Size, "
         f"{_size(data)}; parts of a share allowed. Never above 1x at an entry. "
         f"Start {data['capital']:,.0f}. Costs: {costs}.",
@@ -101,6 +107,7 @@ def render(data: dict) -> str:
         f"Share of the account in the market: {data['mean_exposure']:.0%} on average, "
         f"{data['highest_exposure']:.2f}x at most at a close, {data['highest_at_entry']:.2f}x at "
         f"most just after an entry. Commission paid: {data['commission_paid']:,.0f}."
+        f"{_idle_cash(data['mean_exposure'])}"
     )
     money = list(data["by_market"].items())
     shown = min(SHOWN, len(money) // 2)
@@ -109,9 +116,7 @@ def render(data: dict) -> str:
             f"Money by market, most: {_money(money[:shown])}; least: {_money(money[-shown:])}."
         )
     lines += fault_lines(data["faults"], len(data["symbols"]), held="trade")
-    contracts = contracts_note(data["symbols"])
-    tail = [*([contracts] if contracts else []), data["recorded"]]
-    return fit(lines, data["notes"], tail, left_out=_left_out)
+    return fit(lines, data["notes"], [data["recorded"]], left_out=_left_out)
 
 
 def _script_facts(found: Found) -> list[str]:

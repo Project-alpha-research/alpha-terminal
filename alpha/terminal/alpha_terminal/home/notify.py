@@ -11,6 +11,9 @@ the last week are looked at, not the newest two alone, because several days can 
 days without a scan. A day whose bar came after that of a later day is left out: put in front of a
 change that was told, it would make the same change new.
 
+The newest `KEPT_KEYS` keys are kept, and beside them each key that can still be news: one of this
+scan, and one of a day of the last week, because its market may only not have answered in this scan.
+
 The text is handed to the system as an argument after `--` and is never a part of the script: a name
 with quotes runs nothing, and one that begins with a minus is not read as an option. The words say
 what happened and never what to do.
@@ -61,13 +64,18 @@ def match_news(found: Iterable[SetupToday]) -> list[News]:
     ]
 
 
+def _first_day(day: pd.Timestamp) -> str:
+    """The first day of the week that is looked at; `day` is its last."""
+    return f"{day - timedelta(days=DAYS_BACK - 1):%Y-%m-%d}"
+
+
 def follow_news(rows: Sequence[Mapping], day: pd.Timestamp) -> list[News]:
     """Each change of position in the days of the last week, from the lines of the journal.
 
     Only the lines of the type `day` are days. Each follow has its own lines, so an idea that is
     followed anew starts anew. A script that hides its open trade has no known position, as on Home.
     """
-    first = f"{day - timedelta(days=DAYS_BACK - 1):%Y-%m-%d}"
+    first = _first_day(day)
     news = []
     for plan in active(rows):
         if plan.get("hides_open"):
@@ -86,12 +94,17 @@ def follow_news(rows: Sequence[Mapping], day: pd.Timestamp) -> list[News]:
     return news
 
 
-def words(news: Sequence[News]) -> str:
-    """At most three items and a count of the others; long names are cut until the text fits."""
+def words(news: Sequence[News], left_out: int = 0) -> str:
+    """At most three items and a count of the others; long names are cut until the text fits.
+
+    `left_out` is how many saved setups the scan did not reach.
+    """
+    setups = "setup was" if left_out == 1 else "setups were"
+    end = f" {left_out} saved {setups} not looked at." if left_out else ""
     more = len(news) - MOST_ITEMS
     for most in range(NAME_CHARS, 3, -1):
         items = [cut(one.name, most) + one.said for one in news[:MOST_ITEMS]]
-        text = ". ".join(items) + (f", and {more} more." if more > 0 else ".")
+        text = ". ".join(items) + (f", and {more} more." if more > 0 else ".") + end
         if len(text) <= MOST_CHARS:
             return text
     return cut(text, MOST_CHARS)
@@ -115,6 +128,18 @@ def _told(path: Path) -> tuple[list[str], str]:
     )
 
 
+def _kept(told: Sequence[str], news: Iterable[News], day: pd.Timestamp) -> list[str]:
+    """The keys to store: the newest, and each older one that can still be news."""
+    now, first = {one.key for one in news}, _first_day(day)
+    old = len(told) - KEPT_KEYS
+
+    def in_question(key: str) -> bool:
+        dated = key.split("|")[2:3]  # the day stands third in both kinds of key
+        return key in now or (bool(dated) and dated[0] >= first)
+
+    return [key for place, key in enumerate(told) if place >= old or in_question(key)]
+
+
 def _send(text: str) -> str:
     """Show the notification; a sentence when it could not be shown."""
     command = ["/usr/bin/osascript", "-e", SCRIPT, "--", text]
@@ -128,10 +153,11 @@ def _send(text: str) -> str:
     return ""
 
 
-def tell(found: Sequence[SetupToday], day: pd.Timestamp) -> list[str]:
+def tell(found: Sequence[SetupToday], day: pd.Timestamp, left_out: int = 0) -> list[str]:
     """Tell what is new in this scan; gives sentences for the scan's notes, none when all is well.
 
-    `found` are the saved setups of this scan and `day` is its last completed day.
+    `found` are the saved setups of this scan, `day` is its last completed day and `left_out` is how
+    many setups it did not reach.
     """
     try:
         rows, _ = journal().read()  # the update of the same scan has said what is wrong with a line
@@ -145,10 +171,10 @@ def tell(found: Sequence[SetupToday], day: pd.Timestamp) -> list[str]:
         told, damaged = _told(path)
         fresh = [one for one in news if one.key not in told]
         if fresh or damaged:
-            keys = [*told, *(one.key for one in fresh)][-KEPT_KEYS:]
+            keys = _kept([*told, *(one.key for one in fresh)], news, day)
             write_whole(path, json.dumps(keys, indent=1).encode())
     except OSError as error:
         # Not sent: without the record the same news would come every hour.
         return [*notes, f"Notification: not sent. {path} cannot be used: {error}"]
-    problem = damaged or (_send(words(fresh)) if fresh else "")
+    problem = damaged or (_send(words(fresh, left_out)) if fresh else "")
     return [*notes, problem] if problem else notes

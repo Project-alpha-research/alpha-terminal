@@ -17,6 +17,7 @@ from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.brief import brief_lines
+from alpha_terminal.home.matches import SetupToday
 from alpha_terminal.home.tomorrow import tomorrow, tomorrow_lines
 from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import save_idea
@@ -296,12 +297,25 @@ def test_a_held_small_stock_is_judged_on_the_terminals_newest_bar(api: Terminal)
     assert not [line for line in lines if "Newest bar older than" in line]
 
 
-def test_the_newest_twenty_ideas_are_looked_at(api: Terminal) -> None:
+def test_the_oldest_of_many_ideas_is_looked_at(api: Terminal) -> None:
     for number in range(21):
         save(api, f"Idea {number}", MATCH if number == 0 else NO_MATCH)
     lines = tomorrow_lines(api, SATURDAY)
-    assert "No saved setup matches on the newest bar (20 looked at)." in lines
-    assert "1 older saved setup is not looked at." in lines
+    (match,) = [line for line in lines if " matches on " in line]
+    assert match.startswith(f"Idea 0 {MATCHED}")
+    assert not [line for line in lines if "not looked at" in line]
+
+
+@pytest.mark.parametrize(
+    ("left_out", "said"),
+    [
+        (1, "1 older saved setup is not looked at."),
+        (2, "2 older saved setups are not looked at."),
+    ],
+)
+def test_setups_that_were_not_reached_are_counted(api: Terminal, left_out: int, said: str) -> None:
+    quiet = SetupToday("a", "Quiet", "SPY", 1, "2026-12-18")
+    assert tomorrow_lines(api, SATURDAY, setups=([quiet], left_out))[-1] == said
 
 
 def test_a_damaged_file_of_ideas_is_one_line(api: Terminal, state: Path) -> None:

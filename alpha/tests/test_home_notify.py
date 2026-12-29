@@ -207,6 +207,31 @@ def test_a_match_on_a_bar_that_came_between_two_scans_is_told_once(
         assert sent.texts() == ["Euro dip matches on EUR/USD."]
 
 
+def test_matches_of_the_oldest_of_many_setups_are_told_once(sent: Recorder, state: Path) -> None:
+    ideas = [
+        {"id": f"saved-{n}", "name": f"Idea {n}", "symbol": "SPY", "run": n, "kind": "setup_lab"}
+        | {"code": f"def rule(df):\n    return df.close > {0 if n < 3 else 99}", "why": ""}
+        | {"timeframe": "1d", "saved_at": f"2026-11-{n + 1:02}T00:00:00+00:00"}
+        for n in range(22)
+    ]
+    state.mkdir()
+    (state / "saved-ideas.json").write_text(json.dumps(ideas))
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/api/candles":
+            return httpx.Response(200, json=[{"symbol": "SPY", "category": "ETFs"}])
+        days = sessions("2026-01-01", f"{FRIDAY:%Y-%m-%d}")
+        return httpx.Response(200, json={"candles": [[d.timestamp(), *[10.0] * 5] for d in days]})
+
+    client = httpx.Client(transport=httpx.MockTransport(answer), base_url="http://x")
+    for _ in range(2):
+        found, left_out = read_matches(
+            TerminalApi(client=client), FRIDAY, datetime(2026, 12, 5, 0, 30, tzinfo=UTC)
+        )
+        assert tell(found, FRIDAY, left_out) == []
+    assert sent.texts() == ["Idea 2 matches on SPY. Idea 1 matches on SPY. Idea 0 matches on SPY."]
+
+
 def test_a_followed_idea_is_told_when_it_enters_and_when_it_leaves(sent: Recorder) -> None:
     begin("Gold trend")
     for back, position in ((4, "none"), (3, "long"), (2, "long"), (1, "long"), (0, "none")):
@@ -317,6 +342,17 @@ def test_long_names_are_cut_so_that_the_whole_text_fits(sent: Recorder) -> None:
     assert text.endswith(", and 4 more.")
 
 
+def test_setups_that_were_not_looked_at_are_counted_and_the_text_still_fits(
+    sent: Recorder,
+) -> None:
+    tell([setup()], FRIDAY, 1)
+    tell([setup(f"{n} " + "a very long name " * 12) for n in range(7)], FRIDAY, 12)
+    short, long = sent.texts()
+    assert short == "Pullback matches on SPY. 1 saved setup was not looked at."
+    assert long.endswith(", and 4 more. 12 saved setups were not looked at.")
+    assert len(long) <= MOST_CHARS
+
+
 def test_the_words_never_tell_the_owner_what_to_do(sent: Recorder) -> None:
     begin("Gold")
     paper_days("Gold", FRIDAY, "none", "short")
@@ -373,6 +409,31 @@ def test_the_newest_five_hundred_keys_are_kept(state: Path) -> None:
     keys = json.loads((state / "told.json").read_text())
     assert len(keys) == 500
     assert (keys[0], keys[-1]) == ("k1", "match|saved-Pullback|2026-12-04")
+
+
+def test_six_hundred_matches_of_one_day_are_told_once(sent: Recorder) -> None:
+    found = [setup(f"S{n}") for n in range(600)]
+    for _ in range(2):
+        assert tell(found, FRIDAY) == []
+    assert len(sent.commands) == 1
+
+
+def test_a_key_in_question_stays_while_its_setup_cannot_be_read(sent: Recorder) -> None:
+    begin("Gold trend")
+    paper_days("Gold trend", FRIDAY - 5 * DAY, "long", "none")
+    tell([setup()], FRIDAY - DAY)
+    # The market of `Pullback` does not answer in this scan, and many others are new.
+    tell([setup(error="no"), *[setup(f"S{n}") for n in range(600)]], FRIDAY)
+    assert len(sent.commands) == 2
+    tell([setup()], FRIDAY)
+    assert len(sent.commands) == 2
+
+
+def test_an_old_key_falls_out_when_there_are_many(sent: Recorder, state: Path) -> None:
+    tell([setup(bar="2026-11-27")], FRIDAY - 7 * DAY)
+    tell([setup(f"S{n}") for n in range(600)], FRIDAY)
+    keys = json.loads((state / "told.json").read_text())
+    assert (len(keys), "match|saved-Pullback|2026-11-27" in keys) == (600, False)
 
 
 def test_without_a_record_that_can_be_written_nothing_is_sent(sent: Recorder, state: Path) -> None:

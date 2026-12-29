@@ -53,7 +53,7 @@ NAME_CHARS = 60
 TITLE_CHARS = 80
 FIGURE_CHARS = 20
 ERROR_CHARS = 200
-# What `read_matches` gives: the setups looked at, and how many older ones are not.
+# What `read_matches` gives: the setups looked at, and how many older ones it had no time for.
 Setups = tuple[list[SetupToday], int]
 
 
