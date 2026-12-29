@@ -250,7 +250,7 @@ def _left_out_lines(left_out: dict, companies: dict) -> list[str]:
 def _row(horizon: int, row: dict, with_parts: bool) -> str:
     if not row["n"]:
         return f"  h={horizon} n=0"
-    limits = "no range, one block of days"
+    limits = f"no range, {'one block of days' if row['blocks'] < 2 else 'too few reports'}"
     if row["range"]:
         limits = f"{percent(row['range'][0])} to {percent(row['range'][1])}"
     line = (

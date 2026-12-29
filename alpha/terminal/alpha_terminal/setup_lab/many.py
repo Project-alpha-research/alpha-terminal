@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from functools import partial
 from typing import Any
 
@@ -31,7 +32,16 @@ from alpha_terminal.research.coins import load_coin
 from alpha_terminal.research.crypto_wide import LEFT, MERGED_WORD, TRADING, WidePanel, wide_panel
 from alpha_terminal.setup_lab.ahead import check_lookahead
 from alpha_terminal.setup_lab.blocks import DAY_SECONDS, block_days, mean_range
-from alpha_terminal.setup_lab.controls import sample_dates
+from alpha_terminal.setup_lab.controls import (
+    FEW_MATCHES,
+    ROUNDING,
+    SPACING,
+    TRADES,
+    counted_as,
+    kept_matches,
+    match_list,
+    sample_dates,
+)
 from alpha_terminal.setup_lab.facts import plain_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.many_report import GROUP_WORDS, WIDE, render_many
@@ -56,8 +66,6 @@ from alpha_terminal.setup_lab.study import (
 
 MARKET_DRAWS = 200
 CHECKED_MARKETS = 3
-# A smaller difference is rounding: on flat bars every date returns the same.
-ROUNDING = 1e-12
 MONDAY = 3  # 1970-01-01 was a Thursday; so many days later, day 0 of a week is a Monday
 
 
@@ -94,15 +102,30 @@ def _classes(rows: list[dict]) -> list[str]:
     return sorted(found, key=lambda c: (order.index(c) if c in order else len(order), c))
 
 
-def _figures(read: MarketRead, eligible: tuple[Any, Any], horizon: int) -> dict:
+@dataclass(frozen=True)
+class _Usable:
+    """One market as it was read, with its usable returns at each horizon.
+
+    The way to count is that of the whole class, so the figures wait until every market is read.
+    """
+
+    read: MarketRead
+    state: str  # that of a coin in the wide group
+    eligible: dict[int, tuple[Any, Any]]
+
+
+def _figures(
+    read: MarketRead, eligible: tuple[Any, Any], horizon: int, way: str, kept: list[int]
+) -> dict:
     """What each complete match returned, and the mean of the market's own random dates."""
     ts = read.df["ts"].to_numpy(dtype=np.int64)
-    complete, own = complete_returns(read.matches, eligible)
+    complete, own = complete_returns(kept, eligible)
     random_mean = None
     if len(complete):
         positions, returns = eligible
         rng = generator(f"{read.symbol}|{horizon}|{SEED}")
-        picked = sample_dates(positions, len(complete), rng, MARKET_DRAWS)
+        spacing = horizon if way == TRADES else SPACING
+        picked = sample_dates(positions, len(complete), rng, MARKET_DRAWS, spacing)
         random_mean = float(returns[picked - positions[0]].mean())
     return {
         "match_ts": ts[complete].tolist(),
@@ -113,40 +136,44 @@ def _figures(read: MarketRead, eligible: tuple[Any, Any], horizon: int) -> dict:
 
 
 def _total_loss(
-    read: MarketRead, eligible: tuple[Any, Any], horizon: int, pct: float
+    one: _Usable, horizon: int, pct: float, way: str, kept: list[int]
 ) -> tuple[dict, int]:
     """The same figures when a horizon that passes the last bar loses all; how many matches do.
 
     The random dates lose all in the same way, or the difference would compare two exits.
     """
-    positions, returns = eligible
-    past_end = positions + horizon >= len(read.df)
+    positions, returns = one.eligible[horizon]
+    past_end = positions + horizon >= len(one.read.df)
     worst = np.where(past_end, -1 - 2 * pct / 100, returns)
-    hit = int(np.isin(read.matches, positions[past_end]).sum())
-    return _figures(read, (positions, worst), horizon), hit
+    hit = int(np.isin(kept, positions[past_end]).sum())
+    return _figures(one.read, (positions, worst), horizon, way, kept), hit
 
 
-def _market(
-    read: MarketRead, warmup: int, horizons: Sequence[int], pct: float, state: str = ""
-) -> dict:
-    """One market at each horizon. `state` is that of a coin in the wide group."""
+def _has_ended(state: str) -> bool:
+    return state in (LEFT, MERGED_WORD)
+
+
+def _market(one: _Usable, pct: float, way: str) -> dict:
+    """One market at each horizon, its matches counted in the way of its class."""
+    read, state = one.read, one.state
     ts = read.df["ts"].to_numpy(dtype=np.int64)
     figures, harsh, past_end = {}, {}, {}
-    ended = state in (LEFT, MERGED_WORD)
-    for h in horizons:
-        eligible = forward_returns(read.df, warmup, h, pct, ended=ended)
-        figures[h] = harsh[h] = _figures(read, eligible, h)
+    spans: list[tuple[int, int]] = []
+    for h, eligible in one.eligible.items():
+        kept = kept_matches(read.true_bars, way, h)
+        figures[h] = harsh[h] = _figures(read, eligible, h, way, kept)
         past_end[h] = 0
         if state == LEFT:
-            harsh[h], past_end[h] = _total_loss(read, eligible, h, pct)
+            harsh[h], past_end[h] = _total_loss(one, h, pct, way, kept)
+        spans += match_spans(ts, kept, [h], ended=_has_ended(state))
     return {
         "symbol": read.symbol,
         "asset_class": read.asset_class,
         "bars_from": int(ts[0]),
         "bars_to": int(ts[-1]),
-        "match_bars": read.matches,
+        "match_bars": match_list(read.true_bars, way),
         "horizons": figures,
-        "faults": largest_faults(read.df, match_spans(ts, read.matches, horizons, ended=ended)),
+        "faults": largest_faults(read.df, spans),
         **({"state": state, "total_loss": harsh, "past_end": past_end} if state else {}),
     }
 
@@ -180,7 +207,7 @@ def _pooled(markets: list[dict], horizon: int, group: str) -> tuple[dict, dict]:
         "mean": float(own.mean()),
         "random_mean": float(random_means.mean()),
         "diff": float(diff.mean()),
-        "range": limits,
+        "range": limits if len(own) >= FEW_MATCHES else None,
         "share_above": float(np.mean(above)),
         "earlier": part(diff[earlier]),
         "recent": part(diff[~earlier]),
@@ -248,27 +275,39 @@ def pool_markets(
     the matches of each market, for `library_look_key`. `load` gives the bars of a market, and
     `state_of` the state of a coin in the wide group.
     """
-    markets: list[dict] = []
-    most: dict[str, list[MarketRead]] = {}
+    read_all: list[_Usable] = []
 
     def use(read: MarketRead) -> None:
-        markets.append(_market(read, warmup, horizons, pct, state_of(read.symbol)))
-        ranked = [*most.get(read.asset_class, []), read]
-        ranked.sort(key=lambda r: -len(r.matches))
-        most[read.asset_class] = ranked[:CHECKED_MARKETS]
+        state = state_of(read.symbol)
+        ended = _has_ended(state)
+        eligible = {h: forward_returns(read.df, warmup, h, pct, ended=ended) for h in horizons}
+        read_all.append(_Usable(read, state, eligible))
 
     data = read_library(held, rule_for, warmup, use, seconds, load)
-    groups = _classes(markets)
+    classes: dict[str, list[_Usable]] = {}
+    for one in read_all:
+        classes.setdefault(one.read.asset_class, []).append(one)
+    # The matches of a class are pooled, so they are all counted in one way.
+    ways = {g: counted_as(*(one.read.true_bars for one in ones)) for g, ones in classes.items()}
+    markets = [_market(one, pct, ways[one.read.asset_class]) for one in read_all]
+    groups = {
+        g: _group([m for m in markets if m["asset_class"] == g], g, horizons, pct)
+        | {"counted": ways[g]}
+        for g in _classes(markets)
+    }
+    pairs = sorted(zip(read_all, markets, strict=True), key=lambda p: -len(p[1]["match_bars"]))
+    most = [
+        p for g in groups for p in [q for q in pairs if q[1]["asset_class"] == g][:CHECKED_MARKETS]
+    ]
     return data | {
-        "groups": {
-            g: _group([m for m in markets if m["asset_class"] == g], g, horizons, pct)
-            for g in groups
-        },
+        "looks": [[m["symbol"], m["bars_to"], m["match_bars"]] for m in markets],
+        "groups": groups,
         "lookahead": {
-            r.symbol: check_lookahead(r.df, rule_for(r.symbol), r.mask, r.matches)
-            for g in groups
-            for r in most[g]
-            if r.matches
+            m["symbol"]: check_lookahead(
+                one.read.df, rule_for(m["symbol"]), one.read.mask, m["match_bars"]
+            )
+            for one, m in most
+            if m["match_bars"]
         },
         "faults": _faults(markets),
         "per_market": markets,

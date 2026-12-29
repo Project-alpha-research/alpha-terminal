@@ -20,13 +20,20 @@ import pandas as pd
 from alpha_core import DataError
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.setup_lab.compare_report import NAMES, render_compare
-from alpha_terminal.setup_lab.controls import RANDOM_DRAWS, separate_matches
+from alpha_terminal.setup_lab.controls import (
+    FEW_MATCHES,
+    RANDOM_DRAWS,
+    ROUNDING,
+    TRADES,
+    held_share_and_width,
+    kept_matches,
+    scaled,
+)
 from alpha_terminal.setup_lab.facts import horizon_facts
 from alpha_terminal.setup_lab.load import SetupLabError
-from alpha_terminal.setup_lab.many import ROUNDING
+from alpha_terminal.setup_lab.one_horizon import OneHorizon, read_one_horizon
 from alpha_terminal.setup_lab.states import states
 from alpha_terminal.setup_lab.study import (
-    OneHorizon,
     Rule,
     SetupLabResult,
     answers,
@@ -35,7 +42,6 @@ from alpha_terminal.setup_lab.study import (
     generator,
     horizon_figures,
     look_key,
-    read_one_horizon,
     record,
 )
 from alpha_validation.bar_permutation import OHLC, permute_bars
@@ -50,10 +56,17 @@ BETTER_THAN_ANY_DATE = (
 )
 
 
-def _beside(own: np.ndarray, compared: np.ndarray, left_out: int, rng: np.random.Generator) -> dict:
+def _beside(
+    own: np.ndarray,
+    compared: np.ndarray,
+    left_out: int,
+    rng: np.random.Generator,
+    factor: float | None = None,
+) -> dict:
     """The setup's mean less the comparison's, with its 95% range.
 
     `compared` is one number, one per match, or one row per draw with one number per match.
+    `factor` is that of `held_share_and_width`, for a comparison with the whole market.
     """
     n = len(own)
     if not n:
@@ -63,17 +76,27 @@ def _beside(own: np.ndarray, compared: np.ndarray, left_out: int, rng: np.random
     gaps = own - compared
     gaps[np.abs(gaps) < ROUNDING] = 0.0
     drawn = rng.integers(0, n, (RANDOM_DRAWS, n))
-    # One match beside a fixed figure gives the same difference in every draw: no range.
-    same = n == 1 and np.ptp(gaps) == 0
+    diff = gaps.mean()
     low, high = np.percentile(np.take_along_axis(gaps, drawn, axis=1).mean(axis=1), [2.5, 97.5])
+    if factor is not None:
+        diff, low, high = scaled([diff, low, high], diff, factor)
     return {
         "n": n,
         "left_out": left_out,
         "setup": float(own.mean()),
         "mean": float(compared.mean()),
-        "diff": float(gaps.mean()),
-        "range": None if same else (float(low), float(high)),
+        "diff": float(diff),
+        "range": None if n < FEW_MATCHES else (float(low), float(high)),
     }
+
+
+def _drift(read: OneHorizon, rng: np.random.Generator) -> dict:
+    """Beside every usable bar: the question of the random dates, so trades get the same width."""
+    factor = None
+    if read.facts["counted"] == TRADES:
+        horizon = read.facts["horizon"]
+        _, factor = held_share_and_width(read.usable, read.complete, horizon, horizon)
+    return _beside(read.own, read.usable[1].mean(), 0, rng, factor)
 
 
 def _same_kind(read: OneHorizon, labels: pd.DataFrame, rng: np.random.Generator) -> dict:
@@ -162,7 +185,9 @@ def _shuffled(df: pd.DataFrame, rule: Rule, read: OneHorizon, seconds: float) ->
         except RULE_ERRORS as error:
             found["errors"][i + 1] = f"{type(error).__name__}: {error}"
             continue
-        matches = separate_matches([int(p) for p in np.flatnonzero(mask) if p >= warmup])
+        true_bars = [int(p) for p in np.flatnonzero(mask) if p >= warmup]
+        # In the way of the real rule, or the copies would answer another question.
+        matches = kept_matches(true_bars, read.facts["counted"], horizon)
         usable = forward_returns(copy, warmup, horizon, pct)
         own = complete_returns(matches, usable)[1]
         if len(own):
@@ -243,10 +268,14 @@ def compare_setup(
         "usable": len(read.usable[1]),
         "match_labels": labels.iloc[read.complete].to_numpy(dtype=object).tolist(),
         # The random dates are those of `setup_lab` for the same question.
-        "horizons": {horizon: horizon_figures(ts, kept, read.usable, horizon, question)},
+        "horizons": {
+            horizon: horizon_figures(
+                ts, kept, read.usable, horizon, question, read.facts["counted"]
+            )
+        },
         "lines": {
             "same_kind": _same_kind(read, labels, rngs["same_kind"]),
-            "drift": _beside(read.own, read.usable[1].mean(), 0, rngs["drift"]),
+            "drift": _drift(read, rngs["drift"]),
             "mirror": _beside(read.own, _mirror(df, read, borrow_pct), 0, rngs["mirror"]),
             "random_exits": _random_exits(df, read, rngs["random_exits"]),
         },

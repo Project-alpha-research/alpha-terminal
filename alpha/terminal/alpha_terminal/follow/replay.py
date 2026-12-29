@@ -33,6 +33,7 @@ from alpha_terminal.engine.state import call
 from alpha_terminal.engine.walkforward import returns_of
 from alpha_terminal.home.bars import Pacer, fetch_daily_bars, without_closed_days
 from alpha_terminal.home.universe import WEEKEND_DROPPED
+from alpha_terminal.setup_lab.controls import EVENTS, TRADES
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import day as day_of
 
@@ -40,6 +41,8 @@ PRICES = ["open", "high", "low", "close"]
 FOLLOW_AGAIN = "Unfollow the idea, then follow it again."
 # Put after the owner's rule text, so that the line numbers of an error are those of the rule. The
 # imports are there because a rule from the idea library uses `np` and `pd` without its own.
+# `matches` is one of `MATCHES_AS`. The loop waits for the end of the open trade, so as trades it
+# can read every true bar. Followed plans hold this text: `separate_matches` keeps name and place.
 SETUP_SCRIPT = """{rule}
 
 # From here on: one trade for each match, written by the follow journal of ALPHA Terminal.
@@ -50,7 +53,7 @@ from alpha_terminal.setup_lab.study import answers as _answers
 
 trades, _free_from = [], 0
 _true_bars = [int(_p) for _p in np.flatnonzero(_answers(df, rule)) if _p >= {warmup}]
-for _match in _separate_matches(_true_bars):
+for _match in {matches}:
     if _match < _free_from or _match + 1 >= len(df):
         continue
     _free_from = _match + {hold}
@@ -59,6 +62,9 @@ for _match in _separate_matches(_true_bars):
         {{"entry_i": _match + 1, "exit_i": _left, "exit": float(df["close"].iloc[_left])}}
     )
 """
+
+
+MATCHES_AS = {EVENTS: "_separate_matches(_true_bars)", TRADES: "_true_bars"}
 
 
 class FollowError(RuntimeError):

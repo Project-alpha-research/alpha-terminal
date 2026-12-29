@@ -188,7 +188,8 @@ def test_code_sent_for_a_run_that_keeps_its_script_is_not_used_and_that_is_said(
 # --- a Setup Lab run -----------------------------------------------------------------------------
 
 RULE = "def rule(df):\n    return df.close > df.close.rolling(3).mean()"
-CHEAT = "def rule(df):\n    return df.close.shift(-1) > df.close"
+# True on few days, so that each horizon has too few matches and a note that says so.
+CHEAT = "def rule(df):\n    return (df.close.shift(-1) > df.close) & (df.index % 60 == 8)"
 
 
 # How a page names a horizon, for each way the printed note does.
@@ -206,6 +207,11 @@ def on_the_page(note: str) -> str:
     for printed, words in BARS_IN_WORDS.items():
         if note.startswith(printed):
             return words + note.removeprefix(printed)
+    if note.startswith("1 match too recent for h="):
+        return note.replace("match too", "match is too").replace("h=", "") + " bars"
+    if note.startswith("Share of the days"):
+        note = re.sub(r"h=1 (?=\d+%)", "held 1 bar ", note)
+        return re.sub(r"h=(\d+) (?=\d+%)", r"held \1 bars ", note)
     return note
 
 
@@ -268,7 +274,8 @@ def test_a_setup_lab_run_gets_a_page_from_its_ledger_row(api: TerminalApi, state
         "UTC days; stock lists hold survivors only." in shown
     )
     assert "Entry: next bar's open. Costs: 0.10% a side (default)." in shown
-    assert f"{len(result.data['match_bars'])} separate matches" in block_starting(page, "Matches:")
+    counted = f"{result.data['match_days']} bars met the rule, in {result.data['match_runs']} "
+    assert counted + "separate runs of days" in block_starting(page, "Matches:")
     notes = result.data["notes"]
     for horizon in ("h=3: ", "h=5: ", "h=10: ", "h=20: "):
         assert [note for note in notes if note.startswith(horizon)]

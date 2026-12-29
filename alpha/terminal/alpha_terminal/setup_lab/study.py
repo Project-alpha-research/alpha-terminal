@@ -11,7 +11,6 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
 from numbers import Integral
 from typing import Any
 
@@ -26,9 +25,19 @@ from alpha_terminal.engine.looks import made_before, write_look
 from alpha_terminal.engine.state import call
 from alpha_terminal.setup_lab.ahead import Rule, check_lookahead
 from alpha_terminal.setup_lab.controls import (
+    EVENTS,
+    FEW_MATCHES,
     RANDOM_DRAWS,
+    SPACING,
+    TRADES,
+    counted_as,
     eligible_returns,
+    held_share_and_width,
+    kept_matches,
+    match_list,
+    run_starts,
     sample_dates,
+    scaled,
     separate_matches,
 )
 from alpha_terminal.setup_lab.facts import horizon_facts, lookahead_facts
@@ -104,9 +113,19 @@ def split_parts(ts: np.ndarray, matches: np.ndarray, own: np.ndarray) -> dict:
 
 
 def horizon_figures(
-    ts: np.ndarray, matches: list[int], eligible: tuple[Any, Any], horizon: int, seed_text: str
+    ts: np.ndarray,
+    matches: list[int],
+    eligible: tuple[Any, Any],
+    horizon: int,
+    seed_text: str,
+    way: str = EVENTS,
+    held: Any = None,
 ) -> dict:
-    """One horizon's figures. `eligible` is the positions and returns of every usable bar."""
+    """One horizon's figures. `eligible` is the positions and returns of every usable bar.
+
+    `matches` are those kept for this horizon, and `way` says how they were counted. `held` is the
+    bars that each complete trade was held, when that is not the horizon for all of them.
+    """
     positions, returns = eligible
     complete, own = complete_returns(matches, eligible)
     n = len(complete)
@@ -121,23 +140,31 @@ def horizon_figures(
         "range": None,
         **split_parts(ts, complete, own),
         "overlap": bool(np.any(np.diff(complete) < horizon)),
+        **({"held_share": 0.0} if way == TRADES else {}),
     }
     if not n:
         return row
     rng = generator(seed_text)
-    picked = sample_dates(positions, n, rng, RANDOM_DRAWS)
+    spacing = SPACING
+    if way == TRADES:
+        spacing = horizon if held is None else int(min(np.diff(complete), default=1))
+    picked = sample_dates(positions, n, rng, RANDOM_DRAWS, spacing)
     random_means = returns[picked - positions[0]].mean(axis=1)
     event_means = own[rng.integers(0, n, (RANDOM_DRAWS, n))].mean(axis=1)
     # Less the average of all draws, as `diff` is: one draw's own noise would widen the range.
     low, high = np.percentile(event_means - random_means.mean(), [2.5, 97.5])
+    diff = own.mean() - random_means.mean()
+    if way == TRADES:
+        held = horizon if held is None else held
+        row["held_share"], factor = held_share_and_width(eligible, complete, held, horizon)
+        diff, low, high = scaled([diff, low, high], diff, factor)
     row.update(
         mean=float(own.mean()),
         median=float(np.median(own)),
         share_gain=float((own > 0).mean()),
         random_mean=float(random_means.mean()),
-        diff=float(own.mean() - random_means.mean()),
-        # Every draw from one match is that match, so its range would have no width.
-        range=None if n == 1 else (float(low), float(high)),
+        diff=float(diff),
+        range=None if n < FEW_MATCHES else (float(low), float(high)),
     )
     return row
 
@@ -169,7 +196,9 @@ def _readings(data: dict) -> dict:
     return {
         "notes": [note for note in (data["bars_note"], *data["notes"]) if note],
         "match_days": data["match_days"],
-        "matches": len(data["match_bars"]),
+        "matches": data["separate"],
+        "match_runs": data["match_runs"],
+        "counted": data["counted"],
         "horizons": data["horizons"],
     }
 
@@ -262,56 +291,24 @@ def read_matches(
     commission_pct: float | None,
     seed: int,
 ) -> dict:
-    """The separate matches from bar `first` on, the cost, and what the look-ahead check saw."""
+    """The matches from bar `first` on, the cost, and what the look-ahead check saw.
+
+    `match_bars` holds the separate matches, or every true bar when the rule is counted as trades:
+    each horizon then takes its own `kept_matches`.
+    """
     mask = answers(df, rule)
     true_bars = [int(p) for p in np.flatnonzero(mask) if p >= first]
-    matches = separate_matches(true_bars)
+    way = counted_as(true_bars)
+    matches = match_list(true_bars, way)
     return {
         **read_market(df, symbol, warmup, commission_pct, seed),
         "match_days": len(true_bars),
+        "match_runs": len(run_starts(true_bars)),
+        "counted": way,
+        "separate": len(separate_matches(true_bars)),
         "match_bars": matches,
         "lookahead": check_lookahead(df, rule, mask, matches),
     }
-
-
-@dataclass(frozen=True)
-class OneHorizon:
-    """One rule read at one horizon: what `when_it_works` and `compare_setup` both start from."""
-
-    usable: tuple[Any, Any]  # the positions and returns of every bar with a complete horizon
-    complete: np.ndarray  # the matches with a complete horizon
-    own: np.ndarray  # what each of them returned
-    facts: dict  # the part of the result's data that both share
-
-
-def read_one_horizon(
-    df: pd.DataFrame,
-    rule: Rule,
-    *,
-    symbol: str,
-    warmup: int,
-    horizon: int,
-    commission_pct: float | None,
-    seed: int,
-    purpose: str,
-) -> OneHorizon | str:
-    """Read the setup, or say in one sentence why there is nothing to `purpose`."""
-    if warmup < 0 or horizon < 1:
-        raise SetupLabError("warmup must be 0 or more and horizon 1 or more.")
-    if len(df) <= warmup + horizon:
-        return too_few_bars(symbol, len(df), warmup, horizon)
-    facts = read_matches(df, rule, symbol, warmup, warmup, commission_pct, seed)
-    usable = forward_returns(df, warmup, horizon, facts["commission_pct"])
-    if not facts["match_bars"]:
-        return f"The rule matched no bar of {symbol}, so there is nothing to {purpose}."
-    complete, own = complete_returns(facts["match_bars"], usable)
-    if not len(complete):
-        return f"No match of {symbol} has {horizon} bars after it yet."
-    ts = df["ts"].to_numpy(dtype=np.int64)
-    facts["notes"] += data_flags(df, match_spans(ts, facts["match_bars"], [horizon]))[1]
-    if sentence := contract_note(symbol, df):
-        facts["notes"].append(sentence)
-    return OneHorizon(usable, complete, own, facts | {"horizon": horizon})
 
 
 def read_horizons(
@@ -326,12 +323,15 @@ def read_horizons(
 ) -> dict:
     """The whole study of one rule, before it is recorded: `setup_lab` and `event_days` share it."""
     data = read_matches(df, rule, symbol, warmup, warmup, commission_pct, seed)
-    matches, ts = data["match_bars"], df["ts"].to_numpy(dtype=np.int64)
+    ts, way = df["ts"].to_numpy(dtype=np.int64), data["counted"]
+    kept = {h: kept_matches(data["match_bars"], way, h) for h in horizons}
     eligible = {h: forward_returns(df, warmup, h, data["commission_pct"]) for h in horizons}
     data["horizons"] = {
-        h: horizon_figures(ts, matches, eligible[h], h, f"{symbol}|{h}|{seed}") for h in horizons
+        h: horizon_figures(ts, kept[h], eligible[h], h, f"{symbol}|{h}|{seed}", way)
+        for h in horizons
     }
-    _, flagged = data_flags(df, match_spans(ts, matches, horizons))
+    spans = [span for h in horizons for span in match_spans(ts, kept[h], [h])]
+    _, flagged = data_flags(df, spans)
     data["notes"] += [*flagged, *horizon_facts(data), *lookahead_facts(data["lookahead"])]
     if sentence := dividend_note(symbol, df) or contract_note(symbol, df):
         data["notes"].append(sentence)

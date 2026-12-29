@@ -26,7 +26,13 @@ from lse_terminal.backtest.contract import BacktestError
 from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.ideas import episodes, outside
 from alpha_terminal.ideas.library import DATA_NOTE, LibraryError, Record, Run, find_record
-from alpha_terminal.ideas.run_table import Table, lookahead_lines, names_of, table_text
+from alpha_terminal.ideas.run_table import (
+    Table,
+    cell_lines,
+    lookahead_lines,
+    names_of,
+    table_text,
+)
 from alpha_terminal.ideas.run_text import Answer, whole_text
 from alpha_terminal.ideas.setup_notes import few_matches, filter_lines, in_order_of_size
 from alpha_terminal.ideas.shelf import load_shelf, studied_lines, study_line
@@ -181,10 +187,9 @@ def _run_table(
         return "\n".join(trouble)
     first, count = made.done[0][2], len(made.done)
     unwritten = [(symbol, v) for symbol, v, data in made.done if not data["run_id"]]
-    alone = any(row["n"] == 1 for *_, data in made.done for row in data["horizons"].values())
     long_lines = [f"{LONG_BARS}.", dividend_note(first["symbol"], None)] if asked.since else []
     under = [
-        *(["No range: one match."] if alone else []),
+        *cell_lines(made),
         *long_lines,
         costs_line(first["commission_pct"], first["commission_from"]),
         *lookahead_lines(made),

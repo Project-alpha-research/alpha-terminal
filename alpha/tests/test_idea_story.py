@@ -254,7 +254,8 @@ def test_each_setup_lab_story_holds_its_own_run(walk400: pd.DataFrame, api: Term
         (step,) = steps(name)
         assert f"Step 1: run {number}," in step and "Setup Lab" in step
         assert read_rows()[number - 1]["readings"]["matches"] == 1
-        assert " 1 match, " in step
+        n = read_rows()[number - 1]["readings"]["horizons"]["5"]["n"]
+        assert f" {n} trades that do not overlap, " in step
         random = next(i for i in part("Other explanations", name) if i.startswith("Random dates"))
         mean = read_rows()[number - 1]["readings"]["horizons"]["5"]["random_mean"]
         assert f"{mean * 100:+.2f}%" in random

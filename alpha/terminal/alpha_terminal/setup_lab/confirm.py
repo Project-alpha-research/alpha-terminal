@@ -33,7 +33,14 @@ from alpha_terminal.setup_lab.confirm_answers import (
     PAGES_FILE,
     agreement,
 )
-from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, separate_matches
+from alpha_terminal.setup_lab.controls import (
+    CLUSTER_GAP_BARS,
+    TRADES,
+    counted_as,
+    match_list,
+    run_starts,
+    separate_matches,
+)
 from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.pictures import (
@@ -88,8 +95,12 @@ class Found:
     """What the conditions found, before the choice of the marks."""
 
     match_days: int
-    matches: list[int]
+    match_runs: int
+    counted: str
+    separate: int
+    matches: list[int]  # the separate ones, or every match when they are counted as trades
     near_misses: dict[str, list[int]]  # by the one condition that is False
+    all_misses: bool  # whether every near miss of some condition can be drawn
     ordinary: list[int]
 
 
@@ -98,19 +109,25 @@ def _find(table: pd.DataFrame, warmup: int) -> Found:
     missing = (~met).sum(axis=1)
     usable = np.arange(len(table)) >= warmup
     matched = np.flatnonzero(usable & (missing == 0)).tolist()
+    way = counted_as(matched)
     clear = usable.copy()
-    for bar in matched:
+    # The matches of a rule that is true often lie so close that no day would be left.
+    for bar in matched if way != TRADES else []:
         clear[max(0, bar - CLUSTER_GAP_BARS) : bar + CLUSTER_GAP_BARS + 1] = False
+    # Each condition by itself: one that is often missed must not hide the misses of another.
+    missed = {
+        name: np.flatnonzero(clear & (missing == 1) & ~met[:, column]).tolist()
+        for column, name in enumerate(table.columns)
+    }
+    ways = {name: counted_as(bars) for name, bars in missed.items()}
     return Found(
         match_days=len(matched),
-        matches=separate_matches(matched),
-        # Each condition by itself: one that is often missed must not hide the misses of another.
-        near_misses={
-            name: separate_matches(
-                np.flatnonzero(clear & (missing == 1) & ~met[:, column]).tolist()
-            )
-            for column, name in enumerate(table.columns)
-        },
+        match_runs=len(run_starts(matched)),
+        counted=way,
+        separate=len(separate_matches(matched)),
+        matches=match_list(matched, way),
+        near_misses={name: match_list(bars, ways[name]) for name, bars in missed.items()},
+        all_misses=TRADES in ways.values(),
         ordinary=np.flatnonzero(clear & (missing >= 2)).tolist(),
     )
 
@@ -272,10 +289,18 @@ def _head(df: pd.DataFrame, symbol: str, stated: str, found: Found, skipped: int
         market_line(facts, "Marked bars"),
         *([df.attrs["note"]] if df.attrs.get("note") else []),
         cut(stated, RULE_CHARS),
-        matches_line(found.match_days, len(found.matches)),
+        matches_line(found.match_days, found.separate, found.counted, found.match_runs),
         f"{skipped} {were} skipped: fewer than {APART} bars from a newer mark, so one chart would "
         "show what came after the other.",
     ]
+
+
+def _misses_heading(found: Found) -> str:
+    said = [
+        *([] if found.all_misses else ["more than 10 bars apart"]),
+        *([] if found.counted == TRADES else ["not within 10 bars of a match"]),
+    ]
+    return f"Near misses{', ' if said else ''}{' and '.join(said)}:"
 
 
 def confirm_setup(
@@ -328,7 +353,7 @@ def confirm_setup(
         [*agreed, *_head(df, shown, stated, found, skipped)],
         [
             *(suspicion_line(n and cut(n, NAME_CHARS), fact) for n, fact in suspected),
-            "Near misses, more than 10 bars apart and not within 10 bars of a match:",
+            _misses_heading(found),
             *(f"Missed only: {cut(n, NAME_CHARS)}: {len(b)}" for n, b in found.near_misses.items()),
         ],
         [*single, NOT_TESTED, *end],

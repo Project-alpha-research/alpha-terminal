@@ -37,6 +37,8 @@ from alpha_terminal.ideas.topics import Topic, topic_of
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.ideas import idea_of
 from alpha_terminal.reports.words import kind_words, market_parts
+from alpha_terminal.setup_lab.controls import TRADES
+from alpha_terminal.setup_lab.report import trades_words
 from alpha_terminal.text import day
 
 NO_SCRIPT = "script-unknown"
@@ -167,9 +169,12 @@ def figure(row: Mapping) -> str:
         # The middle one, so that no result decides which horizon is told.
         held = sorted(readings["horizons"], key=int)
         bars = held[len(held) // 2]
-        mean = readings["horizons"][bars].get("mean")
+        read = readings["horizons"][bars]
+        mean = read.get("mean")
         said = "no complete match" if mean is None else f"mean {mean * 100:+.2f}% over {bars} bars"
-        said += f", {readings.get('matches', 0):,} matches"
+        trades = readings.get("counted") == TRADES
+        matches = f"{readings.get('matches', 0):,} matches"
+        said += f", {trades_words(read['n']) if trades else matches}"
     else:
         said = "no figure on record"
     return f"{said}, {_paid(row)}"

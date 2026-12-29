@@ -255,6 +255,12 @@ def test_fewer_matches_give_fewer_pairs_and_the_text_says_so() -> None:
     assert "were asked for" not in str(run(pairs=10, name="other"))
 
 
+def test_a_rule_that_is_true_often_gives_as_many_pairs_as_a_rare_one() -> None:
+    # Read as one chain of matches, each of the 6 markets would give one chart: 3 pairs at most.
+    fill(library(list(range(60, BARS, 5))))
+    assert run(pairs=30).data["pairs"] == 30
+
+
 def test_no_pair_is_one_sentence_and_no_file(state: Path) -> None:
     assert "bars library is empty" in str(run())
     fill({SYMBOLS[0]: walk(0)})

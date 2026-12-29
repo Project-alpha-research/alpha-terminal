@@ -2,9 +2,10 @@
 
 Why it is built this way: a calendar idea can hold thousands of days and still be about thirty
 events, and only the events count when one asks whether it was luck. The number is read from the
-result that was just made, never worked out a second time: the separate matches of Setup Lab, or
-the trades of a script from the file that its ledger row names. So it can never differ from the
-figures above it, and no row is written.
+result that was just made, never worked out a second time: the separate matches of Setup Lab (the
+runs of days without a break, for a rule whose days lie close together), or the trades of a script
+from the file that its ledger row names. So it can never differ from the figures above it, and no
+row is written.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import pandas as pd
 from alpha_terminal.engine import run_store
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.ideas.library import Run
+from alpha_terminal.setup_lab.controls import TRADES, run_starts
 from alpha_terminal.text import day
 
 FAMILY = "calendar"
@@ -33,7 +35,7 @@ def _years(days: Sequence[float]) -> str:
 
 
 def of_setup(run: Run, results: Sequence[tuple[str, pd.DataFrame, Mapping]]) -> list[str]:
-    """One line for each run of a calendar setup: its separate matches.
+    """One line for each run of a calendar setup: its separate matches, or its runs of days.
 
     `results` holds the name of each run, its bars and the data that `setup_lab` gave for them. A
     run without a match has no episode to date.
@@ -42,7 +44,10 @@ def of_setup(run: Run, results: Sequence[tuple[str, pd.DataFrame, Mapping]]) -> 
         return []
     lines = []
     for name, df, data in results:
-        days = df["ts"].to_numpy()[data["match_bars"]]
+        bars = data["match_bars"]
+        if data["counted"] == TRADES:
+            bars = run_starts(bars)
+        days = df["ts"].to_numpy()[bars]
         if len(days):
             said = _sentence(len(days), days[0], days[-1], _years(days))
             lines.append(said if len(results) == 1 else f"{name}: {said}")

@@ -21,7 +21,8 @@ from alpha_terminal.ideas.records import key_of
 from alpha_terminal.ideas.saved import load_ideas, with_name
 from alpha_terminal.ideas.source import source_of
 from alpha_terminal.reports.words import kind_words, market_parts
-from alpha_terminal.setup_lab.report import percent
+from alpha_terminal.setup_lab.controls import TRADES
+from alpha_terminal.setup_lab.report import percent, trades_words
 from alpha_terminal.text import cut
 
 LOOKS = ("look", "stress")
@@ -189,7 +190,10 @@ def result_line(row: Mapping) -> str:
     if readings.get("horizons"):
         held, figures = middle_horizon(readings["horizons"])
         matches = readings.get("matches", 0)
-        said.append(f"{matches:,} match{'' if matches == 1 else 'es'}")
+        if readings.get("counted") == TRADES:
+            said.append(trades_words(figures["n"]))
+        else:
+            said.append(f"{matches:,} match{'' if matches == 1 else 'es'}")
         said += [f"{percent(figures['mean'])} on average over {held} bars"] * (figures["n"] > 0)
     line = ", ".join([*said, paid(row)] if said else ["no figures on record", paid(row)])
     return f"{line[0].upper()}{line[1:]}."

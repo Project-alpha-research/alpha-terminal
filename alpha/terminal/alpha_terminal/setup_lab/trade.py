@@ -20,6 +20,7 @@ from alpha_patterns.series import atr
 from alpha_terminal.chart_bars import ohlcv
 from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.data_flags import data_flags
+from alpha_terminal.setup_lab.controls import TRADES
 from alpha_terminal.setup_lab.facts import lookahead_facts, plain_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import render_trade
@@ -158,6 +159,19 @@ class SetupTrades:
         return np.array(self.taken, dtype=np.int64) - first
 
 
+def _recent(matches: list[int], made: SetupTrades, way: str) -> list[int]:
+    """The matches too near the end for a whole trade.
+
+    As trades, a match counts only when no trade is open on its bar, and it would be open itself on
+    the bars after it, so at most one counts.
+    """
+    recent = matches[len(made.complete) :]
+    if way != TRADES:
+        return recent
+    free_from = made.taken[-1] + int(made.held[made.own[-1]]) if made.taken else 0
+    return [match for match in recent if match >= free_from][:1]
+
+
 def setup_trades(
     df: pd.DataFrame, matches: list[int], exits: dict, first: int, pct: float
 ) -> SetupTrades:
@@ -227,10 +241,13 @@ def trade_setup(
     made = setup_trades(df, data["match_bars"], exits, first, pct)
     entry, risk, net, ended, held = made.entry, made.risk, made.net, made.ended, made.held
     complete, taken, own = made.complete, made.taken, made.own
-    recent = data["match_bars"][len(complete) :]
+    recent = _recent(data["match_bars"], made, data["counted"])
     ts = df["ts"].to_numpy(dtype=np.int64)
     seed_text = f"{symbol}|{limit}|{seed}"
-    row = horizon_figures(ts, [*taken, *recent], (made.positions, net / risk), limit, seed_text)
+    results = (made.positions, net / risk)
+    row = horizon_figures(
+        ts, [*taken, *recent], results, limit, seed_text, data["counted"], held[own]
+    )
     del row["overlap"]  # one trade at a time, so none do
     row |= {
         "mean_pct": float((net / entry)[own].mean()) if taken else None,

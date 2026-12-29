@@ -127,7 +127,8 @@ def test_three_versions_are_three_lines_with_the_figures_of_three_direct_calls(
         data = setup_lab(
             bars, lambda df, n=version: df.close > df.close.shift(n), symbol="SPY", horizons=[5, 20]
         ).data
-        expected = [str(len(data["match_bars"]))]
+        # The rule is true often, so the cell holds the trades of each horizon.
+        expected = ["/".join(str(row["n"]) for row in data["horizons"].values()) + "*"]
         for row in data["horizons"].values():
             low, high = map(percent, row["range"])
             expected += [
@@ -206,6 +207,29 @@ def test_more_than_twelve_lines_name_what_was_left_out(idea) -> None:
     assert len(text) < 3000
 
 
+def test_a_rule_that_is_true_often_has_a_star_and_the_trades_of_each_horizon(idea) -> None:
+    code = "def rule(df, version):\n    return (df.index % 5 == 0) & (df.index < 100)"
+    text = run_idea(idea(code, "versions = [1]\n"))
+    (line,) = lines_of(text)
+    # 20 matches, all with 5 bars after them; at h=20 the bars 0, 20, 40, 60 and 80.
+    assert line[2] == "20/5*"
+    star = (
+        "* The days of the rule lie close together, so trades that do not overlap are counted, for "
+        "each h in turn."
+    )
+    assert star in text.splitlines()
+    assert "No range: fewer than 10 matches." in text
+    assert "each separate match" not in text
+
+
+def test_the_trades_without_their_whole_horizon_are_not_in_the_cell(idea, monkeypatch) -> None:
+    whole = load_module.load_bars
+    monkeypatch.setattr(run_module, "load_bars", lambda symbol: whole(symbol).iloc[:100])
+    code = "def rule(df, version):\n    return df.index % 5 == 0"
+    (line,) = lines_of(run_idea(idea(code, "versions = [1]\n")))
+    assert line[2] == "19/4*"
+
+
 def test_a_long_list_of_markets_is_still_a_short_text(idea) -> None:
     text = run_idea(idea(LEAK), symbol=[f"MARKET{n}" for n in range(200)])
     assert len(lines_of(text)) == 12
@@ -234,7 +258,7 @@ def test_a_look_ahead_is_named_with_its_market_and_version(idea) -> None:
     code = "def rule(df, version):\n    return df.close.shift(-1 if version == 2 else 1) > df.close"
     text = run_idea(idea(code), symbol=["SPY", "QQQ"])
     (said,) = [line for line in text.splitlines() if "ook-ahead" in line]
-    assert said.startswith("Look-ahead suspected in SPY 2 (2 of 2), QQQ 2 (1 of 1): the rule")
+    assert said.startswith("Look-ahead suspected in SPY 2 (8 of 8), QQQ 2 (8 of 8): the rule")
 
 
 def test_a_run_that_fails_hides_no_other_run(state: Path, idea) -> None:

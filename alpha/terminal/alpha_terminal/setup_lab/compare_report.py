@@ -11,7 +11,7 @@ from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.report import (
     costs_line,
     market_line,
-    matches_line,
+    matches_of,
     percent,
     random_dates_line,
     range_words,
@@ -41,7 +41,7 @@ def _line(title: str, row: dict, why_left_out: str = "") -> str:
         return f"{title}: no figure, {count}."
     text = (
         f"{title}: mean {percent(row['mean'])}, setup less this {percent(row['diff'])} "
-        f"({range_words(row['range'])})."
+        f"({range_words(row['range'], row['n'])})."
     )
     if left:
         text += f" {count}; the setup's mean over the other {row['n']} is {percent(row['setup'])}."
@@ -114,7 +114,7 @@ def render_compare(data: dict) -> str:
         market_line(data),
         *data["notes"],
         *([data["bars_note"]] if data["bars_note"] else []),
-        matches_line(data["match_days"], len(data["match_bars"])),
+        matches_of(data),
         costs_line(data["commission_pct"], data["commission_from"]),
         *row_lines(data["horizon"], data["horizons"][data["horizon"]]),
         *_comparison_lines(data),
@@ -124,7 +124,7 @@ def render_compare(data: dict) -> str:
     ]
     tail = [
         "In brackets: 95% range of the difference, the matches drawn again 2,000 times. "
-        + random_dates_line(data["seed"]),
+        + random_dates_line(data["seed"], way=data["counted"]),
         *(["Recorded as one try."] if data["run_id"] else []),
     ]
     return fit(head, checks[1:], tail, left_out=_lookahead_left_out)

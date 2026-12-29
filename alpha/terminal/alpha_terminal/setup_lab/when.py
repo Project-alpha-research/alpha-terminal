@@ -16,15 +16,15 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, RANDOM_DRAWS
+from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, RANDOM_DRAWS, TRADES
 from alpha_terminal.setup_lab.facts import lookahead_facts
+from alpha_terminal.setup_lab.one_horizon import read_one_horizon
 from alpha_terminal.setup_lab.report import render_when
 from alpha_terminal.setup_lab.states import QUESTIONS, states
 from alpha_terminal.setup_lab.study import (
     Rule,
     SetupLabResult,
     look_key,
-    read_one_horizon,
     record,
     split_parts,
 )
@@ -68,6 +68,11 @@ def corrected(ps: Sequence[float]) -> list[float]:
     return benjamini_hochberg(ps).qvalues.tolist() if ps else []
 
 
+def _questions(labels: Mapping[str, np.ndarray]) -> dict[str, tuple[str, ...]]:
+    """The questions that have labels, each with its slices, in the fixed order."""
+    return {q: words for q, words in (QUESTIONS | SINCE).items() if q in labels}
+
+
 def slice_rows(
     ts: np.ndarray,
     matches: np.ndarray,
@@ -75,7 +80,7 @@ def slice_rows(
     labels: Mapping[str, np.ndarray],
     rng: np.random.Generator,
 ) -> list[dict]:
-    """One row per slice that holds a match, in the fixed order of the questions.
+    """One row per slice that holds a match, in the fixed order of the questions in `labels`.
 
     `matches` are bars with a complete horizon, `usable` the positions and returns of every bar
     that has one, and `labels` one label per bar of the frame for each question.
@@ -83,7 +88,7 @@ def slice_rows(
     positions, returns = usable
     own = returns[matches - positions[0]]
     rows = []
-    for question, words in (QUESTIONS | SINCE).items():
+    for question, words in _questions(labels).items():
         at_match, at_bar = labels[question][matches], labels[question][positions]
         for word in words:
             mine = at_match == word
@@ -137,7 +142,8 @@ def when_it_works(
 
     table = states(df)
     labels = {question: table[question].to_numpy(dtype=object) for question in QUESTIONS}
-    labels |= {question: bars_since_match(len(df), kept) for question in SINCE}
+    if read.facts["counted"] != TRADES:  # the days of such a rule lie close together
+        labels |= {question: bars_since_match(len(df), kept) for question in SINCE}
     has_volume = bool((df["volume"] > 0).any())
     ts = df["ts"].to_numpy(dtype=np.int64)
     returns = read.usable[1]
@@ -152,7 +158,7 @@ def when_it_works(
         "usable": len(returns),
         "usable_mean": float(returns.mean()),
         "slices": slice_rows(ts, complete, read.usable, labels, np.random.default_rng(seed)),
-        "questions": {q: w for q, w in (QUESTIONS | SINCE).items() if has_volume or q != "volume"},
+        "questions": {q: w for q, w in _questions(labels).items() if has_volume or q != "volume"},
         "notes": [*read.facts["notes"], *lookahead_facts(read.facts["lookahead"])],
     }
     key = look_key(df, [KIND, symbol, kept, warmup, horizon, data["commission_pct"], seed])

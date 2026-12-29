@@ -30,6 +30,7 @@ from alpha_terminal.follow.book import (
     own_fields,
 )
 from alpha_terminal.follow.replay import (
+    MATCHES_AS,
     SETUP_SCRIPT,
     FollowError,
     cleaned,
@@ -43,6 +44,7 @@ from alpha_terminal.home.bars import Pacer
 from alpha_terminal.ideas.saved import SETUP_LAB, saved_idea, with_name
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.words import market_parts
+from alpha_terminal.setup_lab.controls import EVENTS, TRADES
 from alpha_terminal.terminal_api import TerminalApi
 
 WRITES_LATE = (
@@ -97,12 +99,16 @@ def why_not(row: Mapping) -> str:
 def _plan(idea: Mapping, row: Mapping, hold: int) -> dict:
     """The first line of the follow, but for what only the bars can tell."""
     settings = dict(row.get("options") or {})
-    script = idea["code"]
+    script, counted = idea["code"], None
     if row["kind"] == SETUP_LAB:
         if isinstance(hold, bool) or not isinstance(hold, int) or hold < 1:
             raise FollowError("hold must be a whole number of bars, 1 or more.")
         warmup = int(settings.get("warmup", 0))
-        script = SETUP_SCRIPT.format(rule=script, warmup=warmup, hold=hold)
+        # The way of the run stays the way of the follow: new days never change it.
+        counted = (row.get("readings") or {}).get("counted", EVENTS)
+        script = SETUP_SCRIPT.format(
+            rule=script, warmup=warmup, hold=hold, matches=MATCHES_AS[counted]
+        )
     kept = {key: settings[key] for key in ("from", "params", "capital") if key in settings}
     return {
         "type": "start",
@@ -115,6 +121,7 @@ def _plan(idea: Mapping, row: Mapping, hold: int) -> dict:
         "asset_class": clean.lookup(idea["symbol"]),
         "script": script,
         "hold": hold if row["kind"] == SETUP_LAB else None,
+        "counted": counted,
         # The rate the run paid, so that a later change of the default does not reach this follow.
         "options": {**kept, "commission_pct": float(row["costs"]["pct"])},
         "start": "",
@@ -198,6 +205,24 @@ def _held(plan: Mapping) -> str:
     return f" Each match is held for {plan['hold']} bars." if plan["hold"] else ""
 
 
+def _counting(plan: Mapping, row: Mapping) -> str:
+    """How the follow counts, for a rule that is true often and for a run of before that count."""
+    if plan["counted"] == TRADES:
+        return (
+            " The days of the rule lie close together, so each match that comes when no trade is "
+            "open is a trade."
+        )
+    read = row.get("readings") or {}
+    days, matches = read.get("match_days", 0), read.get("matches", 0)
+    if row["kind"] != SETUP_LAB or "counted" in read or days == matches:
+        return ""
+    return (
+        f" Its run joined {days} days into {matches} match{'' if matches == 1 else 'es'}, and the "
+        "follow counts in the same way. To count as Setup Lab does today, run the rule again with "
+        "setup_lab, save it and follow that run."
+    )
+
+
 def _late(plan: Mapping) -> str:
     return WRITES_LATE if plan.get("hides_open") else ""
 
@@ -216,8 +241,8 @@ def _start(name: str, hold: int, api: TerminalApi) -> str:
         return _follows_already(journal().read()[0], idea)
     return (
         f'"{plan["name"]}" is followed on paper after {plan["start"]}: {plan["symbol"]} daily '
-        f"bars, run {plan['run']}, {cost_words(plan['options']['commission_pct'])}.{_held(plan)} "
-        f"Each daily scan adds the new days. No order is sent.{_late(plan)}"
+        f"bars, run {plan['run']}, {cost_words(plan['options']['commission_pct'])}.{_held(plan)}"
+        f"{_counting(plan, row)} Each daily scan adds the new days. No order is sent.{_late(plan)}"
     )
 
 
@@ -279,8 +304,8 @@ def _challenge(name: str, challenger: int | str, hold: int, api: TerminalApi) ->
     return (
         f"Run {plan['run']} ({plan['symbol']} daily bars, "
         f"{cost_words(plan['options']['commission_pct'])}) is followed beside it after "
-        f"{plan['start']}.{_held(plan)}{''.join(ended)} Nothing changes by itself: the followed "
-        f"idea stays the followed idea.{_late(plan)}"
+        f"{plan['start']}.{_held(plan)}{_counting(plan, row)}{''.join(ended)} "
+        f"Nothing changes by itself: the followed idea stays the followed idea.{_late(plan)}"
     )
 
 
