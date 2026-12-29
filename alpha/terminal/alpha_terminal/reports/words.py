@@ -122,7 +122,7 @@ def _sharpe_sentence(row: Mapping) -> str | None:
     return f"{name} {value:.2f} a year, not after costs."
 
 
-def _range_sentence(readings: Mapping) -> str | None:
+def range_sentence(readings: Mapping) -> str | None:
     low, high = readings.get("alphaSharpeLow"), readings.get("alphaSharpeHigh")
     # A range of 0.0 to 0.0 means the check did not compute one.
     if low is None or high is None or (low, high) == (0.0, 0.0):
@@ -201,7 +201,7 @@ def headline_lines(row: Mapping, lead: str = "Last run") -> list[str]:
         None if row.get("run_index") is None else run_line(row, lead),
         f"Details: {detail}." if detail else None,
         _sharpe_sentence(row),
-        _range_sentence(readings),
+        range_sentence(readings),
         _deflated_sentence(row),
         None if trades is None else f"Trades: {format_value('totalTrades', trades)}.",
         _lookahead_sentence(row),
@@ -211,7 +211,7 @@ def headline_lines(row: Mapping, lead: str = "Last run") -> list[str]:
 
 
 def split_table(row: Mapping) -> str | None:
-    """The earlier part beside the recent part; no word compares them."""
+    """The earlier part beside the recent part, then holding in both; no word compares them."""
     if row.get("kind") == "walkforward":
         return None
     readings = _readings(row)
@@ -219,10 +219,15 @@ def split_table(row: Mapping) -> str | None:
     if not split:
         return SPLIT_NOT_COMPUTED
 
-    def pair(name: str, fmt: str, unit: str = "") -> list[str]:
-        cells = [readings.get(f"alpha{part}{name}") for part in ("Earlier", "Recent")]
+    def pair(name: str, fmt: str, unit: str = "", whose: str = "") -> list[str]:
+        cells = [readings.get(f"alpha{whose}{part}{name}") for part in ("Earlier", "Recent")]
         return [NOT_DEFINED if cell is None else format(cell, fmt) + unit for cell in cells]
 
+    held = [
+        ["Holding, return a year", *pair("ReturnPerYearPct", ".1f", "%", "Hold")],
+        ["Holding, Sharpe", *pair("Sharpe", ".2f", whose="Hold")],
+        ["Holding, worst fall", *pair("MaxDrawdownPct", ".1f", "%", "Hold")],
+    ]
     return text_table(
         [
             ["Split reading", "Earlier part", "Recent part"],
@@ -236,6 +241,8 @@ def split_table(row: Mapping) -> str | None:
             ["Sharpe", *pair("Sharpe", ".2f")],
             ["Trades", *pair("Trades", "")],
             ["Worst fall", *pair("MaxDrawdownPct", ".1f", "%")],
+            # An older run has no parts of holding.
+            *(held if "alphaHoldEarlierReturnPerYearPct" in readings else []),
         ]
     )
 

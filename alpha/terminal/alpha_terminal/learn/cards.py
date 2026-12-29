@@ -49,6 +49,7 @@ SENTENCES = {
     "fills lie outside their bar's low to high": "fills",
     "Split reading": "earlier-recent",
     "Beside Strategy": "holding",
+    "Holding,": "holding",  # its rows in the split reading
     "Equity line": "profit",
     "For pictures, ask:": "profit",
     "Standard error of the yearly Sharpe:": "sharpe",

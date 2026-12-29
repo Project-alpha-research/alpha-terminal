@@ -35,6 +35,7 @@ from lse_terminal.backtest.contract import Trade
 
 from alpha_terminal.engine.accounting import FILL_TOLERANCE, Account, account
 from alpha_terminal.engine.held import NOTHING
+from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.stats import annual_return, curve_figures, measured_bars_per_year
 
 DRAWS = 1000
@@ -225,10 +226,16 @@ def _words(found: dict, extra: str) -> list[str]:
         )
     else:
         compared = f"; the strategy beat {beat}."
+    parts = ""
+    if "alphaHoldEarlierReturnPerYearPct" in found:
+        parts = (
+            f": {found['alphaHoldEarlierReturnPerYearPct']:.1f}% in the earlier part and "
+            f"{found['alphaHoldRecentReturnPerYearPct']:.1f}% in the recent part"
+        )
     return [
         f"{RANDOM_DATES}the same trades placed on random dates made {middle:.1f}% a year "
         f"(middle), from {low:.1f}% to {high:.1f}%{compared}{extra}{HOLDING}"
-        f"{found['alphaHoldReturnPerYearPct']:.1f}% a year."
+        f"{found['alphaHoldReturnPerYearPct']:.1f}% a year{parts}."
     ]
 
 
@@ -241,6 +248,18 @@ def random_dates_said(notes: str) -> str:
     # The reason that none were drawn is a note of its own; the sentence itself can hold a "; ".
     end = "; " if said.startswith("not computed") else HOLDING
     return found + said.partition(end)[0]
+
+
+def _hold_parts(held: Account, capital: float) -> dict:
+    """Holding in the two parts of the strategy's own split reading; its sentences are not said."""
+    split, _ = split_reading(held.equity_curve, [], capital)
+    if not split["alphaSplitDate"]:
+        return {}
+    return {
+        f"alphaHold{part}{name}": split[f"alpha{part}{name}"]
+        for name in ("ReturnPerYearPct", "Sharpe", "MaxDrawdownPct")
+        for part in ("Earlier", "Recent")
+    }
 
 
 def compare(
@@ -260,6 +279,7 @@ def compare(
         "alphaHoldReturnPerYearPct": per_year,
         "alphaHoldSharpe": sharpe,
         "alphaHoldMaxDrawdownPct": fall,
+        **_hold_parts(held, capital),
     }
     sentences: list[str] = []
     placed, plain = _without_income(trades, df, capital, side_rate)

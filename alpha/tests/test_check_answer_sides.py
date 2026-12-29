@@ -228,3 +228,31 @@ def test_small_counts_without_a_name_are_listed() -> None:
     many = check_answer("In 1 and 2 and 3 and 4 and 5 and 6 and 7 of them.", [1])
     assert many.endswith("Not compared: 1, 2, 3, 4, 5 and 2 more (small counts without a name).")
     assert "Not compared" not in check_answer("Sharpe 0.19 in 2021.", [1])
+
+
+# --- the parts of holding --------------------------------------------------------------------
+
+HELD = row(
+    1,
+    {
+        "alphaRecentReturnPerYearPct": 2.0,
+        "alphaHoldEarlierReturnPerYearPct": 9.0,
+        "alphaHoldRecentReturnPerYearPct": 6.0,
+    },
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Holding made 6.0% a year in the recent part.",
+        "In the recent part the rule made 4.0 points less than holding.",
+    ],
+)
+def test_the_parts_of_holding_are_on_record(text: str) -> None:
+    assert compare_text(text, [1], [HELD]).notes == []
+
+
+def test_a_part_of_holding_under_the_name_of_the_rule_is_named() -> None:
+    (note,) = compare_text("The rule made 6.0% a year in the recent part.", [1], [HELD]).notes
+    assert note.endswith("Return a year of holding the market in the recent part, percent.")
