@@ -6,6 +6,9 @@ engine under its time limit, as inner work: no ledger row and no new try, becaus
 The engine reports trades and not answers, so the script makes one trade, on a flat bar added after
 the last one, when the rule is True on the newest completed bar. The rule never gets the added bar,
 nor a bar after the day of the scan.
+
+Every saved setup is looked at, because a match that is missed today is never told: tomorrow its bar
+is not the newest. The bars of a market are read once for all setups on it.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ import contextlib
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from time import monotonic
 
 import pandas as pd
 
@@ -30,7 +34,9 @@ from alpha_terminal.setup_lab.load import load_bars
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import day as day_text
 
-MAX_IDEAS = 20
+# For all setups together, so that many rules that never end cannot hold the scan for a day. One
+# such rule takes the engine's 120 seconds, so 20 of them fit.
+SECONDS = 2400.0
 IMPORTS = "import numpy as np\nimport pandas as pd\n"
 ONE_TRADE_IF_TRUE = """
 _seen = rule(df.iloc[:-1].copy())
@@ -62,6 +68,36 @@ def bars_of(api: TerminalApi, symbol: str, now: datetime) -> pd.DataFrame:
     return load_bars(symbol, api=api, now=now)
 
 
+@dataclass(frozen=True)
+class _Market:
+    """The bars of one market up to the day of the scan, and what its days say of a match."""
+
+    with_flat: pd.DataFrame
+    bar_day: str
+    stale: bool
+    enter_day: str
+
+
+def _said(error: BaseException) -> str:
+    # An error with no text of its own must still read as an error.
+    return " ".join(error_words(error).split()) or type(error).__name__
+
+
+def _market(api: TerminalApi, symbol: str, day: pd.Timestamp, now: datetime) -> _Market | str:
+    """The market, or why it cannot be read: a market without an answer is not asked again."""
+    try:
+        bars, asset_class = bars_of(api, symbol, now), class_of(symbol, api)[0]
+        bars = bars[bars["ts"] <= day.timestamp()]
+        if bars.empty:
+            raise BarsStoreError(f"There is no daily bar of {symbol} up to {day:%Y-%m-%d}.")
+        with_flat = with_flat_bar(bars, asset_class)
+    except PROBLEMS as error:
+        return _said(error)
+    newest = day_text(int(bars["ts"].iloc[-1]))
+    stale = newest < f"{last_day_traded(day, asset_class):%Y-%m-%d}"
+    return _Market(with_flat, newest, stale, day_text(int(with_flat["ts"].iloc[-1])))
+
+
 def _matches(code: str, with_flat: pd.DataFrame, symbol: str) -> bool:
     script = f"{IMPORTS}{code}{ONE_TRADE_IF_TRUE}"
     with call("brief"):
@@ -69,34 +105,41 @@ def _matches(code: str, with_flat: pd.DataFrame, symbol: str) -> bool:
     return bool(got.trades)
 
 
-def _read(api: TerminalApi, idea: Mapping, day: pd.Timestamp, now: datetime) -> SetupToday:
-    symbol = idea["symbol"]
-    who = {"id": idea["id"], "name": idea["name"], "symbol": symbol, "run": idea["run"]}
+def _read(idea: Mapping, market: _Market | str) -> SetupToday:
+    who = {key: idea[key] for key in ("id", "name", "symbol", "run")}
+    if isinstance(market, str):
+        return SetupToday(**who, error=market)
     try:
-        bars, asset_class = bars_of(api, symbol, now), class_of(symbol, api)[0]
-        bars = bars[bars["ts"] <= day.timestamp()]
-        if bars.empty:
-            raise BarsStoreError(f"There is no daily bar of {symbol} up to {day:%Y-%m-%d}.")
-        with_flat = with_flat_bar(bars, asset_class)
-        match = _matches(idea["code"], with_flat, symbol)
+        match = _matches(idea["code"], market.with_flat, idea["symbol"])
     except PROBLEMS as error:
-        # An error with no text of its own must still read as an error.
-        said = " ".join(error_words(error).split()) or type(error).__name__
-        return SetupToday(**who, error=said)
-    newest = day_text(int(bars["ts"].iloc[-1]))
-    stale = newest < f"{last_day_traded(day, asset_class):%Y-%m-%d}"
-    enter = day_text(int(with_flat["ts"].iloc[-1]))
-    return SetupToday(**who, bar_day=newest, match=match, stale=stale, enter_day=enter)
+        return SetupToday(**who, error=_said(error))
+    return SetupToday(
+        **who,
+        bar_day=market.bar_day,
+        match=match,
+        stale=market.stale,
+        enter_day=market.enter_day,
+    )
 
 
 def read_matches(
-    api: TerminalApi, day: pd.Timestamp, now: datetime
+    api: TerminalApi, day: pd.Timestamp, now: datetime, *, seconds: float = SECONDS
 ) -> tuple[list[SetupToday], int]:
-    """The newest saved setups on their bars up to `day`, and how many older ones are left out.
+    """Every saved setup on its bars up to `day`, the newest first, and how many were not reached.
 
-    Raises `SavedIdeaError` when the file of ideas cannot be used.
+    The reading stops when `seconds` are used up. Raises `SavedIdeaError` when the file of ideas
+    cannot be used.
     """
+    started = monotonic()
     ideas = [idea for idea in load_ideas() if idea["kind"] == SETUP_LAB and idea.get("code")]
     ideas.sort(key=lambda idea: idea["saved_at"], reverse=True)
-    found = [_read(api, idea, day, now) for idea in ideas[:MAX_IDEAS]]
+    markets: dict[str, _Market | str] = {}
+    found: list[SetupToday] = []
+    for idea in ideas:
+        if monotonic() - started >= seconds:
+            break
+        symbol = idea["symbol"]
+        if symbol not in markets:
+            markets[symbol] = _market(api, symbol, day, now)
+        found.append(_read(idea, markets[symbol]))
     return found, len(ideas) - len(found)

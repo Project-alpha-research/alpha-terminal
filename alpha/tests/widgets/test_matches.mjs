@@ -56,6 +56,14 @@ test('no match, and no match with a rule that could not be read', async () => {
     ['No saved setup matches on the newest bar (2 looked at, 1 could not be read).', ALWAYS]);
 });
 
+test('setups that a stopped scan did not reach are counted', async () => {
+  const row = { time: '2000-01-02', ideas: 1, matches: 0, bar_day: THURSDAY, stale: 0, n_1_a: 1, m_spy: 1, left_out: 2 };
+  assert.deepEqual(texts(await run(tableOf([row]))),
+    ['No saved setup matches on the newest bar (1 looked at, 2 not looked at).', ALWAYS]);
+  assert.deepEqual(texts(await run(tableOf([{ ...row, matches: 1 }]))),
+    ['A on SPY, bar of 2026-12-24', '1 looked at, 2 not looked at.', ALWAYS]);
+});
+
 test('no saved setup, and no table, each say what to do', async () => {
   const empty = await run(tableOf([{ time: '2000-01-02', ideas: 0 }]));
   assert.equal(empty.error, null);
