@@ -195,6 +195,34 @@ def test_the_commission_is_on_both_sides_of_a_difference(pct: float) -> None:
     assert ("not after costs" in text) == (pct == 0)
 
 
+def counts_from(window: int) -> str:
+    return (
+        f"A match counts from the first day on which the last {window} bars fall into the group. "
+        "The shape can need some more days to be whole, so its last part can lie in the figure."
+    )
+
+
+@pytest.mark.parametrize("window", [24, 30])
+def test_the_head_says_from_which_day_a_match_counts(window: int) -> None:
+    fill(eight())
+    head = str(mine_shapes("crypto", window=window)).split("Group | training")[0]
+    assert counts_from(window) in head
+
+
+def test_the_groups_of_the_made_up_library_stay_as_they_were() -> None:
+    # Read before the sentence on the first day was added: words move no figure.
+    fill(eight())
+    found = mine_shapes("crypto")
+    matches = [(r["training"]["matches"], r["unseen"]["matches"]) for r in found.data["rows"]]
+    assert matches == [
+        *[(126, 65), (115, 62), (120, 58), (115, 57)],
+        *[(119, 54), (120, 53), (112, 52), (114, 52)],
+    ]
+    first = [-1.021, -0.88, 0.884, 0.183, 0.833]
+    assert found.data["centers"][0].tolist() == pytest.approx(first, abs=0.001)
+    assert read_rows()[0]["variants"] == 8
+
+
 def made_up(groups: int) -> dict:
     """The data of an answer with long lines: the widest figures a real one can hold."""
     part = {"matches": 12345, "difference": -0.1234, "range": (-0.1567, 0.1234), "blocks": 1234}
@@ -228,7 +256,11 @@ def test_twenty_groups_stay_short_and_none_is_lost() -> None:
     assert shown == 20 or f"and {20 - shown} more in .data" in text
     assert ("all are shown" in text) == (shown == 20)
     # Every range here holds zero.
-    assert "No group's unseen range leaves out zero" in text
+    assert (
+        "No group's unseen range leaves out zero: what followed that first day cannot be told "
+        "apart from other days." in text
+    )
+    assert counts_from(24) in text
 
 
 def test_what_held_in_training_only_is_said() -> None:
@@ -362,6 +394,7 @@ def test_a_page_has_one_chart_for_each_group() -> None:
     assert sum(block["type"] == "ink" for block in blocks) == len(found.data["rows"])
     assert f"Open Workspace, Notebook, {page['folder']}, {page['name']}." in str(found)
     said = "\n".join(block.get("text", "") for block in blocks)
+    assert counts_from(24) in " ".join(said.split())
     # The page gives a block room by its line breaks, so a longer line would run into the next one.
     assert max(map(len, said.splitlines())) <= 90
     assert said.count("training: ") == said.count("unseen: ") == len(found.data["rows"])

@@ -21,7 +21,7 @@ url = "https://www.systematicmoney.org/systematic-trading"
 
 [run]
 family = "setups"
-rule = "The close is at least 2 average true ranges above the last mark. The mark starts at the first close and moves to the close whenever the price is 2 ranges away from it, up or down; a match is an upward one."
+rule = "The close is at least 2 average true ranges above the last mark. The mark starts at the close of the 15th bar, the first with a full usual range, and moves to the close whenever the price is 2 ranges away from it, up or down; a match is an upward one."
 differs = "Our version; the source gives the use of the usual range as a yardstick, not this rule. The fixed dates to compare with are the random dates that Setup Lab prints beside it."
 run_with = "setup_lab"
 data_held = "yes"

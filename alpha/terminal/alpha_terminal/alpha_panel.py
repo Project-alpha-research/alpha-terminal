@@ -121,18 +121,25 @@ def tool_lines(group: str = "") -> str:
 
     The whole list does not come at once: their `run_python` gives back only the last 20,000
     characters, and a cut list would hide the first tools without a word.
+
+    The group System is the owner's, so the names leave it out; asked for by name it is printed,
+    because a session outside the terminal has no panel to find its calls in.
     """
-    groups = tools_by_group()
     asked = group.strip()
-    found = next((name for name in groups if name.casefold() == asked.casefold()), None)
-    if found is None:
+    found = [
+        tool
+        for tool in load_tools()
+        if tool.group.casefold() == asked.casefold() and not tool.call.startswith(_PAGE)
+    ]
+    if not found:
         if asked and (holding := _holding(asked)):
             return holding
+        groups = tools_by_group()
         head = [f"There is no group named {asked}."] if asked else []
         names = [f"{name}: {'; '.join(t.name for t in tools)}." for name, tools in groups.items()]
         how = 'print(tool_lines("Test it")) says what each tool of one group does and its way in.'
         return "\n".join([*head, *names, how])
-    return "\n".join(_line(tool) for tool in groups[found])
+    return "\n".join(_line(tool) for tool in found)
 
 
 def _line(tool: Tool) -> str:
