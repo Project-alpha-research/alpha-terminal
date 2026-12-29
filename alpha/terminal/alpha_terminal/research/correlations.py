@@ -21,7 +21,7 @@ from itertools import combinations
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.clean import UNKNOWN_CLASS
+from alpha_terminal.engine.clean import UNKNOWN_CLASS, contracts_note
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research.bars_store import BarsStoreError, rows_or_copy, stored_bars
 from alpha_terminal.research.market_links import MIN_DAYS, common_returns, compare, middle, weather
@@ -337,7 +337,8 @@ def correlations(symbols: Sequence[str], *, my_data: MyData = False) -> SetupLab
     if spy is None:
         said.append(NO_SPY)
     source = line_of(closes, files)
-    said += filter(None, [source, file_hint(call, asked, unread, files)])
+    contracts = contracts_note(symbol for symbol in closes if symbol not in files)
+    said += filter(None, [source, file_hint(call, asked, unread, files), contracts])
     left_out = {symbol: str(error) for symbol, error in unread.items()}
     data |= {"left_out": left_out, "said": said, "bars_note": source}
     record(KIND, data, 0, {"symbols": data["symbols"]}, prices_key("correlations", prices))

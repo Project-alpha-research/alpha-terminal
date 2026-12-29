@@ -17,6 +17,7 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.engine.clean import contract_note, file_source
 from alpha_terminal.research.correlations import read_closes
 from alpha_terminal.research.vol_ahead import (
     WAYS,
@@ -242,7 +243,10 @@ def volatility_ahead(symbol: str, days: int = 10, *, my_data: bool = False) -> S
             f"because GARCH learns on the years before each year. {source}".rstrip()
         )
     data = _figures(symbol, bars, days)
-    data["notes"] += [*said, *filter(None, [source])]
+    data["notes"] += [
+        *said,
+        *filter(None, [source, contract_note(symbol, None, file_source(source))]),
+    ]
     data["bars_note"] = source
     key = look_key(bars, ["volatility_ahead", symbol, days])
     record(KIND, data, 0, {"symbols": [symbol], "horizon": days}, key)

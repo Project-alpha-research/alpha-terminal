@@ -1,22 +1,29 @@
 """A market the terminal no longer knows: when it is marked as ended, and what stays as it is.
 
-A recorder stands in for the terminal and the state folder is temporary.
+A recorder stands in for the terminal and the state folder is temporary. The error of LSE itself
+goes through the real app, because its route gives that error another status.
 """
 
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
+import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.home.bars import Pacer
+from alpha_terminal.home.bars import CleanBars, Pacer
 from alpha_terminal.home.universe import Market
-from alpha_terminal.research.bars_store import index, refresh
+from alpha_terminal.launcher import build_app
+from alpha_terminal.research.bars_store import index, load_panel, refresh
+from alpha_terminal.research.panel_test import panel_test
 from alpha_terminal.research.refresh_summary import RefreshSummary
-from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
+from fastapi.testclient import TestClient
+from lse import LSEError
 
 # Off the list this coin is read on Thursdays: 26 November and 3 December 2026 are two of them.
 COIN, OTHER = Market("COIN3/USD", "crypto"), Market("OTHER/USD", "crypto")
@@ -110,10 +117,10 @@ def test_bars_that_come_again_clear_the_mark(terminal: Terminal) -> None:
 
 def test_a_market_marked_by_an_empty_answer_keeps_its_mark(terminal: Terminal) -> None:
     terminal.gives[COIN.symbol] = []
-    terminal.refresh(LAST + timedelta(days=2), COIN)
+    terminal.refresh(LAST + timedelta(days=11), COIN)
     assert row()["ended"] == "2026-11-21"
     terminal.gives[COIN.symbol] = 404
-    terminal.refresh(LAST + timedelta(days=3), COIN)
+    terminal.refresh(LAST + timedelta(days=12), COIN)
     assert row()["ended"] == "2026-11-21"
 
 
@@ -134,3 +141,206 @@ def test_a_market_that_was_never_held_gets_no_row(state: Path) -> None:
     summary = terminal.refresh(TWELVE_DAYS, COIN)
     assert list(summary.failed) == [COIN.symbol]
     assert [one["symbol"] for one in index()] == [OTHER.symbol]
+
+
+@pytest.mark.parametrize(
+    ("last", "today", "ended"),
+    [
+        (date(2026, 12, 18), date(2026, 12, 20), ""),
+        (date(2026, 12, 1), date(2026, 12, 11), ""),
+        (date(2026, 12, 1), date(2026, 12, 12), "2026-12-01"),
+    ],
+)
+def test_an_empty_answer_ends_a_market_after_ten_days_only(
+    state: Path, last: date, today: date, ended: str
+) -> None:
+    terminal = Terminal()
+    terminal.gives[COIN.symbol] = daily(last)
+    terminal.refresh(last + timedelta(days=1), COIN)
+    before = row()
+    terminal.gives[COIN.symbol] = []
+    summary = terminal.refresh(today, COIN)
+    assert summary.failed == {COIN.symbol: "LSE sent no daily bars"}
+    assert row() == before | {"ended": ended, "listed": today.isoformat()}
+
+
+# --- through the real app --------------------------------------------------------------------
+
+
+class Lse:
+    """LSE's provider: the bars of a symbol, or the error it raises."""
+
+    name = "lse"
+
+    def __init__(self) -> None:
+        self.gives: dict[str, list | Exception] = {}
+
+    def configured(self) -> bool:
+        return True
+
+    def candles(self, symbol: str, timeframe: str, **_: object) -> pd.DataFrame:
+        found = self.gives[symbol]
+        if isinstance(found, Exception):
+            raise found
+        return pd.DataFrame(found, columns=["ts", "open", "high", "low", "close", "volume"])
+
+
+@pytest.fixture()
+def lse(state: Path) -> Lse:
+    return Lse()
+
+
+@pytest.fixture()
+def api(lse: Lse) -> TerminalApi:
+    app = build_app()
+    app.state.registry.register(lse)
+    return TerminalApi(client=TestClient(app, base_url="http://127.0.0.1"))
+
+
+def read(api: TerminalApi, markets: list[Market], today: date) -> RefreshSummary:
+    return refresh(api, markets, Pacer(clock=lambda: 0.0, sleep=lambda _s: None), today=today)
+
+
+@pytest.mark.parametrize(
+    ("raised", "status", "source_status"),
+    [
+        (LSEError(404, "unknown symbol X"), 502, 404),
+        (LSEError(500, "try later"), 502, 500),
+        (LSEError(429, "too many calls"), 502, 429),
+        (LSEError(0, "no answer"), 502, 0),
+        (ValueError("unknown symbol X"), 404, None),
+        (RuntimeError("the server said [404] today"), 502, None),
+        (RuntimeError("[404 unknown"), 502, None),
+    ],
+)
+def test_the_error_of_lse_keeps_its_own_status(
+    lse: Lse, api: TerminalApi, raised: Exception, status: int, source_status: int | None
+) -> None:
+    lse.gives["X"] = raised
+    with pytest.raises(TerminalApiError) as error:
+        api.get("/api/candles", {"provider": "lse", "symbol": "X", "timeframe": "1d"})
+    assert (error.value.status, error.value.source_status) == (status, source_status)
+
+
+def test_a_market_that_lse_no_longer_knows_ends_after_ten_days(
+    lse: Lse, api: TerminalApi, state: Path
+) -> None:
+    lse.gives[COIN.symbol] = daily(LAST)
+    read(api, [COIN], LAST + timedelta(days=1))
+    before, file = row(), state / "bars" / "COIN3%2FUSD.csv.gz"
+    stored = file.read_bytes()
+
+    lse.gives[COIN.symbol] = LSEError(404, "unknown symbol")
+    assert COIN.symbol in read(api, [COIN], date(2026, 12, 1)).failed
+    assert row() == before | {"ended": "", "listed": "2026-12-01"}
+    lse.gives[COIN.symbol] = LSEError(500, "try later")
+    read(api, [COIN], date(2026, 12, 2))
+    assert row() == before | {"ended": "", "listed": "2026-12-02"}
+    lse.gives[COIN.symbol] = LSEError(404, "unknown symbol")
+    read(api, [COIN], date(2026, 12, 2))
+    assert row() == before | {"ended": "2026-11-21", "listed": "2026-12-02"}
+    assert file.read_bytes() == stored
+
+    lse.gives[COIN.symbol] = daily(date(2026, 12, 2))
+    read(api, [COIN], date(2026, 12, 3))
+    assert (row()["ended"], row()["last"]) == ("", "2026-12-02")
+
+
+def test_a_market_never_held_that_lse_does_not_know_gets_no_row(lse: Lse, api: TerminalApi) -> None:
+    lse.gives[COIN.symbol] = LSEError(404, "unknown symbol")
+    assert list(read(api, [COIN], TWELVE_DAYS).failed) == [COIN.symbol]
+    assert index() == []
+
+
+def weekdays(last: date) -> list[list[float]]:
+    days = pd.bdate_range(end=last, periods=320)
+    return [[d.timestamp(), 10.0, 11.0, 9.0, 10.0, 1.0] for d in days]
+
+
+def test_four_of_thirty_small_stocks_that_ended_do_not_cut_the_others(
+    lse: Lse, api: TerminalApi
+) -> None:
+    stocks = [Market(f"T{n:02}", "stock", "small") for n in range(30)]
+    gone = {market.symbol for market in stocks[:4]}
+
+    def week(last: date) -> None:
+        """Seven scans, so that each small stock is read once; the last is on the day after."""
+        for n in range(6, -1, -1):
+            read(api, stocks, last + timedelta(days=1 - n))
+
+    ends = {m.symbol: date(2026, 12, 1) for m in stocks}
+    lse.gives = {symbol: weekdays(last) for symbol, last in ends.items()}
+    week(date(2026, 12, 7))
+    lse.gives = {
+        m.symbol: LSEError(404, "unknown symbol")
+        if m.symbol in gone
+        else weekdays(date(2026, 12, 24))
+        for m in stocks
+    }
+    week(date(2026, 12, 31))
+
+    marks = {one["symbol"]: one["ended"] for one in index("small")}
+    assert marks == {m.symbol: "2026-12-01" if m.symbol in gone else "" for m in stocks}
+    assert f"{load_panel('small').close.index[-1]:%Y-%m-%d}" == "2026-12-24"
+
+
+# --- a ranking of markets that stopped -------------------------------------------------------
+
+ABSENT = "Coin lists hold survivors only: delisted names are absent."
+
+
+def coins(state: Path, stopped: int, *, marked: bool = True) -> dict:
+    """`panel_test` on 24 coins; the first `stopped` have no bar in the last 30 days."""
+    rng = np.random.default_rng(5)
+    days, known = pd.date_range(end="2026-12-01", periods=500), {}
+    for n in range(24):
+        close = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, len(days))))
+        frame = pd.DataFrame(dict.fromkeys(("open", "high", "low", "close"), close), index=days)
+        kept = frame.assign(volume=1.0).iloc[: -30 if n < stopped else None]
+        known[Market(f"C{n:02}/USD", "crypto")] = CleanBars(kept, 0, {})
+    pacer = Pacer(clock=lambda: 0.0, sleep=lambda _s: None)
+    refresh(TerminalApi(), list(known), pacer, today=date(2026, 12, 2), known=known)
+    if not marked:
+        file = state / "bars" / "index.json"
+        rows = [one | {"ended": ""} for one in json.loads(file.read_text())["markets"]]
+        file.write_text(json.dumps({"markets": rows}))
+    return panel_test(lambda panel: panel.close.pct_change(20), name="m", asset_class="crypto")
+
+
+@pytest.mark.parametrize(
+    ("stopped", "said"),
+    [
+        (3, "3 of these 24 markets stopped trading and are in it to their last day."),
+        (1, "1 of these 24 markets stopped trading and is in it to its last day."),
+    ],
+)
+def test_a_ranking_names_the_stopped_markets_that_are_in_it(
+    state: Path, stopped: int, said: str
+) -> None:
+    sentence = f"{said} Names that left before the library began are absent."
+    result = coins(state, stopped)
+    assert sentence in result["text"].splitlines()[0]
+    assert result["text"].count(sentence) == 1
+    assert sentence in result["readings"]["alphaNotes"]
+    assert ABSENT not in result["text"] + result["readings"]["alphaNotes"]
+
+
+def test_the_sentence_on_stopped_markets_moves_no_figure(state: Path) -> None:
+    said = coins(state, 3)["readings"]
+    silent_result = coins(state, 3, marked=False)
+    silent = silent_result["readings"]
+    assert ABSENT in silent_result["text"].splitlines()[0]
+    assert "stopped trading" not in silent_result["text"]
+    names = ("IcMean", "TopReturnPerYearPct", "TopMinusAllPerYearPct", "AllPerYearPct", "Periods")
+    for name in names:
+        assert said[f"alphaPanel{name}"] == silent[f"alphaPanel{name}"]
+
+
+def test_a_panel_that_ends_before_a_market_stopped_does_not_call_it_stopped(state: Path) -> None:
+    coins(state, 3)
+    panel = load_panel("crypto")
+    early = replace(panel, open=panel.open[:300], close=panel.close[:300])
+    result = panel_test(
+        lambda part: part.close.pct_change(20), name="m", asset_class="crypto", panel=early
+    )
+    assert ABSENT in result["text"]

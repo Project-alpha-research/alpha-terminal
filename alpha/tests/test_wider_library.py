@@ -290,9 +290,9 @@ def test_an_ended_market_is_kept_and_asked_again_every_thirty_days(
     assert "GONE" in terminal.read()
     assert row_of("GONE")["ended"] == ""
 
-    # An answer without bars ends it on the last day of its file.
+    # An answer without bars ends it on the last day of its file, once that is over ten days ago.
     bars["GONE"] = []
-    today = due_day("GONE", today, 7)
+    today = due_day("GONE", max(today, DAY_1 + timedelta(days=10)), 7)
     terminal.refresh([STAY], today)
     assert row_of("GONE")["ended"] == "2026-12-01"
     assert file.read_bytes() == before
@@ -319,11 +319,11 @@ def test_a_market_on_the_list_that_stops_trading_is_still_read_daily(terminal: R
     terminal.candles = lambda _symbol: daily(DAY_1)
     terminal.refresh([STAY], DAY_1)
     terminal.candles = lambda _symbol: []
-    terminal.refresh([STAY], date(2026, 12, 2))
+    terminal.refresh([STAY], date(2026, 12, 11))
     assert row_of("STAY")["ended"] == "2026-11-30"
 
-    terminal.candles = lambda _symbol: daily(date(2026, 12, 3))
-    terminal.refresh([STAY], date(2026, 12, 3))
+    terminal.candles = lambda _symbol: daily(date(2026, 12, 12))
+    terminal.refresh([STAY], date(2026, 12, 12))
     assert row_of("STAY")["ended"] == ""
 
 

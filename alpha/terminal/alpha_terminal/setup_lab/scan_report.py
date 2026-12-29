@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.data_flags import gap_words, jump_words
 from alpha_terminal.home.bars import GAP_DAYS
 from alpha_terminal.home.universe import KINDS
@@ -141,7 +142,9 @@ def render_scan(data: dict) -> str:
     ]
     if data["first_error"]:
         tail.append(f"First error, on {data['first_error']}")
+    figures = [m["symbol"] for m in matches[:MAX_MARKETS] if not isinstance(m["past"], str)]
     tail += [
+        *([contracts] if (contracts := contracts_note(figures)) else []),
         f"Library's last day: {data['last_day']}; survivors only.",
         "A match is a reading, not a signal to buy.",
         *data["notes"],

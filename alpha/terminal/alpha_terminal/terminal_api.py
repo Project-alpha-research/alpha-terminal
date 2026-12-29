@@ -8,6 +8,7 @@ into one error type with a sentence the user can act on, so a job never shows a 
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -15,6 +16,9 @@ import httpx
 
 DEFAULT_URL = "http://127.0.0.1:7787"
 _DETAIL_CHARS = 200
+# The route for bars turns every error of LSE's package into a 502 with this text; the package
+# itself puts the status first.
+_FROM_LSE = re.compile(r"candles failed: \[(\d+)\]")
 
 
 def default_url() -> str:
@@ -26,13 +30,22 @@ class TerminalApiError(RuntimeError):
     """The terminal did not answer or refused. `status` is None when it did not answer.
 
     `slow` is True only when the terminal is there but one answer took too long: the next call may
-    still be answered, so a caller with more to read can go on.
+    still be answered, so a caller with more to read can go on. `source_status` is the status LSE
+    itself gave when the terminal passes on its refusal of bars, and None in every other case.
     """
 
-    def __init__(self, message: str, status: int | None = None, *, slow: bool = False) -> None:
+    def __init__(
+        self,
+        message: str,
+        status: int | None = None,
+        *,
+        slow: bool = False,
+        source_status: int | None = None,
+    ) -> None:
         super().__init__(message)
         self.status = status
         self.slow = slow
+        self.source_status = source_status
 
 
 class TerminalApi:
@@ -85,10 +98,11 @@ class TerminalApi:
                 "Check whether the change was made before you run it again."
             ) from error
         if response.status_code >= 400:
+            detail = _detail(response)
             raise TerminalApiError(
-                f"The terminal refused {method} {path} ({response.status_code}): "
-                f"{_detail(response)}",
+                f"The terminal refused {method} {path} ({response.status_code}): {detail}",
                 response.status_code,
+                source_status=_source_status(response.status_code, detail),
             )
         try:
             return response.json()
@@ -96,6 +110,11 @@ class TerminalApi:
             raise TerminalApiError(
                 f"The terminal sent an answer that is not JSON for {path}.", response.status_code
             ) from error
+
+
+def _source_status(status: int, detail: str) -> int | None:
+    found = _FROM_LSE.match(detail) if status == 502 else None
+    return int(found[1]) if found else None
 
 
 def _detail(response: httpx.Response) -> str:

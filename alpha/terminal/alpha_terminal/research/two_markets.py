@@ -16,7 +16,7 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.clean import lookup
+from alpha_terminal.engine.clean import contracts_note, lookup
 from alpha_terminal.home.universe import WEEKEND_DROPPED
 from alpha_terminal.research.bars_store import rows_or_copy
 from alpha_terminal.research.correlations import (
@@ -190,7 +190,8 @@ def two_markets(first: str, second: str, *, my_data: MyData = False) -> SetupLab
     if spy is None:
         said.append(NO_SPY)
     source = line_of(frames, files)
-    said += filter(None, [source, file_hint(call, asked, unread, files)])
+    contracts = contracts_note(symbol for symbol in asked if symbol not in files)
+    said += filter(None, [source, file_hint(call, asked, unread, files), contracts])
     ratio = one["close"] / other["close"]
     level, seed_text = np.log(ratio).round(DIGITS), f"two-markets:{first}|{second}"
     data = figures(pd.DataFrame({first: one["close"], second: other["close"]}), spy) | {

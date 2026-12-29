@@ -22,6 +22,7 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.engine.clean import contract_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.one_market import bars_until, market_bars, whole_bars
@@ -98,7 +99,9 @@ def lookalike(
     if data["very_alike"]:
         data["very_alike"]["horizons"] = _after(bars, data, data["very_alike"]["matches"])
     _add_days(bars, data)
-    data["notes"] = [*state.notes, *horizon_facts(data)]
+    contracts = contract_note(symbol, bars)
+    said = [*state.notes, *([contracts] if contracts else [])]
+    data["notes"] = [*said, *horizon_facts(data)]
     options = {"window": window, "top": data["asked"], "commission_pct": cost, "seed": seed}
     groups = _printed(data)
     if len(groups) > 1:  # another look than the closest alone, so it gets another key
@@ -114,7 +117,7 @@ def lookalike(
         labels=[] if cost > 0 else ["costs-off"],
         bars_note=data["bars_note"],
     )
-    return Reading(_render(data, groups, state.notes), data)
+    return Reading(_render(data, groups, said), data)
 
 
 def _search(bars: pd.DataFrame, symbol: str, window: int, top: int | None) -> dict:
