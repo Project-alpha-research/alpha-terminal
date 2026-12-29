@@ -100,7 +100,7 @@ def test_the_state_is_a_filter_in_setup_lab_without_a_second_fit(
     calls = []
 
     def counted(past: np.ndarray):
-        calls.append(len(past))
+        calls.append(past.tobytes())
         return fit_switch(past)
 
     monkeypatch.setattr(market_state, "fit_switch", counted)
@@ -112,7 +112,10 @@ def test_the_state_is_a_filter_in_setup_lab_without_a_second_fit(
     found = setup_lab(market(3, 1200), rule, symbol="TEST", warmup=500)
     assert found.data["lookahead"]["checked"] > 0
     assert (found.data["lookahead"]["flags"], found.data["lookahead"]["errors"]) == ([], 0)
-    assert calls == [499, 751, 1003]
+    moves = market(3, 1200)["close"].pct_change().to_numpy()[1:]
+    assert calls[:3] == [moves[:count].tobytes() for count in (499, 751, 1003)]
+    # Only moves that the look-ahead check changed are fitted again, and each of them once.
+    assert len(set(calls)) == len(calls)
 
 
 def test_the_kept_fits_stay_few() -> None:

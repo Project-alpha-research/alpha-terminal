@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import httpx
 import numpy as np
 import pandas as pd
 import pytest
@@ -9,6 +10,7 @@ from alpha_terminal import owner_settings
 from alpha_terminal.company import events, filings
 from alpha_terminal.company.events import company_event_days
 from alpha_terminal.company.moments import after_moments, move_bars
+from alpha_terminal.company.sec import SecClient
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.setup_lab import SetupLabResult, event_days, setup_lab
 from sec_wire import CONTACT, Wire
@@ -333,3 +335,22 @@ def test_a_study_of_moments_needs_no_filing() -> None:
     got = after_moments("AAA", flat(days), moments, event="x", found="Moments found", lines=[])
     assert "Moments found: 1" in str(got)
     assert got.data["move"] is None
+
+
+@pytest.mark.parametrize(
+    ("status", "content"), [(200, b""), (200, b"{}"), (200, b"[]"), (404, b"")]
+)
+def test_an_empty_answer_of_the_sec_is_unknown_and_no_row(
+    wire, monkeypatch, status: int, content: bytes
+) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        full = wire(request)
+        listed = "/submissions/" in str(request.url)
+        return httpx.Response(status, content=content) if listed else full
+
+    empty = SecClient(httpx.MockTransport(answer), sleep=lambda s: None)
+    monkeypatch.setattr(events, "SecClient", lambda: empty)
+    before = read_rows()
+    got = event_days("AAA.B", "earnings")
+    assert str(got).endswith("so the filings of AAA.B are unknown.")
+    assert read_rows() == before

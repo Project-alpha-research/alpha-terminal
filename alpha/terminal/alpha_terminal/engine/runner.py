@@ -165,7 +165,7 @@ class AlphaEngine(PythonRunner):
         params, datasets = options.get("params") or {}, self._load_datasets(data_files)
         started = time.monotonic()
         raw, plots = self._execute(script, df, params, datasets, timeout)
-        took = time.monotonic() - started
+        took = state.script_seconds = time.monotonic() - started
         trades = self._normalize(raw, df)
         state.fills_flagged = state.fills_flagged or state.fills_outside > 0
         # Before `account`: it overwrites qty, pnl and pnl_pct on these same Trade objects.
@@ -231,6 +231,7 @@ class AlphaEngine(PythonRunner):
         data_files: dict | None = None,
     ) -> dict:
         def work(state: CallState) -> dict:
+            started = time.monotonic()
             cleaned = prepare(candles, symbol, script)
             state.runs_after = permutations_asked(options or {})
             state.check_inner = True
@@ -239,6 +240,7 @@ class AlphaEngine(PythonRunner):
             finally:
                 state.check_inner = False
             _single_variant(state)
+            state.seconds_used = time.monotonic() - started
             answer = monte_carlo(self, script, base, runs, seed, options or {}, data_files)
             return {**answer, **lookahead.found_in(base.stats), **_readings(state)}
 

@@ -27,9 +27,12 @@ DAYS += [(2026, 12, 5), (2026, 12, 7), (2026, 12, 8), (2026, 12, 9)]
 S = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
 P = "# run: AAPL 1d\n" + S
 DROP_SENTENCE = "Dropped 2 weekend stub bars and 1 unfinished bar."
-UNKNOWN = "The market's class is not known, so its weekend bars were kept."
+UNKNOWN = (
+    "The market's class is not known, so its bars on weekends and on days the exchange was closed "
+    "were kept."
+)
 PRICES = ("open", "high", "low", "close", "volume")
-KEYS = ("Misplaced", "Duplicate", "Forming", "Weekend", "BadClose")
+KEYS = ("Misplaced", "Duplicate", "Forming", "Weekend", "ClosedDay", "BadClose")
 
 
 def stamp(day: tuple[int, int, int], hour: int = 0) -> int:
@@ -165,9 +168,29 @@ def test_nothing_to_drop_returns_the_same_frame_and_makes_no_lookup(lookup_gives
     out, dropped, notes = prepared(week, "AAPL", S)
     assert out is week
     assert dropped == dict.fromkeys(
-        ("misplaced", "duplicate", "forming", "weekend", "bad_close"), 0
+        ("misplaced", "duplicate", "forming", "weekend", "closed_day", "bad_close"), 0
     )
     assert notes == [] and asked == []
+
+
+THANKSGIVING = [(2024, 11, 27), (2024, 11, 28), (2024, 11, 29)]
+
+
+def test_a_bar_on_a_closed_day_alone_asks_for_the_class_once(lookup_gives) -> None:
+    asked = lookup_gives("etf")
+    out, dropped, notes = prepared(bars(THANKSGIVING), "SPY", S)
+    assert rows_of(out) == [stamp(THANKSGIVING[0]), stamp(THANKSGIVING[2])]
+    assert dropped["closed_day"] == 1 and sum(dropped.values()) == 1
+    assert notes == ["Dropped 1 bar on a day the exchange was closed."]
+    assert asked == ["SPY"]
+
+
+def test_a_bar_on_a_closed_day_stays_when_the_class_is_not_known(lookup_gives) -> None:
+    lookup_gives(None)
+    given = bars(THANKSGIVING)
+    out, dropped, notes = prepared(given, "SPY", S)
+    assert out is given and not any(dropped.values())
+    assert notes == [UNKNOWN]
 
 
 def test_every_fault_is_dropped_and_counted_in_order(lookup_gives) -> None:
@@ -183,6 +206,7 @@ def test_every_fault_is_dropped_and_counted_in_order(lookup_gives) -> None:
         "duplicate": 1,
         "forming": 1,
         "weekend": 2,
+        "closed_day": 0,
         "bad_close": 1,
     }
     assert float(out.loc[out["ts"] == stamp(DAYS[3]), "close"].iloc[0]) == 500.0
@@ -397,7 +421,7 @@ def test_the_drop_counts_are_plain_ints_in_valid_json(lookup_gives) -> None:
 def test_the_engine_version_moved_up_one() -> None:
     from alpha_terminal.engine import ENGINE_VERSION
 
-    assert ENGINE_VERSION == 22  # 21 before use-b-walk-forward
+    assert ENGINE_VERSION == 23  # 22 before prove-e-closed-day-bars
 
 
 def test_a_sweep_with_no_pin_cleans_by_the_carried_symbol(lookup_gives) -> None:  # 21

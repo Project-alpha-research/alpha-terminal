@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from alpha_terminal.engine.costs import SHORT_COST
 from alpha_terminal.portfolio_test.trades import Found, days_with_both
 from alpha_terminal.reports.words import LOST_MONEY, NO_EDGE_FACT, NOT_DEFINED
 from alpha_terminal.text import day, fit
@@ -154,6 +155,8 @@ def facts(found: Found, data: dict) -> list[str]:
         out.append(LOST_MONEY if data["commission_pct"] else "Lost money.")
     if (span := data["sharpe_range"]) and span[0] <= 0 <= span[1]:
         out.append(NO_EDGE_FACT)
+    if any(not trade["long"] for trade in found.trades):
+        out.append(SHORT_COST)
     out += _script_facts(found)
     if data["risk_unknown"]:
         out.append(

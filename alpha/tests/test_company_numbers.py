@@ -118,6 +118,84 @@ def test_one_split_told_in_many_reports_is_one_split() -> None:
     assert nb.splits(pd.DataFrame(rows, columns=fc.COLUMNS)) == [("2024-02-10", 1 / 20)]
 
 
+Y24, Y25 = ("2024-01-01", "2024-12-31"), ("2025-01-01", "2025-12-31")
+K24, FIX_24, K25 = "2025-02-12", "2025-06-17", "2026-02-11"
+
+
+def count(filed: str, form: str, cover: float | None = None, **years: float) -> list[tuple]:
+    """The share counts of one filing, in millions; `cover` is the count on its first page."""
+    periods = {"y23": Y23, "y24": Y24, "y25": Y25}
+    rows = [("shares", 0, *periods[y], v * 1e6, filed, form) for y, v in years.items()]
+    if cover is not None:
+        rows.append(("cover", 0, "", filed, cover * 1e6, filed, form))
+    return rows
+
+
+def counts(*later: list[tuple], cover: float | None = None) -> pd.DataFrame:
+    """The 10-K of 2023 and of 2024, then `later`; the cover count is told from 2024 on."""
+    rows = count("2024-02-14", "10-K", y23=120) + count(K24, "10-K", cover, y23=120, y24=122)
+    return pd.DataFrame(rows + [row for one in later for row in one], columns=fc.COLUMNS)
+
+
+@pytest.mark.parametrize("cover", [None, 122])
+@pytest.mark.parametrize("fixed", [244, 61, 183, 366])
+def test_a_corrected_share_count_is_no_split_and_moves_no_earlier_row(fixed, cover) -> None:
+    for also in ({"y23": 120}, {}):
+        facts = counts(count(FIX_24, "10-K/A", cover, y24=fixed, **also), cover=cover)
+        assert nb.splits(facts) == []
+        shares = nb.history(facts)["shares"]
+        assert (shares / 1e6).tolist() == [120, 122, fixed]
+        assert shares.index[-1] == pd.Timestamp("2025-06-18")
+
+
+def test_a_correction_in_the_next_report_is_no_split_when_the_cover_count_stays() -> None:
+    facts = counts(count(K25, "10-K", 122, y24=61, y25=61), cover=122)
+    assert nb.splits(facts) == []
+
+
+@pytest.mark.parametrize(
+    ("before", "report", "factor"),
+    [
+        (None, count(K25, "10-K", y23=480, y24=488), 4.0),
+        (122, count(K25, "10-K", 473, y23=480, y24=488), 4.0),  # and a buyback of 3%
+        (122, count(K25, "10-K", 488, y23=120, y24=488), 4.0),  # 2023 is told as before
+        (122, count(K25, "10-K", 12.3, y23=12.0, y24=12.2), 0.1),
+        (122, count(K25, "10-K/A", 183, y24=183), 1.5),
+    ],
+)
+def test_a_real_split_is_found_once(before, report, factor) -> None:
+    assert nb.splits(counts(report, cover=before)) == [(K25, factor)]
+
+
+def test_two_changes_on_one_day_are_one_split_and_the_cover_count_chooses() -> None:
+    # The split of 4, in a report that also corrects 2023 to one half.
+    facts = counts(count(K25, "10-K", 488, y23=240, y24=488), cover=122)
+    assert nb.splits(facts) == [(K25, 4.0)]
+    # Without a cover count the two changes do not agree, so nothing is guessed.
+    assert nb.splits(counts(count(K25, "10-K", y23=240, y24=488))) == []
+
+
+def test_an_old_cover_count_does_not_stand_for_a_report_without_one() -> None:
+    # A company that got a second kind of shares has no cover count in the file any more.
+    assert nb.splits(counts(count(K25, "10-K", y23=480, y24=488), cover=122)) == [(K25, 4.0)]
+
+
+def test_a_split_already_found_is_divided_out_of_the_cover_count() -> None:
+    quarter = [("shares", 0, *Q1_24, value, day, "10-Q") for day, value in
+               (("2024-05-03", 121e6), ("2025-05-02", 484e6))]  # fmt: skip
+    quarter.append(("cover", 0, "", "2025-05-02", 488e6, "2025-05-02", "10-Q"))
+    # The next yearly report corrects 2024 from 122, now 488, to twice that.
+    facts = counts(quarter, count(K25, "10-K", 488, y24=976), cover=122)
+    assert nb.splits(facts) == [("2025-05-02", 4.0)]
+
+
+def test_the_cover_count_is_in_no_row_of_the_history() -> None:
+    facts = made_up()
+    cover = [("cover", 0, "", "2024-03-01", 10.0, "2024-03-04", "10-K/A")]
+    more = pd.concat([facts, pd.DataFrame(cover, columns=fc.COLUMNS)], ignore_index=True)
+    pd.testing.assert_frame_equal(nb.history(more), nb.history(facts))
+
+
 def test_a_figure_counts_from_the_business_morning_after_its_filing_day() -> None:
     days = pd.Series(["2024-02-08", K23, "2024-03-28", "2024-01-12", "2024-07-03"])
     counted = fc.known_days(days)
@@ -201,3 +279,68 @@ def test_a_company_without_dollar_figures_is_unknown() -> None:
 
     with pytest.raises(CompanyError, match="unknown"):
         fc.load_facts("AAA", SecClient(httpx.MockTransport(answer), sleep=lambda s: None))
+
+
+def sec(answers: dict[str, httpx.Response], calls: list[str]) -> SecClient:
+    """An SEC that gives `answers["list"]` for the companies and `answers["facts"]` for figures."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        return answers["list" if "tickers" in calls[-1] else "facts"]
+
+    return SecClient(httpx.MockTransport(answer), sleep=lambda s: None)
+
+
+def figures(unit: str = "USD") -> httpx.Response:
+    fact = {"val": 7, "end": "2023-12-31", "filed": K23, "form": "10-K"}
+    return httpx.Response(200, json={"facts": {"us-gaap": {"Assets": {"units": {unit: [fact]}}}}})
+
+
+EMPTY = [
+    httpx.Response(200, content=b""),
+    httpx.Response(200, content=b"{}"),
+    httpx.Response(200, content=b"[]"),
+    httpx.Response(200, content=b'{"facts": {"us-gaap": {}}}'),
+    httpx.Response(404),
+]
+COMPANIES = {"0": {"cik_str": 1, "ticker": "AAA", "title": "A"}}
+
+
+@pytest.mark.parametrize("empty", EMPTY)
+def test_an_empty_answer_leaves_the_older_figures_and_their_day(empty) -> None:
+    owner_settings.save_sec_contact("Test Person test@example.invalid")
+    calls: list[str] = []
+    answers = {"list": httpx.Response(200, json=COMPANIES), "facts": figures()}
+    client, now = sec(answers, calls), datetime(2024, 3, 1, tzinfo=UTC)
+    first = fc.load_facts("AAA", client, now)
+    answers["facts"] = empty
+    late = now + timedelta(days=8)
+    for asked in (3, 4):  # each question asks the SEC again
+        held = fc.load_facts("AAA", client, late)
+        pd.testing.assert_frame_equal(held, first)
+        assert held.attrs["read_on"] == "2024-03-01"
+        assert len(calls) == asked
+    # A server that fails, or an answer cut short, is no empty answer: it is told.
+    for broken in (httpx.Response(500), httpx.Response(200, content=b'{"facts": {"us')):
+        answers["facts"] = broken
+        with pytest.raises(CompanyError, match="so the numbers of AAA are unknown"):
+            fc.load_facts("AAA", client, late)
+
+
+def test_figures_in_euro_alone_are_kept_for_a_week() -> None:
+    owner_settings.save_sec_contact("Test Person test@example.invalid")
+    calls: list[str] = []
+    answers = {"list": httpx.Response(200, json=COMPANIES), "facts": figures("EUR")}
+    client, now = sec(answers, calls), datetime(2024, 3, 1, tzinfo=UTC)
+    for days in (0, 6):
+        with pytest.raises(CompanyError, match="files no figures in US dollars"):
+            fc.load_facts("AAA", client, now + timedelta(days=days))
+    assert len([url for url in calls if "companyfacts" in url]) == 1
+
+
+def test_the_cover_count_is_read_from_its_own_part() -> None:
+    fact = {"val": 122, "end": "2024-01-31", "filed": K23, "form": "10-K"}
+    body = {"facts": {"dei": {fc.COVER_TAG: {"units": {"shares": [fact]}}}}}
+    assert fc.rows_of(body).to_numpy().tolist() == [
+        ["cover", 0, "", "2024-01-31", 122.0, K23, "10-K"]
+    ]

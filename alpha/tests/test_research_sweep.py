@@ -161,6 +161,16 @@ def test_every_flag_is_named_in_its_order() -> None:
     ]
 
 
+def test_a_market_with_trades_that_was_not_checked_has_the_flag() -> None:
+    def flags(**changes: float) -> list[str]:
+        return row_from_answer("SPY", answer(**changes))["flags"]
+
+    assert flags(alphaLookaheadChecked=0, totalTrades=12) == ["not checked for look-ahead"]
+    assert flags(alphaLookaheadChecked=8, totalTrades=12) == []
+    # Without a trade there is no cut point to check.
+    assert flags(alphaLookaheadChecked=0, totalTrades=0) == ["no trades"]
+
+
 # --- the summary -----------------------------------------------------------------------------
 
 

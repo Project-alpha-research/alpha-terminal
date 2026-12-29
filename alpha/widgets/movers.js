@@ -49,14 +49,12 @@ for (const r of answer.data) {
   if (!inScope(r) || !s.keep(r)) continue;
   if (aboveFloor(r)) shown.push(r); else hidden += 1;
 }
-if (!shown.length) {
-  ui.text("None now.", { dim: true, small: true });
-} else {
-  ui.table(
-    shown.map((r) => ({ symbol: r.symbol, price: r.price, change: r.change_24h_pct, gap: r.gap_pct, rel: r.rel_volume })),
-    { columns: s.columns },
-  );
-}
+alphaRows(
+  ui,
+  shown.map((r) => ({ symbol: r.symbol, price: r.price, change: r.change_24h_pct, gap: r.gap_pct, rel: r.rel_volume })),
+  { columns: s.columns },
+  "None now.",
+);
 if (hidden > 0) {
   ui.text(
     "The floor hid " + alphaNum(hidden, "count") + (hidden === 1 ? " name" : " names") +

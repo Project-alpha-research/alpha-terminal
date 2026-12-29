@@ -195,7 +195,7 @@ def test_a_day_that_one_side_lacks_never_joins_moves_of_other_lengths() -> None:
 
 
 def test_every_part_is_printed_with_the_runs_own_split_and_cost() -> None:
-    number = backtest()
+    number = backtest(bars=frame(two_states()[0]))
     text = str(where_from(number))
     for title in ("1. The market", "2. Calm and wild", "3. When it changed", "4. Years"):
         assert title in text

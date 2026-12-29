@@ -24,6 +24,7 @@ from alpha_terminal.notebook import REPORT_FOLDER, Line, layout
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.svg import one_line, svg_text
 from alpha_terminal.reports.write import ReportError, write_named_page
+from alpha_terminal.setup_lab.ahead import check_lookahead
 from alpha_terminal.setup_lab.conditions import Conditions, evaluate, rule_of, sentence
 from alpha_terminal.setup_lab.confirm_answers import (
     MATCH,
@@ -44,7 +45,6 @@ from alpha_terminal.setup_lab.pictures import (
 from alpha_terminal.setup_lab.report import market_line, matches_line
 from alpha_terminal.setup_lab.study import (
     Rule,
-    check_lookahead,
     generator,
 )
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError

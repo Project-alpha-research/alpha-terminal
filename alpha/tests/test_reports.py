@@ -298,6 +298,25 @@ def test_the_run_table_lists_every_run_newest_first_and_marks_an_error_row() -> 
     assert "Last run: run 3, Backtest, AAPL 1d." in shown
 
 
+@pytest.mark.parametrize(
+    ("change", "fields", "cell"),
+    [
+        ({"alphaLookaheadChecked": 8, "alphaLookaheadFlags": 0}, {}, "0"),
+        ({"alphaLookaheadChecked": 0, "alphaLookaheadFlags": 0}, {}, "not checked"),
+        ({"alphaLookaheadChecked": "DROP", "alphaLookaheadFlags": 0}, {}, "not checked"),
+        ({"alphaLookaheadChecked": 8, "alphaLookaheadFlags": 3}, {}, "3"),
+        ({"alphaLookaheadChecked": 0, "alphaLookaheadFlags": 0}, {"labels": ["error"]}, ""),
+        ({"alphaLookaheadChecked": "DROP", "alphaLookaheadFlags": "DROP"}, {}, ""),
+    ],
+)
+def test_the_table_tells_a_run_not_checked_from_a_clean_one(
+    change: dict, fields: dict, cell: str
+) -> None:
+    shown = texts(idea_document("script-abcdef01", [r1(change, **fields)]))
+    header, line = next(t for t in shown if t.startswith("Run  ")).split("\n")
+    assert line[header.index("Look-ahead") :].strip() == cell
+
+
 def test_only_the_newest_fifty_runs_are_in_the_table() -> None:
     rows = [r1(None, run_index=n) for n in range(1, 61)]
     table = next(t for t in texts(idea_document("script-abcdef01", rows)) if t.startswith("Run  "))
@@ -357,6 +376,7 @@ LABELLED = [
     "profitFactor",
     "alphaBarCount",
     "alphaBarsDroppedBadClose",
+    "alphaBarsDroppedClosedDay",
     "alphaBarsDroppedDuplicate",
     "alphaBarsDroppedForming",
     "alphaBarsDroppedMisplaced",

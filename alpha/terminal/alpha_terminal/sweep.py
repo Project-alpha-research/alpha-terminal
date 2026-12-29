@@ -17,6 +17,7 @@ import statistics
 import time
 from collections.abc import Callable, Mapping, Sequence
 
+from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
 from alpha_terminal.home.bars import DAY_DEFINITION, Pacer
 from alpha_terminal.home.universe import build_universe
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
@@ -46,14 +47,16 @@ def _part(stats: Mapping, side: str) -> dict:
 
 def _flags(stats: Mapping) -> list[str]:
     found = []
-    cuts = stats.get("alphaLookaheadFlags", 0)
+    cuts, trades = suspected_cuts(stats) or 0, stats.get("totalTrades", 0)
     if cuts > 0:
         found.append(f"look-ahead suspected at {cuts} cut points")
+    if cuts == UNCHECKED and trades:
+        found.append("not checked for look-ahead")
     if stats.get("alphaCostsOn") == 0:
         found.append("not after costs")
     if stats.get("alphaRunId", 0) == 0:
         found.append("not recorded")
-    if stats.get("totalTrades", 0) == 0:
+    if trades == 0:
         found.append("no trades")
     if stats.get("alphaFillsOutsideBar", 0) > 0:
         found.append("fills outside the bar")
