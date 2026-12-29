@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import threading
 from datetime import datetime, timedelta
@@ -255,8 +256,12 @@ def test_a_setup_lab_run_gets_a_page_from_its_ledger_row(api: TerminalApi, state
     )
     assert "Entry: next bar's open. Costs: 0.10% a side (default)." in shown
     assert f"{len(result.data['match_bars'])} separate matches" in block_starting(page, "Matches:")
-    for note in ("Dropped 1 unfinished bar.", *result.data["notes"]):
-        assert note in shown
+    assert "Dropped 1 unfinished bar." in shown
+    facts = [note.removeprefix("h=5: ") for note in result.data["notes"] if "h=5: " in note]
+    assert facts
+    assert all(f"After 5 bars: {fact}" in shown for fact in facts)
+    assert all(note in shown for note in result.data["notes"] if "h=" not in note)
+    assert not [text for text in shown if re.search(r"\b[hn]=\d", text)]
     table = block_starting(page, "Bars held").split("\n")
     assert [line.split()[0] for line in table[1:]] == ["1", "3", "5", "10", "20"]
     assert "Random dates" in table[0]
@@ -278,7 +283,11 @@ def test_a_rule_that_reads_the_next_bar_shows_the_look_ahead_sentences_first(
     assert others
     first = shown.index(found[0])
     assert shown[first : first + len(found)] == found
-    assert all(shown.index(note) > first for note in others)
+    # The page says "After 5 bars: " where the printed note says "h=5: ".
+    ends = [note.partition(": ")[2] if note.startswith("h=") else note for note in others]
+    places = [[at for at, text in enumerate(shown) if text.endswith(end)] for end in ends]
+    assert all(places)
+    assert all(at > first for found_at in places for at in found_at)
     assert read_rows()[0]["labels"] == []
 
 
