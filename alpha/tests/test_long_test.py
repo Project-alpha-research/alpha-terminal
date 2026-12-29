@@ -407,3 +407,14 @@ def test_a_split_says_that_the_market_beside_the_run_has_no_income(store) -> Non
     long_test(HOLD_ON, "AAA", dividends=False, cash=False)
     assert MARKET_ALONE in split_by(1, "DFF", edges=[1]).text
     assert MARKET_ALONE not in split_by(2, "DFF", edges=[1]).text
+
+
+def test_a_run_that_was_not_checked_for_look_ahead_says_so(
+    store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert "look-ahead" not in long_test(HOLD_ON, "AAA").text.lower()
+    monkeypatch.setattr("alpha_terminal.engine.lookahead.SKIP_AFTER_SECONDS", 0.0)
+    text = long_test(HOLD_ON, "AAA").text
+    said = "This run was not checked for look-ahead."
+    assert text.count(said) == 1
+    assert text.index(said) < text.index("Return a year")

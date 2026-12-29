@@ -15,7 +15,7 @@ import pytest
 from alpha_terminal.compare_runs import compare
 from alpha_terminal.engine import ENGINE_VERSION
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
-from alpha_terminal.engine.recorded import SURVIVORS
+from alpha_terminal.engine.recorded import SURVIVORS, warnings_of
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 
@@ -26,6 +26,9 @@ DAY = 86400
 REASON = "so the difference in the result comes from it"
 CANNOT_SAY = "so this comparison cannot say which of them moved the result"
 NO_TELLING = "So these days cannot tell the two apart."
+UNCHECKED = "This run was not checked for look-ahead."
+SUSPECTED = "Look-ahead suspected in this run: the figures may use future prices."
+OUTSIDE = "Some fills of this run lie outside their bar: nobody could trade them."
 
 
 @pytest.fixture(autouse=True)
@@ -384,3 +387,33 @@ def test_one_look_without_a_try_is_added(walk400: pd.DataFrame) -> None:
     assert "Recorded as run 3; it adds no try" in text
     words = set(re.findall(r"[a-z]+", text.lower()))
     assert not words & {*FORBIDDEN_WORDS, "better", "worse", "winner"}
+
+
+@pytest.mark.parametrize(
+    ("checked", "flags", "labels", "said"),
+    [
+        (0, 0, ["costs-off"], [UNCHECKED]),
+        (8, 0, [], []),
+        (8, 6, ["lookahead-suspected"], [SUSPECTED]),
+        (0, 0, ["fills-outside-bar"], [OUTSIDE]),  # a doubt that was found stands alone
+        (None, None, [], []),  # an old run, or a look that makes no such check
+        (None, 0, [], []),
+    ],
+)
+def test_the_doubts_of_a_run(
+    checked: int | None, flags: int | None, labels: list[str], said: list[str]
+) -> None:
+    counts = {"alphaLookaheadChecked": checked, "alphaLookaheadFlags": flags}
+    readings = {name: count for name, count in counts.items() if count is not None}
+    assert warnings_of({"labels": labels, "readings": readings}) == said
+
+
+def test_only_the_run_that_was_not_checked_says_so(
+    walk400: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with monkeypatch.context() as slow:
+        slow.setattr("alpha_terminal.engine.lookahead.SKIP_AFTER_SECONDS", 0.0)
+        first = backtest(walk400)
+    second = backtest(walk400, params={"hold": 9})
+    text = str(compare(first, second))
+    assert text.splitlines()[0].endswith(UNCHECKED) and text.count(UNCHECKED) == 1

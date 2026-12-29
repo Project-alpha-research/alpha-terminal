@@ -26,6 +26,7 @@ pytestmark = pytest.mark.usefixtures("state")
 GRID = {"fast": "3,5,8", "slow": "20,40"}
 CHECKED = {(3, 20): -1.88, (3, 40): -1.27, (5, 20): -1.21, (5, 40): -1.61, (8, 20): -1.44}
 CHECKED[(8, 40)] = -1.28
+VALUES = 'Give the values as "1,2,3" or [1, 2, 3].'
 OPPOSITE = """side = params.get("side", 1)
 way = "long" if side > 0 else "short"
 trades = [{"entry_i": i, "exit_i": i + 10, "dir": way, "qty": 1.0}
@@ -272,6 +273,26 @@ def test_a_value_named_twice_is_one_version(walk400: pd.DataFrame, cross: str) -
     assert read_rows()[-1]["variants"] == 2
 
 
+def test_a_list_of_values_is_read_as_its_text_form(walk400: pd.DataFrame, cross: str) -> None:
+    run = backtest(walk400, cross)
+    as_text = all_versions(run, {"fast": "3,5", "slow": "20"})
+    page = str(as_text).split("Recorded as")[0]
+    for values in ([3, 5], (3, 5), list(np.array([3.0, 5.0]))):
+        as_list = all_versions(run, {"fast": values, "slow": [20]})
+        assert as_list.data == as_text.data
+        assert str(as_list).startswith(page)  # then the line that names the repeat
+    looks = read_rows()[1:]
+    assert len({row["look_key"] for row in looks[:3]}) == 1  # one grid, so its tries count once
+
+
+def test_a_run_that_was_not_checked_says_so_in_the_first_line(
+    walk400: pd.DataFrame, cross: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("alpha_terminal.engine.lookahead.SKIP_AFTER_SECONDS", 0.0)
+    text = str(all_versions(backtest(walk400, cross), {"fast": "3,5"}))
+    assert text.splitlines()[0].endswith("This run was not checked for look-ahead.")
+
+
 def test_a_setting_that_is_off_until_it_gets_a_number(walk400: pd.DataFrame) -> None:
     script = """stop = params.get("stop")
 trades = [{"entry_i": 5, "exit_i": 50 if stop is None else 5 + stop}]"""
@@ -286,6 +307,7 @@ trades = [{"entry_i": 5, "exit_i": 50 if stop is None else 5 + stop}]"""
         ({"speed": "1,2"}, "The script has no setting named speed. It reads: fast, slow."),
         ({"fast": "3,x"}, "bad param value 'x'"),
         ({"fast": "9:3:1"}, "needs step > 0 and hi >= lo"),
+        *[({"fast": bad}, VALUES) for bad in ([], (), ["a"], [3, "5"], [True], [float("nan")])],
         ({}, 'all_versions(12, {"fast": "5,10,20", "slow": "50:200:50"})'),
     ],
 )

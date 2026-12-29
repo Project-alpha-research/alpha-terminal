@@ -26,6 +26,7 @@ from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_terminal.engine.accounting import account
 from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
 from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.run_store import (
     RunStoreError,
@@ -47,6 +48,7 @@ _DOUBTS = {
     "lookahead-suspected": "Look-ahead suspected in this run: the figures may use future prices.",
     "fills-outside-bar": "Some fills of this run lie outside their bar: nobody could trade them.",
 }
+_NOT_CHECKED = "This run was not checked for look-ahead."
 
 
 class RecordedError(ValueError):
@@ -107,9 +109,14 @@ class Recorded:
 
 
 def warnings_of(row: Mapping) -> list[str]:
-    """What a look must repeat: a doubt about the run is a doubt about everything read from it."""
+    """What a look must repeat: a doubt about the run is a doubt about everything read from it.
+
+    A doubt that was found says more than a check that was not made, so it stands alone.
+    """
     labels = row.get("labels") or []
-    return [sentence for label, sentence in _DOUBTS.items() if label in labels]
+    found = [sentence for label, sentence in _DOUBTS.items() if label in labels]
+    unchecked = suspected_cuts(row.get("readings") or {}) == UNCHECKED
+    return found or ([_NOT_CHECKED] if unchecked else [])
 
 
 def run_number(run: object) -> int:

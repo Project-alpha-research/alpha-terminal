@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 import pandas as pd
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
-from alpha_terminal.engine.lookahead import suspected, suspected_cuts
+from alpha_terminal.engine.lookahead import UNCHECKED, suspected, suspected_cuts
 from alpha_terminal.engine.trials import SUSPECT
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
 from alpha_terminal.reports.words import kind_words, market_parts
@@ -221,7 +221,11 @@ def _figure(row: Mapping) -> str:
         return "no Sharpe"
     costs = row.get("costs") or {}
     paid = f"{costs['pct']:.2f}% a side" if costs.get("on") and costs.get("pct") else NO_COSTS
-    doubt = ", look-ahead suspected" if SUSPECT in (row.get("labels") or []) else ""
+    doubt = ""
+    if SUSPECT in (row.get("labels") or []):
+        doubt = ", look-ahead suspected"
+    elif _suspected(row) == UNCHECKED:
+        doubt = ", not checked for look-ahead"
     return f"Sharpe {sharpe:.2f}, {paid}{doubt}"
 
 

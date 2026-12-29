@@ -202,7 +202,8 @@ def _doubts(window: pd.DataFrame, stats: Mapping) -> list[str]:
         "lookahead-suspected": suspected(stats),
         "fills-outside-bar": stats.get("alphaFillsOutsideBar"),
     }
-    lines = warnings_of({"labels": [label for label, count in flagged.items() if count]})
+    labels = [label for label, count in flagged.items() if count]
+    lines = warnings_of({"labels": labels, "readings": stats})
     if missing := _no_rate(window):
         lines.append(
             f"No Fed funds rate is known on {missing} of the {len(window)} bars; idle cash "
