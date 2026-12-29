@@ -1,8 +1,9 @@
 """The source of an idea as it stands in the notes, and what follows from its four rows.
 
 Why it is built this way: the idea card shows a source and `ideas/origin.py` changes one, so what
-both need is here: a source put together from its lines, the newest value of each field. Only the
-four rows decide whether a version is a copy; nothing is guessed about what a text means.
+both need is here: a source put together from its lines, the newest value of each field. A row
+that differs or is not stated decides that a version is no copy. Four equal rows do not make one
+when the card calls it something else, because a stop, a delay or a time to hold has no row.
 """
 
 from __future__ import annotations
@@ -30,18 +31,24 @@ NO_TEXT = {"none", "no", "no passage is kept", "nothing", "null", "offline", "pa
 NO_TEXT |= {"link only"}
 # Each source is worded in its own way, so the usual shapes of such a text count beside the lists.
 NO_ANSWER_SHAPE = re.compile(
-    r"(not|none) (stated|given|provided|known|found|available|reported|disclosed|specified"
-    r"|mentioned|quoted|kept|clear|said)( (in|by|on|at|here)( .+)?)?"
+    r"(not|none)( was| were)? (stated|given|provided|known|found|available|reported|disclosed"
+    r"|specified|mentioned|quoted|kept|clear|said|supplied|included|copied|pasted)"
+    r"( (in|by|on|at|here)( .+)?)?"
     r"|see (the|their) (paper|post|article|source|link|video)"
 )
 NO_TEXT_SHAPE = re.compile(
-    r"no (passage|quote|text|link|excerpt)( (available|given|kept|found|stated))?"
+    r"(i have )?no (original )?(passage|quote|text|link|excerpt)s?"
+    r"(( was| were)? (available|given|kept|found|stated|provided|supplied|included|copied|pasted))?"
+    r"|(passage|quote|text|link)( was| were)? (missing|unavailable)"
+    r"|behind a paywall"
 )
 SHAPE_WORDS = 8  # a longer text says something besides
 # Quotation marks, brackets and dots: "n.a." and "(none)" say no more than "na" and "none".
 AROUND = re.compile(r"""["'`\u2018-\u201f\u00ab\u00bb()\[\]{}<>.\u2026]""")
-CALLED_COPY = re.compile(r"(an? )?(exact )?copy\b", re.IGNORECASE)
+# One word may stand before "copy", as in "faithful copy", but not one that denies it.
+CALLED_COPY = re.compile(r"(an? )?((?!(not|no)\b)\S+ )?copy\b", re.IGNORECASE)
 CALLED_CHARS = 80
+PASSAGE_CHARS = 80  # enough to see whether the text is a passage at all
 RESULTS = (REPORTED, REPEATED, CHANGED, UNKNOWN)
 NEEDS_RUN = (REPEATED, CHANGED)
 TEXTS = ("name", "source", "link", "passage", "asked", "result", "reason", "facts")
@@ -113,12 +120,14 @@ class Source:
 
     def short_lines(self, limit: int) -> list[str]:
         """What the idea card shows of its source."""
-        passage = "A passage is kept." if self.passage else NO_PASSAGE
+        begins = cut(self.passage, min(limit, PASSAGE_CHARS))
+        passage = f'A passage is kept: "{begins}"' if self.passage else NO_PASSAGE
         return [f"Source: {cut(self.source, limit)}", *self.verdict(), self.outcome(), passage]
 
     def verdict(self) -> list[str]:
-        """Copy or adaptation, by the four rows alone, also when the card says something else."""
+        """Copy or adaptation: by the four rows, and by the card's own word when they are equal."""
         differing, missing = self.differing(), self.missing()
+        called = CALLED_COPY.match(self.adapted)
         unstated = f"{listed(missing)} {_verb(missing, 'is', 'are')} not stated."
         if differing:
             said = f"This is an adaptation: {listed(differing)} "
@@ -126,12 +135,17 @@ class Source:
             said += f" {unstated.capitalize()}" if missing else ""
         elif missing:
             said = f"This cannot be called a copy: {unstated}"
+        elif self.adapted and called is None:
+            words = cut(self.adapted.rstrip("."), CALLED_CHARS)
+            return [
+                "The four rows are the same as they were written, but the card says "
+                f'"{words}", so this is an adaptation. ALPHA did not read the source.'
+            ]
         else:
             said = "this is a copy."
             if not self.passage:
                 said = "this would be a copy, but no passage is kept to check it."
             return [f"By the four rows as they were written, {said} ALPHA did not read the source."]
-        called = CALLED_COPY.match(self.adapted)
         if called is None:
             return [said]
         words = cut(called[0].casefold() + self.adapted[called.end() :].rstrip("."), CALLED_CHARS)

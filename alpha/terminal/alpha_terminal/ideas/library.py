@@ -237,17 +237,50 @@ def find_record(record_id: str) -> Record:
 
 
 DATA_NOTE = "ALPHA's note on data:"
-# A note on a store of the old pipeline says so itself, after its first word.
-_OLD_PIPELINE = "In the old pipeline, before LSE: "
+_TIER_WORDS = {
+    "checked": "Checked by hand against its source.",
+    "imported": "Taken from a list, not checked by hand.",
+    "private": "From your own shelf.",
+}
 # The words of earlier pages. Pages in the owner's workspace still hold them (`earlier_pages`).
+_OLD_TIER_WORDS = {
+    "checked": "Tier: hand-checked.",
+    "imported": "Tier: imported, not hand-checked.",
+    "private": "Tier: private, from your own shelf.",
+}
 _OLD_DATA_NOTE = "ALPHA's note on data (old pipeline, before LSE):"
 _OLD_LSE_LINE = (
     "With LSE data: about 10 years of bars, today's names only (survivors only), "
     "split-adjusted; no split or dividend tables."
 )
-_LSE_LINE = (
+_OLD_LONG_LINE = (
     f"{_OLD_LSE_LINE} For 29 US names `import_long` has longer files, with splits and dividends."
 )
+_LSE_LINE = (
+    f"{_OLD_LSE_LINE} For 29 US stocks and funds longer files are on this computer, with splits "
+    "and dividends."
+)
+_OLD_STOCKS = "yes - daily bars for US stocks are held (Yahoo and Alpaca snapshots)."
+# The notes of the records that named a store from before LSE; their old pages still hold them.
+_OLD_NOTES = {
+    "52-week-high": _OLD_STOCKS,
+    "betting-against-beta": f"{_OLD_STOCKS} Beta is computed from daily bars.",
+    "cross-sectional-momentum": f"{_OLD_STOCKS} The universe size and delisted names matter.",
+    "crypto-momentum": "yes - crypto daily bars are held for the coins in the stored panel.",
+    "crypto-size": (
+        "partly - Bybit and Binance bars are held for a subset of coins; market values may need to "
+        "be added."
+    ),
+    "high-volume-premium": _OLD_STOCKS,
+    "idiosyncratic-volatility": _OLD_STOCKS,
+    "low-volatility": _OLD_STOCKS,
+    "max-daily-return": _OLD_STOCKS,
+    "perpetual-funding-carry": (
+        "yes - Binance and Bybit funding rates and Bybit open interest are held; costs and margin "
+        "are not modelled."
+    ),
+    "short-term-reversal": _OLD_STOCKS,
+}
 _START = (
     "## Start a test from it\n\n"
     "Write a script whose first line is `# run: SYMBOL 1d` and test the idea above. "
@@ -255,8 +288,14 @@ _START = (
 )
 
 
-def library_page(record: Record, *, lse_line: str = _LSE_LINE, data_note: str = DATA_NOTE) -> str:
+def library_page(record: Record) -> str:
     """The Markdown page for one record: its fields in plain words, then how to start a test."""
+    run = _run_lines(record, record.run) if record.run is not None else []
+    return _page(record, _can_test(record.can_test_today), _TIER_WORDS[record.tier], _LSE_LINE, run)
+
+
+def _page(record: Record, data_line: str, tier: str, lse_line: str, run: list[str]) -> str:
+    """The page with these words for the lines that were worded in another way before."""
     source = record.source
     year = source.year if source.year is not None else "year not stated"
     parts = [
@@ -267,52 +306,66 @@ def library_page(record: Record, *, lse_line: str = _LSE_LINE, data_note: str = 
         f"Direction: {record.direction}",
         f"Holding: {record.holding_clock}",
         f"What later work found: {record.decay_evidence}",
-        f"{data_note} {record.can_test_today}",
+        data_line,
     ]
     if record.notes:
         parts.append(f"Notes: {record.notes}")
     parts.append(f"Source: {source.authors} ({year}), {source.title}, {source.venue}, {source.url}")
-    if record.tier == "private":
-        parts.append("Tier: private, from your own shelf.")
-        if record.creator:
-            parts.append(f"From the teacher: {record.creator} (alpha-shelf/creators)")
-        if record.study:
-            parts.append(f"You studied this before: {record.study} (alpha-shelf/studies)")
-    elif record.imported is None:
-        parts.append("Tier: hand-checked.")
-    else:
-        parts += ["Tier: imported, not hand-checked.", _attribution(record.imported)]
-    parts.append(lse_line)
-    if record.run is not None:
-        parts += _run_lines(record.id, record.run)
-    parts.append(_START)
-    return "\n\n".join(parts) + "\n"
+    parts.append(tier)
+    if record.creator:
+        parts.append(f"From the teacher: {record.creator} (alpha-shelf/creators)")
+    if record.study:
+        parts.append(f"You studied this before: {record.study} (alpha-shelf/studies)")
+    if record.imported is not None:
+        parts.append(_attribution(record.imported))
+    return "\n\n".join([*parts, lse_line, *run, _START]) + "\n"
+
+
+def _can_test(note: str) -> str:
+    """The answer first, then what the note says of the data."""
+    if found := re.fullmatch(r"(yes|partly|no|unknown)\b\W*(.*)", note, re.DOTALL):
+        word, rest = found.groups()
+        word = "not known" if word == "unknown" else word
+        note = f"{word}. {rest[:1].upper()}{rest[1:]}".rstrip()
+    return f"Can it be tested here: {note}"
 
 
 def earlier_pages(record: Record) -> tuple[str, ...]:
     """The texts a page of this record can hold from before the command kept hashes."""
-    # Those pages had no line for a family or for versions.
-    old_run = record.run and record.run.model_copy(update={"family": None, "versions": []})
-    note = record.can_test_today.replace(_OLD_PIPELINE, "")
+    note = f"{_OLD_DATA_NOTE} {_OLD_NOTES.get(record.id, record.can_test_today)}"
+    runs = ([], _old_run_lines(record.id, record.run) if record.run is not None else [])
     return tuple(
-        library_page(
-            record.model_copy(update={"run": run, "can_test_today": note}),
-            lse_line=line,
-            data_note=_OLD_DATA_NOTE,
-        )
-        for run in (None, old_run)
-        for line in (_OLD_LSE_LINE, _LSE_LINE)
+        _page(record, note, _OLD_TIER_WORDS[record.tier], line, run)
+        for run in runs
+        for line in (_OLD_LSE_LINE, _OLD_LONG_LINE)
     )
 
 
-def _run_lines(record_id: str, run: Run) -> list[str]:
+def _rule_lines(run: Run) -> list[str]:
     return [
         "## Run it",
         f"Rule: {run.rule}",
         f"What differs from the source: {run.differs}",
         f"Data held: {run.data_held}. {run.data_note}",
-        *([f"Family: {run.family}"] if run.family else []),
+    ]
+
+
+def _run_lines(record: Record, run: Run) -> list[str]:
+    where = "idea of my shelf" if record.tier == "private" else "library idea"
+    return [
+        *_rule_lines(run),
+        *([f"Kind of idea: {run.family}"] if run.family else []),
         *([f"Versions: {', '.join(map(str, run.versions))}"] if run.versions else []),
+        f'To test it, say: "Test the {where} {record.name}."',
+        "For the assistant:\nfrom alpha_terminal.ideas.find import run_idea; "
+        f'print(run_idea("{record.id}"))',
+    ]
+
+
+def _old_run_lines(record_id: str, run: Run) -> list[str]:
+    """Those pages had no line for a family or for versions."""
+    return [
+        *_rule_lines(run),
         "In run_python: `from alpha_terminal.ideas.find import run_idea`, then "
         f'`print(run_idea("{record_id}"))`',
     ]

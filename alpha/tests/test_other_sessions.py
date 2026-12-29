@@ -249,12 +249,13 @@ def test_two_writings_make_one_page_and_the_owners_change_stays(
     api = TerminalApi(client=client)
     first, second = page(as_page=True, api=api), page(as_page=True, api=api)
     assert first == second
-    assert first.endswith(f"It stands in your Notebook, in the folder {FOLDER}, as {NAME}.")
+    assert first.endswith(f"Open Workspace, Notebook, {NAME}.")
     (stored,) = guide_pages(api)
     assert stored["name"] == NAME
     said = "\n".join(block["text"] for block in stored["blocks"])
     assert "    claude mcp remove --scope user alpha" in said
-    assert all(line in said for line in other_sessions.calls())
+    # A call stands under its question.
+    assert all(line in said.replace("\n", " ") for line in other_sessions.calls())
     stored["blocks"][0]["text"] = "My own words"
     api.put(f"/api/notebooks/{stored['id']}", stored)
     assert "so it stays as you left it" in page(as_page=True, api=api)  # also with the old text
@@ -270,7 +271,7 @@ def test_the_sentence_on_where_the_page_stands_counts_in_the_limit(
     monkeypatch.setattr(other_sessions, "calls", lambda: [f"- Number {n}?" for n in range(2_000)])
     printed = page(as_page=True, api=TerminalApi(client=client))
     assert "more calls are left out here." in printed
-    assert printed.endswith(f"as {NAME}.")
+    assert printed.endswith(f"Notebook, {NAME}.")
     assert len(json.dumps(printed)) <= other_sessions.LIMIT
     answer = {"exit_code": 0, "stdout": printed + "\n", "stderr": "", "note": ""}
     assert len(json.dumps(answer)) < 20_000

@@ -9,7 +9,7 @@ data_needed = ["daily prices for a wide stock universe and a market index"]
 direction = "long-short"
 holding_clock = "months"
 decay_evidence = "Novy-Marx and Velikov (2022, Journal of Financial Economics 143(1), doi 10.1016/j.jfineco.2021.05.023) argue that high trading costs remove much of the gain."
-can_test_today = "yes - In the old pipeline, before LSE: daily bars for US stocks are held (Yahoo and Alpaca snapshots). Beta is computed from daily bars."
+can_test_today = "partly - daily bars are held for today's names only; delisted stocks are absent. An index has no long history here, so a fund such as SPY stands for the market. Beta is computed from daily bars."
 notes = ""
 
 [source]

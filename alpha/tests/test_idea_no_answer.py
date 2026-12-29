@@ -34,10 +34,16 @@ IN_A_ROW += ['"not found"', "[None reported by the author.]", "see their post", 
 AS_PASSAGE = [*IN_A_ROW, "(none)", "nothing", "not found", "no passage available"]
 AS_PASSAGE += ["not given in the post", "paywalled", "link only", "null", "offline"]
 AS_PASSAGE += ["no excerpt", "No link given."]
+AS_PASSAGE += ["no passage was given", "passage missing", "I have no passage", "no text provided"]
+AS_PASSAGE += ["not supplied", "not included", "behind a paywall", "None was supplied."]
+AS_PASSAGE += ["no original text was copied", "no quotes were pasted", "Link unavailable."]
+AS_PASSAGE += ["not copied", "not pasted", "text was missing"]
 NO_LINK = ["not provided", "no link available", "n.a."]
 TRUE_PASSAGES = ["None of the 12 markets lost money.", "No, it does not work on corn."]
 TRUE_PASSAGES += ["Not stated is the cost of rolling.", "See the paper trail of each trade."]
 TRUE_PASSAGES += ["Not found in any of the 12 markets that we tested."]
+TRUE_PASSAGES += ["None of the 9 markets lost money.", "No, it fails on oats."]
+TRUE_PASSAGES += ["The text was not supplied by the exchange before 1990, so we used our own."]
 
 pytestmark = pytest.mark.usefixtures("state")
 
@@ -49,7 +55,7 @@ def test_a_passage_that_gives_no_answer_is_no_passage(phrase: str) -> None:
     text = idea_source("x", SOURCE, passage=phrase, original=ROWS, ours=ROWS)
     for shown in (text, idea_card("x")):
         assert NO_PASSAGE in shown and WOULD_BE_COPY in shown
-        assert "A passage is kept." not in shown
+        assert "A passage is kept" not in shown
         assert f'"{" ".join(phrase.split())}"' not in shown
 
 
@@ -71,7 +77,16 @@ def test_a_stored_passage_and_link_stay_and_the_other_fields_count(phrase: str) 
 @pytest.mark.parametrize("passage", ["The author gives n/a for small lots", *TRUE_PASSAGES])
 def test_a_passage_that_only_holds_such_a_phrase_is_kept(passage: str) -> None:
     assert f'"{passage}" ({SOURCE})' in idea_source("x", SOURCE, passage=passage)
-    assert "A passage is kept." in idea_card("x")
+    assert f'A passage is kept: "{passage}"' in idea_card("x")
+
+
+def test_the_card_shows_only_the_beginning_of_a_long_passage() -> None:
+    passage = "".join(f"{number:04d} " for number in range(100)).strip() + "."
+    idea_source("x", SOURCE, passage=passage)
+    (line,) = [line for line in idea_card("x").split("\n") if line.startswith("A passage is kept")]
+    shown = line.removeprefix('A passage is kept: "').removesuffix('"')
+    assert len(passage) == 500 and len(shown) <= 80
+    assert shown.endswith("...") and passage.startswith(shown[:-3]) and len(shown) > 70
 
 
 @pytest.mark.parametrize("phrase", ["not stated", "N/A.", "no link", "none", *NO_LINK])

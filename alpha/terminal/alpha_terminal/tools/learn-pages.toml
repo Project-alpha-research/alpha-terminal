@@ -1,5 +1,5 @@
 group = "Learn"
 name = "Guide and lessons as pages"
-what = "Writes the guide and the six lessons into the Notebook folder Learn; the daily scan also does this."
+what = "Writes the guide and the six lessons as pages into the Notebook; the daily scan also does this."
 prompt = "Write the guide and the lessons into my Notebook: use write_pages from alpha_terminal.learn with TerminalApi()."
 call = "alpha_terminal.learn:write_pages"

@@ -61,7 +61,7 @@ def setup_tables(horizons: Mapping[int | str, Mapping], size: int = 16) -> list[
     ]
     split = [
         ["Split reading", "Earlier part", "Recent part"],
-        *([f"{h} bars", _part(r["earlier"]), _part(r["recent"])] for h, r in rows),
+        *([count_bars(int(h)), _part(r["earlier"]), _part(r["recent"])] for h, r in rows),
     ]
     return [
         Line(table(returns), size, mono=True),

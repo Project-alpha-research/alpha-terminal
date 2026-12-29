@@ -17,7 +17,7 @@ from alpha_core import DataError
 from alpha_terminal.engine import ENGINE_VERSION
 from alpha_terminal.follow.book import PROBLEMS
 from alpha_terminal.learn import guides, lessons
-from alpha_terminal.learn.cards import cards
+from alpha_terminal.learn.cards import FILES, cards
 from alpha_terminal.notebook import Line, layout
 from alpha_terminal.own_pages import Action, keep_page, remember, where
 from alpha_terminal.paths import state_dir
@@ -49,7 +49,7 @@ def card_blocks() -> list[dict]:
 
 def write_cards(api: TerminalApi) -> str:
     """Keep the page "Reading a result" up to date, with every card, and say where it is."""
-    return where(_keep(api, "cards", CARDS_PAGE, card_blocks()), CARDS_PAGE, FOLDER)
+    return where(_keep(api, "cards", CARDS_PAGE, card_blocks()), CARDS_PAGE)
 
 
 def guide_blocks() -> list[dict]:
@@ -72,17 +72,20 @@ def lesson_name(one: lessons.Lesson) -> str:
     return f"Lesson {lessons.LESSONS.index(one) + 1}: {one.title}"
 
 
-def lesson_blocks(text: str) -> list[dict]:
-    """The text as it was printed, one block a paragraph; a table keeps its columns."""
+def lesson_blocks(one: lessons.Lesson, text: str) -> list[dict]:
+    """The text, one block a paragraph, then what to ask next; a table keeps its columns."""
     head, *rest = text.split("\n\n")
     lines = [Line(head, 20, bold=True), *(Line(part, mono="  " in part) for part in rest)]
+    lines.append(Line(lessons.next_words(one)))
     return layout(lines)[0]
 
 
 def _made_from() -> str:
     """The engine version and every file the guide and the lessons are made from, as one hash."""
     found = hashlib.sha256(str(ENGINE_VERSION).encode())
-    for path in (guides.FILE, *sorted(Path(lessons.__file__).parent.glob("*.py"))):
+    titles = [Path(__file__).with_name(name) for name in FILES]  # a lesson names its card
+    lesson_files = sorted(Path(lessons.__file__).parent.glob("*.py"))
+    for path in (guides.FILE, *titles, *lesson_files):
         found.update(b"\0" + path.name.encode() + b"\0" + path.read_bytes())
     return found.hexdigest()
 
@@ -104,7 +107,7 @@ def write_pages(api: TerminalApi) -> list[str]:
         except (*PROBLEMS, DataError) as error:
             problems.append(f"The lesson {one.id} did not finish ({error}); its page stays.")
             continue
-        _keep(api, one.id, lesson_name(one), lesson_blocks(text))
+        _keep(api, one.id, lesson_name(one), lesson_blocks(one, text))
     if not problems:
         remember(index, MADE_FROM, made_from)
     return problems
@@ -114,10 +117,10 @@ def write_lesson(one: lessons.Lesson, text: str, api: TerminalApi | None = None)
     """Write the page of one lesson and say where it is, or why it could not be written."""
     client, name = api or TerminalApi(), lesson_name(one)
     try:
-        action = _keep(client, one.id, name, lesson_blocks(text))
+        action = _keep(client, one.id, name, lesson_blocks(one, text))
     except (ReportError, TerminalApiError, httpx.HTTPError) as error:
         return f"The page was not written. {str(error)[:300]}"
     finally:
         if api is None:
             client.close()
-    return where(action, name, FOLDER)
+    return where(action, name)

@@ -9,7 +9,7 @@ data_needed = ["perpetual funding rates", "spot and perpetual prices"]
 direction = "long-short"
 holding_clock = "days to weeks"
 decay_evidence = "none found."
-can_test_today = "yes - In the old pipeline, before LSE: Binance and Bybit funding rates and Bybit open interest are held; costs and margin are not modelled."
+can_test_today = "partly - funding rates of Bitcoin are held from 2020 to September 2026, and daily bars of coins; whether prices of perpetual futures are held is not known."
 notes = "A working paper; the version cited is the December 2022 preprint."
 
 [source]

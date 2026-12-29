@@ -17,8 +17,10 @@ from alpha_terminal.engine.datastore import _write_atomically
 from alpha_terminal.ideas.library import earlier_pages, library_page, load_records
 from alpha_terminal.paths import state_dir
 from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.text import broken
 
 HASHES_FILE = "workspace-pages.json"
+LINE_LETTERS = 76  # about what is seen of a line in the narrowest place that shows a page
 
 
 @dataclass(frozen=True)
@@ -41,6 +43,14 @@ class PagesReport:
             f"{self.written} written, {self.updated} updated, {self.kept} kept, "
             f"{self.changed} of them changed by you"
         )
+
+
+def workspace_text(text: str) -> str:
+    """A page as it goes into the workspace: their editor does not wrap, so no line is long."""
+    return "\n".join(
+        broken(line, LINE_LETTERS, "  " if line.startswith("- ") else "")
+        for line in text.split("\n")
+    )
 
 
 def _sha(text: str) -> str:
@@ -121,7 +131,9 @@ def seed_library(api: TerminalApi, tier: str = "checked", *, refresh: bool = Fal
     for record in load_records(tier):
         folder = "alpha-library/osap" if record.tier == "imported" else "alpha-library"
         path = f"{folder}/{record.id}.md"
-        pages.append(WorkspacePage(path, library_page(record), earlier_pages(record)))
+        pages.append(
+            WorkspacePage(path, workspace_text(library_page(record)), earlier_pages(record))
+        )
     report = write_pages(api, pages, refresh=refresh)
     said = (
         f"Library pages: {report.counts()}. "
