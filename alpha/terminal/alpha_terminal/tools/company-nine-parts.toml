@@ -1,0 +1,6 @@
+group = "Test it"
+name = "The nine parts of the F-score"
+what = "Shows for each of the nine parts how companies with yes did beside those with no, before costs; survivors only."
+prompt = "Which of the nine parts of the F-score helped? Use rank_companies(\"nine parts\") from alpha_terminal.company.ranks, with a run_python timeout of 600."
+call = "alpha_terminal.company.ranks:rank_companies"
+place = 566
