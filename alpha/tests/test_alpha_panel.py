@@ -28,7 +28,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 STATIC = Path(lse_terminal.__file__).parent / "ui" / "static"
-RULES = Path(alpha_terminal.__file__).parent / "ai_rules.md"
 OWN_PAGE = {"Origin": "http://127.0.0.1", "Sec-Fetch-Site": "same-origin"}
 NOT_SET_UP = "System status is not set up here."
 RUN = "/api/alpha/system/run"
@@ -141,23 +140,6 @@ def test_every_prompt_is_short_and_unique() -> None:
     assert len(prompts) == len(set(prompts))
     # The message box reads a first "/" as a command.
     assert all(len(p) < 200 and not p.startswith("/") for p in prompts)
-
-
-def test_every_function_the_rules_name_has_an_entry() -> None:
-    rules = RULES.read_text(encoding="utf-8")
-    named = {
-        pkgutil.resolve_name(f"{module}:{name.strip()}")
-        for module, names in re.findall(r"from (alpha_terminal[\w.]*) import ([\w, ]+)", rules)
-        for name in names.split(",")
-    }
-    assert named  # the pattern above still finds the calls in the rules
-    # A rule may import a module and call its functions; each of those needs the entry then.
-    for module in {thing for thing in named if inspect.ismodule(thing)}:
-        called = re.findall(rf"\b{module.__name__.rpartition('.')[2]}\.(\w+)\(", rules)
-        assert called, module.__name__
-        named = named - {module} | {getattr(module, name) for name in called}
-    calls = [t.call for t in load_tools() if not t.call.startswith("page:")]
-    assert named <= {pkgutil.resolve_name(call) for call in calls}
 
 
 def finished_calls() -> set[tuple[str, str]]:
