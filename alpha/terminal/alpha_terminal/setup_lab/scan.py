@@ -3,8 +3,9 @@
 It reads the stored bars and never the terminal, so a scan of the whole list takes seconds. The
 past is that of `study.py` and the look-ahead check that of `ahead.py`, both only for the markets
 the text can show. A market that cannot be read is counted and never stops the others. A market
-whose bars end before those of its class has no "now", so its match is named apart. The whole call
-is one ledger row that counts each market as one try.
+whose bars end before those of its class has no "now", so its match is named apart. The same holds
+for each market of a class that the newest scan did not read, because beside its own class none of
+them looks old. The whole call is one ledger row that counts each market as one try.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from alpha_terminal.engine.data_flags import largest_faults
 from alpha_terminal.home.universe import SMALL
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research.bars_store import BarsStoreError, listed, stored_bars
-from alpha_terminal.setup_lab.ahead import check_lookahead
+from alpha_terminal.setup_lab.ahead import check_lookahead, cut_counts
 from alpha_terminal.setup_lab.controls import separate_matches
 from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
@@ -84,6 +85,26 @@ def class_days(held: list[dict]) -> dict[str, str]:
             days[name][row["last"]] += 1
     return {
         name: max(counts, key=lambda last: (counts[last], last)) for name, counts in days.items()
+    }
+
+
+def unread_classes(held: list[dict], days: dict[str, str]) -> dict[str, dict]:
+    """The classes that the newest scan did not read, each with its markets and its last day.
+
+    Each scan asks for every market on the list, so a class that was read has a row of the newest
+    refresh. A class whose rows are all of before that field counts as read. `days` is that of
+    `class_days`.
+    """
+    asked: dict[str, list[str]] = defaultdict(list)
+    for row in held:
+        if "refreshed_at" in row:
+            asked[row.get("asset_class") or ""].append(row["refreshed_at"])
+    newest = max((max(dates) for dates in asked.values()), default="")
+    sizes = Counter(row.get("asset_class") or "" for row in held)
+    return {
+        name: {"markets": sizes[name], "last": days[name]}
+        for name in sorted(asked)
+        if max(asked[name]) < newest
     }
 
 
@@ -212,7 +233,8 @@ def scan_setup(
     """The markets where `rule` is True on the newest completed bar, or up to `within` bars before.
 
     `rule(df)` and `warmup` are those of `setup_lab`; the bars are those the nightly scan stored.
-    A match on a market whose bars end before those of its class is in `data["old"]`.
+    A match on a market whose bars end before those of its class is in `data["old"]`, and so is one
+    in a class that the newest scan did not read; `data["unread"]` names those classes.
     `now` is the present time, which tells how old the library is.
     """
     if warmup < 0 or within < 0:
@@ -222,6 +244,7 @@ def scan_setup(
     if not held:
         return SetupLabResult(text=EMPTY, data={"markets": 0, "matches": [], "old": []})
     newest = class_days(held)
+    unread = unread_classes(held, newest)
     matches: list[dict] = []
     old: list[dict] = []
     behind: list[str] = []
@@ -230,9 +253,12 @@ def scan_setup(
     def use(read: MarketRead) -> None:
         last, class_last = day(int(read.df["ts"].iloc[-1])), newest[read.asset_class]
         found = _match(read, within)
-        if last < class_last:
+        class_read = read.asset_class not in unread
+        if last < class_last or not class_read:
             behind.append(read.symbol)
-            old.extend(match | {"class_last": class_last} for match in found)
+            # The day of a class that was not read is old too, so it is nothing to compare with.
+            beside = {"class_last": class_last if class_read else None}
+            old.extend(match | beside for match in found)
         elif found:
             matches.extend(found)
             reads[read.symbol] = read
@@ -245,6 +271,7 @@ def scan_setup(
         "matches": matches,
         "old": old,
         "behind": len(behind),
+        "unread": unread,
         "symbol": "library",
         "name": name,
         "warmup": warmup,
@@ -269,5 +296,6 @@ def scan_setup(
         checks[read.symbol] = check_lookahead(read.df, rule, read.mask, read.matches)
     data["notes"] += _lookahead_notes(checks)
     options = {"name": name, "within": within, "horizons": [HORIZON]}
-    record("setup_scan", data, data["markets"], options, key)
+    seen = cut_counts(*checks.values())
+    record("setup_scan", data, data["markets"], options, key, lookahead=seen)
     return SetupLabResult(text=render_scan(data), data=data)

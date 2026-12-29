@@ -51,7 +51,8 @@ def _count(number: int, word: str, many: str = "") -> str:
 
 def _difference(part: Mapping) -> str:
     if part["range"] is None:
-        limits = "no range: one block of days"
+        few = "one block" if part["blocks"] == 1 else f"only {part['blocks']} blocks"
+        limits = f"no range: {few} of days"
     else:
         low, high = part["range"]
         limits = f"{pct(low)} to {pct(high)}, {_count(part['blocks'], 'block')}"
