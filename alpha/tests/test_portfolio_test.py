@@ -90,6 +90,10 @@ def test_a_script_that_reads_the_volume_of_its_own_bar_is_named_on_each_market(
           for i in range(1, len(df) - 1) if df.volume[i] > 2 * df.volume[i - 1]]"""
     got = portfolio_test(script, ["A", "B"])
     assert "Look-ahead suspected on 2 markets (A, B): trades changed when later bars," in got.text
+    assert (
+        "A stop inside the bar, a trade that is still open or unseeded random numbers "
+        "can also cause this." in got.text
+    )
 
 
 def test_risk_shares_add_up_to_one_and_read_no_later_bar() -> None:
