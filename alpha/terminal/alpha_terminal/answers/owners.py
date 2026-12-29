@@ -27,7 +27,8 @@ _RUN_AFTER = re.compile(
 )
 _SENTENCE_END = re.compile(r"(?<=[.!?;])\s+|\n")
 # Where the words that belong to a number end: "2.4% in the earlier part and -0.6% in the recent".
-_NEXT_FIGURE = re.compile(r"\d|[,;:]|\b(?:and|but|while|against)\b", re.IGNORECASE)
+# Another number does not end them: "-0.6% a year over 2 trades in the recent part".
+_OWN_END = re.compile(r"[;:]|,(?!\d)|\b(?:and|but|while|against|versus|vs)\b", re.IGNORECASE)
 _FAILED = re.compile(
     r"(?<!\bno )(?<!\bwithout )(?<!\bwithout an )(?<!\bwithout any )\berrors?\b"
     r"|\bfailed\b|\bstopped\b(?! out)|\bcrashed\b|\bbroke\b(?! even)|\bno results?\b",
@@ -50,7 +51,7 @@ def sides_around(text: str, start: int, end: int) -> set[str]:
         row = text[:start].rpartition("\n")[2]
         return sides_named(f"{row} {cell.column_head}", text[end:].partition("\n")[0])
     after = sentence_after(text, end)
-    own_words = _NEXT_FIGURE.split(after, maxsplit=1)[0]
+    own_words = _OWN_END.split(after, maxsplit=1)[0]
     return sides_named(sentence_before(text, start), after, own_words)
 
 
