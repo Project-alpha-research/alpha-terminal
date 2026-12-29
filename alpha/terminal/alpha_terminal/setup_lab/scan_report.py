@@ -7,8 +7,11 @@ formats: every figure is worked out before it gets here.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from alpha_terminal.engine.data_flags import gap_words, jump_words
 from alpha_terminal.home.bars import GAP_DAYS
+from alpha_terminal.home.universe import KINDS
 from alpha_terminal.setup_lab.report import part_text, percent
 from alpha_terminal.text import day as day_text
 from alpha_terminal.text import first_names, fit
@@ -54,10 +57,28 @@ def _match_lines(match: dict) -> str:
 
 def _old_line(old: list[dict]) -> str:
     named = [
-        f"{m['symbol']}, bars end {day_text(m['bars_to'])} (its class: {m['class_last']})"
+        f"{m['symbol']}, bars end {day_text(m['bars_to'])}"
+        + (f" (its class: {m['class_last']})" if m["class_last"] else "")
         for m in old
     ]
     return f"Bars that are old, so not counted as a match now: {first_names(named, '; ')}."
+
+
+def _counted(count: int, asset_class: str) -> str:
+    """So many markets of a class in words: 1 commodity, 30 currency pairs."""
+    word = KINDS.get(asset_class, "a market").partition(" ")[2]
+    if count == 1:
+        return f"1 {word}"
+    if word.endswith("y"):
+        return f"{count} {word[:-1]}ies"
+    return f"{count} {word}{'es' if word.endswith('x') else 's'}"
+
+
+def _unread_line(unread: Mapping[str, Mapping]) -> str:
+    named = [
+        f"{_counted(row['markets'], name)} (bars to {row['last']})" for name, row in unread.items()
+    ]
+    return f"Not read in the newest scan, so not looked at for now: {', '.join(named)}."
 
 
 def skipped_text(data: dict) -> str:
@@ -100,6 +121,7 @@ def render_scan(data: dict) -> str:
         *_old_library(data),
         f'Setup scan "{data["name"][:60]}": {len(matches)} of {read} markets match on {where}. '
         "UTC days.",
+        *([_unread_line(data["unread"])] if data["unread"] else []),
     ]
     if matches:
         head.append(

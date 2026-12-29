@@ -150,6 +150,22 @@ def test_a_run_not_checked_for_look_ahead_is_minus_one(readings: dict, value: in
 
 
 @pytest.mark.parametrize(
+    ("labels", "readings", "value"),
+    [
+        (["lookahead-suspected"], {}, 1),  # a row of before the count was kept
+        (["costs-off", "lookahead-suspected"], {"sharpeRatio": 1.0}, 1),
+        (["lookahead-suspected"], {"alphaLookaheadFlags": 3}, 3),
+        (["costs-off"], {}, None),
+    ],
+)
+def test_a_row_with_the_label_and_no_count_is_suspected(
+    labels: list[str], readings: dict, value: int | None
+) -> None:
+    frame = runs_frame([literal(1, labels=labels, readings=readings)])
+    assert column(frame, "lookahead") == [value]
+
+
+@pytest.mark.parametrize(
     ("timeframe", "minutes"),
     [
         *[("1s", 1 / 60), ("30s", 0.5), ("1m", 1), ("5m", 5), ("15m", 15), ("30m", 30)],

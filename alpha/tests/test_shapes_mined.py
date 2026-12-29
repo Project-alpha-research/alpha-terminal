@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.shapes import mine_report
 from alpha_terminal.shapes.groups import begins, kmeans_pp, make_groups, nearest, silhouette_score
-from alpha_terminal.shapes.mined import mine
+from alpha_terminal.shapes.mined import Mined, _figures, mine
 
 DAY = 86400
 START = 1_483_228_800  # 2017-01-01
@@ -89,6 +92,48 @@ def test_random_prices_show_no_group() -> None:
             outside += not low <= 0 <= high
             total += 1
     assert total >= 20 and outside / total < 0.2
+
+
+def found_in(blocks: int) -> dict:
+    """Two matches in each of `blocks` blocks of 21 days, which are those of a horizon of 10."""
+    first = -(-START // (21 * DAY)) * 21 * DAY
+    ts = [first + (21 * block + day) * DAY for block in range(blocks) for day in (1, 5)]
+    values = np.random.default_rng(6).normal(0.01, 0.02, len(ts)).tolist()
+    return {"training": (ts, values), "unseen": (ts, values)}
+
+
+def test_a_group_needs_ten_blocks_of_days_for_a_range() -> None:
+    nine, ten = (_figures(0, found_in(blocks), 10, 7) for blocks in (9, 10))
+    for part in ("training", "unseen"):
+        assert (nine[part]["matches"], nine[part]["blocks"]) == (18, 9)
+        assert nine[part]["range"] is None and nine[part]["difference"] is not None
+        assert ten[part]["blocks"] == 10
+        assert ten[part]["range"][0] < ten[part]["difference"] < ten[part]["range"][1]
+
+
+def test_a_library_with_few_unseen_blocks_names_no_group() -> None:
+    late = START + 1400 * DAY  # 100 days, so at most 6 blocks
+    mined = mine(library(3), split=late)
+    assert all(1 <= row["unseen"]["blocks"] < 10 for row in mined.rows)
+    assert {row["unseen"]["range"] for row in mined.rows} == {None}
+    # A clear training range beside it did not hold "in training only": the rest is not known.
+    mined.rows[0]["training"]["range"] = (0.01, 0.02)
+    text, page = both(mined)
+    for said in (text, page):
+        assert "No group has enough unseen days for a range." in said
+        assert "leaves out zero in" not in said and "No group's unseen range" not in said
+        assert "in training only" not in said and "changed its sign" not in said
+        assert re.search(r"no range: only \d blocks of days", said)
+    assert "here that is 0; in the unseen part it is 0." in text
+
+
+def both(mined: Mined) -> tuple[str, str]:
+    """The text of the answer and that of its page, each on one line."""
+    facts = {"group": "all", "window": 24, "horizon": 10, "commission_pct": 0.1, "wide": False}
+    facts |= {"commission_from": "default", "bars_from": START, "bars_to": START + DAYS * DAY}
+    data = mine_report.answer_data(mined, {**facts, "notes": [], "recorded": "", "page": ""})
+    page = " ".join(block.get("text", "") for block in mine_report.page_blocks(data, "Shapes"))
+    return " ".join(mine_report.render(data).split()), " ".join(page.split())
 
 
 def test_later_bars_change_no_group_and_nothing_of_the_training_years() -> None:

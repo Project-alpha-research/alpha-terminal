@@ -191,6 +191,8 @@ def _record_result(panel: ResearchPanel, script: str, reading: dict, found: Foun
             "totalTrades": data["taken"],
             "maxDrawdownPct": data["worst_fall_pct"],
             "netProfit": worth[-1] - data["capital"],
+            "alphaLookaheadChecked": found.checked,
+            "alphaLookaheadFlags": len(found.flagged),  # markets, and not cut points
             **{k: data[k] for k in shown},
         },
     )

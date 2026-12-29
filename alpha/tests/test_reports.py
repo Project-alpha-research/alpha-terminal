@@ -398,6 +398,7 @@ LABELLED = [
     "alphaDataHash",
     "alphaDataJumps",
     "alphaDataSource",
+    "alphaDatesReturnPerYearPct",
     "alphaDeflatedSharpe",
     "alphaDetail",
     "alphaDividends",

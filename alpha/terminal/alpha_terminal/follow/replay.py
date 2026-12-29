@@ -19,20 +19,18 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from io import BytesIO
 
 import numpy as np
 import pandas as pd
 from lse_terminal.providers import userdata
 
-from alpha_terminal.engine.clean import DAY_SECONDS, prepare
+from alpha_terminal.engine.clean import prepare
 from alpha_terminal.engine.run_store import load_data
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.walkforward import returns_of
-from alpha_terminal.home.bars import Pacer, fetch_daily_bars, without_closed_days
-from alpha_terminal.home.universe import WEEKEND_DROPPED
+from alpha_terminal.home.bars import Pacer, fetch_daily_bars, next_day_traded, without_closed_days
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import day as day_of
 
@@ -153,10 +151,8 @@ def with_kept(bars: pd.DataFrame, kept: pd.DataFrame, advice: str) -> pd.DataFra
 def with_flat_bar(bars: pd.DataFrame, asset_class: str | None) -> pd.DataFrame:
     """The bars with one more, at the last close, on the next day the market trades."""
     last = bars.iloc[-1]
-    ts = int(last["ts"]) + DAY_SECONDS
-    while asset_class in WEEKEND_DROPPED and datetime.fromtimestamp(ts, UTC).weekday() >= 5:
-        ts += DAY_SECONDS
-    flat = {"ts": ts, **dict.fromkeys(PRICES, last["close"]), "volume": 0.0}
+    after = next_day_traded(pd.Timestamp(int(last["ts"]), unit="s"), asset_class)
+    flat = {"ts": int(after.timestamp()), **dict.fromkeys(PRICES, last["close"]), "volume": 0.0}
     return pd.concat([bars, pd.DataFrame([flat])], ignore_index=True)
 
 

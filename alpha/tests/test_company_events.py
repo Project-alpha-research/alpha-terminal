@@ -85,6 +85,7 @@ def test_a_gain_after_each_report_is_read_beside_random_dates(wire, monkeypatch)
     row = rows[-1]
     assert (row["kind"], row["variants"], row["market"]) == ("event_days", 4, "AAA.B|1d")
     assert (row["source"], row["options"]["event"]) == ("setup_lab", "earnings")
+    assert row["readings"]["alphaLookaheadChecked"] == got.data["lookahead"]["checked"] > 0
 
 
 def test_the_bars_begin_at_the_first_report_used(wire, monkeypatch) -> None:
