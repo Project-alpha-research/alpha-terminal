@@ -57,12 +57,16 @@ def tested_on(row: Mapping) -> tuple[str, str]:
 def _with_true_market(row: dict) -> dict:
     """The row with the market of its call: older rows can hold that of the script's line.
 
-    A stored name that differs in capitals alone stays: a published series keeps its spelling.
+    A stored symbol that differs in capitals alone stays: a published series keeps its spelling. The
+    timeframe is always that of the call, because the tries are counted by the exact key.
     """
     if not (row.get("symbol") and row.get("timeframe")):
         return row
     market = market_key(row["symbol"], row["timeframe"])
-    return row if str(row.get("market")).upper() == market.upper() else {**row, "market": market}
+    stored = str(row.get("market")).partition("|")[0]
+    if f"{stored.upper()}|{row['timeframe']}" == market:
+        market = f"{stored}|{row['timeframe']}"
+    return {**row, "market": market}
 
 
 def _unusable(path: Path, error: OSError) -> LedgerError:

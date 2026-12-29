@@ -82,8 +82,10 @@ def test_an_old_row_is_read_with_its_true_market_and_the_file_stays(state: Path)
     append_row({**old, "symbol": "AMBER", "timeframe": "1d"})
     append_row({**old, "symbol": "", "timeframe": "1d"})
     append_row(old)
+    append_row({"kind": "run", "market": "AMBER|1D", "symbol": "AMBER", "timeframe": "1d"})
     before = ledger_path().read_bytes()
-    assert [row["market"] for row in read_rows()] == ["AMBER|1d", "RIVER|1d", "RIVER|1d"]
+    markets = ["AMBER|1d", "RIVER|1d", "RIVER|1d", "AMBER|1d"]
+    assert [row["market"] for row in read_rows()] == markets
     assert ledger_path().read_bytes() == before
 
 
