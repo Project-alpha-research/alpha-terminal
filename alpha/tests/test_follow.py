@@ -378,9 +378,17 @@ def test_the_lost_first_days_and_a_later_split_change_nothing(
 
 # The rule is long from bar 2 on. The start is bar 4 (2020-01-05), so bar 6 is the second paper day.
 CAME_LATE = (
-    "1 day came late, 2020-01-07. The day after it held its move already, so it is not counted "
-    "twice."
+    "1 day came late, 2020-01-07. It and the days after it count as they read when it came, so no "
+    "move is missing or counted twice."
 )
+GONE_NOW = "1 day has no bar any more, 2020-01-07. The days after it hold its move."
+ALWAYS_SHORT = 'trades = [{"entry_i": 2, "exit_i": len(df) - 1, "dir": "short"}]'
+# In at the open after the first close that moved more than 2%, and in to the end.
+AFTER_A_MOVE = """went = (df.close / df.close.shift(1) - 1).to_numpy()
+hit = [i for i in range(1, len(df) - 1) if {test}][:1]
+trades = [{{"entry_i": i + 1, "exit_i": len(df) - 1, "dir": "{side}"}} for i in hit]"""
+SHORT_AFTER_A_FALL = AFTER_A_MOVE.format(test="went[i] < -0.02", side="short")
+LONG_AFTER_A_RISE = AFTER_A_MOVE.format(test="went[i] > 0.02", side="long")
 
 
 def follow_long(save: Save, bars: Bars, api: TerminalApi, *later: float) -> None:
@@ -453,8 +461,8 @@ def test_two_late_days_are_counted_once(
     text = followed()
     assert "4 days followed" in text and "Paper return +21.00%" in text
     assert (
-        "2 days came late, the newest 2020-01-08. The day after a hole held its move already, so "
-        "they are not counted twice."
+        "2 days came late, the newest 2020-01-08. They and the days after them count as they read "
+        "when they came, so no move is missing or counted twice."
     ) in text
 
 
@@ -469,10 +477,127 @@ def test_an_old_journal_with_a_late_day_is_right_without_a_rewrite(
         | {"return": made, "equity": equity}
         for on, made, equity in written
     ]
+    # The scan of the late day also said that the day after it does not hold the move any more.
+    was, now = ({"position": "long", "return": made} for made in (0.1, 0.0))
+    old.append(
+        {"type": "changed", "follow": plan["follow"], "day": "2020-01-08", "was": was, "now": now}
+    )
+    old = [line | {"at": "2020-01-10T00:30:00+00:00"} for line in old]
     follow_journal().add(lambda _rows: old)
     assert "Paper return +10.00%" in followed()
     (row,) = follows_frame(follow_journal().read()[0]).to_dict("records")
     assert (row["paper_pct"], row["days"]) == pytest.approx((10.0, 4))
+
+
+IN_TIME = ((6,), (7,), (8,), (9,))
+LATE = ((6,), (7, 6), (8, 6), (9,))
+AWAY_ONCE = ((6,), (7,), (8, 6), (9,))
+AWAY_FOR_GOOD = ((6,), (7,), (8, 6), (9, 6))
+AWAY_AFTERWARDS = (*IN_TIME, (9, 6))
+FALLS = ((50, 48.5), (48.5, 44.62), (46, 46), (46, 46))
+RISES_AND_FALLS = ((100, 103), (103, 92.7), (92.7, 92.7), (92.7, 92.7))
+RISES_TWICE = ((50, 50), (50, 51.5), (51.5, 54.075), (54.075, 54.075))
+UP_ONCE = ((100, 100), (100, 110), (110, 110), (110, 110))
+UP_AGAINST_SHORT = ((50, 50), (50, 53.5), (53.5, 53.5), (53.5, 53.5))
+
+
+@pytest.mark.parametrize(
+    ("script", "days", "scans", "made", "said"),
+    [
+        # Sold at 48.5 and worth 46 at the end: 2.5 / 48.5.
+        pytest.param(SHORT_AFTER_A_FALL, FALLS, LATE, 0.0515464, CAME_LATE, id="short, late"),
+        pytest.param(SHORT_AFTER_A_FALL, FALLS, IN_TIME, 0.0515464, "", id="short, in time"),
+        pytest.param(LONG_AFTER_A_RISE, RISES_AND_FALLS, LATE, -0.1, CAME_LATE, id="long, late"),
+        pytest.param(ALWAYS_SHORT, UP_AGAINST_SHORT, AWAY_ONCE, -0.07, CAME_LATE, id="away once"),
+        pytest.param(OPEN, UP_ONCE, AWAY_FOR_GOOD, 0.1, GONE_NOW, id="away for good"),
+        pytest.param(OPEN, UP_ONCE, AWAY_AFTERWARDS, 0.1, GONE_NOW, id="away afterwards"),
+        pytest.param(LONG_AFTER_A_RISE, RISES_TWICE, LATE, 0.05, CAME_LATE, id="signal late"),
+    ],
+)
+def test_the_paper_return_is_that_of_the_rule_on_the_bars_the_source_has(
+    save: Save,
+    bars: Bars,
+    api: TerminalApi,
+    state: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    script: str,
+    days: Sequence[tuple[float, float]],
+    scans: Sequence[tuple[int, ...]],
+    made: float,
+    said: str,
+) -> None:
+    first = days[0][0]
+    bars.frame = frame_of([*[first] * 5, *(close for _, close in days)])
+    bars.frame.loc[5:, "open"] = [opened for opened, _ in days]
+    ends = bars.frame[["open", "close"]]
+    bars.frame["high"], bars.frame["low"] = ends.max(axis=1), ends.min(axis=1)
+    save(script, commission_pct=0)
+    follow(NAME, api=api)
+    for shown, *gone in scans:
+        scan(bars, api, shown, *gone)
+    assert_paper_return(api, state, monkeypatch, made, today=10)
+    text = followed()
+    assert [line for line in text.splitlines() if "came late" in line or "any more" in line] == (
+        [said] if said else []
+    )
+    # The figures of those days are not what was written first.
+    assert "read differently later" not in text
+
+
+def assert_paper_return(
+    api: TerminalApi, state: Path, monkeypatch: pytest.MonkeyPatch, made: float, today: int
+) -> None:
+    """The same figure in the text, on Home, in `health` and in the last line of the journal."""
+    assert f"Paper return {made:+.2%} (not after costs)" in followed()
+    (row,) = follows_frame(follow_journal().read()[0]).to_dict("records")
+    assert row["paper_pct"] == pytest.approx(made * 100, abs=1e-4)
+    assert lines(state, "day")[-1]["equity"] == pytest.approx(1 + made, abs=1e-6)
+    monkeypatch.setattr(clean, "clock", lambda: datetime(2020, 1, today, 1, tzinfo=UTC))
+    assert f"Paper return so far {made:+.1%}." in str(health(NAME, api=api))
+
+
+def test_a_corrected_price_alone_changes_no_figure(
+    save: Save, bars: Bars, api: TerminalApi, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    follow_long(save, bars, api, 100, 110, 110, 121, 121)
+    for shown in (6, 7, 8, 9):
+        scan(bars, api, shown)
+    bars.frame.loc[6, "close"] = 113.3
+    scan(bars, api, 10)
+    assert [row["day"][-2:] for row in lines(state, "changed")] == ["07", "08"]
+    assert_paper_return(api, state, monkeypatch, 0.21, today=11)
+    text = followed()
+    assert "2 days read differently later, the newest 2020-01-08" in text
+    assert "came late" not in text and "any more" not in text
+
+
+def test_a_price_corrected_before_a_late_bar_keeps_its_first_reading_and_is_still_named(
+    save: Save, bars: Bars, api: TerminalApi
+) -> None:
+    follow_long(save, bars, api, 110, 110, 121, 121)
+    scan(bars, api, 6)
+    bars.frame.loc[5, "close"] = 105
+    scan(bars, api, 8, 6)
+    scan(bars, api, 9)
+    text = followed()
+    # Day 6 keeps +10%. Day 7 then went from 105 to 110 and day 8 from 110 to 121.
+    assert f"Paper return {1.1 * 110 / 105 * 1.1 - 1:+.2%}" in text
+    assert "1 day read differently later, the newest 2020-01-06" in text
+    assert CAME_LATE in text
+
+
+def test_two_days_that_went_away_are_named_together(
+    save: Save, bars: Bars, api: TerminalApi
+) -> None:
+    follow_long(save, bars, api, 100, 110, 121, 121)
+    for shown in (6, 7, 8):
+        scan(bars, api, shown)
+    scan(bars, api, 9, 6, 7)
+    text = followed()
+    assert "Paper return +21.00%" in text
+    assert (
+        "2 days have no bar any more, the newest 2020-01-08. The days after them hold their moves."
+    ) in text
 
 
 # --- a script that writes a trade only after it ended --------------------------------------------

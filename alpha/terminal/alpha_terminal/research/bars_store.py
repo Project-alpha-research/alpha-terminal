@@ -1,7 +1,8 @@
 """The bars library: the cleaned daily bars of many markets, on disk under our state folder.
 
 Why it is built this way: research tools read many markets at once, and the terminal call is the
-slow part, so it is made once a day and the answer is kept. Three rules hold:
+slow part, so it is made once a day and the answer is kept. A market whose newest bar had not come
+yet is asked again when the scan runs again on that day. Three rules hold:
 
 1. Bars are cleaned once, by the Home cleaner (`home.bars.clean_daily_bars`).
 2. A market with no bar on a day keeps NaN; nothing is forward-filled.
@@ -47,6 +48,7 @@ from alpha_terminal.home.bars import (
     clean_daily_bars,
     count_slow,
     fetch_daily_bars,
+    last_day_traded,
 )
 from alpha_terminal.home.universe import DAILY, SMALL, Market
 from alpha_terminal.paths import state_dir
@@ -167,7 +169,7 @@ def refresh(
             symbol = market.symbol
             held = _held_bars(symbol)
             refreshed = refreshed_on(rows.get(symbol))
-            if held is not None and refreshed == today:
+            if refreshed == today and held is not None and _is_current(held, market, today):
                 skipped.append(symbol)
                 continue
             grown = None
@@ -214,6 +216,12 @@ def _held_bars(symbol: str) -> pd.DataFrame | None:
         return _read_bars(symbol)
     except BarsStoreError:
         return None
+
+
+def _is_current(held: pd.DataFrame, market: Market, today: date) -> bool:
+    """Does the file hold the newest bar there can be, or has its market ended?"""
+    due = last_day_traded(pd.Timestamp(today) - pd.Timedelta(days=1), market.asset_class)
+    return bool(_ended(held.index, today)) or held.index.max() >= due
 
 
 def _same(left: pd.DataFrame, right: pd.DataFrame) -> bool:
