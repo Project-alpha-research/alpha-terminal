@@ -1,16 +1,16 @@
 """What happened after a setup: the matches, their forward returns, random dates beside them.
 
 The rule is the caller's own code, so it is checked twice: its answers must be one True or False
-per bar, and it is rerun on cut copies of the bars to flag a rule that reads later ones. The flag
-changes nothing else, because a problem is a sentence on the result and never a withheld one.
-Each horizon is one try in the run ledger.
+per bar, and `ahead.py` reruns it on changed copies of the bars to flag a rule that reads later
+ones. The flag changes nothing else, because a problem is a sentence on the result and never a
+withheld one. Each horizon is one try in the run ledger.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from numbers import Integral
 from typing import Any
@@ -24,7 +24,7 @@ from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.ledger import market_key
 from alpha_terminal.engine.looks import made_before, write_look
 from alpha_terminal.engine.state import call
-from alpha_terminal.owner_code import RULE_ERRORS
+from alpha_terminal.setup_lab.ahead import Rule, check_lookahead
 from alpha_terminal.setup_lab.controls import (
     RANDOM_DRAWS,
     eligible_returns,
@@ -35,9 +35,6 @@ from alpha_terminal.setup_lab.facts import horizon_facts, lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import render
 from alpha_terminal.text import Reading as SetupLabResult
-
-CUTS = 8
-Rule = Callable[[pd.DataFrame], Any]
 
 
 def answers(df: pd.DataFrame, rule: Rule) -> np.ndarray:
@@ -80,22 +77,6 @@ def forward_returns(
         raise SetupLabError(
             "The bars hold a missing or zero open price, so returns cannot be worked out."
         ) from None
-
-
-def check_lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, matches: list[int]) -> dict:
-    """Rerun the rule with the later bars removed, at cut points spread over the matches."""
-    picks = np.linspace(0, len(matches) - 1, min(CUTS, len(matches))).round().astype(int)
-    found: dict = {"checked": 0, "flags": [], "errors": 0}
-    for t in dict.fromkeys(matches[i] for i in picks):
-        found["checked"] += 1
-        try:
-            again = np.asarray(rule(df.iloc[: t + 1].reset_index(drop=True)))
-        except RULE_ERRORS:
-            found["errors"] += 1
-            continue
-        if not np.array_equal(again, mask[: t + 1]):
-            found["flags"].append(t)
-    return found
 
 
 def part(returns: np.ndarray) -> dict:

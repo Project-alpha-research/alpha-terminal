@@ -89,7 +89,7 @@ def lookahead_lines(made: Table) -> list[str]:
     if flagged:
         lines.append(
             f"Look-ahead suspected in {', '.join(flagged)}: the rule gave a different answer at "
-            "that many of the bars checked when later bars were removed."
+            "that many of the bars checked when later bars were removed or changed."
         )
     if unchecked:
         lines.append(

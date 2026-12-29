@@ -247,8 +247,11 @@ def test_a_matched_date_is_drawn_anew_in_each_draw() -> None:
 
 
 def is_real(df: pd.DataFrame) -> bool:
-    """The volume of these bars counts up, so only a shuffled copy has it out of order."""
-    return df.volume.is_monotonic_increasing
+    """The volume of these bars counts up, so only a shuffled copy has it out of order.
+
+    The look-ahead check changes the bars after the match on bar 30, so only those up to it count.
+    """
+    return df.volume.iloc[:31].is_monotonic_increasing
 
 
 def stepped(moves: dict[int, float]) -> pd.DataFrame:
@@ -308,12 +311,12 @@ def seen_histories(df: pd.DataFrame, **options) -> list[pd.DataFrame]:
     seen: list[pd.DataFrame] = []
 
     def rule(bars: pd.DataFrame) -> pd.Series:
-        if len(bars) == len(df):
+        if not is_real(bars):
             seen.append(bars)
         return bars.index == 30
 
     compare_setup(df, rule, symbol="SPY", **options)
-    return seen[1:]  # the first is the real history
+    return seen
 
 
 def test_a_shuffled_history_keeps_its_ends_its_dates_and_each_volume_with_its_bar() -> None:
@@ -348,12 +351,12 @@ def test_prices_that_cannot_be_shuffled_leave_the_other_lines() -> None:
 
 
 def test_copies_without_a_match_and_copies_that_raise_are_counted_and_the_others_go_on() -> None:
-    calls = {"full": 0}
+    calls = {"shuffled": 0}
 
     def rule(df: pd.DataFrame) -> pd.Series:
-        if len(df) == 90:
-            calls["full"] += 1
-        copy = calls["full"] - 1
+        if not is_real(df):
+            calls["shuffled"] += 1
+        copy = calls["shuffled"]
         if copy in (3, 5):
             raise KeyError("no such column")
         return df.index == (30 if copy < 150 else -1)
