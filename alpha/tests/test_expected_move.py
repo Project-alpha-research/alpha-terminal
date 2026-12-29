@@ -216,6 +216,17 @@ def test_the_next_strike_is_used_and_named() -> None:
     assert "The nearest strike, 101, has no usable price for both, so 100 is used." in found.text
 
 
+def test_a_pair_that_nobody_bids_for_is_not_used() -> None:
+    spot = {"underlying_price": 60.4}
+    rows = [row("call", 60, 2.05, **spot), row("put", 60, 1.9, bid=0, ask=2.0, **spot)]
+    rows += [row("call", 62.5, 1.0, **spot), row("put", 62.5, 3.3, **spot)]
+    found = ask(Api(rows, walk()), expiry=EXPIRY)
+    priced = found.data["priced"]
+    assert (priced["strike"], priced["both"]) == (62.5, pytest.approx(4.3))
+    assert priced["pct"] == pytest.approx(7.12, abs=0.005)
+    assert "The nearest strike, 60, has no usable price for both, so 62.5 is used." in found.text
+
+
 def test_two_trades_far_apart_in_time_are_told() -> None:
     rows = [PAIR[0], row("put", 100, 2.0, last_trade_at="2026-12-28T15:30:00Z")]
     text = ask(Api(rows, walk()), expiry=EXPIRY).text

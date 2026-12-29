@@ -171,7 +171,70 @@ def test_attempts_that_follow_each_other_are_shown_beside_the_formula(walk400) -
         in said
     )
     assert "only when they do not depend on each other" in said
-    assert f"Walked day by day, 4 attempts gave {walked * 100:.1f}%." in said
+    assert (
+        f"On paths that keep only about 5 days together, 4 attempts gave {walked * 100:.1f}%."
+        in said
+    )
+
+
+SMALL = {"account": 100, "target": 5, "max_loss": 5, "trailing": False, "fee": 1}
+
+
+def test_the_true_order_of_good_and_bad_years_by_hand(walk400: pd.DataFrame) -> None:
+    # Five good days make 5.1%, so start days 0 to 495 reach the target; after them only bad days
+    # follow, and every attempt is lost. That is 496 of 901 start days, with 1 attempt and with 4.
+    run = with_returns(backtest(walk400), np.repeat([0.01, -0.01], 500))
+    got = challenge(run, SMALL, days=100)
+    order = got.data["true order"]
+    assert (order["days"], order["start days"]) == (100, 901)
+    assert order["1"] == order["4"] == pytest.approx(496 / 901)
+    assert got.data["formula"] > 0.9 and got.data["run"]["4"]["reached"] > 0.8
+    assert (
+        "In the true order of the run's days, from each of 901 start days, one attempt worked in "
+        "55.0% and 4 in a row in 55.0%. These start days share most of their days, so they are "
+        "few separate cases." in str(got)
+    )
+
+
+def test_days_by_chance_give_both_figures_and_no_judgement(walk400: pd.DataFrame) -> None:
+    returns = np.random.default_rng(1).normal(0, 0.003, 2520)
+    run = with_returns(backtest(walk400), returns - returns.mean())
+    rules = {"account": 50_000, "target": 1_500, "max_loss": 1_500, "trailing": False, "fee": 165}
+    got = challenge(run, rules)
+    said = str(got)
+    assert got.data["true order"]["start days"] == 2269
+    for figure in (got.data["run"]["4"]["reached"], got.data["true order"]["4"]):
+        assert 0 < figure < 1 and f"{figure * 100:.1f}%" in said
+    words = set(re.findall(r"[a-z]+", said.casefold()))
+    assert not words & {"better", "best", "worse", "right", "wrong", "correct", "real"}
+
+
+@pytest.mark.parametrize("length", [200, 252])
+def test_a_run_no_longer_than_the_days_takes_half_of_itself(walk400, length: int) -> None:
+    run = with_returns(backtest(walk400), np.random.default_rng(2).normal(0, 0.01, length))
+    got = challenge(run, NEEDED)
+    order = got.data["true order"]
+    assert (order["days"], order["start days"]) == (length // 2, length // 2 + 1)
+    assert (
+        f"The run has only {length} days, so each start day has {length // 2} days here, half of "
+        "the run, and not 252." in str(got)
+    )
+
+
+def test_one_day_more_than_the_days_gives_two_start_days(walk400: pd.DataFrame) -> None:
+    run = with_returns(backtest(walk400), np.random.default_rng(2).normal(0, 0.01, 253))
+    got = challenge(run, NEEDED)
+    assert (got.data["true order"]["days"], got.data["true order"]["start days"]) == (252, 2)
+    assert "half of the run" not in str(got)
+
+
+def test_a_run_under_20_days_is_too_short_for_the_true_order(walk400: pd.DataFrame) -> None:
+    first = backtest(walk400)
+    returns = np.random.default_rng(2).normal(0, 0.01, 20)
+    short = challenge(with_returns(first, returns[:19]), NEEDED)
+    assert short.data["true order"] is None
+    assert "The run has only 19 days, too short to show this in the true order" in str(short)
+    assert challenge(with_returns(first, returns), NEEDED).data["true order"]["days"] == 10
 
 
 def test_a_cycle_worked_out_by_hand() -> None:
@@ -285,7 +348,8 @@ def test_one_row_and_no_try(walk400: pd.DataFrame) -> None:
 
 def test_one_attempt_alone_has_no_formula(walk400: pd.DataFrame) -> None:
     got = challenge(backtest(walk400), NEEDED, attempts=1)
-    assert "If one attempt works" not in str(got)
+    assert "If one attempt works" not in str(got) and "true order" not in str(got)
+    assert "true order" not in got.data
     assert list(got.data["run"]) == ["1"]
     assert len(str(got)) < 3_000
 
