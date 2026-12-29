@@ -263,6 +263,17 @@ def test_the_same_call_twice_is_one_look_beside_the_panel_tests() -> None:
     assert read_rows()[-1]["look_key"] != keys[0]
 
 
+def test_the_rankings_of_one_function_are_a_look_each_whatever_their_name() -> None:
+    panel, _ = made_up(days=200)
+
+    def change(days: int):
+        return lambda p: p.close.pct_change(days)
+
+    found = [held(panel, change(n)).data["tries"] for n in (10, 30)]
+    found.append(held(panel, change(10)(panel), name="a table").data["tries"])
+    assert found == [2, 4, 4]
+
+
 def test_a_factor_that_raises_is_an_error_row_of_this_kind() -> None:
     panel, _ = made_up(days=100)
     said = "The factor function failed: ValueError: boom."

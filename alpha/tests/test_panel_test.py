@@ -11,6 +11,7 @@ import importlib
 import json
 import math
 import re
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -252,6 +253,102 @@ def test_12_the_same_look_is_one_try() -> None:
     assert len(json.loads(keys[0])["data"][0]) == 64
     assert [r["readings"]["alphaTrialCount"] for r in results] == [1, 1, 2]
     assert results[2]["readings"]["alphaEarlierLooks"] == 1
+
+
+def change(days: int):
+    """One function that makes many rankings: its code is the same for each number of days."""
+    return lambda p: p.close.pct_change(days)
+
+
+def change_of(p: SimpleNamespace, days: int) -> pd.DataFrame:
+    return p.close.pct_change(days)
+
+
+def tries_of(panel: SimpleNamespace, *asked: tuple[object, str]) -> list[int]:
+    """The tries so far that each call says, call after call."""
+    return [
+        entry.panel_test(factor, name=name, panel=panel)["readings"]["alphaTrialCount"]
+        for factor, name in asked
+    ]
+
+
+def test_the_rankings_of_a_loop_are_a_try_each() -> None:
+    panel = rw(60, 600, 2)
+
+    def loop() -> list[int]:
+        found = []
+        for n in (10, 30, 90):
+            # The loop as a person writes it; each lambda is used up before `n` moves on.
+            factor = lambda p: p.close.pct_change(n)  # noqa: B023, E731
+            r = entry.panel_test(factor, name=f"momentum {n}", panel=panel)
+            found.append(r["readings"]["alphaTrialCount"])
+        return found
+
+    assert loop() == [1, 2, 3]
+    rows = read_rows()
+    assert len({row["look_key"] for row in rows}) == 3
+    assert len({row["script_hash"] for row in rows}) == 1
+    assert loop() == [3, 3, 3]
+
+
+@pytest.mark.parametrize("kind", ["returned", "partial", "table"])
+def test_different_rankings_with_one_code_or_name_are_a_try_each(kind: str) -> None:
+    panel = rw(60, 600, 2)
+    makers = {
+        "returned": change,
+        "partial": lambda n: partial(change_of, days=n),
+        "table": lambda n: change_of(panel, n),
+    }
+    asked = [(makers[kind](n), "momentum") for n in (10, 30, 90)]
+    assert tries_of(panel, *asked) == [1, 2, 3]
+
+
+def test_one_ranking_is_one_try_whatever_its_name_or_code() -> None:
+    panel = rw(60, 600, 2)
+
+    def ten_days(p: SimpleNamespace) -> pd.DataFrame:
+        return p.close.pct_change(10)
+
+    table = ten_days(panel)
+    asked = [(table, "a"), (table, "b"), (table, "c"), (ten_days, "d")]
+    asked.append((lambda p: p.close.pct_change(10), "e"))
+    assert tries_of(panel, *asked) == [1] * 5
+    assert len({row["script_hash"] for row in read_rows()}) == 5
+
+
+def test_a_zero_with_a_minus_is_the_same_value() -> None:
+    panel = rw(60, 600, 2)
+    table = (change_of(panel, 10) > 0).astype(float)
+    assert tries_of(panel, (table, "a"), (table.where(table > 0, -0.0), "b")) == [1, 1]
+
+
+def test_the_luck_number_is_that_of_three_written_functions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    panel = rw(60, 600, 2)
+    written = [
+        lambda p: p.close.pct_change(10),
+        lambda p: p.close.pct_change(30),
+        lambda p: p.close.pct_change(90),
+    ]
+    found = []
+    for name, factors in (("one", [change(n) for n in (10, 30, 90)]), ("three", written)):
+        monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / name))
+        runs = [entry.panel_test(f, name=f"m{i}", panel=panel) for i, f in enumerate(factors)]
+        found.append(runs[-1]["readings"])
+    assert found[0]["alphaTrialCount"] == found[1]["alphaTrialCount"] == 3
+    assert found[0]["alphaDeflatedSharpe"] == found[1]["alphaDeflatedSharpe"]
+    assert found[0]["alphaDeflatedSharpe"] < found[0]["alphaProbSharpePositive"]
+
+
+def test_a_factor_that_raises_leaves_the_next_good_call_at_one_try() -> None:
+    panel = rw(60, 600, 2)
+    with pytest.raises(entry.PanelTestError):
+        entry.panel_test(_raise(ValueError("boom")), name="m", panel=panel)
+    (row,) = read_rows()
+    assert (row["labels"], row["variants"]) == (["error"], 0)
+    assert json.loads(row["look_key"])["script"] == row["script_hash"]
+    assert tries_of(panel, (change(10), "m")) == [1]
 
 
 def test_the_sharpes_of_other_horizons_are_brought_to_the_same_length() -> None:

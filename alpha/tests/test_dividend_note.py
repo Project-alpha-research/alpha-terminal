@@ -59,10 +59,10 @@ def test_hourly_bars_get_it_once(f10) -> None:
     assert notes(run(bars, "SPY", "1h")).count(SENTENCE) == 1
 
 
-def test_the_scripts_pin_names_the_market(f10) -> None:
+def test_the_scripts_pin_names_the_market_only_when_the_call_does_not(f10) -> None:
     assert notes(run(f10(), "", script="# run: SPY 1d\n" + ONE_TRADE)).count(SENTENCE) == 1
     pinned = "# run: BTC/USD 1d\n" + ONE_TRADE
-    assert SENTENCE not in notes(run(f10(), "SPY", script=pinned))
+    assert notes(run(f10(), "SPY", script=pinned)).count(SENTENCE) == 1
 
 
 def test_monte_carlo_and_walk_forward_get_it_once(walk400) -> None:

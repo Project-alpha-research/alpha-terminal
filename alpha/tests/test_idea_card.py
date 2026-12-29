@@ -240,6 +240,15 @@ def test_a_run_keeps_its_last_reason() -> None:
     assert notes_path("cards").read_bytes() == before
 
 
+def test_a_run_number_sent_as_text_is_that_run() -> None:
+    ledger_rows(2)
+    add_run(NAME, "2", reason="a")
+    assert runs_of(NAME) == [(2, "a")]
+    assert add_run(NAME, "two") == (
+        "Nothing is written. run= takes the number of a run, such as 2."
+    )
+
+
 def test_a_run_that_is_not_in_the_ledger_is_one_sentence() -> None:
     assert add_run(NAME, 1) == "Nothing is written: there are no runs yet."
     ledger_rows(2)

@@ -6,7 +6,8 @@ its market, and reads its Sharpe against the best Sharpe that many no-skill trie
 (Bailey and López de Prado, from the carried `alpha_validation.dsr`). The count is by script and
 market only, with no grouping of scripts into idea families, and each identical script, data and
 options combination counts once: running the same look again is not a new try, and neither is
-sending an option's default in words. Every counted try is in the deflated Sharpe, also one that
+sending an option's default in words. A ranking of many markets is known by its values in place
+of its script (`panel_test.values_key`). Every counted try is in the deflated Sharpe, also one that
 has no Sharpe of its own (a Setup Lab look, a failed variant): the spread comes from the Sharpes
 there are, and the number of tries is the number shown.
 

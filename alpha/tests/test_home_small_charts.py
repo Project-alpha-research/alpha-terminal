@@ -7,8 +7,8 @@ from datetime import UTC, datetime
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.daily_scan import READINGS
 from alpha_terminal.home.bars import Panel, build_panel, clean_daily_bars
-from alpha_terminal.home.scan import READINGS
 from alpha_terminal.home.small_charts import (
     DAYS_BACK,
     MARKETS,

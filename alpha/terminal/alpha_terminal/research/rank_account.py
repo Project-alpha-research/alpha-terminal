@@ -35,6 +35,7 @@ from alpha_terminal.research.panel_test import (
     panel_facts,
     part_of,
     script_hash,
+    values_key,
 )
 from alpha_terminal.research.rank_asked import Markets, Settings, markets_of, settings_of
 from alpha_terminal.research.rank_book import (
@@ -302,10 +303,11 @@ def _held(
     paid = {"on": pct > 0, "pct": pct, "from": pct_from, "total": None}
     row = error_row(KIND, call, options, paid)
     values, seconds = first_run(factor, markets.panel, row)
+    row["look_key"] = values_key(row["look_key"], values)
     least = 2 if markets.own else panel_stats.MIN_MARKETS
     words, words_day = sectors(markets.panel.close.columns)
     accounts = _Accounts(markets.panel, values, settings, least, (capital, pct / 100), words)
-    rule, data = _measured(accounts, call["look_key"])
+    rule, data = _measured(accounts, row["look_key"])
     data["sector_day"] = words_day
     data["lookahead"], said = check_lookahead(factor, markets.panel, values, seconds)
     notes += said

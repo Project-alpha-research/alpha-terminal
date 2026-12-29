@@ -261,7 +261,9 @@ def _write_brief(
     try:
         ahead = tomorrow_lines(api, now, store=True, setups=setups)
     except PROBLEMS as error:
-        notes.append(f"Daily brief: written without the part Tomorrow. {error_words(error)}")
+        notes.append(
+            f"Daily brief: written without the part Next trading day. {error_words(error)}"
+        )
     day = last_completed_day(now)
     agent, more = agent_best.brief_part(day)
     notes += more

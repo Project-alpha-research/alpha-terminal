@@ -299,7 +299,7 @@ def _beside(
     seen = []
     for trade, row in zip(trades, pairs, strict=True):
         if row is not None and row["days"] is not None and trade.symbol not in classes:
-            classes[trade.symbol] = class_of(trade.symbol, api)
+            classes[trade.symbol] = class_of(trade.symbol, api)[0]
         bars = bars_held(trade, classes.get(trade.symbol, ""))
         seen.append(
             {
