@@ -15,6 +15,7 @@ from alpha_terminal import versions
 from alpha_terminal.engine import checks
 from alpha_terminal.engine.paired import sharpe_difference
 from alpha_terminal.engine.run_store import result_payload
+from alpha_terminal.engine.split import UNDEFINED, split_reading
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import SHARPE_FLAT, honest_stats
 from alpha_terminal.engine.walkforward import Variant, returns_of, walk_forward
@@ -43,6 +44,12 @@ def test_a_backtest_has_no_sharpe() -> None:
     assert stats["sharpeRatio"] == 0.0
     assert state.per_bar_sharpe is None
     assert SHARPE_FLAT in state.notes
+
+
+def test_the_split_reading_has_none_in_either_part() -> None:
+    figures, sentences = split_reading(np.column_stack([TS, EQUITY]).tolist(), [])
+    assert (figures["alphaEarlierSharpe"], figures["alphaRecentSharpe"]) == (0.0, 0.0)
+    assert UNDEFINED in sentences
 
 
 def test_a_walk_forward_variant_has_zero() -> None:
