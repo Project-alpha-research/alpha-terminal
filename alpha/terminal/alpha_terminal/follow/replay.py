@@ -31,7 +31,7 @@ from alpha_terminal.engine.run_store import load_data
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.walkforward import returns_of
-from alpha_terminal.home.bars import Pacer, fetch_daily_bars
+from alpha_terminal.home.bars import Pacer, fetch_daily_bars, without_closed_days
 from alpha_terminal.home.universe import WEEKEND_DROPPED
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import day as day_of
@@ -118,10 +118,9 @@ def read_bars(api: TerminalApi, symbol: str, pacer: Pacer) -> pd.DataFrame:
 def cleaned(plan: Mapping, raw: pd.DataFrame) -> pd.DataFrame:
     """The completed bars. For use inside an engine call, as `prepare` is."""
     bars = prepare(raw, plan["symbol"], plan["script"])
-    if plan["asset_class"] in WEEKEND_DROPPED:
-        # `prepare` keeps them when the terminal cannot say the class today, and a stub bar would
-        # then be written down as a day.
-        bars = bars[pd.to_datetime(bars["ts"], unit="s").dt.day_of_week < 5]
+    # `prepare` keeps the bars of closed days when the terminal cannot say the class today, and such
+    # a bar would then be written down as a day.
+    bars = without_closed_days(bars, plan["asset_class"])
     if bars.empty:
         raise FollowError(f"LSE sent no completed daily bar for {plan['symbol']}.")
     return bars.reset_index(drop=True)
@@ -177,7 +176,9 @@ def replay(
     with call("follow") as state:
         bars = cleaned(plan, raw)
         if plan["bars_sha256"]:
-            bars = with_kept(bars, kept_bars(plan["bars_sha256"]), FOLLOW_AGAIN)
+            # The copy of an older follow can still hold bars of closed days.
+            kept = without_closed_days(kept_bars(plan["bars_sha256"]), plan["asset_class"])
+            bars = with_kept(bars, kept, FOLLOW_AGAIN)
         if upto is not None:
             bars = bars[bars["ts"] <= pd.Timestamp(upto).timestamp()]
         frame = with_flat_bar(bars, plan["asset_class"])

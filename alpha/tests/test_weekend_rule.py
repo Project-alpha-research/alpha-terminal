@@ -1,4 +1,4 @@
-"""One rule for weekend bars: a backtest, Setup Lab and the bars library keep the same days.
+"""One rule for bars of closed days: a backtest, Setup Lab and the bars library keep the same days.
 
 One made-up market of each class has a bar on all seven days. The kept days are written out here,
 not worked out from the class sets of the code.
@@ -21,7 +21,8 @@ from alpha_terminal.terminal_api import TerminalApi
 
 EVERY_DAY = [f"2026-11-{d}" for d in range(23, 31)] + [f"2026-12-0{d}" for d in range(1, 7)]
 WEEKEND = ["2026-11-28", "2026-11-29", "2026-12-05", "2026-12-06"]
-NO_WEEKEND = [day for day in EVERY_DAY if day not in WEEKEND]
+THANKSGIVING = "2026-11-26"
+SESSIONS = [day for day in EVERY_DAY if day not in [*WEEKEND, THANKSGIVING]]
 CANDLES = [[pd.Timestamp(d).timestamp(), 10.0, 11.0, 9.0, 10.0, 1.0] for d in EVERY_DAY]
 
 
@@ -32,8 +33,8 @@ def days(frame: pd.DataFrame) -> list[str]:
 @pytest.mark.parametrize(
     ("asset_class", "category", "expected"),
     [
-        ("stock", "Stocks", NO_WEEKEND),
-        ("etf", "ETFs", NO_WEEKEND),
+        ("stock", "Stocks", SESSIONS),
+        ("etf", "ETFs", SESSIONS),
         ("crypto", "Crypto", EVERY_DAY),
         ("forex", "Forex", EVERY_DAY),
         ("index", "Indices", EVERY_DAY),
