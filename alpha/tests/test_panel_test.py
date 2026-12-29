@@ -445,3 +445,8 @@ def test_25_a_factor_table_in_place_of_a_function(six: None) -> None:
 
     hand(factor=fix(p6()), source="abc")
     assert read_rows()[-1]["script_hash"] == hashlib.sha256(b"abc").hexdigest()
+
+
+@pytest.mark.parametrize(("horizon", "said"), [(1, "1 day later"), (2, "2 days later")])
+def test_the_rule_counts_its_days_in_plain_words(six: None, horizon: int, said: str) -> None:
+    assert f"sell at the open {said}. " in hand(horizon=horizon)["text"]
