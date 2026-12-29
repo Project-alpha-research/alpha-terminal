@@ -101,6 +101,8 @@ def _lookahead_cell(readings: Mapping) -> str:
     cuts = suspected_cuts(readings, without_count=UNCHECKED)
     if cuts is None:
         return ""
+    if cuts < 1 and readings.get("alphaBestPriceFlag"):
+        return "suspected"
     return "not checked" if cuts == UNCHECKED else format_value("alphaLookaheadFlags", cuts)
 
 

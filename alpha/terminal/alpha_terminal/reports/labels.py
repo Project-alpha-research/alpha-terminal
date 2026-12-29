@@ -38,6 +38,8 @@ READING_LABELS: dict[str, str] = {
     "alphaLookaheadFlags": "Cut points (or markets) where the script may read the future",
     "alphaLookaheadFirstBar": "First bar where the script may read the future",
     "alphaLookaheadErrors": "Reruns that raised an error while checking",
+    "alphaBestPriceFills": "Fills at the best price of their bar",
+    "alphaBestPriceFlag": "Most fills at the best price of their bar (1 yes, 0 no)",
     "alphaFillsOutsideBar": "Fills outside their bar's low to high",
     "alphaSameBarTrades": "Trades that entered and left on the same bar",
     "alphaGrossLeverageMax": "Highest gross leverage reached",

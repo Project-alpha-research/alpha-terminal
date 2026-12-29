@@ -28,6 +28,7 @@ from alpha_terminal.context import known_on
 from alpha_terminal.engine.accounting import Account
 from alpha_terminal.engine.benchmarks import hold, hold_put_back
 from alpha_terminal.engine.clean import prepare
+from alpha_terminal.engine.lookahead import suspected
 from alpha_terminal.engine.recorded import load_run, warnings_of
 from alpha_terminal.engine.runner import AlphaEngine, AlphaResult
 from alpha_terminal.engine.state import call
@@ -197,7 +198,7 @@ def _no_rate(window: pd.DataFrame) -> int:
 def _doubts(window: pd.DataFrame, stats: Mapping) -> list[str]:
     """What the owner must know about the run before its figures are read."""
     flagged = {
-        "lookahead-suspected": stats.get("alphaLookaheadFlags"),
+        "lookahead-suspected": suspected(stats),
         "fills-outside-bar": stats.get("alphaFillsOutsideBar"),
     }
     lines = warnings_of({"labels": [label for label, count in flagged.items() if count]})
