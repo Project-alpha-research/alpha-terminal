@@ -14,10 +14,10 @@ unsorted rows. Second, the movers' row filter (scope and floor in `movers.js`): 
 fields with constants and shows no number it made. Do not copy it for anything that shows a
 computed number.
 
-The two files in `ui/` are not widgets. They are the scripts ALPHA adds to their page (see
-`alpha/terminal/alpha_terminal/assistant_claude.py`). `ui/ui.js` runs directly
-before their `app.js`: it chooses Claude on a fresh page, warns when an
-assistant on LSE's servers is chosen, adds the ALPHA button with its panel to the top bar, and
+The three files in `ui/` are not widgets. They are the scripts ALPHA adds to their page (see
+`alpha/terminal/alpha_terminal/assistant_claude.py`). `ui/assistant.js` and `ui/ui.js` run directly
+before their `app.js`. The first chooses Claude on a fresh page and warns when an
+assistant on LSE's servers is chosen. The second adds the ALPHA button with its panel to the top bar, and
 puts five start buttons above the message box of an empty chat. The panel's list is
 the folder `alpha/terminal/alpha_terminal/tools/` and its routes are in `alpha_panel.py` beside it. A click
 fills the message box and never sends; a draft in the box stays, with the prompt under it. An entry with `page:` opens a page of theirs; with

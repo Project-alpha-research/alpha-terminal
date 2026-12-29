@@ -1,5 +1,5 @@
-// Our second script in their page, loaded directly after their app.js (see assistant_claude.py),
-// because it wraps functions of theirs that exist only then; ui.js runs before them.
+// Our last script in their page, loaded directly after their app.js (see assistant_claude.py),
+// because it wraps functions of theirs that exist only then; assistant.js and ui.js run before them.
 // Its parts: our lines under the report of RUN, RUN on an empty script in both editors, their
 // hidden answers at the bottom of the page, and the Dashboard's colours after a change of theme.
 // A part that fails leaves the others working and is named in one console warning.
@@ -110,6 +110,6 @@
   // Their dash.js comes after this script, so its part starts when the whole page is read.
   document.addEventListener('DOMContentLoaded', () => {
     start(dashboardColours);
-    if (problems.length) console.warn('ALPHA: a part of our second page script did not start:', problems.join('; '));
+    if (problems.length) console.warn('ALPHA: a part of our last page script did not start:', problems.join('; '));
   });
 })();
