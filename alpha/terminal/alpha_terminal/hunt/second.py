@@ -20,13 +20,14 @@ from collections.abc import Sequence
 import pandas as pd
 
 from alpha_terminal.files import locked, write_whole
+from alpha_terminal.follow.book import journal
 from alpha_terminal.hunt import correct, formulas
+from alpha_terminal.hunt.held import HeldIdeas, held_plans
 from alpha_terminal.hunt.makers import TOSS, Ground
-from alpha_terminal.hunt.paper import followed_now
 from alpha_terminal.hunt.reading import Reading, days_a_year, part
 from alpha_terminal.hunt.signals import Scores
-from alpha_terminal.hunt.store import Idea, Store, StoreError, hunt_folder
-from alpha_terminal.hunt.tried import FAILURES, Tried, beside, idea_of, known_columns, try_idea
+from alpha_terminal.hunt.store import Store, StoreError, hunt_folder
+from alpha_terminal.hunt.tried import Tried, beside, idea_of, known_columns, try_idea
 
 SHARE, AT_LEAST = 0.04, 4
 # The end of each known effect that is said to pay, and the words for it.
@@ -116,51 +117,27 @@ class Looker:
         self.scores = Scores(part(panel, "look", ground.split_markets, cut))
         self.searched = Scores(part(panel, "search", ground.split_markets, cut))
         self._known: dict[int, pd.DataFrame] = {}
-        self._held = {
-            key: plan for key, plan in followed_now().items() if plan["symbol"] == ground.name
-        }
-        self._held_series: dict[str, pd.Series] = {}
+        rows = journal().read()[0]
+        self._plans = held_plans(rows)
+        self._held = HeldIdeas(self._plans, rows, ground, self.scores)
 
     def ask_lab(self, rows: Sequence[dict]) -> None:
         """All formulas of these ideas in one question a part, because each one starts the lab.
 
-        Those that are followed come along: without an answer they would be columns of nothing in
-        a look that is written once for ever.
+        Those that are followed come along: without an answer they would be missing from a look
+        that is written once for ever.
         """
         if not rows:
             return
         ideas = [idea_of(row) for row in rows]
-        held = [Idea(**plan["of_hunt"]) for plan in self._held.values()]
-        for scores, asked in ((self.scores, [*ideas, *held]), (self.searched, ideas)):
-            wanted = [formulas.formula_of(idea) for idea in asked if idea.maker == formulas.MAKER]
-            formulas.tables_of(scores).want(wanted)
+        self._held.make(ideas)
+        wanted = [formulas.formula_of(idea) for idea in ideas if idea.maker == formulas.MAKER]
+        formulas.tables_of(self.searched).want(wanted)
 
     def _known_at(self, hold: int) -> pd.DataFrame:
         if hold not in self._known:
             self._known[hold] = known_columns(self.scores, hold)
         return self._known[hold]
-
-    def _followed(self, own: str, days: pd.Index) -> dict[str, pd.Series]:
-        """The ideas held on paper, before costs, so that a new find must add something to them.
-
-        `own` is the key of the idea that is looked at: it is no column of itself.
-        """
-        for key, plan in self._held.items():
-            if key not in self._held_series:
-                # An idea whose code fails now is a column of nothing, and the look still counts.
-                try:
-                    found = try_idea(Idea(**plan["of_hunt"]), self.scores, self.cut, cost=0.0)
-                    series = found.reading.gross
-                except FAILURES:
-                    series = pd.Series(dtype=float)
-                self._held_series[key] = series
-        return {
-            f"{plan['name']} (idea {plan['number']}, followed)": self._held_series[key]
-            .reindex(days)
-            .fillna(0.0)
-            for key, plan in self._held.items()
-            if key != own
-        }
 
     def effects(self) -> dict[str, float]:
         """What the known effects earned a year on the days since the cut, before costs."""
@@ -182,7 +159,8 @@ class Looker:
         found = try_idea(idea, self.scores, after=self.cut)
         days = found.reading.net.index
         known = self._known_at(idea.hold).reindex(days)
-        held = pd.DataFrame(self._followed(row["key"], days), index=days)
+        beside_held = self._held.beside(days, own=row["key"])
+        held = beside_held.frame(days)
         group = beside(idea, found.reading)
         if group is not None:
             known = pd.concat([known, group], axis=1)
@@ -190,10 +168,22 @@ class Looker:
         # The series goes first: a kill between the two leaves a look to do again, not a gap.
         whole = [try_idea(idea, self.searched).reading.net, found.reading.net]
         add_series(_LOOKS, {row["number"]: pd.concat(whole)})
-        return self._write(row, found, left, [*known.columns, *held.columns], asked)
+        compared = {
+            "compared": len(beside_held.columns),
+            "missing": beside_held.missing,
+            "itself": row["key"] in self._plans,
+        }
+        columns = [*known.columns, *held.columns]
+        return self._write(row, found, left, columns, asked, look_held=json.dumps(compared))
 
     def _write(
-        self, row: dict, found: Tried, left: correct.Line, known: list[str], asked: bool = False
+        self,
+        row: dict,
+        found: Tried,
+        left: correct.Line,
+        known: list[str],
+        asked: bool = False,
+        **more: object,
     ) -> bool:
         low, high = found.spread()
         facts = {
@@ -207,4 +197,4 @@ class Looker:
             "look_to": high,
             "look_asked": int(asked),
         }
-        return self.store.write_look(row["number"], facts | found.numbers("look"))
+        return self.store.write_look(row["number"], facts | more | found.numbers("look"))

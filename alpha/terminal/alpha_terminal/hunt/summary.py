@@ -23,6 +23,7 @@ from alpha_terminal.text import fit
 
 SIZES = (0.5, 0.8, 1.2)
 NONE_YET = 'No edge hunt was started yet. Say: "Hunt for edges in stocks."'
+HELD = ", followed)"  # in the name of each column of an idea that was followed at the look
 KNOWN_YEARS = "These years are known to whoever wrote the rule, so only paper days are clean."
 
 
@@ -235,8 +236,36 @@ def known_words(idea: Mapping) -> str:
     """What the known effects explain of the second look."""
     if idea["look_explained"] >= 1:
         return f"fully explained by {idea['look_by']}"
-    share = f"known effects explain {max(0.0, idea['look_explained']) * 100:.0f}% of its moves"
+    ideas = " and the ideas you followed" if any(HELD in name for name in columns_of(idea)) else ""
+    share = (
+        f"known effects{ideas} explain {max(0.0, idea['look_explained']) * 100:.0f}% of its moves"
+    )
     return f"{share}, most of it {idea['look_by']}" if idea["look_by"] else share
+
+
+def columns_of(idea: Mapping) -> list[str]:
+    """What the second look was set against, by name; empty without a look."""
+    return json.loads(idea["look_known"]) if pd.notna(idea["look_known"]) else []
+
+
+def held_words(idea: Mapping) -> str:
+    """Which followed ideas the second look was compared with; nothing for an older look."""
+    if pd.isna(idea["look_held"]):
+        return ""
+    held = json.loads(idea["look_held"])
+    there, missing = held["compared"], held["missing"]
+    every, other = there + len(missing), "other " if held["itself"] else ""
+    said = "Compared with four known effects"
+    if not every:
+        return f"{said}; you followed no {other}idea then."
+    ideas = f"{every} {other}{'idea' if every == 1 else 'ideas'} you followed then"
+    if not missing:
+        return f"{said} and the {ideas}."
+    said += f" and {there} of the {ideas}." if there else " only."
+    names: dict[str, list[str]] = {}
+    for name, why in missing:  # one lost ground is one reason for all its ideas
+        names.setdefault(why, []).append(f'"{name}"')
+    return " ".join([said, *(f"Not compared with {', '.join(n)}: {w}." for w, n in names.items())])
 
 
 def standing(idea: Mapping, ideas: int) -> str:
