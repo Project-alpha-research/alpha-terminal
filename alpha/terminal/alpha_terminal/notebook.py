@@ -29,6 +29,7 @@ _VIEW = {"x": 0, "y": 0, "zoom": 1}
 _LETTER, _MONO_LETTER = 0.55, 0.61
 _LEADING, _MONO_LEADING = 1.45, 1.5
 _PADDING = 8
+EVEN_SIZE, EVEN_LETTERS = 14, 83  # the letters of a `mono` line that fit in a text of 720
 
 
 @dataclass(frozen=True)

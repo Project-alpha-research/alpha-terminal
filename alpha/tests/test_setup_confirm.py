@@ -137,7 +137,7 @@ def test_the_page_holds_the_planted_bars_in_three_groups(api, state) -> None:
     assert all(f"Missed only: {name}: 1" in said for name in CONDITIONS)
     assert "1500 bars" in said
     assert "Charts drawn: 12 (match: 5, near miss: 3, ordinary date: 4)." in said
-    assert f"ALPHA reports, {PAGE}" in said
+    assert f"Open Workspace, Notebook, {PAGE}." in said
     assert said.endswith(QUESTION)
     assert "nothing is tested" in said
     assert len(said) < 3000

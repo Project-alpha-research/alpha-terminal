@@ -118,7 +118,7 @@ def _report(api: TerminalApi, args: argparse.Namespace) -> None:
     count = {action: sum(r.action == action for r in receipts) for action in COUNTED}
     print(
         f"Report pages: {count['written']} new, {count['updated']} updated, "
-        f"{count['unchanged']} unchanged. Open Notebooks › ALPHA reports."
+        f"{count['unchanged']} unchanged. Open Workspace, Notebook."
     )
 
 
