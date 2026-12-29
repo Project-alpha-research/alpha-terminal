@@ -325,6 +325,8 @@ def _rows_left_out(count: int) -> str:
 def _tail(data: dict, with_names: bool) -> list[str]:
     skipped = skipped_text(data)
     tries = "1 try" if data["tries"] == 1 else f"{data['tries']} tries"
+    run = data["run_id"]
+    recorded = data["repeat"].counted(run, f"Recorded as run {run}, {tries}.") if run else ""
     return [
         *_fact_lines(data["groups"]),
         BLOCKS_NOTE,
@@ -334,5 +336,5 @@ def _tail(data: dict, with_names: bool) -> list[str]:
         SOURCE,
         f"Library's last day: {data['last_day']}. UTC days; stock lists hold survivors only.",
         *data["notes"],
-        *([f"Recorded as run {data['run_id']}, {tries}."] if data["run_id"] else []),
+        *([recorded] if recorded else []),
     ]
