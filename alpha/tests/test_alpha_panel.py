@@ -269,6 +269,24 @@ def test_a_group_is_found_in_any_case_and_an_unknown_one_shows_the_names() -> No
     assert said == f"There is no group named Magic.\n{tool_lines()}"
 
 
+def test_a_word_that_names_no_group_finds_the_tools_that_hold_it() -> None:
+    first, *lines = tool_lines("Hunt").splitlines()
+    assert first == "There is no group named Hunt. These tools have the word in their id or name:"
+    hunts = [t for t in load_tools() if "hunt" in t.id and not t.call.startswith("page:")]
+    hunts = [t for t in hunts if t.group != "System"]
+    assert len(hunts) >= 8
+    for tool in hunts:
+        assert any(line.startswith(f"{tool.group} | {tool.name} | ") for line in lines)
+    assert set(lines) <= {line for t in hunts for line in tool_lines(t.group).splitlines()}
+    for nothing in ("zebra", "-"):
+        assert tool_lines(nothing) == f"There is no group named {nothing}.\n{tool_lines()}"
+    # A word that nearly every tool holds must not push the first of them off the answer.
+    many = tool_lines("a")
+    assert many.startswith("There is no group named a. These tools have")
+    assert len(json.dumps(many)) < 20_000
+    assert "more tools have it; use a longer word." in many.splitlines()[-1]
+
+
 def test_every_command_has_an_entry(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         main(["--help"])
