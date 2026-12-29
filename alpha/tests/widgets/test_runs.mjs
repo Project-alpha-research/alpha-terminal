@@ -198,6 +198,13 @@ test('20b: a rank account row is named', async () => {
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Rank account');
 });
 
+test('20c: a pair trade row is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: null, k_pair_trade: 1, m_gld_slv: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Pair trade');
+});
+
 test('21: a harder look is named', async () => {
   const one = tableOf([{ time: '2000-01-02', run: 1, kind: 7, m_spy: 1 }]);
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
