@@ -3,16 +3,16 @@
 A script can decide on a bar's close or volume and fill at that same bar's open, read `shift(-1)` or
 five bars ahead, or use a centred window or a full-sample statistic. Their engine cannot tell, and
 the numbers then look like an edge nobody could trade. At a few cut points `t` the script is run
-twice more, on the two copies of `later_bars`, whose bars after `t` are changed:
+twice more, on a pair of copies of `later_bars`, whose bars after `t` are changed:
 
 - entries: at three quarters of the cut points, bars where a trade begins, bar `t` too keeps only
-  its open: every entry and every exit up to `t` must come back unchanged;
+  its open: every entry up to `t` and every exit before `t` must come back unchanged;
 - exits: at the other cut points, bars where a trade ends, every exit up to `t` must come back
   unchanged. Bar `t` stays whole when a trade leaves inside it or at its close, which may use it.
 
-A trade that is still open in the copy is no evidence: many scripts write a trade down only when it
-ends, and with other later prices it may never end. So when a copy has no entry after `t`, a trade
-that was open on bar `t` and is missing there is left out of the comparison.
+A hidden bar `t` has two pairs of copies, a flat one and a shaped one, because a rule in a "not"
+form gives its old answer on a flat bar. The cut points take the pairs in turn; when they are few,
+each gets both. What counts as a change is in `trades_moved`.
 
 It is built as a rerun of the script itself, not as a rule about its text, because a script is free
 Python and only its trades say what it used. A difference is a reading, never a refusal: the result
@@ -23,14 +23,16 @@ the script rather than that it cheats.
 A Monte Carlo is checked on its base run. A walk-forward is checked on one variant, the best over
 all bars, which is run once more for it: checking every variant would take 17 runs for each.
 
+A sale at the high of the day moves in no rerun. `best_price` counts such fills on the trades as
+they are, so a run whose check was skipped is counted too, and `suspected` joins the two.
+
 Their `_normalize` reads the rerun trades, not ours: ours would also count a fill on the hidden bar,
 which is not a difference in trades.
 """
 
 from __future__ import annotations
 
-import math
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -38,28 +40,35 @@ import pandas as pd
 from lse_terminal.backtest.contract import BacktestError, BacktestResult, Trade
 from lse_terminal.backtest.runner import PythonRunner
 
-from alpha_terminal.engine.accounting import FILL_TOLERANCE
+from alpha_terminal.engine.best_price import BestPrice, count
 from alpha_terminal.engine.datastore import RecordedDatasets
 from alpha_terminal.engine.later_bars import changed_copies
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import CallState, note
+from alpha_terminal.engine.trades_moved import leaves_at_open, moved
 from alpha_terminal.text import day, minute
 
 DEFAULT_CHECKS = 8
-# The check runs the script 17 times: a first run near this length would take 85 s, and one twice
-# as long would pass the assistant tool's 150 s wait.
+FEW_ENTRIES = 3  # up to this many entry bars, each is checked on both pairs of copies
+FEW_EXITS = 1
+# The check runs the script up to 17 times: a first run near this length would take 85 s, and one
+# twice as long would pass the assistant tool's 150 s wait.
 SKIP_AFTER_SECONDS = 5.0
 # The assistant's tool waits 300 s for a walk-forward or a Monte Carlo. The rest is left for the
 # work that is not a script run (the paths, the ledger row).
 CALL_SECONDS = 260.0
 
+OTHER_CAUSES = (
+    "a stop or limit order inside the bar, a purchase at the same close that the rule reads, or "
+    "unseeded random numbers can also cause this."
+)
 SIDE_NOTE = "Side datasets were not cut for the look-ahead check."
 
 
 @dataclass(frozen=True)
 class Lookahead:
     checked: int  # cut points checked, those at entries and those at exits together
-    reruns: int  # script runs made: two for each cut point
+    reruns: int  # script runs made: two for each pair of copies
     flags: tuple[tuple[int, str], ...]  # (bar, "entry" or "exit") for each cut point that moved
     errors: int  # reruns that raised, which is no evidence either way
 
@@ -85,77 +94,12 @@ def cut_points(trade_bars: Iterable[int], k: int) -> list[int]:
     return list(dict.fromkeys(picks))
 
 
-def _same(a: object, b: object) -> bool:
-    if isinstance(a, float) and isinstance(b, float):
-        # An unset quantity is nan on both sides, and nan never equals itself.
-        return (math.isnan(a) and math.isnan(b)) or math.isclose(a, b, rel_tol=1e-12)
-    return a == b
-
-
-def _order(row: tuple) -> tuple:
-    # Every column takes part, with a nan at a fixed place: rows that tie on their first columns
-    # (two entries on one bar) would otherwise keep the order of their exits, which may move.
-    return tuple((1, 0.0) if isinstance(v, float) and math.isnan(v) else (0, v) for v in row)
-
-
-def _equal(first: Sequence[tuple], second: Sequence[tuple]) -> bool:
-    ordered = [sorted(rows, key=_order) for rows in (first, second)]
-    if len(ordered[0]) != len(ordered[1]):
-        return False
-    return all(
-        len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b, strict=True))
-        for a, b in zip(*ordered, strict=True)
-    )
-
-
-def _entry(t: Trade) -> tuple:
-    return (t._entry_i, t.direction, t.entry_price, t.qty)
-
-
-def _entries(trades: Sequence[Trade], bar: int) -> list[tuple]:
-    return [_entry(t) for t in trades if t._entry_i <= bar]
-
-
-def _exits(trades: Sequence[Trade], bar: int) -> list[tuple]:
-    return [(t._entry_i, t._exit_i, t.exit_price) for t in trades if t._exit_i <= bar]
-
-
-def _exits_moved(base: Sequence[Trade], rerun: Sequence[Trade], bar: int) -> bool:
-    return not _equal(_exits(base, bar), _exits(rerun, bar))
-
-
-def _trades_moved(base: Sequence[Trade], rerun: Sequence[Trade], bar: int) -> bool:
-    return not _equal(_entries(base, bar), _entries(rerun, bar)) or _exits_moved(base, rerun, bar)
-
-
-def _evidence(base: Sequence[Trade], rerun: Sequence[Trade], bar: int) -> list[Trade]:
-    """The trades of `base` whose absence from `rerun` says something.
-
-    Without an entry after `bar` the rerun may still be in a trade that it never wrote down, so a
-    trade that was open on `bar` and is not in the rerun is left out.
-    """
-    if any(t._entry_i > bar for t in rerun):
-        return list(base)
-    entered = {t._entry_i for t in base if t._entry_i <= bar <= t._exit_i}
-    unmatched = [_entry(t) for t in rerun if t._entry_i in entered]
-    kept = []
-    # In the order of the exits: of two equal entries the one that ended first is the one written.
-    for trade in sorted(base, key=lambda t: t._exit_i):
-        if trade._entry_i in entered:
-            row = _entry(trade)
-            twin = next((other for other in unmatched if _equal([row], [other])), None)
-            if twin is not None:
-                unmatched.remove(twin)
-            elif trade._exit_i >= bar:
-                continue
-        kept.append(trade)
-    return kept
-
-
-def _leaves_at_open(base: Sequence[Trade], seen: pd.DataFrame, bar: int) -> bool:
-    opened = float(seen["open"].iloc[bar])
-    prices = [t.exit_price for t in base if t._exit_i == bar]
-    return all(math.isclose(price, opened, rel_tol=FILL_TOLERANCE) for price in prices)
+def _frames(
+    df: pd.DataFrame, row: int, hide: bool, pairs: Iterable[bool]
+) -> Iterator[tuple[bool, pd.DataFrame]]:
+    for shaped in pairs:
+        for frame in changed_copies(df, row, hide, shaped):
+            yield shaped, frame
 
 
 def _source_row(df: pd.DataFrame, seen: pd.DataFrame, bar: int) -> int | None:
@@ -170,6 +114,33 @@ def _source_row(df: pd.DataFrame, seen: pd.DataFrame, bar: int) -> int | None:
         return None
     rows = np.flatnonzero(df["ts"].to_numpy() == seen["ts"].iloc[bar])
     return int(rows[0]) if len(rows) == 1 else None
+
+
+def most_reruns(k: int) -> int:
+    """The most script runs that a check at up to `k` cut points makes."""
+    return 2 * min(DEFAULT_CHECKS, 2 * k)
+
+
+def _pairs(bars: Sequence[int], few: int) -> list[tuple[int, tuple[bool, ...]]]:
+    """Each bar with the pairs of copies it is checked on: False is the flat one, True the shaped.
+
+    The bars take the two in turn; with `few` bars or less, each gets both.
+    """
+    if len(bars) <= few:
+        return [(bar, (False, True)) for bar in bars]
+    return [(bar, (place % 2 == 1,)) for place, bar in enumerate(bars)]
+
+
+def _plan(
+    base: Sequence[Trade], seen: pd.DataFrame, k: int
+) -> list[tuple[int, str, bool, tuple[bool, ...]]]:
+    """The cut points: bar, kind, whether the bar is hidden, and the pairs of copies."""
+    entries = cut_points((t._entry_i for t in base), k - k // 4)
+    exits = cut_points((t._exit_i for t in base), k // 4)
+    hidden = [bar for bar in exits if leaves_at_open(base, seen, bar)]
+    shapes = dict(_pairs(hidden, FEW_EXITS if len(exits) == 1 else 0))
+    plan = [(bar, "entry", True, pairs) for bar, pairs in _pairs(entries, FEW_ENTRIES)]
+    return plan + [(bar, "exit", bar in shapes, shapes.get(bar, (False,))) for bar in exits]
 
 
 def check(
@@ -191,28 +162,27 @@ def check(
     """
     seen = df if seen is None else seen
     fresh = datasets.fresh if isinstance(datasets, RecordedDatasets) else lambda: datasets
-    points = [(bar, "entry") for bar in cut_points((t._entry_i for t in base), k - k // 4)]
-    points += [(bar, "exit") for bar in cut_points((t._exit_i for t in base), k // 4)]
+    plan = _plan(base, seen, k)
     flags: list[tuple[int, str]] = []
-    errors = 0
-    for bar, kind in points:
+    errors = reruns = 0
+    for bar, kind, hide, pairs in plan:
         row = _source_row(df, seen, bar)
         if row is None:
             errors += 2
             continue
-        moved = _trades_moved if kind == "entry" else _exits_moved
         differs = False
-        for frame in changed_copies(df, row, kind == "entry" or _leaves_at_open(base, seen, bar)):
+        for shaped, frame in _frames(df, row, hide, pairs):
+            reruns += 1
             try:
                 raw, _ = runner._execute(script, frame, params, fresh(), timeout)
                 rerun = PythonRunner._normalize(runner, raw, frame)
             except FAILURES:
                 errors += 1
                 continue
-            differs |= moved(_evidence(base, rerun, bar), rerun, bar)
+            differs |= moved(base, rerun, bar, kind, seen, shaped)
         if differs:
             flags.append((row, kind))
-    return Lookahead(len(points), 2 * len(points), tuple(flags), errors)
+    return Lookahead(len(plan), reruns, tuple(flags), errors)
 
 
 def readings(found: Lookahead, first_bar: str) -> dict:
@@ -229,7 +199,7 @@ def flagged_note(ts: int) -> str:
     return (
         f"Look-ahead suspected: trades up to {day(ts)} changed when later bars, or "
         "that bar's high, low, close and volume, were changed. The script may read future bars; "
-        "a stop inside the bar or unseeded random numbers can also cause this."
+        f"{OTHER_CAUSES}"
     )
 
 
@@ -267,12 +237,14 @@ def read(
     took: float,
 ) -> dict:
     """The look-ahead readings of a run; an inner run has them only when its call asks for them."""
+    script, df, params, datasets, timeout = fed
+    fills = state.best_price = count(trades, df)
     if state.depth and not state.check_inner:
         return {}
+    best = _best_price_readings(state, fills)
     if sentence := left_out(state, took):
         note(sentence)
-        return readings(NOT_CHECKED, "")
-    script, df, params, datasets, timeout = fed
+        return {**readings(NOT_CHECKED, ""), **best}
     # The script got `df` itself and may have changed it; the check starts from the copy kept
     # before it ran.
     original = df if state.fed_candles is None else state.fed_candles
@@ -285,7 +257,22 @@ def read(
         shown = minute(ts)
     if state.fed_datasets:
         note(SIDE_NOTE)
-    return readings(found, shown)
+    return {**readings(found, shown), **best}
+
+
+def _best_price_readings(state: CallState, found: BestPrice) -> dict:
+    """The readings of the counted fills; the notes and the label are set here."""
+    for sentence in found.sentences:
+        state.lookahead_flagged = True
+        note(sentence)
+    return found.readings
+
+
+def suspected(readings: Mapping) -> bool:
+    """Did a rerun move a trade, or are most fills at the best price of their bar?"""
+    return (readings.get("alphaLookaheadFlags") or 0) > 0 or bool(
+        readings.get("alphaBestPriceFlag")
+    )
 
 
 def suspected_cuts(readings: Mapping, without_count: int = 0) -> int | None:
@@ -304,7 +291,7 @@ def suspected_cuts(readings: Mapping, without_count: int = 0) -> int | None:
 
 
 def found_in(stats: Mapping) -> dict:
-    return {k: v for k, v in stats.items() if k.startswith("alphaLookahead")}
+    return {k: v for k, v in stats.items() if k.startswith(("alphaLookahead", "alphaBestPrice"))}
 
 
 def read_best(
@@ -312,11 +299,13 @@ def read_best(
     run: Callable[[dict], BacktestResult],
     result: Mapping,
     spent: Sequence[float],
+    fills: Sequence[BestPrice | None],
 ) -> dict:
     """The look-ahead readings of a walk-forward: its best variant over all bars, run once more.
 
-    `spent` holds the seconds of each run, in grid order. A variant too slow to be checked is
-    not run again, so a call that fits the assistant's wait without the check still fits.
+    `spent` holds the seconds of each run and `fills` its counted fills, in grid order.
+    A variant too slow to be checked is not run again, so a call that fits the assistant's wait
+    without the check still fits.
     """
     variants = result["alpha"]["variants"]
     ran = [i for i, variant in enumerate(variants) if not variant["error"]]
@@ -327,20 +316,26 @@ def read_best(
     try:
         if sentence := left_out(state, spent[state.best_place], made=0):
             note(sentence)
-            return readings(NOT_CHECKED, "")
+            return _unchecked(state, fills)
         looked = found_in(run(dict(variants[best]["params"])).stats)
     except BacktestError as error:
         note(
             f"Look-ahead check not made: the best variant failed when it was run again ({error}). "
             "This call is not checked for look-ahead."
         )
-        return readings(NOT_CHECKED, "")
+        return _unchecked(state, fills)
     finally:
         state.check_inner = False
         state.returns, state.per_bar_sharpe = kept
     if looked["alphaLookaheadChecked"]:
         note(_best_note(result["alphaBestParams"], len(variants)))
     return looked
+
+
+def _unchecked(state: CallState, fills: Sequence[BestPrice | None]) -> dict:
+    found = fills[state.best_place]
+    assert found is not None  # the best variant is one whose run ended
+    return {**readings(NOT_CHECKED, ""), **_best_price_readings(state, found)}
 
 
 def _best_note(name: str, variants: int) -> str:

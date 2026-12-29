@@ -52,7 +52,10 @@ def _flags(stats: Mapping) -> list[str]:
     cuts, trades = suspected_cuts(stats) or 0, stats.get("totalTrades", 0)
     if cuts > 0:
         found.append(f"look-ahead suspected at {cuts} cut points")
-    if cuts == UNCHECKED and trades:
+    elif stats.get("alphaBestPriceFlag"):
+        fills = stats["alphaBestPriceFills"]
+        found.append(f"look-ahead suspected: {fills} fills at the best price of their bar")
+    elif cuts == UNCHECKED and trades:
         found.append("not checked for look-ahead")
     if stats.get("alphaCostsOn") == 0:
         found.append("not after costs")

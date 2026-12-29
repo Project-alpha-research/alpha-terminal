@@ -96,6 +96,19 @@ def test_a_script_that_reads_the_volume_of_its_own_bar_is_named_on_each_market(
     )
 
 
+def test_sales_at_the_high_are_counted_over_all_the_markets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fill_library({"A": 0, "B": 0})
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    script = """trades = [{"entry_i": i, "exit_i": i + 2, "exit": df.high[i + 2]}
+          for i in range(1, 60, 10)]"""
+    got = portfolio_test(script, ["A", "B"])
+    # Six on each market are too few to speak of; the twelve together are not.
+    assert "12 of 12 exits are at the best price of their bar." in got.text
+    assert "lookahead-suspected" in read_rows()[-1]["labels"]
+
+
 def test_risk_shares_add_up_to_one_and_read_no_later_bar() -> None:
     fill_library({"CALM": 0, "WILD": 0})
     close = load_panel(None, ["CALM", "WILD"], min_days=2).close

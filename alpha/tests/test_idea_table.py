@@ -374,6 +374,15 @@ def test_a_script_that_reads_later_bars_is_marked(idea: Write, store: Write) -> 
     assert "look-ahead" not in fine
 
 
+def test_a_script_that_sells_at_the_high_is_marked(idea: Write, store: Write) -> None:
+    script = """trades = [{"entry_i": i, "exit_i": i + 2, "exit": df.high[i + 2]}
+          for i in range(1, 200, 10)]"""
+    idea("at-the-high", script, markets=("AAA",))
+    store("AAA", walk(1))
+    (line,) = market_lines(idea_table("trend").text)
+    assert line.endswith(" look-ahead suspected")
+
+
 def test_what_is_wrong_with_a_row_is_said(
     idea: Write, store: Write, monkeypatch: pytest.MonkeyPatch
 ) -> None:

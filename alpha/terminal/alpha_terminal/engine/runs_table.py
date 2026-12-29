@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 import pandas as pd
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
-from alpha_terminal.engine.lookahead import suspected_cuts
+from alpha_terminal.engine.lookahead import suspected, suspected_cuts
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
 from alpha_terminal.reports.words import kind_words, market_parts
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
@@ -118,6 +118,12 @@ def _market(row: Mapping) -> tuple[str, float]:
     return symbol or "unknown", float(_minutes(frame))
 
 
+def _lookahead(readings: Mapping) -> float:
+    """The flagged cut points; at least 1 for a run suspected by the price of its fills alone."""
+    cuts = _num(suspected_cuts(readings))
+    return max(1.0, cuts) if suspected(readings) else cuts
+
+
 def _values(row: Mapping) -> dict[str, float]:
     readings, costs = row.get("readings") or {}, row.get("costs") or {}
     on = costs.get("on")
@@ -139,7 +145,7 @@ def _values(row: Mapping) -> dict[str, float]:
         "costs_on": math.nan if on is None else float(bool(on)),
         "cost_pct": _num(costs.get("pct")),
         "cost_total": _num(costs.get("total")),
-        "lookahead": _num(suspected_cuts(readings)),
+        "lookahead": _lookahead(readings),
         "earlier_sharpe": _first(readings, "alphaEarlierSharpe"),
         "recent_sharpe": _first(readings, "alphaRecentSharpe"),
         "error": 1.0 if "error" in (row.get("labels") or []) else math.nan,

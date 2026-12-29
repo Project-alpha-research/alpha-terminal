@@ -34,6 +34,7 @@ from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, lookahead
 from alpha_terminal.engine.accounting import Account, account, account_readings, check_fills
 from alpha_terminal.engine.benchmarks import compare
+from alpha_terminal.engine.best_price import BestPrice
 from alpha_terminal.engine.clean import DROPS, prepare
 from alpha_terminal.engine.costs import cost_note, cost_pct, cost_readings, detail_line
 from alpha_terminal.engine.datastore import RecordedDatasets
@@ -270,7 +271,9 @@ class AlphaEngine(PythonRunner):
             # The window is cut once, here; folds are built inside it.
             inner = {k: v for k, v in (options or {}).items() if k not in ("from", "to")}
 
-            spent: list[float] = []  # the seconds of each run, in grid order
+            # The seconds of each run, and its fills at the best price of their bar, in grid order.
+            spent: list[float] = []
+            fills: list[BestPrice | None] = []
 
             def one(combo: dict, text: str = script) -> AlphaResult:
                 began = time.monotonic()
@@ -286,6 +289,7 @@ class AlphaEngine(PythonRunner):
                     )
                 finally:
                     spent.append(time.monotonic() - began)
+                    fills.append(state.best_price)
 
             def settings_of(combo: dict) -> dict | None:
                 with settings_seen() as seen:
@@ -297,7 +301,7 @@ class AlphaEngine(PythonRunner):
 
             result = sweep(one, settings_of, df, params, folds, train, metric)
             state.seconds_used = time.monotonic() - started
-            looked = lookahead.read_best(state, one, result, spent)
+            looked = lookahead.read_best(state, one, result, spent, fills)
             return {**result, **looked, **_readings(state)}
 
         symbol, timeframe = _carried_market(options)

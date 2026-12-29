@@ -8,6 +8,12 @@ and nothing is traded; in the wild one every day rises, the range is wide and th
 
 The old bars go on after `CHANGED` bars, at the new level, so that a script trades again there: a
 check that finds no later trade cannot tell a trade that is gone from one that is still open.
+
+A script that fills at the open of bar `t` may not know the rest of that bar, so the bar can be
+hidden too, in one of two pairs. In the flat pair its high, low and close are its open: "the range
+is wide" is False there. "The close is not under the open" stays True on a flat bar, so there is a
+shaped pair: the bar falls far in the quiet copy and rises far in the wild one. The shaped pair
+cannot stand alone, because both its bars have a wide range and a large body.
 """
 
 from __future__ import annotations
@@ -18,6 +24,10 @@ import pandas as pd
 CHANGED = 60  # bars after the cut that get other prices and another volume
 VOLUME_GROWS = 40  # bars; growth over all 60 would end at 50,000 times the start
 PRICES = ("open", "high", "low", "close")
+# The open, high, low and close of a hidden bar, as parts of its open.
+FLAT = (1.0, 1.0, 1.0, 1.0)
+FALLS = (1.0, 1.0, 0.70, 0.75)
+RISES = (1.0, 1.40, 1.0, 1.35)
 
 
 def _later(opens: np.ndarray, high: float, low: float, close: float) -> dict[str, np.ndarray]:
@@ -44,27 +54,34 @@ def _with(df: pd.DataFrame, t: int, prices: dict, volume: np.ndarray, own: float
     return df.assign(**changed)
 
 
+def _hidden(df: pd.DataFrame, t: int, shape: tuple[float, ...]) -> pd.DataFrame:
+    df = df.assign(**{name: df[name].astype("float64") for name in PRICES})
+    opened = df["open"].iloc[t]
+    df.iloc[t, [df.columns.get_loc(name) for name in PRICES]] = [opened * part for part in shape]
+    return df
+
+
 def changed_copies(
-    df: pd.DataFrame, t: int, hide: bool = False
+    df: pd.DataFrame, t: int, hide: bool = False, shaped: bool = False
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The quiet and the wild copy of `df`: the bars up to `t` are the same, those after it are not.
 
     With `hide`, bar `t` too keeps only what is known at its open: its high, low and close are that
-    open, and its volume is 0 in the quiet copy and ten times its own in the wild one. `df` itself
-    is not changed.
+    open or, when `shaped`, a far fall in the quiet copy and a far rise in the wild one. Its volume
+    is 0 in the quiet copy and ten times its own in the wild one. `df` itself is not changed.
     """
     n = min(CHANGED, len(df) - t - 1)
     steps = np.arange(n)
     opened = float(df["open"].iloc[t])
     volumes = df["volume"].iloc[: t + 1] if "volume" in df else pd.Series([0.0])
     largest, own = float(volumes.max()), float(volumes.iloc[-1])
+    calm = wild = df
     if hide:
-        df = df.assign(**{name: df[name].astype("float64") for name in PRICES})
-        df.iloc[t, [df.columns.get_loc(name) for name in PRICES]] = opened
+        calm, wild = (_hidden(df, t, s) for s in ((FALLS, RISES) if shaped else (FLAT, FLAT)))
     falling = opened * 0.5 * 0.97 ** (steps + 1)
     rising = opened * 2 * 1.03 * 1.09 ** ((steps + 1) // 2) * 1.03 ** (steps // 2)
     grown = 10 * largest * 1.2 ** np.minimum(steps, VOLUME_GROWS)
     return (
-        _with(df, t, _later(falling, 1, 0.999, 0.999), np.zeros(n), 0.0 if hide else own),
-        _with(df, t, _later(rising, 1.05, 0.97, 1.02), grown, 10 * own if hide else own),
+        _with(calm, t, _later(falling, 1, 0.999, 0.999), np.zeros(n), 0.0 if hide else own),
+        _with(wild, t, _later(rising, 1.05, 0.97, 1.02), grown, 10 * own if hide else own),
     )

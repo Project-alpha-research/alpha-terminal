@@ -164,7 +164,7 @@ def _record_result(panel: ResearchPanel, script: str, reading: dict, found: Foun
     labels = {
         "costs-off": not data["commission_pct"] > 0,
         "fills-outside-bar": bool(found.fills_outside),
-        "lookahead-suspected": bool(found.flagged),
+        "lookahead-suspected": found.suspected,
     }
     return _record(
         panel,

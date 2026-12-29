@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from alpha_terminal.engine.lookahead import OTHER_CAUSES
 from alpha_terminal.home.bars import NO_EDGE_LINE
 from alpha_terminal.reports.labels import PERCENT_OF_ONE, READING_LABELS
 from alpha_terminal.text import day
@@ -151,9 +152,11 @@ def _lookahead_sentence(readings: Mapping) -> str | None:
     if flags is None:
         return None
     if flags > 0:
+        return f"Look-ahead suspected at {flags} cut points: may read future bars; {OTHER_CAUSES}"
+    if readings.get("alphaBestPriceFlag"):
         return (
-            f"Look-ahead suspected at {flags} cut points: may read future bars; "
-            "a stop inside the bar or unseeded random numbers can also cause this."
+            f"Look-ahead suspected: {readings.get('alphaBestPriceFills')} fills are at the best "
+            "price of their bar, which nobody knows before the bar ends."
         )
     if (readings.get("alphaLookaheadChecked") or 0) > 0:
         return f"Look-ahead: none found in {readings.get('alphaLookaheadReruns') or 0} reruns."

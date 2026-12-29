@@ -124,6 +124,7 @@ def _script_facts(found: Found) -> list[str]:
             "changed. A stop inside the bar, a trade that is still open or unseeded random "
             "numbers can also cause this."
         )
+    facts += found.best_price.sentences
     facts.append(
         f"Look-ahead: checked at {found.checked} cut points"
         + (f"; {found.check_errors} reruns stopped and say nothing" if found.check_errors else "")
