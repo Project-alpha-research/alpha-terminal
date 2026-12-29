@@ -9,17 +9,24 @@ from __future__ import annotations
 import pandas as pd
 
 from alpha_terminal.hunt import summary
+from alpha_terminal.hunt.account import account_lines
 from alpha_terminal.hunt.makers import GROUNDS
 from alpha_terminal.hunt.page import write_page
+from alpha_terminal.hunt.paper import followed_keys
 from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
 from alpha_terminal.hunt.second import Looker
-from alpha_terminal.hunt.store import WAITING, Store, StoreError
-from alpha_terminal.hunt.tried import FAILURES
+from alpha_terminal.hunt.store import FOLLOWED, WAITING, Store, StoreError
+from alpha_terminal.hunt.tried import FAILURES, idea_of
 from alpha_terminal.hunt.tries import append, count, facts_of, hash_of, look_row
+from alpha_terminal.lab import LabError
 from alpha_terminal.research.bars_store import BarsStoreError
+from alpha_terminal.text import cut
+
+REASON = 300  # characters; an idea of the owner can have a long one, and its page shows it whole
+MARKED = "Written after second looks were known; paper days are the clean test."
 
 
-def _find(store: Store, number: object) -> dict | str:
+def find(store: Store, number: object) -> dict | str:
     try:
         number = int(number)
     except (TypeError, ValueError):
@@ -37,15 +44,15 @@ def idea(number: int) -> str:
     """All that is stored about one idea, and why it stands where it stands."""
     try:
         store = Store()
-        row = _find(store, number)
+        row = find(store, number)
     except StoreError as error:
         return str(error)
-    return row if isinstance(row, str) else _whole(row, store.told)
+    return row if isinstance(row, str) else _whole(row, store.told, *_as_account(row))
 
 
-def _whole(row: dict, first: str) -> str:
-    """The text of one idea on its own ground, with `first` before it."""
-    return summary.whole([first, *_idea_lines(row)], grounds=[row["ground"]])
+def _whole(row: dict, first: str, *more: str) -> str:
+    """The text of one idea on its own ground, with `first` before it and `more` after it."""
+    return summary.whole([first, *_idea_lines(row), *more], grounds=[row["ground"]])
 
 
 def _idea_lines(row: dict) -> list[str]:
@@ -53,10 +60,11 @@ def _idea_lines(row: dict) -> list[str]:
     words = GROUNDS[row["ground"]].words
     lines = [
         f"Idea {row['number']} of the edge hunt: {row['name']}, {words}, {kind}.",
-        f"Why it may work: {row['why']}",
-        summary.nobody_takes(row),
+        f"Why it may work: {cut(row['why'], REASON)}",
+        cut(summary.nobody_takes(row), REASON),
         summary.standing(row, row["of"]),
     ]
+    lines += filter(None, [row["flag"], "" if row["clean"] else MARKED])
     if row["state"] == WAITING or row["error"]:
         return lines
     lines += [
@@ -72,9 +80,24 @@ def _idea_lines(row: dict) -> list[str]:
             f"Corrected number, on what is left: {summary.number(row['corrected'])}. "
             "Of ideas with this number or a lower one, about that share is luck.",
         ]
-    if not row["clean"]:
-        lines.append("Written after second looks were known; paper days are the clean test.")
+    followed, trouble = followed_keys()
+    if followed is None and row["state"] == FOLLOWED:
+        lines.append(f"It was picked to follow on paper. {trouble}")
+    elif followed and row["key"] in followed:
+        lines.append('It is followed on paper. Ask: "What do my followed ideas do?"')
     return lines
+
+
+def _as_account(row: dict) -> list[str]:
+    """The idea as one small account, worked out now; a sentence when it cannot be."""
+    if row["state"] == WAITING or row["error"]:
+        return []
+    try:
+        return account_lines(idea_of(row), GROUNDS[row["ground"]].load())
+    except (BarsStoreError, LabError) as error:
+        return [str(error)]
+    except FAILURES as error:
+        return [f"As a small account: its code raised {type(error).__name__}: {error}."]
 
 
 def _stage_line(title: str, row: dict, stage: str) -> str:
@@ -91,7 +114,7 @@ def look(number: int) -> str:
     """Give one idea its second look now. An idea has one for ever; a repeat shows the first."""
     try:
         store = Store()
-        row = _find(store, number)
+        row = find(store, number)
         if isinstance(row, str):
             return row
         if pd.notna(row["look_p"]):
@@ -101,8 +124,8 @@ def look(number: int) -> str:
             why = "Its code raised an error" if row["error"] else "There is no search number yet"
             return _whole(row, f"{why}, so there is no second look.")
         trouble = _look_now(store, row)
-        return _whole(_find(store, number), trouble)
-    except (StoreError, BarsStoreError) as error:
+        return _whole(find(store, number), trouble)
+    except (StoreError, BarsStoreError, LabError) as error:
         return str(error)
     except FAILURES as error:
         return f"The second look could not be made: {type(error).__name__}: {error}."
@@ -112,6 +135,7 @@ def _look_now(store: Store, row: dict) -> str:
     hunt, ground = store.hunt(row["hunt"]), GROUNDS[row["ground"]]
     cut = pd.Timestamp(hunt["cut"])
     looker = Looker(store, ground.load(), ground, cut)
+    looker.ask_lab([row])  # first: without an answer there is no look to count
     facts = facts_of(looker.searched.panel, looker.scores.panel, cut)
     # The search was counted when it was made; this counts it when that row is still missing.
     trouble = count(store, hunt)

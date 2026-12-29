@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import urllib.request
+from collections.abc import Callable
 from io import BytesIO
 from pathlib import Path
 
@@ -17,7 +18,7 @@ import pandas as pd
 import pytest
 from alpha_terminal import other_sessions
 from alpha_terminal.ai_rules import _RULES_FILE
-from alpha_terminal.alpha_panel import load_tools
+from alpha_terminal.alpha_panel import load_tools, tool_lines
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.launcher import build_app
 from alpha_terminal.other_sessions import FOLDER, NAME, page, rules
@@ -199,6 +200,21 @@ def test_a_long_list_is_cut_and_the_rules_never_are(monkeypatch: pytest.MonkeyPa
         shown = int(re.search(r"Question number (\d+)\?", last)[1]) + 1
         assert left.startswith(f"{1_000 - shown} more calls are left out here.")
     assert rules().startswith(_RULES_FILE.read_text(encoding="utf-8").strip())
+
+
+@pytest.mark.parametrize("text", [page, rules])
+def test_every_call_is_in_the_text_or_in_a_group_that_can_be_found(text: Callable) -> None:
+    said = text()
+    named = re.findall(r'tool_lines\("([^"]+)"\)', said.splitlines()[-1])
+    named += [line.partition(":")[0] for line in tool_lines().splitlines()[:-1]]
+    printed = "\n".join(tool_lines(group) for group in named)
+    tools = [tool for tool in load_tools() if not tool.call.startswith("page:")]
+    lost = [
+        tool.id
+        for tool, line in zip(tools, other_sessions.calls(), strict=True)
+        if line not in said.splitlines() and f"{tool.group} | {tool.name} | " not in printed
+    ]
+    assert lost == []
 
 
 def test_the_notebook_page_holds_every_call_also_when_the_answer_is_cut(

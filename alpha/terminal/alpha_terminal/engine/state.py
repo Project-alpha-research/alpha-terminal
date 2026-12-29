@@ -33,8 +33,11 @@ class CallState:
     fills_flagged: bool = False  # any run of the call had a fill outside its bar
     lookahead_flagged: bool = False  # the call's look-ahead check found a change
     check_inner: bool = False  # the inner run being made is to be checked for look-ahead
-    # What the time limit of that check counts beside its own runs (`lookahead.left_out`).
-    seconds_used: float = 0.0  # a walk-forward: the time since its start
+    # What the time limit of a call counts beside the runs it bounds: the look-ahead check
+    # (`lookahead.left_out`) and the shuffled histories of a Monte Carlo.
+    seconds_used: float = 0.0  # since the start of the call; set once its first runs are made
+    script_seconds: float = 0.0  # one run of the script, the latest that was not a rerun
+    best_place: int = 0  # a walk-forward: which of its runs, in grid order, was the best variant's
     runs_after: int = 0  # a Monte Carlo: the script runs of its permutation test
     fed_candles: pd.DataFrame | None = (
         None  # the first windowed frame of the call, as the script saw it

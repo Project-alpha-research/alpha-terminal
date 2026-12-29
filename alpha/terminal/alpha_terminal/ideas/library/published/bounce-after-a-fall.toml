@@ -21,8 +21,8 @@ url = "https://doi.org/10.1111/j.1540-6261.1991.tb02684.x"
 
 [run]
 family = "setups"
-rule = "The close is at least 10% (versions: 5, 10, 15, 20 and 25%) under the highest close of the last 20 bars. Days in a row count as one match, the first."
-differs = "Our version. The paper takes single days that fell 10% or more. The deeper versions are parts of the shallower ones, so the five are not five independent tests."
+rule = "The close is at least 10% (versions: 5, 10, 15, 20 and 25%) under the highest close of the last 20 bars. Matches within 10 bars of the one before count as one, the first."
+differs = "Our version. The paper takes single days that fell 10% or more. The days of a deeper version are also days of the shallower ones. But each version joins its own matches, so a deeper one can have more matches and later days. The five are not five independent tests."
 run_with = "setup_lab"
 data_held = "yes"
 data_note = "LSE's daily bars are UTC days with the hours before and after the market; the shape of a bar differs from a chart of regular hours."

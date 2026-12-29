@@ -216,6 +216,7 @@ class Scores:
 
     def __init__(self, panel: object) -> None:
         self.panel = panel
+        self.kept: dict[str, object] = {}  # what the other makers work out once for this panel
         self._raw: dict[str, pd.DataFrame] = {}
         self._place: dict[str, pd.DataFrame] = {}
         self._on: dict[str, pd.Series] = {}
@@ -276,7 +277,7 @@ def one_market(df: pd.DataFrame) -> SimpleNamespace:
 
 def code_of(idea: object) -> str:
     """The idea as a script: `factor(p)` for `panel_test`, or `rule(df)` for `setup_lab`."""
-    if "\n" in idea.body:  # an idea of the library: its first line names the record
+    if "\n" in idea.body:  # an idea with code of its own: its first line names the record
         return idea.body.partition("\n")[2]
     name, side, *switch = idea.body.split("|")
     more = f', "{switch[0]}"' if switch else ""

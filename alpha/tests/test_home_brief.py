@@ -145,15 +145,28 @@ def test_the_document_lays_one_text_block_per_line(api: TerminalApi) -> None:
     assert doc["name"] == NAME
     assert doc["view"] == {"x": 0, "y": 0, "zoom": 1}
     blocks = doc["blocks"]
-    assert [b["y"] for b in blocks] == [40, 116, 172, 228]
+    assert [b["y"] for b in blocks] == [40, 146, 202, 258]  # the title wraps to two lines
     assert [b["id"] for b in blocks] == ["b1", "b2", "b3", "b4"]
-    assert (blocks[0]["size"], blocks[0]["bold"], blocks[0]["h"]) == (28, True, 60)
+    assert (blocks[0]["size"], blocks[0]["bold"], blocks[0]["h"]) == (28, True, 90)
     assert all((b["size"], b["h"], "bold" in b) == (16, 40, False) for b in blocks[1:])
     assert all((b["type"], b["x"], b["w"]) == ("text", 40, 720) for b in blocks)
     assert [b["text"] for b in blocks] == [
         "Home brief, 2026-12-07 (the last completed UTC day).",
         "Readings; no tested edge.",
         "Share of markets in uptrend: 62%.",
+        "UTC daily bars; last bar 2026-12-07; survivors only.",
+    ]
+
+
+def test_a_long_line_about_tomorrow_stays_whole_in_a_higher_block(api: TerminalApi) -> None:
+    ahead = ["Tomorrow (Tuesday 2026-12-08, UTC).", "word " * 20 + "end."]
+    page = write_daily_brief(api, {}, {}, DAY, ahead)
+    blocks = api.get(f"/api/notebooks/{page}")["blocks"]
+    assert [b["h"] for b in blocks] == [90, 40, 40, 55, 40]  # two lines of text need 55
+    assert [b["text"] for b in blocks] == [
+        "Home brief, 2026-12-07 (the last completed UTC day).",
+        "Readings; no tested edge.",
+        *ahead,
         "UTC daily bars; last bar 2026-12-07; survivors only.",
     ]
 

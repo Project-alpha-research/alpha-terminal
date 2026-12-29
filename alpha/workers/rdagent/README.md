@@ -16,6 +16,8 @@ from alpha_terminal.research import agent
 print(agent.start("calm stocks that recover after a sharp fall"))  # up to 10 runs in a row
 # or, on all coins, those that left too:
 # agent.start("coins that calm down after a crash", asset_class="crypto-wide", horizon=7)
+# or with a paper for the first round; the first call only asks for a yes to that file:
+# agent.start("momentum over a year", paper="~/Downloads/paper.pdf")
 print(agent.status())
 print(agent.best())  # the best few, beside what luck alone gives
 print(agent.stop())
@@ -32,6 +34,7 @@ highest that may be paid; OpenRouter is told to use no dearer provider. Embeddin
 | `worker.py` | Starts RD-Agent's loop, or goes on from its last checkpoint. |
 | `instruction.py` | The words the loop starts with: the theme, then the job's `handover.txt`. |
 | `loop.py` | The loop with whole checkpoints; the model client that ends the process at a cap. |
+| `paper.py` | The loop for a job with a paper: RD-Agent's report reader makes the first round from `paper.txt`. |
 | `plugins.py` | The four classes RD-Agent loads: scenario, coder, runner, feedback. |
 | `market_words.py` | What RD-Agent is told about who is in the panel: survivors, or also the coins that left. |
 | `factor_data.py` | `daily_pv.h5` for the factor code, and the look-ahead check (a flag). |
@@ -42,6 +45,7 @@ highest that may be paid; OpenRouter is told to use no dearer provider. Embeddin
 The other half is in `alpha/terminal/alpha_terminal/research/`: `agent.py` (start, status, stop),
 `agent_best.py`, `agent_handover.py` (what a new job is told first; the owner's own notes only with
 `lessons=True`, after his yes), `agent_parts.py` (which parts of RD-Agent are used),
+`agent_paper.py` (the text of a paper; it leaves the Mac only after a yes for that file),
 `agent_supervisor.py`, `agent_judge.py`, `agent_markets.py`, `agent_report.py`, `agent_files.py`.
 
 ## Facts to keep

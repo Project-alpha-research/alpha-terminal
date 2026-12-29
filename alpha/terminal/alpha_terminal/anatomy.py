@@ -19,6 +19,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.account_cost import AccountCost, other_worst
+from alpha_terminal.engine.held import held_trades
 from alpha_terminal.engine.recorded import (
     SURVIVORS,
     Recorded,
@@ -26,11 +28,11 @@ from alpha_terminal.engine.recorded import (
     load_run,
     record_look,
 )
+from alpha_terminal.engine.run_series import equity_by_bar
 from alpha_terminal.text import Reading, day, table
-from alpha_validation.barrier import BarrierResult, excursion_quantiles
 
 OPEN_TOLERANCE = 1e-9  # relative to the price
-QUANTILES = (0.5, 0.75, 0.9)
+SHARES = (0.75, 0.9)
 SHOWN = 5
 SHOWN_BEST = 3
 
@@ -91,15 +93,16 @@ def excursions(trades: Sequence[dict], candles: pd.DataFrame) -> list[Excursion]
     return found
 
 
-def _quantiles(found: Sequence[Excursion]) -> dict:
-    results = [
-        BarrierResult("unresolved", -1, e.best, e.worst, e.entry, 0.0, 0.0, e.direction == "long")
-        for e in found
-    ]
-    # The deep end of a loss is its low quantile, so `mae` is read from the other side.
-    down = excursion_quantiles(results, quantiles=tuple(1 - q for q in QUANTILES))["mae"]
-    up = excursion_quantiles(results, quantiles=QUANTILES)["mfe"]
-    return {"down": [down[1 - q] for q in QUANTILES], "up": [up[q] for q in QUANTILES]}
+def kept_to(values: Sequence[float] | np.ndarray, share: float) -> float:
+    """The value of a real trade that at least this share of the trades stayed at or below.
+
+    A value between two trades, the usual quantile, can have fewer of them inside it.
+    """
+    return float(np.quantile(values, share, method="inverted_cdf"))
+
+
+def _levels(points: np.ndarray) -> list[float]:
+    return [float(np.median(points)), *(kept_to(points, share) for share in SHARES)]
 
 
 def _pct(value: float) -> str:
@@ -109,11 +112,13 @@ def _pct(value: float) -> str:
 
 def _group_rows(name: str, group: Sequence[Excursion]) -> list[list[str]]:
     if not group:
-        return [[name, "0", *[""] * len(QUANTILES), ""]]
-    q = _quantiles(group)
+        return [[name, "0", *[""] * (len(SHARES) + 1), ""]]
+    # The deep end of a worst point is the low one, so its sign is turned before and after.
+    down = [-level for level in _levels(np.array([-e.worst for e in group]))]
+    up = _levels(np.array([e.best for e in group]))
     return [
-        [f"{name}: worst point", str(len(group)), *map(_pct, q["down"])],
-        [f"{name}: best point", "", *map(_pct, q["up"])],
+        [f"{name}: worst point", str(len(group)), *map(_pct, down)],
+        [f"{name}: best point", "", *map(_pct, up)],
     ]
 
 
@@ -123,7 +128,7 @@ def _trade_row(e: Excursion) -> list[str]:
     return [day(e.entry_ts), day(e.exit_ts), e.direction, _pct(e.worst), _pct(e.best), result, r]
 
 
-def render(rec: Recorded, found: Sequence[Excursion]) -> str:
+def render(rec: Recorded, found: Sequence[Excursion], cost: AccountCost | None) -> str:
     head = [
         rec.headline(),
         f"{len(found)} trade{'' if len(found) == 1 else 's'}. Worst and best point: how far the "
@@ -137,6 +142,8 @@ def render(rec: Recorded, found: Sequence[Excursion]) -> str:
     header = ["entry", "exit", "side", "worst", "best", "result", "in R"]
     lines = [*head, table([_even(r, 5) for r in groups])]
     lines += ["Worst results first:", table([header, *map(_trade_row, deep)])]
+    if cost:
+        lines.append(cost.say())
     if top:
         lines += ["Best results:", table([header, *map(_trade_row, top)])]
     without = sum(e.risk is None for e in found)
@@ -166,8 +173,10 @@ def trade_anatomy(run: int) -> Reading:
         sentence = f"Run {run} was recorded before trade prices were kept. Run the test again."
         return Reading(sentence, {})
     found = excursions(trades, rec.bars)
+    held, _ = held_trades(rec.result, rec.cost_pct / 100)
+    cost = other_worst(rec, held, equity_by_bar(rec))
     recorded = record_look(rec.row, "trade_anatomy", {})
-    return Reading(f"{render(rec, found)}\n{recorded}", {"trades": found})
+    return Reading(f"{render(rec, found, cost)}\n{recorded}", {"trades": found})
 
 
 def worst_first(found: Sequence[Excursion]) -> np.ndarray:

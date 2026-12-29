@@ -101,7 +101,7 @@ def _table_lines(card: Card, row: Mapping) -> list[str]:
 
 
 def _figures(card: Card, row: Mapping) -> list[str]:
-    """The card's readings of this run, each as its report page prints it."""
+    """The card's readings of this run, each with its name and value as on its report page."""
     if error_line(row):
         return []
     readings = row.get("readings") or {}

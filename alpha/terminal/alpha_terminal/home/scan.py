@@ -36,13 +36,16 @@ from alpha_terminal.home.bars import (
     last_completed_day,
 )
 from alpha_terminal.home.breadth import write_breadth
-from alpha_terminal.home.brief import write_daily_brief
+from alpha_terminal.home.brief import brief_pairs, write_daily_brief
+from alpha_terminal.home.brief_page import write_page
 from alpha_terminal.home.matches import read_matches
 from alpha_terminal.home.matches_table import write_matches_table
 from alpha_terminal.home.momentum import momentum_tables
 from alpha_terminal.home.repeat import repeat_oldest
 from alpha_terminal.home.seed import SeedResult, seed_home
+from alpha_terminal.home.small_charts import small_chart_tables
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
+from alpha_terminal.home.template import seed_layout
 from alpha_terminal.home.things import things_tables
 from alpha_terminal.home.tomorrow import Setups, tomorrow_lines
 from alpha_terminal.home.trend import trend_tables
@@ -53,7 +56,7 @@ from alpha_terminal.journal import JournalError
 from alpha_terminal.kept.headlines import keep_headlines
 from alpha_terminal.kept.store import keep_rows, rows_to_keep
 from alpha_terminal.lab import LabError
-from alpha_terminal.learn import write_cards
+from alpha_terminal.learn import write_cards, write_pages
 from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.market_pages import write_market_pages
 from alpha_terminal.reports.write import ReportError, write_reports
@@ -71,6 +74,7 @@ READINGS: list[Reading] = [
     momentum_tables,
     volatility_tables,
     unusual_tables,
+    small_chart_tables,
     things_tables,
 ]
 # The board draws recent rows; readings compute on the full history before they are cut.
@@ -213,16 +217,16 @@ def _write_research(api: TerminalApi) -> list[str]:
     return notes
 
 
-def _follow_and_repeat(api: TerminalApi, pacer: Pacer) -> list[str]:
-    """The new days of the followed ideas with their Home table, then one recorded test again."""
-    notes = update_follows(api, pacer)
+def _follow(api: TerminalApi, pacer: Pacer, hunt: bool) -> list[str]:
+    """The new days of the followed ideas, those of the edge hunt or the others, for Home too."""
+    notes = update_follows(api, pacer, hunt)
     try:
         write_follows_table(api)
     except JournalError:
         pass  # `update_follows` has just said it
     except TableError as error:
         notes.append(f"Followed ideas: table not written. {error}")
-    return notes + repeat_oldest(api, pacer)
+    return notes
 
 
 def _saved_setups(
@@ -248,7 +252,10 @@ def _write_brief(
     setups: Setups | None,
     short: Mapping[str, int],
 ) -> tuple[str | None, list[str]]:
-    """The id of the day's page, and a sentence for each part that could not be written."""
+    """The id of the day's Notebook page, and a sentence for each part that was not written.
+
+    The same lines go into the file for a phone; neither of the two needs the other.
+    """
     notes: list[str] = []
     ahead: list[str] = []
     try:
@@ -259,19 +266,23 @@ def _write_brief(
     agent, more = agent_best.brief_part(day)
     notes += more
     try:
-        page = write_daily_brief(api, done, findings, day, [*ahead, *agent], short)
+        write_page(brief_pairs(done, findings, day, ahead, agent, short), day)
+    except OSError as error:
+        notes.append(f"Brief for the phone: file not written, or an old file not removed. {error}")
+    try:
+        page = write_daily_brief(api, done, findings, day, ahead, agent, short)
     except ReportError as error:
         return None, [*notes, f"Daily brief: not written. {error}"]
     return page, [*notes, *(agent_best.told(day) if agent else [])]
 
 
 def _write_learn(api: TerminalApi) -> list[str]:
-    """Bring the page of the folder `Learn` up to date; a failure is one note and stops nothing."""
+    """Bring the pages of the folder `Learn` up to date; a failure is one note and stops nothing."""
     try:
         write_cards(api)
+        return [f"Learn pages: {problem}" for problem in write_pages(api)]
     except (ReportError, TerminalApiError, httpx.HTTPError) as error:
         return [f"Learn pages: not written. {error}"]
-    return []
 
 
 def scan(
@@ -284,6 +295,7 @@ def scan(
     library: bool = False,
 ) -> ScanReport:
     seed = seed_home(api, state)
+    notes = seed_layout(api, state)
     universe = build_universe(api)
     if not universe.markets:
         raise ScanError("No market to read: your watchlist and the default list are empty.")
@@ -304,18 +316,21 @@ def scan(
     tables["alpha_data_check"] = _write_data_check(api, cleaned, day)
     short = {m.symbol: len(c.frame) for m, c in cleaned.items() if c.findings & SHORT}
     tables["alpha_short_history"] = _write_short_history(api, short, day)
-    done, written, notes = _write_readings(api, build_panel(cleaned))
+    done, written, more = _write_readings(api, build_panel(cleaned))
     tables |= written
+    notes += more
     notes += _write_research(api)
     # After the Home tables: a slow script of an idea must not hold them back.
-    notes += _follow_and_repeat(api, pacer)
+    notes += _follow(api, pacer, hunt=False) + repeat_oldest(api, pacer)
     summary = None
     if library:
         summary, more = _fill_library(api, universe.markets, cleaned, now, pacer)
         notes += more
         if summary is not None:
             notes += write_breadth(api, TABLE_ROWS)
-        notes += score_notes(api, pacer, now)  # it reads the bars that were just stored
+        # Both read the bars that were just stored. What is wrong with the journal is said once.
+        notes += [note for note in _follow(api, pacer, hunt=True) if note not in notes]
+        notes += score_notes(api, pacer, now)
     setups, more = _saved_setups(api, day, now)  # after the library, which holds the newest bars
     notes += more
     if brief:  # `--no-brief` asks for no page of ours beside the reports

@@ -1,0 +1,5 @@
+group = "Trade plan"
+name = "Expected move"
+what = "Sets the move that a call and a put together pay for beside the stock's own past moves of the same length."
+prompt = "Is this move already priced in for NVDA? Use expected_move from alpha_terminal.options.expected."
+call = "alpha_terminal.options.expected:expected_move"

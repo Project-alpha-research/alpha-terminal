@@ -7,12 +7,16 @@ the day of the way back, 100 days each, and 699 of the 999 returns are on calm d
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import threading
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from datetime import date
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal import terminal_api
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.runs_table import runs_frame
@@ -159,6 +163,36 @@ def test_a_market_that_cannot_be_read_is_named_and_the_others_are_shown() -> Non
     assert "Left out: GONE: " in str(result)
     assert ["SPY", "and", "ALONE"] in [line[:3] for line in words(str(result))]
     assert result.data["symbol"] == "SPY+ALONE"
+
+
+@contextmanager
+def counting_server() -> Iterator[tuple[str, list[str]]]:
+    """A real local server in the place of the owner's terminal: it keeps each path it is asked."""
+    asked: list[str] = []
+
+    class Count(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            asked.append(self.path)
+            self.send_error(503)
+
+        def log_message(self, *_args: object) -> None:
+            """No line for each request."""
+
+    with HTTPServer(("127.0.0.1", 0), Count) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        yield f"http://127.0.0.1:{server.server_port}", asked
+        server.shutdown()
+
+
+def test_no_bars_are_asked_from_the_terminal_the_owner_uses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fill(three())
+    with counting_server() as (url, asked):
+        monkeypatch.setattr(terminal_api, "DEFAULT_URL", url)
+        text = str(correlations(["SPY", "GONE", "ALONE"]))
+    assert "Left out: GONE: " in text
+    assert asked == []
 
 
 def test_without_spy_the_days_have_no_kind_and_the_table_stays() -> None:

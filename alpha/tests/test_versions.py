@@ -16,7 +16,7 @@ import pytest
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.recorded import SURVIVORS, load_run, rerun
 from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.engine.walkforward import on_bars
+from alpha_terminal.engine.walkforward_window import on_bars
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.versions import all_versions
 

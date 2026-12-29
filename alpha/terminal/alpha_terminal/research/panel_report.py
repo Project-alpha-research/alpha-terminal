@@ -11,6 +11,7 @@ from collections.abc import Sequence
 
 import pandas as pd
 
+from alpha_terminal.engine.clean import CONTRACTS_JOINED
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT as COMMISSION_PCT
 from alpha_terminal.engine.split import MIN_BARS
 from alpha_terminal.home.bars import DAY_DEFINITION
@@ -34,10 +35,7 @@ _CLASS_SENTENCES = {
         "Interest between the two currencies is left out. The pairs are made of about 20 "
         "currencies, so many of them rise and fall together.",
     ),
-    "futures": (
-        "How LSE joins one contract to the next is not known; a jump at a change of contract can "
-        "be in these returns.",
-    ),
+    "futures": (CONTRACTS_JOINED,),
     WIDE: (
         "{markets} coins, {left} of them left Binance.",
         "Only pairs that began on Binance by August 2020; coins born later are missing.",
@@ -203,7 +201,7 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         f"Panel test: {call['name']}. {call['markets']} {call['asset_class']} markets, "
         f"{call['days']} UTC days " + " ".join([f"({first} to {last}).", *class_sentences(call)]),
         f"Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
-        f"{h} days later. Every {every}, so periods do not overlap. "
+        f"{h} {'day' if h == 1 else 'days'} later. Every {every}, so periods do not overlap. "
         f"Commission {COMMISSION_PCT:.2f}% a side.",
     ]
     counted = counted_line(call, readings["alphaRunId"], readings["alphaTrialCount"])

@@ -5,11 +5,19 @@ closest alone says nothing. What followed is therefore worked out as Setup Lab d
 entry at the next bar's open, after costs, beside random stretches of the same market with the same
 spacing, with a range for the difference. `alike` says which stretches count, and why not the best.
 
+There are two groups. The very alike stretches reached a fixed likeness, and stand first: that group
+is empty when the shape never came back. The closest stretches are there in any history, but their
+level goes down until there are enough of them. A shape that really came back is then counted some
+days before it is complete, among stretches that are hardly alike, and its result is lost in theirs.
+A caller who sends `top` has chosen, and gets the closest alone.
+
 No look-ahead: every stretch ends before the last `window` bars start and is chosen without the bars
 after it; what followed, though measured on those bars, lies inside the bars the call was given.
 """
 
 from __future__ import annotations
+
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -35,13 +43,14 @@ from alpha_terminal.setup_lab.controls import (
 from alpha_terminal.setup_lab.facts import horizon_facts
 from alpha_terminal.setup_lab.report import row_lines
 from alpha_terminal.setup_lab.study import horizon_figures
-from alpha_terminal.shapes.alike import closest, likeness
-from alpha_terminal.text import Reading, day
+from alpha_terminal.shapes.alike import closest, first_days, likeness
+from alpha_terminal.text import Reading, day, fit
 
 HORIZONS = (5, 10, 20)
 SHOWN = 20
 MIN_WINDOW = 5
 TOP = 20
+VERY_ALIKE = 0.95  # fixed, so it reads nothing of the history; most random walks hold none
 SHARE = 4  # "the closest" are at most one in four of the separate stretches a history holds
 
 
@@ -55,9 +64,10 @@ def lookalike(
     seed: int = 7,
     df: pd.DataFrame | None = None,
 ) -> Reading:
-    """The closest earlier stretches of `symbol`, and the next 5, 10 and 20 bars after each.
+    """The earlier stretches of `symbol` most like its last bars, and the next 5, 10 and 20 bars.
 
-    `top` is how many at most; without it, 20 or a quarter of the separate stretches there are. `df`
+    Without `top`: the very alike ones, then the closest, which are at most 20 or a quarter of the
+    separate stretches there are. `top` asks for the closest alone, and is how many at most. `df`
     replaces the market's own bars (the columns of `market_bars`); `as_of` asks an earlier day.
     """
     window, seed = whole(window, "window", MIN_WINDOW), whole(seed, "seed", 0)
@@ -77,21 +87,26 @@ def lookalike(
         "seed": seed,
         **_search(bars, symbol, window, top),
     }
-    data["horizons"] = _after(bars, data)
+    data["horizons"] = _after(bars, data, data["matches"])
+    if data["very_alike"]:
+        data["very_alike"]["horizons"] = _after(bars, data, data["very_alike"]["matches"])
     _add_days(bars, data)
     data["notes"] = [*state.notes, *horizon_facts(data)]
     options = {"window": window, "top": data["asked"], "commission_pct": cost, "seed": seed}
+    groups = _printed(data)
+    if len(groups) > 1:  # another look than the closest alone, so it gets another key
+        options["very_alike"] = VERY_ALIKE
     data["recorded"] = record(
         "lookalike",
         symbol,
         bars_facts(bars),
         options,
         look_key(bars, options | {"symbol": symbol, "kind": "lookalike"}),
-        variants=len(HORIZONS),
+        variants=len(HORIZONS) * len(groups),
         costs={"on": cost > 0, "pct": cost, "from": source},
         labels=[] if cost > 0 else ["costs-off"],
     )
-    return Reading(_render(data), data)
+    return Reading(_render(data, groups, state.notes), data)
 
 
 def _search(bars: pd.DataFrame, symbol: str, window: int, top: int | None) -> dict:
@@ -109,26 +124,32 @@ def _search(bars: pd.DataFrame, symbol: str, window: int, top: int | None) -> di
         )
     alike = likeness(close, window)
     apart = max(window, CLUSTER_GAP_BARS + 1)  # the random stretches keep this spacing too
-    fit = (len(alike) - 1) // apart + 1
-    asked = top or max(1, min(TOP, fit // SHARE))
+    room = (len(alike) - 1) // apart + 1
+    asked = top or max(1, min(TOP, room // SHARE))
     chosen, level = closest(alike, asked, apart)
 
     def stretch(at: int) -> dict:
         return {"start": at, "end": at + window - 1, "likeness": float(alike[at])}
 
+    def counted(at: int) -> dict:
+        """`best` reads later bars, so it is for the reader's eye and no figure uses it."""
+        return stretch(at) | {"best": stretch(at + int(np.nanargmax(alike[at : at + window])))}
+
+    very = [counted(at) for at in first_days(alike, VERY_ALIKE, apart)]
     return {
         "searched": len(alike),
-        "fit": fit,
+        "fit": room,
         "asked": asked,
         "level": level,
-        "matches": [stretch(at) for at in chosen],
+        "matches": [counted(at) for at in chosen],
         "closest": stretch(int(np.nanargmax(alike))) if chosen else None,
+        "very_alike": {"level": VERY_ALIKE, "matches": very} if top is None else None,
     }
 
 
-def _after(bars: pd.DataFrame, data: dict) -> dict:
+def _after(bars: pd.DataFrame, data: dict, matches: list[dict]) -> dict:
     """Each horizon's figures. Random stretches end before the last bars start, as matches do."""
-    ends = [m["end"] for m in data["matches"]]
+    ends = [m["end"] for m in matches]
     ts = bars["ts"].to_numpy(dtype="int64")
     query, cost = len(bars) - data["window"], 2 * data["commission_pct"] / 100
     rows = {}
@@ -139,7 +160,7 @@ def _after(bars: pd.DataFrame, data: dict) -> dict:
         rows[h] = horizon_figures(ts, ends, usable, h, f"{data['symbol']}|{h}|{data['seed']}")
         positions, returns = usable
         known = dict(zip(positions.tolist(), returns.tolist(), strict=True))
-        for match in data["matches"]:
+        for match in matches:
             match.setdefault("after", {})[h] = known.get(match["end"])
     return rows
 
@@ -147,46 +168,89 @@ def _after(bars: pd.DataFrame, data: dict) -> dict:
 def _add_days(bars: pd.DataFrame, data: dict) -> None:
     ts = bars["ts"]
     data["query_from"] = int(ts.iloc[-data["window"]])
-    for match in [*data["matches"], *([data["closest"]] if data["closest"] else [])]:
+    matches = [*data["matches"], *(data["very_alike"] or {"matches": []})["matches"]]
+    named = [data["closest"]] if data["closest"] else []
+    for match in [*matches, *(m["best"] for m in matches), *named]:
         match["from"], match["to"] = int(ts.iloc[match["start"]]), int(ts.iloc[match["end"]])
 
 
-def _render(data: dict) -> str:
-    matches = data["matches"]
-    lines = [
+def _printed(data: dict) -> dict[str, dict]:
+    """The groups the text shows, each by its place in `.data`; the same stretches show once."""
+    very, near = data["very_alike"], {"": data}
+    if not very or not very["matches"]:
+        return near
+    first = {"['very_alike']": very}
+    same = [m["start"] for m in very["matches"]] == [m["start"] for m in data["matches"]]
+    return first if same or not data["matches"] else first | near
+
+
+def _render(data: dict, groups: dict[str, dict], said: list[str]) -> str:
+    """Every figure stays; when the text is too long, the oldest of the closest lines go first."""
+    head = [
         f"Lookalike: {data['symbol']}, its last {data['window']} daily bars "
         f"({day(data['query_from'])} to {day(data['bars_to'])}) beside {data['searched']} earlier "
         f"stretches since {day(data['bars_from'])}. UTC days; stock lists hold survivors only.",
+        *([data["bars_note"]] if data["bars_note"] else []),
     ]
-    if data["bars_note"]:
-        lines.append(data["bars_note"])
-    lines += _which(data)
-    for m in matches[-SHOWN:]:
-        after = " ".join(pct(m["after"][h], 1) for h in HORIZONS)
-        lines.append(f"{day(m['from'])} to {day(m['to'])} {m['likeness']:.2f} {after}")
-    if len(matches) > SHOWN:
-        lines.append(f"{len(matches) - SHOWN} older ones are in .data['matches'] and counted here.")
-    for horizon, row in data["horizons"].items():
-        lines += row_lines(horizon, row)
-    lines += data["notes"]
-    lines.append(
+    tail = [
+        *said,
         "Every search finds a closest stretch, also in random prices; read the difference from "
-        "random, not the likeness."
-    )
-    lines.append(
+        "random, not the likeness.",
         f"{data['recorded']} Random: same market, same count, more than {CLUSTER_GAP_BARS} bars "
-        f"apart, {RANDOM_DRAWS} draws, seed {data['seed']}."
+        f"apart, {RANDOM_DRAWS} draws, seed {data['seed']}.",
+    ]
+    newest = [(at, m) for at, group in groups.items() for m in group["matches"][: -SHOWN - 1 : -1]]
+
+    def draw(kept: Sequence[tuple[str, dict]]) -> list[str]:
+        lines = []
+        for at, group in groups.items():
+            lines += _which(data) if group is data else _very(group)
+            if at == next(iter(groups)) and group["matches"]:
+                lines += _columns(data)
+            shown = [m for place, m in kept if place == at]
+            lines += [_line(m) for m in reversed(shown)]
+            if older := len(group["matches"]) - len(shown):
+                are = "one is" if older == 1 else "ones are"
+                lines.append(f"{older} older {are} in .data{at}['matches'] and counted here.")
+            for horizon, row in group["horizons"].items():
+                lines += row_lines(horizon, row)
+            lines += horizon_facts(data | {"horizons": group["horizons"]})
+        return lines
+
+    return fit(head, newest, tail, left_out=lambda _: "", draw=draw)
+
+
+def _line(match: dict) -> str:
+    after, best = " ".join(pct(match["after"][h], 1) for h in HORIZONS), match["best"]
+    return (
+        f"{day(match['from'])} to {day(match['to'])} {match['likeness']:.2f} {after}, "
+        f"best {best['likeness']:.2f} on {day(best['to'])}"
     )
-    return "\n".join(lines)
+
+
+def _very(group: dict) -> list[str]:
+    count = len(group["matches"])
+    return [
+        f"Very alike ({VERY_ALIKE:.2f} or more): {count} separate "
+        f"stretch{'' if count == 1 else 'es'}, each on the first day its likeness (1.00 is the "
+        "same shape) reached that fixed level."
+    ]
 
 
 def _which(data: dict) -> list[str]:
-    """How the stretches were chosen, how alike they are, and what the figures beside them mean."""
-    cost, matches, best = data["commission_pct"], data["matches"], data["closest"]
+    """How the closest stretches were chosen, and how alike they are."""
+    matches, best, very = data["matches"], data["closest"], data["very_alike"]
     if not matches:
         return ["No earlier stretch moved the same way at all, so nothing can be said to follow."]
-    source = "default" if data["commission_from"] == "default" else "as sent"
-    lines = [
+    lines = []
+    if very and not very["matches"]:
+        lines.append(
+            f"No earlier stretch was very alike ({VERY_ALIKE:.2f} or more). The ones below are "
+            "only the closest there are."
+        )
+    if very:
+        lines.append(f"The closest {len(matches)}, likeness {data['level']:.2f} or more:")
+    lines += [
         f"Closest: {day(best['from'])} to {day(best['to'])}, likeness {best['likeness']:.2f} (1.00 "
         "is the same shape, below 0 the opposite way).",
         f"Counted: {len(matches)} of about {data['fit']} separate stretches, each on the first day "
@@ -194,8 +258,16 @@ def _which(data: dict) -> list[str]:
     ]
     if len(matches) < data["asked"]:
         lines.append(f"{data['asked']} were asked; no other separate stretch fits that rule.")
-    lines.append(
-        f"Return after {'/'.join(str(h) for h in HORIZONS)} bars from the next open, after costs "
-        f"of {cost:.2f}% a side ({source})" + (":" if cost > 0 else ", so not after costs:")
-    )
     return lines
+
+
+def _columns(data: dict) -> list[str]:
+    """What the figures on each line mean; said once, above the first list."""
+    cost = data["commission_pct"]
+    source = "default" if data["commission_from"] == "default" else "as sent"
+    return [
+        "Best: the highest likeness of the stretches that start less than one window later. No "
+        "figure uses it: the best day was known only later.",
+        f"Return after {'/'.join(str(h) for h in HORIZONS)} bars from the next open, after costs "
+        f"of {cost:.2f}% a side ({source})" + (":" if cost > 0 else ", so not after costs:"),
+    ]

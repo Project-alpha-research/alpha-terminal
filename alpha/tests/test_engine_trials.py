@@ -28,7 +28,7 @@ S1 = 'trades = [{"entry_i": 2, "exit_i": 5}, {"entry_i": 6, "exit_i": 8, "dir": 
 S2 = 'trades = [{"entry_i": 1, "exit_i": 7}]'
 PIN = "# run: AAPL 1d\n"
 WALK = 'k = int(params.get("k", 1))\ntrades = [{"entry_i": 0, "exit_i": k}]'
-NOTE = "lower bound: earlier ALPHA tests are not counted yet"
+NOTE = "lower bound: only the tests recorded in this terminal are counted"
 NOT_RECORDED = "Not recorded; not in the try count"
 
 

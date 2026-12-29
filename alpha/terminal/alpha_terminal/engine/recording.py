@@ -27,7 +27,7 @@ from lse_terminal.backtest.contract import (
 
 from alpha_core import DataError
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, checks, run_store
-from alpha_terminal.engine.clean import dividend_note
+from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.datastore import store_frame
 from alpha_terminal.engine.ledger import LedgerError, append_row, market_key, read_rows
@@ -291,7 +291,8 @@ def record(
         _add_data_flags(state, answer)
         pin = parse_run_pin(script)
         name = (pin or {}).get("symbol") or symbol
-        if sentence := dividend_note(name, state.fed_candles, state.data_source):
+        bars = (state.fed_candles, state.data_source)
+        if sentence := dividend_note(name, *bars) or contract_note(name, *bars):
             note(sentence)
         asked = {
             "kind": kind,

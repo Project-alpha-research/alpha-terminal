@@ -26,6 +26,7 @@ from datetime import UTC, datetime
 import pandas as pd
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.lookahead import suspected_cuts
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
 from alpha_terminal.reports.words import kind_words, market_parts
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
@@ -138,7 +139,7 @@ def _values(row: Mapping) -> dict[str, float]:
         "costs_on": math.nan if on is None else float(bool(on)),
         "cost_pct": _num(costs.get("pct")),
         "cost_total": _num(costs.get("total")),
-        "lookahead": _first(readings, "alphaLookaheadFlags"),
+        "lookahead": _num(suspected_cuts(readings)),
         "earlier_sharpe": _first(readings, "alphaEarlierSharpe"),
         "recent_sharpe": _first(readings, "alphaRecentSharpe"),
         "error": 1.0 if "error" in (row.get("labels") or []) else math.nan,

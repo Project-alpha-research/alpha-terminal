@@ -1,0 +1,5 @@
+group = "Learn"
+name = "Lesson: luck"
+what = "Shows how good the best of a hundred rules looks when none of them knows anything."
+prompt = "How good is the best of a hundred rules that know nothing? Print lesson(\"luck\") from alpha_terminal.learn."
+call = "alpha_terminal.learn:lesson"

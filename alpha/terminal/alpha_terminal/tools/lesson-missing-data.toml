@@ -1,0 +1,5 @@
+group = "Learn"
+name = "Lesson: missing data"
+what = "Shows how a list without the losers makes holding look better than it was."
+prompt = "What if the losers are missing from my list of stocks? Print lesson(\"missing-data\") from alpha_terminal.learn."
+call = "alpha_terminal.learn:lesson"
