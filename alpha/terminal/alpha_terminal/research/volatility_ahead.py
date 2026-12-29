@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.clean import contract_note, file_source
+from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.research.correlations import read_closes
 from alpha_terminal.research.vol_ahead import (
     WAYS,
@@ -246,6 +247,7 @@ def volatility_ahead(symbol: str, days: int = 10, *, my_data: bool = False) -> S
         )
     data = _figures(symbol, bars, days)
     data["notes"] += [
+        *data_flags(bars, ())[1],
         *said,
         *filter(None, [source, contract_note(symbol, None, file_source(source))]),
     ]

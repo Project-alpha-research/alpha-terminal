@@ -17,7 +17,7 @@ import numpy as np
 from alpha_terminal.notebook import REPORT_FOLDER, Line, ink_line, layout
 from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.research.reading import pct
-from alpha_terminal.setup_lab.many_report import GROUP_WORDS, WIDE
+from alpha_terminal.setup_lab.many_report import GROUP_WORDS, WIDE, library_fault_lines
 from alpha_terminal.shapes.mined import Mined
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import MAX_TEXT, day, fit
@@ -163,6 +163,7 @@ def _tail(data: Mapping, all_shown: bool) -> list[str]:
         "run into each other, the groups are cuts in a cloud).",
         _markets_line(data),
         _cost_line(data),
+        *library_fault_lines(data, with_names=not data["wide"]),
         *data["notes"],
         *_facts(rows),
         *([data["page"]] if data["page"] else []),

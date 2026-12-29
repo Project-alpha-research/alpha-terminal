@@ -367,7 +367,7 @@ def made_rows(count: int) -> list[dict]:
     figures |= {"earlier": 13.0, "recent": 15.0, "hold_earlier": 24.2, "hold_recent": 28.3}
     figures |= {"ok": True, "commission_pct": 0.1, "trades": 1234, "lookahead_flags": 0}
     figures |= {"first": 883699200, "last": 1766620800}
-    figures |= {"fills_outside": 0, "no_rate": 0}
+    figures |= {"fills_outside": 0, "no_rate": 0, "jumps": 0, "gaps": 0}
     return [
         {"idea": f"made-up-trend-idea-{i:02d}", "market": m, "run_id": 4 * i + n + 1, **figures}
         for i in range(count)

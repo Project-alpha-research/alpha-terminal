@@ -24,6 +24,7 @@ from itertools import combinations
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.engine.clean import row_contracts
 from alpha_terminal.engine.recorded import SURVIVORS, RecordedError, find_row, warnings_of
 from alpha_terminal.engine.run_store import RunStoreError
 from alpha_terminal.engine.state import call
@@ -74,6 +75,7 @@ class _Idea:
     pct: float  # the commission a side
     days: np.ndarray  # the UTC day number of each return, rising; a day may come more than once
     returns: np.ndarray
+    contracts: str = ""  # the sentence on joined contracts, when it read a future
 
     def on(self, common: np.ndarray) -> np.ndarray:
         """One return for each common day, with the returns since the common day before it."""
@@ -112,7 +114,7 @@ def _stored(name: str, run: int | None) -> _Idea:
     known = "" if name == f"run {run}" else f"run {run}, "
     doubts = (*warnings_of(row), *([BEST_SETTINGS] if kind == "walkforward" else []))
     about = " ".join([f"{known}{market}, {cost_words(pct)}.", *doubts])
-    return _Idea(name, run, symbol, about, doubts, pct, days, returns)
+    return _Idea(name, run, symbol, about, doubts, pct, days, returns, row_contracts(row))
 
 
 def _paper(rows: Sequence[Mapping], plan: Mapping) -> _Idea:
@@ -125,7 +127,8 @@ def _paper(rows: Sequence[Mapping], plan: Mapping) -> _Idea:
         f"paper days after {plan['start']}, {tested_as(plan)}, {plan['symbol']} 1d, "
         f"{cost_words(pct)}."
     )
-    return _Idea(plan["name"], plan["run"], plan["symbol"], about, (), pct, days, returns)
+    said = row_contracts({"market": plan["symbol"]})  # a My Data file cannot be followed
+    return _Idea(plan["name"], plan["run"], plan["symbol"], about, (), pct, days, returns, said)
 
 
 def _named[T](
@@ -370,6 +373,7 @@ def _text(
         return _not_shown(ideas[len(own) :], len(ideas), hidden)
 
     tail = [*([PAPER_SHARPE] if paper else []), *_bets_lines(data), SURVIVORS]
+    tail += dict.fromkeys(idea.contracts for idea in ideas if idea.contracts)  # said once
     return fit([head], items, tail, left_out=left_out, draw=draw)
 
 

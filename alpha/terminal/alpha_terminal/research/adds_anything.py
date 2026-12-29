@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine import trials
+from alpha_terminal.engine.data_flags import fault_lines, panel_faults
 from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.montecarlo import mean_block
 from alpha_terminal.home.bars import DAY_DEFINITION
@@ -107,11 +108,15 @@ def adds_anything(
         flags += looked["flags"]
         notes += [said + sentence for sentence in sentences]
 
+    faults = panel_faults(panel.close)
+    notes += fault_lines(faults, call["markets"], with_names=asset_class != WIDE)
+
     same = facts[0]["look_key"] == facts[1]["look_key"]
     run_id, so_far, lost = _record(call, facts, found["tables"], flags, same)
     if lost:
         notes.insert(0, cut(lost, _MOST_ERROR))
     found |= {"runId": run_id, "tries": so_far, "variants": call["variants"], "flags": flags}
+    found["faults"] = faults
     return Reading(_text(call, found, notes), found)
 
 

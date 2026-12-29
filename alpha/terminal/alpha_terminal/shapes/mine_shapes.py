@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import pandas as pd
 
+from alpha_terminal.engine.clean import group_contracts
 from alpha_terminal.engine.costs import cost_pct
+from alpha_terminal.engine.data_flags import by_kind, largest_faults
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
 from alpha_terminal.research.coins import load_coin
@@ -86,7 +88,13 @@ def mine_shapes(
         "seed": seed,
     }
     facts = {**settings, **_bars_facts(library), "commission_from": source, "wide": name == WIDE}
-    facts |= {"notes": list(state.notes), "page": ""}
+    read = {symbol: bars for symbol, bars in library.items() if symbol not in found.left_out}
+    contracts = group_contracts(name, read)
+    facts |= {
+        "notes": [*state.notes, *([contracts] if contracts else [])],
+        "faults": by_kind({symbol: largest_faults(bars, ()) for symbol, bars in read.items()}),
+        "page": "",
+    }
     data = _recorded(found, library, settings, facts)
     if as_page:
         data["page"] = write_page(api, data)
