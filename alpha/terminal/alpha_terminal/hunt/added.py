@@ -20,6 +20,7 @@ from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.hunt import summary
 from alpha_terminal.hunt.ask import hunt_for_more
 from alpha_terminal.hunt.makers import GROUNDS, TOSS, Ground
+from alpha_terminal.hunt.page import refresh_page
 from alpha_terminal.hunt.published import WRITTEN, WRITTEN_FAMILY, library_table
 from alpha_terminal.hunt.reading import CUT, part
 from alpha_terminal.hunt.store import Idea, Store, StoreError
@@ -122,6 +123,8 @@ def _add(store: Store, ground: Ground, idea: Idea, code: str) -> str:
             f'It is not searched yet. When all your ideas are in, say: "Hunt for edges in '
             f'{ground.words}." Each one counts as a try.',
         ],
+        (),
+        *filter(None, [refresh_page()]),
         grounds=[ground.name],
     )
 

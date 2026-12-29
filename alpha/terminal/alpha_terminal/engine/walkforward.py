@@ -33,7 +33,7 @@ from alpha_core import DataError
 from alpha_terminal.engine import accounting
 from alpha_terminal.engine.run_store import result_payload
 from alpha_terminal.engine.state import current, note
-from alpha_terminal.engine.stats import measured_bars_per_year
+from alpha_terminal.engine.stats import measured_bars_per_year, sharpe_per_bar
 from alpha_terminal.engine.walkforward_folds import Fold, add_days, folds
 from alpha_terminal.engine.walkforward_inputs import Inputs, read_inputs, real_settings
 from alpha_terminal.engine.walkforward_window import on_window
@@ -77,14 +77,12 @@ class Variant:
 
 def sharpe(r: np.ndarray) -> float:
     """Mean over sample deviation; 0.0 when it is not defined (the carried selection convention)."""
-    if len(r) < 2:
-        return 0.0
-    spread = float(np.std(r, ddof=1))
-    return float(np.mean(r)) / spread if spread > 0.0 else 0.0
+    return sharpe_per_bar(r) or 0.0
 
 
 def returns_of(equity: np.ndarray) -> np.ndarray:
-    """Returns into bars 1 and on; none after equity reaches zero, where they are not defined."""
+    """Returns into bars 1 and on. After equity reaches zero they are filled with 0, where
+    `stats.until_gone` cuts them off, so that every variant has the same length."""
     if len(equity) < 2:
         return _NO_BARS
     gone = np.flatnonzero(equity <= 0)

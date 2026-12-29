@@ -16,7 +16,7 @@ import contextlib
 import functools
 import io
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from time import monotonic
 
 import numpy as np
@@ -26,6 +26,7 @@ from lse_terminal.backtest.contract import BacktestError
 from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.ideas import episodes, outside
 from alpha_terminal.ideas.library import DATA_NOTE, LibraryError, Record, Run, find_record
+from alpha_terminal.ideas.run_asked import Asked, no_market, not_possible
 from alpha_terminal.ideas.run_table import (
     Table,
     cell_lines,
@@ -46,6 +47,7 @@ from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
 from alpha_terminal.research.coins import load_coin
 from alpha_terminal.research.panel_test import PanelTestError, panel_test
 from alpha_terminal.setup_lab import SetupLabError, load_bars, setup_lab, setup_many
+from alpha_terminal.setup_lab.load import MyData, line_of, offer
 from alpha_terminal.setup_lab.many_report import WIDE
 from alpha_terminal.setup_lab.report import costs_line
 from alpha_terminal.sweep import sweep
@@ -70,19 +72,6 @@ ERRORS = (
     LocalDataError,
     BacktestError,
 )
-
-
-@dataclass(frozen=True)
-class Asked:
-    """What the caller of `run_idea` named; `many` is true for a list of markets."""
-
-    markets: list[str]
-    many: bool
-    version: int | float | str | None
-    params: Mapping | None
-    seconds: float
-    since: str | None  # a day; the bars then come from the long files
-    group: str | None
 
 
 def _function(run: Run, name: str):
@@ -147,6 +136,7 @@ def _make_runs(
                 bars[symbol] = load(symbol)
             except (SetupLabError, TerminalApiError, LocalDataError) as error:
                 bars[symbol] = None
+                made.unread[symbol] = error
                 made.failed.setdefault(str(error), []).append((symbol, None))
         frame = bars[symbol]
         if frame is None:
@@ -182,15 +172,22 @@ def _run_table(
     runs = [(market, v) for market in markets for v in versions]
     made = _make_runs(run, runs, load, asked.seconds)
     failed = [f"No result for {names_of(runs)}: {reason}" for reason, runs in made.failed.items()]
-    trouble = [*failed, *made.left]
+    # One hint for all markets, because the errors above it are grouped. `since` reads no LSE bars.
+    unread = {} if asked.since else made.unread
+    hint = offer(unread, asked.my_data, functools.partial(asked.again, record.id))
+    trouble = [*failed, *([hint] if hint else []), *made.left]
     if not made.done:
         return "\n".join(trouble)
     first, count = made.done[0][2], len(made.done)
     unwritten = [(symbol, v) for symbol, v, data in made.done if not data["run_id"]]
-    long_lines = [f"{LONG_BARS}.", dividend_note(first["symbol"], None)] if asked.since else []
+    if asked.since:
+        source_lines = [f"{LONG_BARS}.", dividend_note(first["symbol"], None)]
+    else:
+        read = dict.fromkeys(market for market, *_ in made.done)
+        source_lines = [line for line in [line_of(read, asked.my_data)] if line]
     under = [
         *cell_lines(made),
-        *long_lines,
+        *source_lines,
         costs_line(first["commission_pct"], first["commission_from"]),
         *lookahead_lines(made),
         *([f"Not recorded; not in the try count: {names_of(unwritten)}."] if unwritten else []),
@@ -211,19 +208,19 @@ def _run_table(
 # --- one run ---------------------------------------------------------------------------------
 
 
-def _no_market(record: Record) -> str:
-    return f'This idea names no market. Name one: run_idea("{record.id}", symbol="SPY").'
-
-
 def _run_setup(record: Record, run: Run, asked: Asked) -> Answer | str:
     markets = asked.markets or run.markets[:1]
-    load: Callable[[str], pd.DataFrame] = load_bars
     if asked.since:
         markets, load = plain_names(markets), functools.partial(_long_bars, since=asked.since)
     if not markets:
-        return _no_market(record)
+        return no_market(record)
     if asked.many or (run.versions and asked.version is None):
+        if not asked.since:
+            load = functools.partial(load_bars, my_data=asked.my_data, call="")
         return _run_table(record, run, markets, load, asked)
+    if not asked.since:
+        again = asked.again(record.id, markets[:1])
+        load = functools.partial(load_bars, my_data=asked.my_data, call=again)
     horizons = None if run.horizon is None else [run.horizon]
     market, bars = markets[0], load(markets[0])
     result = _setup(run, bars, market, asked.version, horizons)
@@ -268,11 +265,18 @@ def _run_panel(record: Record, run: Run, asked: Asked) -> Answer:
     return Answer(unused + result["text"], [result["runId"]])
 
 
-def _run_sweep(run: Run, asked: Asked) -> Answer:
+def _run_sweep(record: Record, run: Run, asked: Asked) -> Answer:
     options = {"params": dict(asked.params)} if asked.params else None
     symbols = asked.markets or run.markets or None
     with contextlib.redirect_stdout(io.StringIO()):  # it prints the text it also returns
-        result = sweep(run.code, symbols=symbols, options=options, seconds=asked.seconds)
+        result = sweep(
+            run.code,
+            symbols=symbols,
+            options=options,
+            seconds=asked.seconds,
+            my_data=asked.my_data,
+            call=functools.partial(asked.again, record.id),
+        )
     run_ids = [row["runId"] for row in result["rows"] if row["ok"]]
     lines = episodes.of_script(run, run_ids)
     if len(lines) > TABLE_LINES:  # too many to keep whole: they are cut, and counted, with the rows
@@ -284,7 +288,7 @@ def _run_long(record: Record, run: Run, asked: Asked, since: str) -> Answer | st
     """A script on one long file, with dividends and interest on idle cash."""
     markets = plain_names(asked.markets or run.markets)
     if not markets:
-        return _no_market(record)
+        return no_market(record)
     market, *others = markets
     _long_bars(market, since)  # a day without bars is a sentence, not a recorded run with an error
     result = long_test(run.code, market, params=asked.params, start=since)
@@ -292,22 +296,6 @@ def _run_long(record: Record, run: Run, asked: Asked, since: str) -> Answer | st
     named = f"This ran on {market} alone, not on {left}.\n" if left else ""
     run_ids = [result.data["run"]]
     return Answer(named + result.text, run_ids, episodes.of_script(run, run_ids))
-
-
-def _not_possible(run: Run, asked: Asked) -> str:
-    """A sentence when the idea cannot be run in the way that was asked, else nothing."""
-    if asked.since and asked.group:
-        return "since= reads the long files and group= the bars library. Use one of them."
-    if asked.group and run.run_with != "setup_lab":
-        return "This idea is not a setup, and group= works for setups only."
-    if asked.params and run.run_with != "sweep":
-        return "This idea takes no settings. Only an idea that sweep runs takes params."
-    if asked.version is None or asked.version in run.versions:
-        return ""
-    if not run.versions:
-        return "This idea has no versions, so ask for it without one."
-    listed = ", ".join(map(str, run.versions))
-    return f"This idea has no version {asked.version}. Its versions are: {listed}."
 
 
 # --- the call --------------------------------------------------------------------------------
@@ -321,7 +309,7 @@ def _run_record(record: Record, studied: list[str], asked: Asked) -> str:
             f"{DATA_NOTE} {record.can_test_today}"
         )
         return "\n".join([*studied, said, *way_on(record.id)])
-    answer: Answer | str = _not_possible(run, asked)
+    answer: Answer | str = not_possible(run, asked)
     if not answer:
         try:
             if asked.group:
@@ -331,7 +319,7 @@ def _run_record(record: Record, studied: list[str], asked: Asked) -> str:
             elif run.run_with == "sweep" and asked.since:
                 answer = _run_long(record, run, asked, asked.since)
             elif run.run_with == "sweep":
-                answer = _run_sweep(run, asked)
+                answer = _run_sweep(record, run, asked)
             elif run.run_with == "panel_test":
                 answer = _run_panel(record, run, asked)
             else:
@@ -366,6 +354,7 @@ def run_idea(
     params: Mapping | None = None,
     since: str | None = None,
     group: str | None = None,
+    my_data: MyData = False,
     seconds: float = 540,
 ) -> str:
     """Run one idea by its id and return the tool's own text under the idea's rule and source.
@@ -374,7 +363,8 @@ def run_idea(
     `version` and one market for the full text. `params` are the settings of an idea that `sweep`
     runs. `since` ("1993-01-01") uses the long files of this computer: a script with dividends and
     interest on cash, a setup on prices alone. `group` ("stocks", "ETFs", "coins" or "all") asks a
-    setup of every market of that kind. `seconds` limits the ways to run that read many markets.
+    setup of every market of that kind. `my_data=True` reads the owner's own price files in My Data,
+    and a list of names only these. `seconds` limits the ways to run that read many markets.
     """
     start = None if since is None else as_day(since)
     if since is not None and start is None:
@@ -393,5 +383,5 @@ def run_idea(
         studied = studied_lines(pages.studies, record.name, rules)
     many = not isinstance(symbol, str | None)
     markets = list(dict.fromkeys(m for m in (symbol if many else [symbol]) if m))
-    asked = Asked(markets, many and bool(markets), version, params, seconds, start, group)
+    asked = Asked(markets, many and bool(markets), version, params, seconds, start, group, my_data)
     return _run_record(record, studied, asked)

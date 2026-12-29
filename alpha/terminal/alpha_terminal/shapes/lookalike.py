@@ -41,6 +41,7 @@ from alpha_terminal.setup_lab.controls import (
 
 # Setup Lab's own figures and words, so that one kind of number is worked out in one place.
 from alpha_terminal.setup_lab.facts import horizon_facts
+from alpha_terminal.setup_lab.load import call_text
 from alpha_terminal.setup_lab.report import row_lines
 from alpha_terminal.setup_lab.study import horizon_figures
 from alpha_terminal.shapes.alike import closest, first_days, likeness
@@ -63,18 +64,24 @@ def lookalike(
     commission_pct: float | None = None,
     seed: int = 7,
     df: pd.DataFrame | None = None,
+    my_data: bool = False,
 ) -> Reading:
     """The earlier stretches of `symbol` most like its last bars, and the next 5, 10 and 20 bars.
 
     Without `top`: the very alike ones, then the closest, which are at most 20 or a quarter of the
     separate stretches there are. `top` asks for the closest alone, and is how many at most. `df`
-    replaces the market's own bars (the columns of `market_bars`); `as_of` asks an earlier day.
+    replaces the market's own bars (the columns of `market_bars`), and `my_data=True` reads the
+    owner's file of that name in My Data; `as_of` asks an earlier day.
     """
+    if my_data and df is not None:
+        raise ResearchError("df= brings its own bars and my_data= reads a file. Use one of them.")
     window, seed = whole(window, "window", MIN_WINDOW), whole(seed, "seed", 0)
     top = None if top is None else whole(top, "top", 1)
-    bars = whole_bars(
-        bars_until(market_bars(symbol) if df is None else df, as_of), symbol, ("open", "close")
-    )
+    if df is None:
+        asked = {"window": window, "top": top, "as_of": as_of, "commission_pct": commission_pct}
+        own_call = call_text(lookalike, symbol, **asked, seed=seed, my_data=True)
+        df = market_bars(symbol, my_data=my_data, call=own_call)
+    bars = whole_bars(bars_until(df, as_of), symbol, ("open", "close"))
     with call("lookalike") as state:
         cost, source = cost_pct({"commission_pct": commission_pct})
     data = {
@@ -105,6 +112,7 @@ def lookalike(
         variants=len(HORIZONS) * len(groups),
         costs={"on": cost > 0, "pct": cost, "from": source},
         labels=[] if cost > 0 else ["costs-off"],
+        bars_note=data["bars_note"],
     )
     return Reading(_render(data, groups, state.notes), data)
 

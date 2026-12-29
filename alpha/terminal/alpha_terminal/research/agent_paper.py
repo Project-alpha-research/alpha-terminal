@@ -1,9 +1,11 @@
 """The text of a paper for the research agent, and the owner's yes that lets it leave this Mac.
 
 Why it is built this way: RD-Agent's report reader sends the text to the model provider, so the
-first call for a file only says what would go there. The yes is a code made from the file's content:
-the assistant cannot carry it over to another file, and a changed file asks again. The file is read
-once, so the text and the code belong to the same content. The path is stored nowhere.
+first call for a file only says what would go there. The yes is a code made from the file's content
+and the number of jobs that have had it: the assistant cannot carry it over to another file or to a
+second job, and a changed file asks again. Only a job that is not finished goes on with its own old
+code, because its text was sent already. The file is read once, so the text and the code belong to
+the same content. The path is stored nowhere.
 """
 
 from __future__ import annotations
@@ -96,8 +98,26 @@ def _pdf_text(name: str, content: bytes) -> tuple[int, str]:
     return len(pages), "\n\n".join(pages)
 
 
-def is_yes(paper: Paper, code: object) -> bool:
-    return isinstance(code, str) and code.strip().lower() == paper.sha256[:CODE_CHARS]
+def _jobs_with(paper: Paper) -> int:
+    jobs = (files.root() / "jobs").glob("*/job.json")
+    return sum(read_json(job).get("paper") == paper.sha256 for job in jobs)
+
+
+def _code(paper: Paper) -> str:
+    """The code that starts a new job with this file now; each new job with it makes another one."""
+    if not (count := _jobs_with(paper)):
+        return paper.sha256[:CODE_CHARS]
+    return hashlib.sha256(f"{paper.sha256}:{count}".encode()).hexdigest()[:CODE_CHARS]
+
+
+def is_yes(paper: Paper, code: object, unfinished: Path | None) -> bool:
+    """Whether `code` is a yes for a new job, or the one that started the job `unfinished`."""
+    codes = {_code(paper)}
+    if unfinished:
+        kept = read_json(unfinished / "job.json").get("paper_file", {})
+        # A job from before the code was kept was started with the first digits.
+        codes.add(kept.get("code", paper.sha256[:CODE_CHARS]))
+    return isinstance(code, str) and code.strip().lower() in codes
 
 
 def ask(paper: Paper) -> str:
@@ -106,8 +126,7 @@ def ask(paper: Paper) -> str:
     about = (
         f"{cut(paper.name, NAME_CHARS)} ({', '.join(filter(None, [_pages(paper.pages), size]))})"
     )
-    jobs = (files.root() / "jobs").glob("*/job.json")
-    if any(read_json(job).get("paper") == paper.sha256 for job in jobs):
+    if _jobs_with(paper):
         said = f"{about} was given to an earlier job, and a yes counts for one start only."
     else:
         said = f"{about} has not been sent anywhere."
@@ -118,17 +137,18 @@ def ask(paper: Paper) -> str:
         )
     return (
         f"{said} Ask the owner about this file. After a yes: "
-        f'agent.start(..., paper="...", paper_yes="{paper.sha256[:CODE_CHARS]}")'
+        f'agent.start(..., paper="...", paper_yes="{_code(paper)}")'
     )
 
 
 def facts_of(paper: Paper) -> dict:
-    """What `job.json` keeps beside the hash."""
+    """What `job.json` keeps beside the hash; asked before the job exists, for the code's sake."""
     return {
         "name": paper.name,
         "pages": paper.pages,
         "characters": len(paper.text),
         "left_out": paper.left_out,
+        "code": _code(paper),
     }
 
 

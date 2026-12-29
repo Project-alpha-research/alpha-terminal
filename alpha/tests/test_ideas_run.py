@@ -224,7 +224,9 @@ def test_a_rule_that_is_true_often_has_a_star_and_the_trades_of_each_horizon(ide
 
 def test_the_trades_without_their_whole_horizon_are_not_in_the_cell(idea, monkeypatch) -> None:
     whole = load_module.load_bars
-    monkeypatch.setattr(run_module, "load_bars", lambda symbol: whole(symbol).iloc[:100])
+    monkeypatch.setattr(
+        run_module, "load_bars", lambda symbol, **asked: whole(symbol, **asked).iloc[:100]
+    )
     code = "def rule(df, version):\n    return df.index % 5 == 0"
     (line,) = lines_of(run_idea(idea(code, "versions = [1]\n")))
     assert line[2] == "19/4*"

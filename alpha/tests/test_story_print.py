@@ -22,6 +22,7 @@ from alpha_terminal.ideas.story_print import story_html, story_id, story_page, w
 from alpha_terminal.ideas.story_records import Records
 from alpha_terminal.launcher import build_app
 from alpha_terminal.notebook import safe_text
+from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -257,6 +258,18 @@ def test_an_idea_without_a_finished_run_has_both_pages(
     idea_card(NAME, claim="Gold rises", api=api)
     assert "For a PDF open" in idea_story(NAME, api=api)
     assert "no finished run" in drawn_words(client)
+
+
+def test_a_setup_on_the_owners_file_names_it_in_the_story_and_the_drawing(
+    walk400: pd.DataFrame, client: TestClient, api: TerminalApi
+) -> None:
+    source = "My Data file 'RIVER', a local file and not LSE market data"
+    walk400.attrs["note"] = f"Data: {source}."
+    setup_lab(walk400, lambda df: df.close > df.close.shift(1), symbol="RIVER", horizons=5)
+    add_run(NAME, 1)
+    idea_story(NAME, api=api)
+    assert f"Source: {source}." in Page(printed(client)).text
+    assert "My Data file 'RIVER'" in drawn_words(client)
 
 
 def test_a_long_source_and_a_strange_name_keep_the_drawing_readable(

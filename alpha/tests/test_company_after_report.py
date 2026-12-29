@@ -95,6 +95,15 @@ def test_the_drift_after_a_large_move(sec, level, last, group, mean) -> None:
     assert rows[-1]["options"]["name"] == "after report"
 
 
+def test_a_few_reports_months_apart_have_no_range_and_say_why(sec) -> None:
+    fill({"AAA": bars(105.0, 107.1), "BBB": bars(105.0, 107.1, m=M + 70)})
+    sec({"AAA": [report(M)], "BBB": [report(M + 70)]})
+    got = after_report()
+    found = row(got, "up, larger", 5)
+    assert (found["n"], found["range"]) == (2, None) and found["blocks"] >= 2
+    assert "(no range, too few reports)" in str(got)
+
+
 def test_the_groups_use_facts_up_to_the_third_day_only() -> None:
     frame = bars(105.0, 107.1).reset_index(drop=True)
     frame.insert(0, "ts", DAYS.as_unit("s").asi8)

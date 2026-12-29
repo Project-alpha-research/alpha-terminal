@@ -40,6 +40,7 @@ from alpha_terminal.engine.recorded import (
     warnings_of,
 )
 from alpha_terminal.engine.run_store import RunStoreError, load_result
+from alpha_terminal.engine.stats import sharpe_per_bar
 from alpha_terminal.engine.trials import earlier_looks
 from alpha_terminal.reports.words import NOT_DEFINED, market_parts
 from alpha_validation.bootstrap import stationary_bootstrap_indices
@@ -243,11 +244,12 @@ def _look(row: Mapping, edge: float) -> tuple[list[str], dict]:
     head = _head(row, f"{len(returns):,} returns", years)
     if not result["trades"]:
         return [*head, "Not tested: this run made no trades."], {"years": years}
-    if not per_year or len(returns) < 3 or not np.ptp(returns) > 0:
+    per_bar = sharpe_per_bar(returns)
+    if not per_year or len(returns) < 3 or per_bar is None:
         few = "Its returns are too few or do not vary, so nothing can be read from them."
         return [*head, few], {"years": years}
     sight = _from_returns(returns, per_year, row["run_index"], edge)
-    sharpe = float(returns.mean() / returns.std(ddof=1) * math.sqrt(per_year))
+    sharpe = per_bar * math.sqrt(per_year)
     low, high = _sharpe_range(row, returns, per_year)
     lines = [*head, *_reading_lines(row, sharpe, sight, low, high), *sight.lines()]
     figures = {**sight.figures(), "sharpe": sharpe}

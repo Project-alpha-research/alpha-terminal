@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION
+from alpha_terminal.engine.clean import file_source
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.runs_table import refresh_in_background
 from alpha_terminal.engine.trials import is_repeat
@@ -34,10 +35,16 @@ def made_before(market: str, look_key: str | None) -> bool:
 
 
 def write_look(values: Mapping[str, Any]) -> tuple[int, str]:
-    """Write the row; its run number and an empty text, or 0 and the sentence to show."""
-    engine = {"engine": ENGINE_NAME, "engine_version": ENGINE_VERSION}
+    """Write the row; its run number and an empty text, or 0 and the sentence to show.
+
+    `bars_note` in the values is what the text says of the bars. The row does not hold it, but on a
+    My Data file it names that file as `data_source`: the row's market alone would read as LSE's.
+    """
+    row = {"engine": ENGINE_NAME, "engine_version": ENGINE_VERSION, **values}
+    if source := file_source(row.pop("bars_note", "")):
+        row["data_source"] = source
     try:
-        index = append_row({**engine, **values})["run_index"]
+        index = append_row(row)["run_index"]
     except LedgerError as error:
         return 0, not_recorded(error)
     refresh_in_background()

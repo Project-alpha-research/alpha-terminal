@@ -22,6 +22,7 @@ from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.ledger import market_key
 from alpha_terminal.engine.looks import made_before, write_look
+from alpha_terminal.engine.split import last_third
 from alpha_terminal.engine.state import call
 from alpha_terminal.setup_lab.ahead import Rule, check_lookahead
 from alpha_terminal.setup_lab.controls import (
@@ -108,7 +109,7 @@ def generator(seed_text: str) -> np.random.Generator:
 
 def split_parts(ts: np.ndarray, matches: np.ndarray, own: np.ndarray) -> dict:
     """The split reading: the last third of the bars' own time, by the entry bar."""
-    earlier = ts[matches + 1] < ts[0] + (ts[-1] - ts[0]) * 2 / 3
+    earlier = ts[matches + 1] < last_third(ts[0], ts[-1])
     return {"earlier": part(own[earlier]), "recent": part(own[~earlier])}
 
 
@@ -218,13 +219,15 @@ def record(
 
     The answer is True when the same look was recorded before, so that this one adds no try.
 
-    The bars are daily unless `data` names another `timeframe`.
+    The bars are daily unless `data` names another `timeframe`, and its `bars_note` tells the row
+    when they came from a My Data file.
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
-    markets, `after_report`, a setup trade, `when_it_works`, `compare_setup`, `event_days`,
-    `take_apart`, `eye_score`, `candle_table`, `correlations`, `character`, `character_table`,
-    `two_markets`, `night_day`, `volatility_ahead` and `trade_filter` send no `readings`: they
-    cannot be saved as an idea, so no page is drawn from them. `variant_sharpes` holds the defined
-    Sharpe a bar of each try, and `result_sha256` names the stored result of a call that keeps one.
+    markets, `after_report`, `big_moves`, a setup trade, `when_it_works`, `compare_setup`,
+    `event_days`, `take_apart`, `eye_score`, `candle_table`, `correlations`, `character`,
+    `character_table`, `two_markets`, `night_day`, `volatility_ahead` and `trade_filter` send no
+    `readings`: they cannot be saved as an idea, so no page is drawn from them. `variant_sharpes`
+    holds the defined Sharpe a bar of each try, and `result_sha256` names the stored result of a
+    call that keeps one.
     """
     pct, timeframe = data["commission_pct"], data.get("timeframe", "1d")
     row = {
@@ -250,6 +253,7 @@ def record(
         "labels": [] if pct > 0 else ["costs-off"],
         "error": None,
         "look_key": look_key,
+        "bars_note": data.get("bars_note", ""),
     }
     if readings is not None:
         row["readings"] = readings
