@@ -13,6 +13,7 @@ from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.forecast import allow_weights, forecast, study, weights, weights_here
 from alpha_terminal.research.reading import ResearchError
+from scipy.stats import norm
 
 VERDICTS = ("passed", "failed", "supported", "rejected", "significant", "proven", "validated")
 
@@ -59,6 +60,15 @@ def test_an_80_percent_range_of_a_perfect_model_holds_80_percent_of_days() -> No
     real = rng.normal(size=200_000)
     inside = (np.array(found["low"]) <= real) & (real <= np.array(found["high"]))
     assert inside.mean() == pytest.approx(0.80, abs=0.005)
+
+
+def test_paths_without_their_far_ends_give_a_range_that_holds_72_percent_of_days() -> None:
+    """Why the lab program asks for all choices (`top_p` 1.0): a cut of 10% is 5% on each side."""
+    rng = np.random.default_rng(0)
+    paths = norm.ppf(rng.uniform(0.05, 0.95, (study.PATHS, 200_000)))
+    found, real = study._range(paths), rng.normal(size=200_000)
+    inside = (np.array(found["low"]) <= real) & (real <= np.array(found["high"]))
+    assert inside.mean() == pytest.approx(0.72, abs=0.005)
 
 
 def test_the_record_of_a_perfect_model_is_near_80_percent() -> None:
@@ -132,6 +142,14 @@ def test_the_text_holds_the_forecast_and_its_record_together() -> None:
     assert not any(word in text.lower() for word in VERDICTS)
 
 
+def test_the_text_says_what_the_counts_are_compared_with() -> None:
+    said = "An honest 80% range holds near 80% of the days."
+    lines = str(ask(walk(900), earlier=3)).splitlines()
+    assert lines.count(said) == 1
+    assert lines[lines.index(said) - 1].startswith("A plain range from the same bars")
+    assert said not in str(ask(walk(900), earlier=0))
+
+
 def test_each_line_is_the_range_and_the_same_as_a_change() -> None:
     reading = ask(walk(900))
     last, found = reading.data["last_close"], reading.data["range"]
@@ -182,6 +200,7 @@ def test_one_ledger_row_a_call() -> None:
     (row,) = read_rows()
     assert (row["kind"], row["variants"], row["market"]) == ("forecast", 1, "X|1d")
     assert list(runs_frame([row])["k_forecast"]) == [1.0]
+    assert row["options"]["top_p"] == 1.0
 
 
 def test_missing_weights_are_one_sentence_with_the_way_to_allow_them() -> None:

@@ -111,8 +111,9 @@ def _choose(variants: list[Variant], fold: Fold) -> Variant:
     return best
 
 
-def _efficiency(oos_net: float, oos_len: int, train_net: float, train_len: int) -> float:
-    return (oos_net / oos_len) / (train_net / train_len) if train_net > 0.0 else math.nan
+def _efficiency(oos_net: float, oos_len: int, train_net: float, train_len: int) -> float | None:
+    """The test profit a bar over that of the training part; None when training made no money."""
+    return (oos_net / oos_len) / (train_net / train_len) if train_net > 0.0 else None
 
 
 def _fresh_net(equity: np.ndarray, capital: float, start: int, end: int) -> float:
@@ -125,15 +126,13 @@ def _fresh_net(equity: np.ndarray, capital: float, start: int, end: int) -> floa
     return capital * (float(equity[end]) / before - 1.0) if before > 0.0 else 0.0
 
 
-def _fold_row(
-    k: int, fold: Fold, v: Variant, per_year: float, capital: float
-) -> tuple[dict, float]:
+def _fold_row(k: int, fold: Fold, v: Variant, per_year: float, capital: float) -> dict:
     train_start, train_end, test_start, test_end = fold
     train_net = _fresh_net(v.equity, capital, train_start, train_end)
     oos_net = _fresh_net(v.equity, capital, test_start, test_end)
     entered = sum(test_start <= bar <= test_end for bar in v.entries)
     eff = _efficiency(oos_net, test_end - test_start + 1, train_net, train_end - train_start + 1)
-    row = {
+    return {
         "fold": k,
         "trainStart": train_start,
         "trainEnd": train_end,
@@ -144,9 +143,24 @@ def _fold_row(
         "trainNetProfit": train_net,
         "oosNetProfit": oos_net,
         "oosTrades": int(entered),
-        "efficiency": research.jnum(eff),
+        "efficiency": eff,
     }
-    return row, eff
+
+
+def _note_undefined(rows: list[dict]) -> None:
+    """Say in how many folds the efficiency is None, and why."""
+    without = [row for row in rows if row["efficiency"] is None]
+    if not without:
+        return
+    # Chosen settings that never traded in training lost nothing there.
+    lost = all(row["trainNetProfit"] < 0 for row in without)
+    why = f"because the chosen settings {'lost' if lost else 'made no'} money in training"
+    if len(without) < len(rows):
+        where = f"in {len(without)} of {len(rows)} folds"
+        why += " there; the mean is over the other folds"
+    else:
+        where = f"in any of the {len(rows)} folds" if len(rows) > 1 else "in the only fold"
+    note(f"Efficiency is not defined {where}, {why}.")
 
 
 def walk_forward(
@@ -156,15 +170,13 @@ def walk_forward(
 
     `oosReturns` holds the joined test returns for the caller, who takes them out of the answer.
     """
-    rows, efficiencies, tests = [], [], []
+    rows, tests = [], []
     for k, fold in enumerate(geometry):
         chosen = _choose(variants, fold)
-        row, eff = _fold_row(k, fold, chosen, bars_per_year, capital)
-        rows.append(row)
-        efficiencies.append(eff)
+        rows.append(_fold_row(k, fold, chosen, bars_per_year, capital))
         tests.append(_test_returns(chosen, fold))
     joined = np.concatenate(tests) if tests else _NO_BARS
-    finite = [e for e in efficiencies if math.isfinite(e)]
+    defined = [row["efficiency"] for row in rows if row["efficiency"] is not None]
     return {
         "type": "walkforward",
         "metric": "sharpe",
@@ -172,7 +184,7 @@ def walk_forward(
         "folds": rows,
         "totalOosNetProfit": sum(r["oosNetProfit"] for r in rows),
         "totalOosTrades": sum(r["oosTrades"] for r in rows),
-        "meanEfficiency": research.jnum(sum(finite) / len(finite) if finite else math.nan),
+        "meanEfficiency": sum(defined) / len(defined) if defined else None,
         "alphaOosSharpe": sharpe(joined) * math.sqrt(bars_per_year),
         "alphaOosBars": len(joined),
         "oosReturns": joined,
@@ -349,6 +361,7 @@ def sweep(
     failed = [v for v in variants if v.error]
     answer = walk_forward(variants, geometry, per_year, capital)
     add_days(answer["folds"], window)
+    _note_undefined(answer["folds"])
     best = _best(variants)
     state = current()
     state.best_place = next(k for k, v in enumerate(runs) if v is best)

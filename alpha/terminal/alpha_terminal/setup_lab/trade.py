@@ -20,6 +20,7 @@ from alpha_patterns.series import atr
 from alpha_terminal.chart_bars import ohlcv
 from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.data_flags import data_flags
+from alpha_terminal.setup_lab.ahead import cut_counts
 from alpha_terminal.setup_lab.facts import lookahead_facts, plain_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import render_trade
@@ -256,5 +257,6 @@ def trade_setup(
     if sentence := dividend_note(symbol, df) or contract_note(symbol, df):
         data["notes"].append(sentence)
     key = look_key(df, [symbol, data["match_bars"], exits, pct, warmup, seed])
-    again = record("setup_trade", data, 1, exits, key, source="setup_lab")
+    seen = cut_counts(data["lookahead"])
+    again = record("setup_trade", data, 1, exits, key, source="setup_lab", lookahead=seen)
     return SetupLabResult(text=render_trade(data, again), data=data)

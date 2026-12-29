@@ -220,6 +220,7 @@ def take_apart(
         "horizon": None if exits else horizon,  # with exits the horizon is not used
     }
     days = block_days(longest)
+    suspected, seen = suspicions(conditions, df, table, warmup)
     data |= settings | {
         "first": first,
         "longest": longest,
@@ -227,7 +228,7 @@ def take_apart(
         "too_recent": recent,
         "versions": _versions(names, met, found, ts, days, seed),
         "bars": _bar_rows(names, met, found),
-        "lookahead": suspicions(conditions, df, table, warmup),
+        "lookahead": suspected,
     }
     own = met.all(axis=1)
     entered, held = found.positions[own], found.held[own]
@@ -238,5 +239,5 @@ def take_apart(
     answers = [np.flatnonzero(table[name]).tolist() for name in names]
     asked = [warmup, settings["exits"], settings["horizon"], pct, seed]
     key = look_key(df, [KIND, symbol, answers, *asked])
-    record(KIND, data, len(data["versions"]), settings, key)
+    record(KIND, data, len(data["versions"]), settings, key, lookahead=seen)
     return SetupLabResult(text=render_apart(data), data=data)

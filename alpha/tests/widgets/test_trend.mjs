@@ -23,7 +23,7 @@ test('14: it draws the share in an uptrend, the markets by forecast, and the foo
   const rows = plain(draws.find((d) => d.kind === 'table').args[0]);
   assert.deepEqual(rows.map((r) => [r.market, r.cls, r.forecast, r.last]), [
     ['AAPL', 'Stock', 12.5, '2026-12-04'],
-    ['BTC_USD', 'Crypto', -3.0, '2026-12-06'],
+    ['BTC/USD', 'Crypto', -3.0, '2026-12-06'],
   ]);
   const line = plain(draws.find((d) => d.kind === 'line').args[0]);
   assert.deepEqual(line.map((p) => p.v), [100, 100, 50]);

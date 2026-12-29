@@ -143,10 +143,29 @@ def test_a_market_with_no_name_is_unknown_and_a_zero_reading_is_kept() -> None:
         ({"alphaLookaheadChecked": 8, "alphaLookaheadFlags": 3}, 3),
         ({"alphaLookaheadFlags": 0}, 0),  # a panel test counts its checks under another key
         ({"alphaLookaheadFlags": 2}, 2),
+        # Suspected by the price of its fills alone, with the rerun check made or skipped.
+        ({"alphaLookaheadChecked": 8, "alphaLookaheadFlags": 0, "alphaBestPriceFlag": 1}, 1),
+        ({"alphaLookaheadChecked": 0, "alphaLookaheadFlags": 0, "alphaBestPriceFlag": 1}, 1),
     ],
 )
 def test_a_run_not_checked_for_look_ahead_is_minus_one(readings: dict, value: int) -> None:
     assert column(runs_frame([literal(1, readings=readings)]), "lookahead") == [value]
+
+
+@pytest.mark.parametrize(
+    ("labels", "readings", "value"),
+    [
+        (["lookahead-suspected"], {}, 1),  # a row of before the count was kept
+        (["costs-off", "lookahead-suspected"], {"sharpeRatio": 1.0}, 1),
+        (["lookahead-suspected"], {"alphaLookaheadFlags": 3}, 3),
+        (["costs-off"], {}, None),
+    ],
+)
+def test_a_row_with_the_label_and_no_count_is_suspected(
+    labels: list[str], readings: dict, value: int | None
+) -> None:
+    frame = runs_frame([literal(1, labels=labels, readings=readings)])
+    assert column(frame, "lookahead") == [value]
 
 
 @pytest.mark.parametrize(
@@ -181,9 +200,14 @@ def test_a_kind_without_a_code_gets_its_own_column(api: TerminalApi) -> None:
 
 def test_a_kind_is_read_as_words_with_or_without_an_entry() -> None:
     kinds = ("made_up_kind", "panel", "stress")
-    assert [kind_words(kind) for kind in kinds] == ["Made up kind", "Panel", "Harder look"]
+    assert [kind_words(kind) for kind in kinds] == [
+        "Made up kind",
+        "Many markets at once",
+        "Harder look",
+    ]
     assert [kind_words(kind) for kind in ("lookalike", "unusual")] == ["Lookalike", "Unusual now"]
-    assert run_line(literal(3, kind="panel"), "Last run").startswith("Last run: run 3, Panel, ")
+    line = run_line(literal(3, kind="panel"), "Last run")
+    assert line.startswith("Last run: run 3, Many markets at once, ")
 
 
 def test_2_only_the_last_500_runs_are_kept() -> None:

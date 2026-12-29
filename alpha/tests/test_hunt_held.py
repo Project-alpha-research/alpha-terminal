@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
@@ -13,8 +14,8 @@ from alpha_terminal import hunt
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.run_store import store_result
 from alpha_terminal.follow.book import journal
-from alpha_terminal.hunt import makers, work
-from alpha_terminal.hunt.held import onto, script_days
+from alpha_terminal.hunt import bred, makers, work
+from alpha_terminal.hunt.held import HeldIdeas, onto, script_days
 from alpha_terminal.hunt.reading import CUT, part
 from alpha_terminal.hunt.signals import Scores
 from alpha_terminal.hunt.store import Store
@@ -135,6 +136,34 @@ def test_a_script_of_other_moves_explains_little(world) -> None:
     assert row["look_explained"] - plain["look_explained"] < 0.05
     share = float(hunt.idea(plain["number"]).split("It shares ")[1].split("%")[0])
     assert share < 5
+
+
+def test_followed_formulas_of_the_search_are_one_question_to_the_lab(
+    world, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each question starts the lab, so the idea that is looked at is in the same one."""
+    asked = []
+
+    def lab_once(program: str, payload: dict, limit: int) -> dict:
+        asked.append(payload["texts"])
+        return {"tables": [payload["inputs"]["volume_rel"] for _ in payload["texts"]]}
+
+    monkeypatch.setattr(bred, "run_lab", lab_once)
+    ground = makers.GROUNDS["funds"]
+    state = {"search": {"cache": {"a": 0.3, "b": 0.2, "c": 0.1}}, "random": {}}
+    first, second, third = (i for i in bred.ideas_of(ground, state) if i.hold == 5)
+    plans = {
+        idea.key: {"kind": "hunt", "symbol": "funds", "name": idea.name, "of_hunt": asdict(idea)}
+        | {"number": number}
+        for number, idea in enumerate((first, second), 1)
+    }
+    scores = Scores(part(world, "look", False, CUT))
+    held = HeldIdeas(plans, [], ground, scores)
+    held.make([third])
+    assert [sorted(texts) for texts in asked] == [["a", "b", "c"]]
+    beside = held.beside(try_idea(third, scores, after=CUT).reading.net.index)
+    assert list(beside.columns) == [first.key, second.key] and beside.missing == []
+    assert len(asked) == 1
 
 
 # --- the days --------------------------------------------------------------------------------

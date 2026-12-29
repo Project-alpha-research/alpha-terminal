@@ -33,8 +33,8 @@ test('14: the codes of the latest bar become fixed sentences, then the data chec
   assert.deepEqual(t.slice(0, 6), [
     'AAPL: the crash flag turned on at this bar.',
     'AAPL: opened above the last close by more than one average day\'s range.',
-    'BTC_USD: the combined trend forecast turned up.',
-    'ETH_USD: the combined trend forecast turned down.',
+    'BTC/USD: the combined trend forecast turned up.',
+    'ETH/USD: the combined trend forecast turned down.',
     'Data check',
     'NVDA: a one-day move over 50% up or 30% down. Check for a split that is not adjusted.',
   ]);
@@ -95,7 +95,7 @@ test('16b: a stock\'s Friday bar still speaks on a weekend that only crypto has 
   };
   const t = texts(await runWidget(loadDash(answers), code));
   assert.ok(t.includes('AAPL: opened above the last close by more than one average day\'s range.'));
-  assert.ok(t.includes('BTC_USD: the combined trend forecast turned up.'));
+  assert.ok(t.includes('BTC/USD: the combined trend forecast turned up.'));
   assert.ok(!t.some((x) => x.includes('Last completed bar')));
 });
 
@@ -150,7 +150,7 @@ test('a failure that is not a missing table is not hidden', async () => {
 });
 
 // A week with a finding, an event and a report, so a case can take one source away.
-const FINDING = 'BTC_USD: the combined trend forecast turned up.';
+const FINDING = 'BTC/USD: the combined trend forecast turned up.';
 const EVENTS = ['Thursday 13:30 UTC: CPI YoY.', 'Saturday 19:00 UTC: FOMC Minutes.'];
 const EARNINGS = 'AAPL reports earnings on 2026-12-10.';
 const NO_EVENTS = "This week's events could not be read: Enter your key for the calendar.";

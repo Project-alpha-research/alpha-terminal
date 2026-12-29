@@ -17,14 +17,16 @@ from alpha_terminal.daily_scan import ScanReport, scan
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.follow import unfollow
 from alpha_terminal.follow.book import journal
+from alpha_terminal.home import matches as matches_module
 from alpha_terminal.home import notify as module
 from alpha_terminal.home.bars import clean_daily_bars
-from alpha_terminal.home.matches import SetupToday
+from alpha_terminal.home.matches import SetupToday, read_matches
 from alpha_terminal.home.notify import MOST_CHARS, SCRIPT, tell
 from alpha_terminal.home.seed import SeedResult
 from alpha_terminal.home.universe import Market
 from alpha_terminal.journal import Journal, JournalError
 from alpha_terminal.launcher import build_app
+from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
@@ -115,6 +117,47 @@ def test_an_old_bar_and_an_error_are_not_told_and_fridays_match_is_told_once_on_
     for day in (FRIDAY + DAY, FRIDAY + 2 * DAY):
         tell([setup()], day)
     assert sent.texts() == ["Pullback matches on SPY."]
+
+
+@pytest.fixture()
+def scan_day(state: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[str, str], None]:
+    """Read one saved setup, true on the last bar of a fund, on a day, and tell what was found."""
+    idea = {"id": "saved-Up", "name": "Up", "symbol": "SPY", "run": 1, "kind": "setup_lab"}
+    idea |= {"code": "def rule(df):\n    return df.close > 0", "why": "", "timeframe": "1d"}
+    idea |= {"saved_at": "2026-11-01T00:00:00+00:00"}
+    state.mkdir()
+    (state / "saved-ideas.json").write_text(json.dumps([idea]))
+    monkeypatch.setattr(matches_module, "class_of", lambda *_a: ("etf", ""))
+
+    def run(newest: str, day: str) -> None:
+        held = sessions("2026-01-01", newest)
+        prices = dict.fromkeys(("open", "high", "low", "close", "volume"), 10.0)
+        frame = pd.DataFrame({"ts": held.as_unit("s").asi8, **prices})
+        monkeypatch.setattr(matches_module, "bars_of", lambda *_a: frame)
+        at = pd.Timestamp(day)
+        api = TerminalApi(client=TestClient(build_app(), base_url="http://127.0.0.1"))
+        found, _ = read_matches(api, at, (at + DAY).to_pydatetime().replace(tzinfo=UTC))
+        assert [(one.match, one.error) for one in found] == [(True, "")]
+        assert tell(found, at) == []
+
+    return run
+
+
+def test_a_match_of_two_weeks_ago_is_no_news_on_a_saturday(
+    scan_day: Callable[[str, str], None], sent: Recorder, state: Path
+) -> None:
+    scan_day("2026-11-12", "2026-11-28")
+    assert sent.commands == []
+    assert not (state / "told.json").exists()
+
+
+def test_the_match_before_a_holiday_is_told_once_on_the_holiday(
+    scan_day: Callable[[str, str], None], sent: Recorder, state: Path
+) -> None:
+    for _ in range(2):
+        scan_day("2026-11-25", "2026-11-26")
+    assert sent.texts() == ["Up matches on SPY."]
+    assert json.loads((state / "told.json").read_text()) == ["match|saved-Up|2026-11-25"]
 
 
 def test_a_followed_idea_is_told_when_it_enters_and_when_it_leaves(sent: Recorder) -> None:

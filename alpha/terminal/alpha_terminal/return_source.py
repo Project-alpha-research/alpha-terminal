@@ -44,11 +44,12 @@ from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.terminal_api import TerminalApiError
 from alpha_terminal.text import Reading, day, table
 
-SCHEMA = "AlphaReturnSourceV2"  # change it when a line changes, so that kept lines are made again
+SCHEMA = "AlphaReturnSourceV3"  # change it when a line changes, so that kept lines are made again
 FOLDER = "return_source"
 BEST_DAYS = 5
 DAY_SECONDS = 86_400
 MIN_RETURNS = 60  # what each of the three carried functions asks for
+CHANCE = 0.01  # from this p on, the warning stands beside the split; the split is always shown
 MAX_BARS = 60_000  # above it the two states and the change points take minutes
 FLAT = "Nothing can be measured: the returns of this run do not vary."
 NO_SHARE = "no share, because the total is not a gain"
@@ -129,6 +130,19 @@ def against(returns: np.ndarray, market: np.ndarray, per_year: float, name: str)
     ]
 
 
+def _differ(calm: np.ndarray, wild: np.ndarray) -> bool:
+    """Whether the wild moves are wider than the calm ones by more than chance.
+
+    The test is that of Brown and Forsythe (1974), because fat tails seldom mislead it. The two
+    states alone prove nothing: they always describe fat tails better than one normal distribution.
+    """
+    from scipy.stats import levene
+
+    if min(len(calm), len(wild)) < 2 or np.std(wild) <= np.std(calm):
+        return False
+    return bool(levene(calm, wild, center="median").pvalue < CHANCE)
+
+
 def _state_lines(
     returns: np.ndarray, market: np.ndarray, ts: np.ndarray, per_year: float
 ) -> list[str]:
@@ -158,10 +172,8 @@ def _state_lines(
         return [_said(error)]
     # A bar gets its state from the bar before it, so the bars called wild can still move less.
     state = np.asarray(found["causal_state"])
-    moved = [
-        float(np.std(market[state == number])) if (state == number).any() else None
-        for number in (0, 1)
-    ]
+    calm, wild = (market[state == number] for number in (0, 1))
+    moved = [float(np.std(moves)) if len(moves) else None for moves in (calm, wild)]
     move = "Market's daily move" if unit == "day" else "Market's move a bar"
     rows = [["Market", "Bars", move, "Average return a year", "Sharpe", "Share of the return"]]
     for word, size, row in zip(("calm", "wild"), moved, split["regimes"], strict=True):
@@ -179,8 +191,7 @@ def _state_lines(
     lines = [table(rows)]
     if split["strategy_total_log_return"] <= 0:
         lines.append(f"Shares: {NO_SHARE}.")
-    calm, wild = moved
-    if calm is None or wild is None or wild <= calm:
+    if not _differ(calm, wild):
         lines.append(
             f"The state of the {unit} before did not tell calm {unit}s from wild {unit}s here, so "
             "do not use this split."
@@ -213,7 +224,8 @@ def _change_lines(returns: np.ndarray, ts: np.ndarray, per_year: float) -> list[
     ]
     return [
         f"The average return a year (not compounded) changed on {'; '.join(changes)}. "
-        "The dates were found with hindsight. A wild stretch can look like a change too."
+        "The dates were found with hindsight and are a best guess: unless the change is very "
+        "large, the true day can be a year or more away. A wild stretch can look like a change too."
     ]
 
 

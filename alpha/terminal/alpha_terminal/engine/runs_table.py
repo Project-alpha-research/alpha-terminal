@@ -27,6 +27,7 @@ import pandas as pd
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.lookahead import suspected, suspected_cuts
+from alpha_terminal.engine.trials import SUSPECT
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
 from alpha_terminal.reports.words import kind_words, market_parts
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
@@ -118,10 +119,17 @@ def _market(row: Mapping) -> tuple[str, float]:
     return symbol or "unknown", float(_minutes(frame))
 
 
-def _lookahead(readings: Mapping) -> float:
-    """The flagged cut points; at least 1 for a run suspected by the price of its fills alone."""
-    cuts = _num(suspected_cuts(readings))
-    return max(1.0, cuts) if suspected(readings) else cuts
+def _suspected(row: Mapping) -> float:
+    """What the look-ahead check counted; at least 1 for a run suspected without a flagged cut.
+
+    That is a run suspected by the price of its fills, or an older row that has the label alone.
+    """
+    readings = row.get("readings") or {}
+    count = suspected_cuts(readings)
+    label_alone = count is None and SUSPECT in (row.get("labels") or [])
+    if suspected(readings) or label_alone:
+        return float(max(1, count or 0))
+    return _num(count)
 
 
 def _values(row: Mapping) -> dict[str, float]:
@@ -145,7 +153,7 @@ def _values(row: Mapping) -> dict[str, float]:
         "costs_on": math.nan if on is None else float(bool(on)),
         "cost_pct": _num(costs.get("pct")),
         "cost_total": _num(costs.get("total")),
-        "lookahead": _lookahead(readings),
+        "lookahead": _suspected(row),
         "earlier_sharpe": _first(readings, "alphaEarlierSharpe"),
         "recent_sharpe": _first(readings, "alphaRecentSharpe"),
         "error": 1.0 if "error" in (row.get("labels") or []) else math.nan,
@@ -213,7 +221,7 @@ def _figure(row: Mapping) -> str:
         return "no Sharpe"
     costs = row.get("costs") or {}
     paid = f"{costs['pct']:.2f}% a side" if costs.get("on") and costs.get("pct") else NO_COSTS
-    doubt = ", look-ahead suspected" if "lookahead-suspected" in (row.get("labels") or []) else ""
+    doubt = ", look-ahead suspected" if SUSPECT in (row.get("labels") or []) else ""
     return f"Sharpe {sharpe:.2f}, {paid}{doubt}"
 
 
