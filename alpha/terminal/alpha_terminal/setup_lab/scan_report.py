@@ -1,6 +1,6 @@
 """The text of a setup scan, and the words it shares with the text on many markets.
 
-A scan is cut by whole markets, never by a poor figure, and says how many it left out. The markets
+A scan is cut by whole markets, never by a poor figure, and names those it left out. The markets
 with old bars stand under their own head, so none of them reads as a match of today. It only
 formats: every figure is worked out before it gets here.
 """
@@ -16,6 +16,8 @@ from alpha_terminal.text import fit
 
 MAX_MARKETS = 25
 MAX_NAMES = 5  # markets named in one line of a text on many markets
+MAX_NAMES_TEXT = 1200  # characters for the names of the matches without a block
+OLD_AFTER_DAYS = 4  # a long weekend is shorter, so it does not make a library old
 
 
 def jump_words(jump: Mapping) -> str:
@@ -35,6 +37,17 @@ def first_names(names: list[str], between: str = ", ") -> str:
     """At most `MAX_NAMES` of them, and how many more there are; all of them are in `.data`."""
     more = len(names) - MAX_NAMES
     return between.join(names[:MAX_NAMES]) + (f" and {more} more" if more > 0 else "")
+
+
+def _all_names(names: list[str]) -> str:
+    """The names in at most `MAX_NAMES_TEXT` characters, and how many more there are."""
+    said = ", ".join(names) + "."
+    kept = len(names)
+    while len(said) > MAX_NAMES_TEXT:
+        kept -= 1
+        more = f"{len(names) - kept} more; all are in the result's data, under matches."
+        said = f"{', '.join(names[:kept])} and {more}"
+    return said
 
 
 def _match_lines(match: dict) -> str:
@@ -81,12 +94,31 @@ def skipped_text(data: dict) -> str:
     return ", ".join(f"{count} {reason}" for count, reason in reasons if count) or "none"
 
 
+def not_read_text(data: dict) -> str:
+    """The sentence on the small stocks, to follow the markets read; "" when none are held."""
+    small = data["small"]
+    if not small:
+        return ""
+    stocks, their = ("stock", "its") if small == 1 else ("stocks", "their")
+    return f" Not read: {small} small {stocks}, because {their} bars can be a week old."
+
+
+def _old_library(data: dict) -> list[str]:
+    if data["days_old"] <= OLD_AFTER_DAYS:
+        return []
+    return [
+        f"The library's bars end on {data['last_day']}, {data['days_old']} days ago, so this is "
+        "not a scan of today. Run alpha-terminal scan first."
+    ]
+
+
 def render_scan(data: dict) -> str:
     within, matches, read = data["within"], data["matches"], data["markets"]
     where = "the newest completed bar"
     if within:
         where += f" or up to {within} bar{'s' if within > 1 else ''} before it"
     head = [
+        *_old_library(data),
         f'Setup scan "{data["name"][:60]}": {len(matches)} of {read} markets match on {where}. '
         "UTC days.",
     ]
@@ -99,7 +131,7 @@ def render_scan(data: dict) -> str:
     behind = f", {data['behind']} of them with old bars" if data["behind"] else ""
     tail = [
         *([_old_line(data["old"])] if data["old"] else []),
-        f"Markets read: {read}{behind}. Skipped: {skipped_text(data)}.",
+        f"Markets read: {read}{behind}. Skipped: {skipped_text(data)}.{not_read_text(data)}",
     ]
     if data["first_error"]:
         tail.append(f"First error, on {data['first_error']}")
@@ -113,8 +145,8 @@ def render_scan(data: dict) -> str:
     shown = [_match_lines(match) for match in matches[:MAX_MARKETS]]
 
     def left_out(count: int) -> str:
-        left = count + len(matches) - len(shown)
-        words = "market matches and is" if left == 1 else "markets match and are"
-        return f"{left} more {words} not shown." if left else ""
+        left = [match["symbol"] for match in matches[len(shown) - count :]]
+        words = "market matches" if len(left) == 1 else "markets match"
+        return f"{len(left)} more {words}: {_all_names(left)}" if left else ""
 
     return fit(head, shown, tail, left_out=left_out)

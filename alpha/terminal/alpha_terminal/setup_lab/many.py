@@ -25,7 +25,7 @@ from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import largest_faults
 from alpha_terminal.engine.state import call
 from alpha_terminal.home.universe import SMALL
-from alpha_terminal.research.bars_store import index, stored_bars
+from alpha_terminal.research.bars_store import index, listed, stored_bars
 from alpha_terminal.research.coins import load_coin
 from alpha_terminal.research.crypto_wide import LEFT, MERGED_WORD, TRADING, WidePanel, wide_panel
 from alpha_terminal.setup_lab.ahead import check_lookahead
@@ -285,6 +285,8 @@ def setup_many(
         "commission_pct": pct,
         "commission_from": source,
         "last_day": max(row["last"] for row in (held if panel else index())),
+        # A question on coins or funds alone leaves no stock out.
+        "small": len(listed(group=SMALL)) if group in ("all", "stock") else 0,
         "notes": list(state.notes),
         "groups": {
             g: _group([m for m in markets if m["asset_class"] == g], g, horizons, pct)
