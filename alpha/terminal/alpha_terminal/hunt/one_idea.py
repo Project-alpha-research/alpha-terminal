@@ -12,6 +12,7 @@ import pandas as pd
 
 from alpha_terminal.hunt import summary
 from alpha_terminal.hunt.account import account_lines
+from alpha_terminal.hunt.bar_faults import group_lines, keep_faults
 from alpha_terminal.hunt.compared_with import columns_of, held_words, known_words
 from alpha_terminal.hunt.held import share_line
 from alpha_terminal.hunt.makers import GROUNDS
@@ -40,7 +41,8 @@ def find(store: Store, number: object) -> dict | str:
     found = listed[listed["number"] == number].to_dict("records")
     if found:
         changing = summary.still_changing(hunts, ideas)
-        return found[0] | {"of": len(listed), "still_changing": changing}
+        bars = group_lines(hunts, found[0]["ground"])
+        return found[0] | {"of": len(listed), "still_changing": changing, "bars": bars}
     if store.idea(number) is not None:
         return f"Number {number} is a coin toss, made to check the machine."
     return f"The edge hunt has no idea {number}. {'' if len(listed) else summary.NONE_YET}".strip()
@@ -75,6 +77,7 @@ def _idea_lines(row: dict) -> list[str]:
         return lines
     lines += [
         f"All sums are parts of the account a year, {summary.compared(row)}.",
+        *row["bars"],
         _stage_line("Search", row, "search"),
     ]
     if pd.notna(row["look_p"]):
@@ -150,7 +153,9 @@ def look(number: int) -> str:
 def _look_now(store: Store, row: dict) -> str:
     hunt, ground = store.hunt(row["hunt"]), GROUNDS[row["ground"]]
     cut = pd.Timestamp(hunt["cut"])
-    looker = Looker(store, ground.load(), ground, cut)
+    panel = ground.load()
+    keep_faults(store, hunt["hunt"], panel)
+    looker = Looker(store, panel, ground, cut)
     looker.ask_lab([row])  # first: without an answer there is no look to count
     # The search was counted when it was made; this counts it when that row is still missing.
     trouble = count(store, hunt)

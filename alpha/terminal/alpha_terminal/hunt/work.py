@@ -25,6 +25,7 @@ import filelock
 import pandas as pd
 
 from alpha_terminal.hunt import bred, formulas
+from alpha_terminal.hunt.bar_faults import keep_faults
 from alpha_terminal.hunt.going import BY_NIGHT, can_work, is_night, step_lock
 from alpha_terminal.hunt.makers import GROUNDS, TOSS
 from alpha_terminal.hunt.page import is_old, write_page
@@ -145,6 +146,7 @@ class _Work:
         import statsmodels.api  # noqa: F401
 
         panel = self.ground.load()
+        keep_faults(self.store, self.number, panel)
         search = part(panel, "search", self.ground.split_markets, self.cut)
         look = part(panel, "look", self.ground.split_markets, self.cut)
         facts = facts_of(search, look, self.cut)

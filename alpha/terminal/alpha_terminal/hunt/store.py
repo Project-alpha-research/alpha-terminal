@@ -39,7 +39,8 @@ _WAIT_SECONDS = 30
 # What a hunt is made of, and what a step has done with it.
 _HUNT_COLUMNS = (
     "ground TEXT, families TEXT, until TEXT, cut TEXT, split_markets INTEGER, night INTEGER, "
-    "made TEXT, state TEXT, last_step TEXT, note TEXT, facts TEXT, alike INTEGER, chosen TEXT"
+    "made TEXT, state TEXT, last_step TEXT, note TEXT, facts TEXT, alike INTEGER, chosen TEXT, "
+    "faults TEXT"  # the price jumps and the holes in the bars it read, see `bar_faults.py`
 )
 _IDEA_COLUMNS = (
     "key TEXT UNIQUE NOT NULL, hunt INTEGER, name TEXT, kind TEXT, body TEXT, ground TEXT, "
