@@ -19,6 +19,7 @@ import pandas as pd
 from alpha_terminal.hunt import going, outside, summary, work
 from alpha_terminal.hunt.grounds import ground_of
 from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground, left_out, make_ideas
+from alpha_terminal.hunt.page import refresh_page
 from alpha_terminal.hunt.paper import followed_keys
 from alpha_terminal.hunt.reading import CUT, MIN_MARKETS, half
 from alpha_terminal.hunt.store import (
@@ -99,10 +100,12 @@ def _start(
     note = note if NOT_RECORDED in note else None
     store.set_hunt(hunt, state=SEARCHING, night=int(not at_once), until=until, note=note)
     said = _start_words(store, place, hunt, parts, cut, _when(store, hunt, minutes), new)
+    trouble = refresh_page()  # before the program starts, which writes the page too
     if at_once:
         _start_program()
     lines = [store.told, *said, left_out(place, chosen), ASK]
-    return summary.whole(lines, (), PAGE_LINE, grounds=[place.name])
+    last = filter(None, [PAGE_LINE, trouble])
+    return summary.whole(lines, (), *last, grounds=[place.name])
 
 
 def _families(asked: Sequence[str] | None) -> tuple[str, ...] | str | None:

@@ -68,6 +68,7 @@ HINDSIGHT = " (best variant over all bars, chosen with hindsight)"
 LINE_HEIGHT = 120
 COLUMN_GAP = 60
 ASK_LINE = "Ask the assistant: explain <any line of this page>."
+IDEA_HEAD = "The idea"  # the lines under it are the owner's own words
 RUN_HEADER = [
     "Run",
     "Kind",
@@ -246,7 +247,7 @@ def idea_lines(stated: Sequence[str]) -> list[Line]:
     """The block "The idea" with the lines of the idea's card; nothing without a card."""
     if not stated:
         return []
-    return [Line("The idea", 18, bold=True), Line("\n".join(stated))]
+    return [Line(IDEA_HEAD, 18, bold=True), Line("\n".join(stated))]
 
 
 def _runs_table(shown: Sequence[Mapping], reasons: Mapping[int, str]) -> str:

@@ -229,7 +229,7 @@ def plans(symbol: str = "", open_only: bool = False) -> str:
     A plan is open until `what_happened(<its number>, text)` says how it ended.
     """
     try:
-        lines = journal().lines()
+        lines, cuts = journal().lines()
     except JournalError as error:
         return str(error)
     answered = {line.row["note"] for line in lines if line.row and line.row["type"] == "outcome"}
@@ -241,14 +241,14 @@ def plans(symbol: str = "", open_only: bool = False) -> str:
         if wanted in ("", row["symbol"]) and not (open_only and row["n"] in answered)
     ]
     if not lines:
-        return "There are no plans yet."
+        return " ".join([*cuts, "There are no plans yet."])
     if not found:
         none = "No plan fits what you asked for." if rows else "There are no plans yet."
-        return f"{chain_state(lines)}\n{none}"
+        return f"{chain_state(lines, cuts)}\n{none}"
     shown = found[:PLANS_SHOWN]
     hidden = len(found) - len(shown)
     return fit(
-        [chain_state(lines)],
+        [chain_state(lines, cuts)],
         shown,
         [],
         left_out=lambda n: _more("plan")(n + hidden),

@@ -307,7 +307,7 @@ def test_a_find_of_the_hunt_can_be_mixed_with_a_followed_run(
 ) -> None:
     """A find has no run number, and the other idea has one."""
 
-    def no_bars(symbol: str) -> pd.DataFrame:
+    def no_bars(symbol: str, **_: object) -> pd.DataFrame:
         raise SetupLabError(f"LSE sent no daily bars for {symbol}.")
 
     monkeypatch.setattr("alpha_terminal.research.correlations.load_bars", no_bars)

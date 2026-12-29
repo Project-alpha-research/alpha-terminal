@@ -32,6 +32,7 @@ from alpha_terminal.engine.recorded import (
     load_run,
     record_look,
 )
+from alpha_terminal.engine.split import last_third
 from alpha_terminal.fall_warnings import warning, warning_line
 from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.reports.words import NOT_DEFINED
@@ -140,7 +141,7 @@ class _Split:
         times = np.array(rec.result["ts"], dtype="int64")
         self.returns[np.searchsorted(stamps, times)] = rec.result["returns"]
         self.market = np.r_[0.0, self.close[1:] / self.close[:-1] - 1]
-        self.recent = stamps >= stamps[0] + (stamps[-1] - stamps[0]) * 2 / 3
+        self.recent = stamps >= last_third(stamps[0], stamps[-1])
         trades = rec.result["trades"]
         entered = np.searchsorted(stamps, np.array([t["entry_ts"] for t in trades], dtype="int64"))
         self.traded = self.before[entered] if trades else np.zeros(0, dtype="int64")

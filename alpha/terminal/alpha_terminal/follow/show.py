@@ -72,9 +72,8 @@ def _beside(plan: Mapping, returns: list[float]) -> list[str]:
         result = load_result(plan["result_sha256"] or "")
     except RunStoreError as error:
         return [f"Sharpe and the backtest's own range: not computed. {error}"]
-    varies = len(returns) > 1 and float(np.std(returns, ddof=1)) > 0
     yearly = sharpe(np.array(returns)) * math.sqrt(result.get("bars_per_year") or 0)
-    lines = [f"Sharpe so far {f'{yearly:.2f} a year' if varies and yearly else 'not defined'}."]
+    lines = [f"Sharpe so far {f'{yearly:.2f} a year' if yearly else 'not defined'}."]
     found = usual_range(result["returns"], len(returns))
     if found is None:
         return [*lines, f"{whose}: not computed; it has fewer than two returns."]

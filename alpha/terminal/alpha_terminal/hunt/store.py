@@ -52,6 +52,7 @@ _IDEA_COLUMNS = (
     "look_known TEXT, look_before REAL, look_low_cost REAL, look_high_cost REAL, look_from REAL, "
     "look_to REAL, look_trips REAL, look_days INTEGER, look_last TEXT, look_asked INTEGER, "
     "look_held TEXT, "  # which followed ideas the look was compared with, and which not
+    "look_twin INTEGER, "  # the look-alike that had its look before this hunt gave out its own
     "flag TEXT"  # what the look-ahead check of a written idea said
 )
 
@@ -250,12 +251,16 @@ class Store:
                 "UPDATE ideas SET counted = 1 WHERE number = ?", [(int(n),) for n in numbers]
             )
 
-    def write_groups(self, groups: Mapping[int, int]) -> None:
-        """The number of the group of look-alikes, for each idea number."""
+    def write_groups(
+        self, groups: Mapping[int, int], twins: Mapping[int, int] | None = None
+    ) -> None:
+        """The number of the group of look-alikes, for each idea number; `twins` names the earlier
+        idea of a group that had its second look, for each group that has one."""
+        twins = twins or {}
         with self._open() as base:
             base.executemany(
-                "UPDATE ideas SET search_group = ? WHERE number = ?",
-                [(int(group), int(number)) for number, group in groups.items()],
+                "UPDATE ideas SET search_group = ?, look_twin = ? WHERE number = ?",
+                [(int(group), twins.get(group), int(n)) for n, group in groups.items()],
             )
 
     def write_look(self, number: int, facts: Mapping[str, object]) -> bool:

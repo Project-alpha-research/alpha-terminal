@@ -21,12 +21,24 @@ from collections.abc import Callable, Mapping, Sequence
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
 from alpha_terminal.home.bars import DAY_DEFINITION, Pacer
 from alpha_terminal.home.universe import build_universe
+from alpha_terminal.setup_lab.load import (
+    MyData,
+    file_line,
+    from_file,
+    in_my_data,
+    no_file,
+    not_asked,
+    offer,
+    which_files,
+)
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # Less than this left and a market could not finish; the call stops with the rows it has.
 _MIN_SECONDS = 15.0
 # Kept back from one request's limit so the sweep can still print after the last answer.
 _MARGIN = 5.0
+# The route had the bars and the script failed on them, so other bars would not help.
+_SCRIPT_FAULT = 400
 HEADER = (
     "market | return/yr % | holding return/yr % | Sharpe | trades | "
     "worst fall % | holding worst fall % | commission % | tries | "
@@ -89,6 +101,7 @@ def row_from_answer(symbol: str, answer: Mapping) -> dict:
         "trials": stats.get("alphaTrialCount", 0),
         "splitDate": stats.get("alphaSplitDate", ""),
         "runId": stats.get("alphaRunId", 0),
+        "source": stats.get("alphaDataSource", ""),
         "flags": _flags(stats),
     }
 
@@ -175,9 +188,13 @@ def render(
     stopped: str = "",
     left: Sequence[str] = (),
     seconds: float = 0.0,
+    hint: str = "",
+    my_data: MyData = False,
 ) -> str:
-    lines = [HEADER, *(_row_line(row) for row in rows), _summary_line(summary), *skipped]
-    lines.append(SURVIVORS_LINE)
+    lines = [HEADER, *(_row_line(row) for row in rows), _summary_line(summary)]
+    files = [r["symbol"] for r in rows if r["ok"] and r["source"].startswith("My Data file")]
+    lines += [line for line in (file_line(files), hint) if line]
+    lines += [*skipped, SURVIVORS_LINE]
     if timeframe == "1d":
         lines.append(DAY_DEFINITION)
     if stopped:
@@ -185,13 +202,26 @@ def render(
     if left:
         lines.append(
             f"{len(left)} of {summary['markets']} markets are left. Run the rest with "
-            f"sweep(script, symbols={list(left)!r}, seconds={seconds:g})."
+            f"sweep(script, symbols={list(left)!r}, seconds={seconds:g}{_rest_of(my_data, left)})."
         )
     return "\n".join(lines)
 
 
-def _failure(symbol: str, error: TerminalApiError) -> dict:
-    return {"ok": False, "symbol": symbol, "reason": str(error)}
+def _rest_of(my_data: MyData, left: Sequence[str]) -> str:
+    """The switch for the markets that are left; it may name only these."""
+    if my_data is True:
+        return ", my_data=True"
+    files = [symbol for symbol in left if from_file(symbol, my_data)]
+    return f", my_data={files!r}" if files else ""
+
+
+def _failure(symbol: str, reason: str) -> dict:
+    return {"ok": False, "symbol": symbol, "reason": reason}
+
+
+def _nothing_run(sentence: str) -> dict:
+    print(sentence)
+    return {"rows": [], "left": [], "summary": summarise([]), "text": sentence}
 
 
 def sweep(
@@ -201,6 +231,8 @@ def sweep(
     timeframe: str = "1d",
     options: Mapping | None = None,
     seconds: float = 100.0,
+    my_data: MyData = False,
+    call: Callable[[list[str]], str] | None = None,
     url: str | None = None,
     api: TerminalApi | None = None,
     pacer: Pacer | None = None,
@@ -209,9 +241,14 @@ def sweep(
     """Run `script` on each market through the terminal and print one row per market.
 
     `symbols` is a list of markets or one market; without it the markets of the Home list are read.
+    With `my_data=True` every market is the owner's own price file of that name in My Data, and with
+    a list of names only these are. `call` writes the call that a hint names for such files, for a
+    caller whose user never sees the script.
     `api`, `pacer` and `clock` are for tests; the assistant leaves them out.
     """
     start = clock()
+    if my_data is True and symbols is None:
+        return _nothing_run(which_files("symbols"))
     own = api is None
     api = api or TerminalApi(url)
     try:
@@ -221,8 +258,15 @@ def sweep(
             symbols, skipped = [m.symbol for m in universe.markets], universe.skipped
         elif isinstance(symbols, str):
             symbols = [symbols]
-        rows, stopped = _run_markets(
-            api, list(symbols), script, timeframe, options or {}, seconds, start, clock, pacer
+        if stray := not_asked(my_data, symbols):
+            return _nothing_run(stray)
+        rows, stopped, refused = _run_markets(
+            api,
+            list(symbols),
+            _body(script, timeframe, options or {}),
+            my_data,
+            lambda: seconds - (clock() - start),
+            pacer or Pacer(),
         )
     finally:
         if own:
@@ -237,44 +281,61 @@ def sweep(
         stopped=stopped,
         left=left,
         seconds=seconds,
+        hint=offer(refused, my_data, call or _own_call(timeframe)),
+        my_data=my_data,
     )
     print(text)
     return {"rows": rows, "left": left, "summary": summary, "text": text}
 
 
+def _own_call(timeframe: str) -> Callable[[list[str]], str]:
+    frame = "" if timeframe == "1d" else f"timeframe={timeframe!r}, "
+    return lambda names: f"sweep(script, symbols={names!r}, {frame}my_data=True)"
+
+
+def _body(script: str, timeframe: str, options: Mapping) -> Callable[[str, str], dict]:
+    """What the route is sent for one market and its source."""
+    return lambda symbol, provider: {
+        "engine": "python",
+        "provider": provider,
+        "symbol": symbol,
+        "timeframe": timeframe,
+        "script": f"# run: {symbol} {timeframe}\n{script}",
+        "limit": 0,
+        "options": {**options, "extended_stats": True},
+    }
+
+
 def _run_markets(
     api: TerminalApi,
     symbols: list[str],
-    script: str,
-    timeframe: str,
-    options: Mapping,
-    seconds: float,
-    start: float,
-    clock: Callable[[], float],
-    pacer: Pacer | None,
-) -> tuple[list[dict], str]:
-    pacer = pacer or Pacer()
+    body: Callable[[str, str], dict],
+    my_data: MyData,
+    time_left: Callable[[], float],
+    pacer: Pacer,
+) -> tuple[list[dict], str, dict[str, Exception]]:
+    """The rows, why it stopped early, and the markets whose bars were refused."""
     rows: list[dict] = []
+    refused: dict[str, Exception] = {}
     for symbol in symbols:
-        time_left = seconds - (clock() - start)
-        if time_left < _MIN_SECONDS:
-            return rows, ""
+        seconds = time_left()
+        if seconds < _MIN_SECONDS:
+            break
+        own_file = from_file(symbol, my_data)
+        # Before the request: the front route moves a test on an unknown name to LSE by itself.
+        if own_file and not in_my_data(symbol):
+            rows.append(_failure(symbol, no_file(symbol)))
+            continue
         pacer.wait()
-        body = {
-            "engine": "python",
-            "provider": "lse",
-            "symbol": symbol,
-            "timeframe": timeframe,
-            "script": f"# run: {symbol} {timeframe}\n{script}",
-            "limit": 0,
-            "options": {**options, "extended_stats": True},
-        }
+        sent = body(symbol, "userdata" if own_file else "lse")
         try:
-            answer = api.post("/api/backtest", body, timeout=time_left - _MARGIN)
+            answer = api.post("/api/backtest", sent, timeout=seconds - _MARGIN)
         except TerminalApiError as error:
             if error.status is None:
-                return rows, f"Stopped at {symbol}: {str(error).rstrip('.')}."
-            rows.append(_failure(symbol, error))
+                return rows, f"Stopped at {symbol}: {str(error).rstrip('.')}.", refused
+            rows.append(_failure(symbol, str(error)))
+            if error.status != _SCRIPT_FAULT:
+                refused[symbol] = error
         else:
             rows.append(row_from_answer(symbol, answer))
-    return rows, ""
+    return rows, "", refused

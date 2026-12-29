@@ -42,8 +42,8 @@ from alpha_terminal.engine.recorded import (
     sizes_used,
 )
 from alpha_terminal.engine.state import call
-from alpha_terminal.engine.stats import curve_figures
-from alpha_terminal.engine.walkforward import returns_of, sharpe
+from alpha_terminal.engine.stats import DUST, curve_figures, sharpe_per_bar
+from alpha_terminal.engine.walkforward import returns_of
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.text import Reading, table
 
@@ -62,8 +62,6 @@ FALL, FALL_WEIGHT = 0.10, 0.5
 GAIN_WEIGHT = 1.5
 SAME_PRICE = 1e-9  # relative
 NOTHING = 1e-9  # a size that only rounding left, while other trades held the whole account
-# Equal closes leave a deviation of 0; a constant growth leaves one of about 1e-17 by rounding.
-STILL = 1e-12
 
 HOW = (
     f"Steady risk: less when the last {RETURNS_BEFORE} bars moved more (a volatility target). "
@@ -146,7 +144,7 @@ def _bar_weights(trades: Sequence[Trade], bars: pd.DataFrame) -> tuple[np.ndarra
         before = close[entry - BARS_BEFORE : entry]
         last, wide = before[-1], ranges[entry - 1]
         spread = float(np.std(np.diff(before) / before[:-1], ddof=1))
-        if spread > STILL and wide > 0:
+        if spread > DUST and wide > 0:
             own = _own_stop(trade)
             stop[k] = (
                 last / (STOP_RANGES * wide)
@@ -254,14 +252,13 @@ def _overlap(trades: Sequence[Trade], bars: pd.DataFrame) -> bool:
 
 
 def _row(rule: str, sized: Sized, booked: Account, capital: float) -> dict:
-    returns = returns_of(np.array([equity for _, equity in booked.equity_curve]))
-    varies = len(returns) > 1 and float(np.ptp(returns)) > 0
+    per_bar = sharpe_per_bar(returns_of(np.array([equity for _, equity in booked.equity_curve])))
     year, yearly_sharpe, fall = curve_figures(booked.equity_curve, capital, booked.final_equity)
     return {
         "rule": rule,
         "year_pct": year,
-        "sharpe": yearly_sharpe if varies else None,
-        "per_bar_sharpe": sharpe(returns) if varies else None,
+        "sharpe": None if per_bar is None else yearly_sharpe,
+        "per_bar_sharpe": per_bar,
         "worst_fall_pct": fall,
         "largest_size": float(sized.sizes.max()),
     }

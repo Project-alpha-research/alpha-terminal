@@ -93,8 +93,11 @@ def _days(count: int) -> str:
     return "1 day" if count == 1 else f"{count} days"
 
 
-def _contract(chain: Chain, view: dict, kind: str, now: datetime) -> tuple[dict, int]:
-    """The chosen option with a usable price, and the days until it expires."""
+def _contract(chain: Chain, view: dict, kind: str, now: datetime) -> tuple[dict, int, str]:
+    """(the chosen option with a usable price, the days until it expires, a nearer strike's fault).
+
+    The last one is a sentence, and empty when the strike was given or is the nearest one.
+    """
     days, expiry = view["days"], view["expiry"]
     table = chain.table
     if expiry is None:
@@ -106,18 +109,23 @@ def _contract(chain: Chain, view: dict, kind: str, now: datetime) -> tuple[dict,
                 f"{LIVES_LONGER:g} times your {_days(days)}."
             )
         expiry = later["expiry"].min()
-    left = read_expiry(expiry, now)[1]
+    left, passed_over = read_expiry(expiry, now)[1], ""
     if left < days:
         raise OptionsError(
             f"The option of {expiry} expires before the last day of your view, {_days(days)} away."
         )
     if view["strike"] is None:
         rows = table[table["kind"].eq(kind) & table["expiry"].eq(expiry)]
-        usable = rows[rows["why_not"].eq("")]
-        rows = usable if len(usable) else rows
         if rows.empty:
             raise OptionsError(f"LSE lists no {chain.symbol} {kind} of {expiry}.")
-        strike = min(rows["strike"], key=lambda k: (abs(k - chain.spot), k))
+        usable = rows[rows["why_not"].eq("")]
+        closest, strike = (
+            min(part["strike"], key=lambda k: (abs(k - chain.spot), k))
+            for part in (rows, usable if len(usable) else rows)
+        )
+        if strike != closest:
+            why = _row(chain, kind, closest, expiry)["why_not"]
+            passed_over = f"The nearest strike, {closest:g}, is not used: {why}."
     else:
         strike = _above_zero(view["strike"], "strike= must be a number above 0.")
     row = _row(chain, kind, strike, expiry)
@@ -126,11 +134,11 @@ def _contract(chain: Chain, view: dict, kind: str, now: datetime) -> tuple[dict,
         raise OptionsError(f"No option column: {name}: {row['why_not']}.")
     if math.isnan(row["iv"]):
         raise OptionsError(f"No option column: {name}: LSE gives no volatility for this option.")
-    return row, left
+    return row, left, passed_over
 
 
 def _option(chain: Chain, view: dict, kind: str, now: datetime) -> dict:
-    row, left = _contract(chain, view, kind, now)
+    row, left, passed_over = _contract(chain, view, kind, now)
     fees = 2 * view["option_fee"]
     each = row["price"] * SHARES + fees
     contracts = math.floor(view["risk"] / each + ROUNDING)
@@ -152,6 +160,7 @@ def _option(chain: Chain, view: dict, kind: str, now: datetime) -> dict:
         "paid": contracts * row["price"] * SHARES,
         "fees": contracts * fees,
         "most_lost": contracts * each,
+        "passed_over": passed_over,
     }
 
 
@@ -248,10 +257,11 @@ def _option_lines(view: dict, option: dict, symbol: str) -> list[str]:
     if fee == EXAMPLE_FEE:
         fees += ", an example: give option_fee= from your broker"
     named = f"{symbol} {option['strike']:g} {option['kind']} of {option['expiry']}"
-    return [
+    line = (
         f"Option: buy {count} {'contract' if count == 1 else 'contracts'} of the {named} at "
         f"{option['price']:,.2f}, {option['paid']:,.2f} in money. {fees}."
-    ]
+    )
+    return [f"{line} {option['passed_over']}".rstrip()]
 
 
 def _table_lines(view: dict, found: dict, last_day: str) -> list[str]:

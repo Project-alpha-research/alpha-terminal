@@ -234,7 +234,9 @@ def test_every_idea_says_how_it_did(six: Store) -> None:
     assert page.COLUMNS[7] == "How it did"
     assert said[4] == (
         "Place 1 of 8. Second look: +6.0% a year, range -4.0% to +16.0%. "
-        "This cannot be told apart from nothing."
+        "This cannot be told apart from nothing. "
+        "Known effects explain 20% of its moves, most of it calm. "
+        "What they leave earned +1512.0% a year; the corrected number reads only this."
     )
     assert "Its look-alike, idea 2, had the second look." in said[1]
     assert "Good before costs (+1.3% a year), below zero after 0.10% a side." in said[8]
@@ -242,8 +244,10 @@ def test_every_idea_says_how_it_did(six: Store) -> None:
     assert "It is not searched yet." in said[9]
     assert set(said) == {1, 2, 3, 4, 5, 6, 8, 9}
     # The answer to a question about one idea holds the same sentence.
-    for number, sentence in said.items():
-        assert sentence in hunt.idea(number), number
+    for row in summary.ranked(six.ideas()).to_dict("records"):
+        sentence = summary.standing(row, 8)
+        assert said[row["number"]].startswith(sentence)
+        assert sentence in hunt.idea(row["number"]), row["number"]
 
 
 def test_the_links_at_the_top_go_to_the_checks_and_the_map(six: Store) -> None:

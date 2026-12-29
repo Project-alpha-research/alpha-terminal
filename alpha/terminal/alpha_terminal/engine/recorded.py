@@ -36,7 +36,8 @@ from alpha_terminal.engine.run_store import (
 )
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import call
-from alpha_terminal.engine.walkforward import returns_of, sharpe
+from alpha_terminal.engine.stats import sharpe_per_bar
+from alpha_terminal.engine.walkforward import returns_of
 from alpha_terminal.text import Reading as Reading  # the calls that look at a run import it here
 from alpha_terminal.text import day
 
@@ -318,9 +319,8 @@ def rerun(
             got = AlphaEngine().run(rec.script, frame, *rec.market, options, rec.files)
         equity = np.array([e for _, e in got.equity_curve], dtype="float64")
         returns = returns_of(equity)
-        varies = len(returns) > 1 and float(np.std(returns, ddof=1)) > 0
         ts = np.array([t for t, _ in got.equity_curve], dtype="int64")
-        return Rerun(ts, equity, returns, got.trades, sharpe(returns) if varies else None)
+        return Rerun(ts, equity, returns, got.trades, sharpe_per_bar(returns))
 
     return _guarded(work)
 
