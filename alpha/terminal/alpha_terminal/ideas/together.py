@@ -14,7 +14,6 @@ not show, and `data` holds the rest.
 
 from __future__ import annotations
 
-import math
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -27,11 +26,17 @@ import pandas as pd
 from alpha_terminal.engine.clean import row_contracts
 from alpha_terminal.engine.recorded import SURVIVORS, RecordedError, find_row, warnings_of
 from alpha_terminal.engine.run_store import RunStoreError
-from alpha_terminal.engine.state import call
-from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year, sharpe_per_bar
-from alpha_terminal.follow.book import active, cost_words, journal, tested_as
+from alpha_terminal.follow.book import (
+    FINISHED_ONLY,
+    active,
+    cost_words,
+    how_counted,
+    journal,
+    paper_days,
+    tested_as,
+)
 from alpha_terminal.ideas.bets import correlations, separate_bets
-from alpha_terminal.ideas.daily import DAY, compounded, paper_returns, stored_returns
+from alpha_terminal.ideas.daily import DAY, compounded, figures, paper_returns, stored_returns
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.ideas import KINDS
@@ -48,8 +53,7 @@ OPPOSITE = (
 )
 CARRIED = "A return between two common days is counted on the next common day."
 PAPER_SHARPE = (
-    "The Sharpe here is scaled by the common days and uses the newest reading of each day, "
-    "so it can differ from the one in followed()."
+    "The Sharpe here is scaled by the common days, so it can differ from the one in followed()."
 )
 NAME = 30  # characters of a name in the text; `data` holds the whole name
 SAID = 600  # characters for the lines on what was left out
@@ -76,6 +80,7 @@ class _Idea:
     days: np.ndarray  # the UTC day number of each return, rising; a day may come more than once
     returns: np.ndarray
     contracts: str = ""  # the sentence on joined contracts, when it read a future
+    as_written: int = 0  # the paper days that read differently later and count as first written
 
     def on(self, common: np.ndarray) -> np.ndarray:
         """One return for each common day, with the returns since the common day before it."""
@@ -118,7 +123,7 @@ def _stored(name: str, run: int | None) -> _Idea:
 
 
 def _paper(rows: Sequence[Mapping], plan: Mapping) -> _Idea:
-    """A followed idea, with the newest value of each day; a day that lost its bar has no data."""
+    """A followed idea, with its days as the paper account counts them."""
     days, returns = paper_returns(rows, plan["follow"])
     if not len(days):
         raise _LeftOut("it has no completed day on paper yet.")
@@ -127,8 +132,12 @@ def _paper(rows: Sequence[Mapping], plan: Mapping) -> _Idea:
         f"paper days after {plan['start']}, {tested_as(plan)}, {plan['symbol']} 1d, "
         f"{cost_words(pct)}."
     )
+    doubts = (FINISHED_ONLY,) if plan.get("hides_open") else ()
+    about = " ".join([about, *doubts])
+    old = len(paper_days(rows, plan["follow"]).as_written)
     said = row_contracts({"market": plan["symbol"]})  # a My Data file cannot be followed
-    return _Idea(plan["name"], plan["run"], plan["symbol"], about, (), pct, days, returns, said)
+    names = (plan["name"], plan["run"], plan["symbol"])
+    return _Idea(*names, about, doubts, pct, days, returns, said, old)
 
 
 def _named[T](
@@ -214,22 +223,6 @@ def joined_returns(
 # --- the figures ----------------------------------------------------------------------------------
 
 
-def _figures(common: np.ndarray, returns: np.ndarray) -> dict:
-    """Return a year, volatility, Sharpe and deepest fall; None for one that is not defined."""
-    stamps = common * float(DAY)
-    equity = np.cumprod(1 + returns)
-    with call("look"):  # the notes of the curve go into the call state
-        year, _, fall = curve_figures(np.c_[stamps, equity].tolist(), 1.0, float(equity[-1]))
-    root = math.sqrt(measured_bars_per_year(stamps) or 0.0)
-    per_bar = sharpe_per_bar(returns)
-    return {
-        "year_pct": year if math.isfinite(year) else None,
-        "volatility_pct": float(np.std(returns, ddof=1)) * root * 100,
-        "sharpe": None if per_bar is None else per_bar * root,
-        "worst_fall_pct": fall,
-    }
-
-
 def _compare(ideas: Sequence[_Idea], common: np.ndarray, returns: np.ndarray) -> dict:
     table, moves = correlations(returns)
     pairs = list(combinations(range(len(ideas)), 2))
@@ -241,7 +234,7 @@ def _compare(ideas: Sequence[_Idea], common: np.ndarray, returns: np.ndarray) ->
                 "name": idea.name,
                 "about": idea.about,
                 "commission_pct": idea.pct,
-                **_figures(common, own),
+                **figures(common, own),
             }
             for idea, own in zip(ideas, returns, strict=True)
         ],
@@ -251,7 +244,7 @@ def _compare(ideas: Sequence[_Idea], common: np.ndarray, returns: np.ndarray) ->
             (ideas[a].name, ideas[b].name, float(np.mean((returns[a] < 0) & (returns[b] < 0))))
             for a, b in pairs
         ],
-        "mix": _figures(common, returns.mean(axis=0)),
+        "mix": figures(common, returns.mean(axis=0)),
         "moving": int(moves.sum()),
         "bets": separate_bets(returns) if defined else None,
     }
@@ -372,7 +365,8 @@ def _text(
         hidden = f"{len(pairs) - len(lost)} of the {len(pairs)} pairs"
         return _not_shown(ideas[len(own) :], len(ideas), hidden)
 
-    tail = [*([PAPER_SHARPE] if paper else []), *_bets_lines(data), SURVIVORS]
+    counted = how_counted(sum(idea.as_written for idea in ideas))
+    tail = [*([f"{PAPER_SHARPE} {counted}"] if paper else []), *_bets_lines(data), SURVIVORS]
     tail += dict.fromkeys(idea.contracts for idea in ideas if idea.contracts)  # said once
     return fit([head], items, tail, left_out=left_out, draw=draw)
 

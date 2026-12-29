@@ -17,6 +17,7 @@ from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.walkforward import sharpe
 from alpha_terminal.follow.book import (
+    FINISHED_ONLY,
     HUNT,
     active,
     challenger_of,
@@ -127,7 +128,7 @@ def _figures(rows: Sequence[Mapping], plan: Mapping) -> list[str]:
         if less := less_group(plan):
             group = f", {less} its whole group earned"
     hides = plan.get("hides_open")
-    finished = " Finished trades only, and not all of their days." if hides else ""
+    finished = f" {FINISHED_ONLY}" if hides else ""
     lines = [
         f"{_days(len(returns))} followed{few}.",
         f"Paper return {_pct(made)} {'after costs' if paid else '(not after costs)'}{group}."
@@ -152,15 +153,9 @@ def _read_differently(mine: Sequence[Mapping], plan: Mapping) -> list[str]:
     unexplained = [row for row in mine if row.get("day") not in paper.reread]
     lines = []
     for reason, days in changed_days(unexplained, plan):
-        old = len(paper.as_written.intersection(days))
-        how = "Each day counts on the prices of now, read on the bars up to that day."
-        if old:
-            how = (
-                f"{old} of these days count{'s' if old == 1 else ''} as first written: an older "
-                "version of the terminal noted the change and did not read the day again."
-            )
         lines.append(
-            f"{_days(len(days))} read differently later, the newest {days[-1]}: {reason}. {how}"
+            f"{_days(len(days))} read differently later, the newest {days[-1]}: {reason}. "
+            f"{paper.how_counted(days)}"
         )
     return lines
 

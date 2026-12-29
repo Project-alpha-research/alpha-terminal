@@ -13,7 +13,7 @@ from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.follow import follow, followed, unfollow, update_follows
 from alpha_terminal.follow.book import active, challenger_of, journal
 from alpha_terminal.follow.table import follows_frame
-from alpha_terminal.follow_rival import pause_and_rival
+from alpha_terminal.follow_rival import _followed_line, pause_and_rival
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
@@ -21,10 +21,13 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
+from paper_steps import Steps
 
 NAME = "Always in"
 ALWAYS = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
 SHORT = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1, "dir": "short"}]'
+ON_NOW = "Each day counts on the prices of now, read on the bars up to that day."
+FINISHED_ONLY = "Finished trades only, and not all of their days."
 STAYS = "Nothing changes by itself. The followed idea stays the followed idea."
 
 
@@ -284,6 +287,77 @@ def test_two_markets_are_said_and_a_flat_challenger_has_no_range(by_hand) -> Non
     assert said.count("survivors only") == 1
 
 
+# --- each day as it read in time -----------------------------------------------------------------
+
+
+def row_of(name: str, begins: str) -> list[str]:
+    """The figures of one row of the printed tables."""
+    (line,) = [one for one in str(pause_and_rival(name)).splitlines() if one.startswith(begins)]
+    return line.removeprefix(begins).split()
+
+
+def test_a_trade_that_was_written_afterwards_is_no_paper_return(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = Steps(monkeypatch)
+    steps.follow("A", "B")
+    steps.follow("C", challenger="A")
+    steps.each_day()
+    assert row_of("A", "Follow, as it is") == ["+0.0%", "0.0%"]
+    assert row_of("B", "Follow, as it is") == ["+0.0%", "0.0%"]
+    assert row_of("B", "Follow, with the pause") == ["+0.0%", "0.0%", "0", "0"]
+    assert "The line with the pause is not paused now." in str(pause_and_rival("B"))
+    assert row_of("C", "Follow, as it is")[0] == "+10.0%"
+    assert row_of("C", "Idea ")[0] == "+10.0%"
+    assert row_of("C", "Run 4 ") == ["+0.0%", "not", "defined", "0.0%"]
+    said = str(pause_and_rival("C"))
+    assert f"Challenger: 3 days read differently later. {ON_NOW}" in said
+    assert "newest value" not in said
+
+
+def test_the_pause_takes_the_position_that_was_held_in_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = Steps(monkeypatch)
+    steps.follow("B", "Long")
+    steps.each_day()
+    held = {
+        row["name"]: _followed_line(rows(), row["follow"]).held.tolist() for row in active(rows())
+    }
+    assert held == {"B": [False] * 12, "Long": [False] + [True] * 11}
+
+
+def test_a_first_wrong_close_leaves_the_whole_move_as_it_was(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = Steps(monkeypatch)
+    steps.follow("Long")
+    for sent in ((100,), (100, 110), (100, 100, 110)):
+        steps.scan(*sent)
+    assert row_of("Long", "Follow, as it is")[0] == "+10.0%"
+
+
+def test_an_old_line_without_a_reading_in_time_is_said_as_followed_says_it(by_hand) -> None:
+    by_hand([0.1, 0.0])
+    was, now = ({"position": "long", "return": made} for made in (0.1, 0.05))
+    old = {"type": "changed", "follow": "saved-1", "day": "2026-01-02", "was": was, "now": now}
+    journal().add(lambda _rows: [old])
+    said = str(pause_and_rival(NAME))
+    assert row_of(NAME, "Follow, as it is")[0] == "+10.0%"
+    assert "1 day reads differently later. 1 of these days counts as first written: " in said
+    assert ON_NOW not in said
+
+
+def test_a_script_that_hides_its_open_trade_is_said_beside_the_figures(by_hand) -> None:
+    by_hand([0.1, 0.0], hides_open=True)
+    by_hand([0.1, 0.0], key="saved-1~7", run=7, beside="saved-1", hides_open=True)
+    said = str(pause_and_rival(NAME))
+    assert f"Follow: 2 days, 2026-01-02 to 2026-01-03. {FINISHED_ONLY}" in said
+    assert f"Challenger: {FINISHED_ONLY}" in said
+    by_hand([0.1, 0.0], key="saved-2", name="Closes its trade", hides_open=False)
+    assert FINISHED_ONLY not in str(pause_and_rival("Closes its trade"))
+
+
 def test_the_text_is_short_and_plain_and_nothing_is_written(
     market, client: TestClient, api: TerminalApi
 ) -> None:
@@ -302,8 +376,8 @@ def test_the_text_is_short_and_plain_and_nothing_is_written(
 
 def test_the_longest_text_stays_short_enough_to_quote(by_hand) -> None:
     returns = np.random.default_rng(1).normal(0, 0.01, 300)
-    by_hand(returns, name="x" * 200, symbol="SPY", pct=0.25)
-    more = {"run": 1234, "symbol": "BTC/USD", "beside": "saved-1", "pct": 0.25}
+    by_hand(returns, name="x" * 200, symbol="SPY", pct=0.25, hides_open=True)
+    more = {"run": 1234, "symbol": "BTC/USD", "beside": "saved-1", "pct": 0.25, "hides_open": True}
     by_hand(returns, key="saved-1~1234", **more)
     seen = {"position": "long", "return": 0.0}
     late = {"type": "changed", "day": "2026-01-04", "was": seen, "now": seen}

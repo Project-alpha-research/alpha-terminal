@@ -35,6 +35,7 @@ from alpha_terminal.launcher import build_app
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
+from paper_steps import Steps
 
 NAME = "Half the time"
 NAMES = ("data", "costs and fills", "exposure and market", "result")
@@ -496,6 +497,21 @@ def test_the_paper_return_is_the_journals_when_the_source_changed_a_day_since(
     assert rows("day")[-1]["position"] == "long"
     desk.market.factor[desk.market.today - 1] = 1.3  # the newest close, before the next scan
     assert f"Paper return so far {paper_return():+.1%}." in desk.text()
+
+
+def test_the_days_are_those_of_the_paper_account(monkeypatch: pytest.MonkeyPatch) -> None:
+    # An odd count begins at 100 too, so that the short of C is worth 100 when the follow begins.
+    steps = Steps(monkeypatch, before=601, wobble=1.0)
+    steps.follow("A", "B", "C")
+    steps.each_day()
+    found = {name: health(name, api=steps.api) for name in "ABC"}
+    made = {name: one.data["days"]["ret"] for name, one in found.items()}
+    assert made["A"].tolist() == made["B"].tolist() == [0.0] * 12
+    assert (1 + made["C"]).prod() == pytest.approx(1.1)
+    assert "Paper return so far +0.0%." in str(found["B"])
+    assert "below the test's average" not in str(found["B"])
+    # The rerun still gives the days in the market.
+    assert "Days in the market: 25% (test 0%)." in str(found["B"])
 
 
 def test_the_block_of_the_limits_ends_at_the_start(monkeypatch: pytest.MonkeyPatch) -> None:

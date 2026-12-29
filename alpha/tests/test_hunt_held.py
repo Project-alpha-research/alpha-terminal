@@ -22,6 +22,7 @@ from alpha_terminal.hunt.store import Store
 from alpha_terminal.hunt.tried import idea_of, try_idea
 from alpha_terminal.research.bars_store import BarsStoreError
 from hunt_world import no_skill, put_in_place
+from paper_steps import Steps
 
 WEEK = "def factor(p):\n    return p.close / p.close.shift(7)\n"
 VOLUME = "def factor(p):\n    return p.volume.rolling(20).mean()\n"
@@ -182,9 +183,38 @@ def test_two_returns_of_one_day_are_one_and_paper_days_follow_the_start(world) -
     day = {"type": "day", "follow": "abc", "day": "2024-01-04", "position": "long", "return": 0.04}
     now = {"position": "long", "return": 0.05}
     changed = {"type": "changed", "follow": "abc", "day": "2024-01-04", "was": now, "now": now}
+    changed["counts"] = now
     found = script_days(plan, [plan, day, changed])
     assert found.index.tolist() == list(pd.to_datetime(["2024-01-02", "2024-01-03", "2024-01-04"]))
     assert found.tolist() == pytest.approx([0.0302, 0.03, 0.05])
+    # `now` also holds what the script wrote afterwards, so the reading in time is the one.
+    changed["counts"] = {"position": "none", "return": 0.01}
+    assert script_days(plan, [plan, day, changed]).iloc[-1] == pytest.approx(0.01)
+
+
+def paper_made(name: str) -> float:
+    """What the days after the start of a followed script make together."""
+    rows = journal().read()[0]
+    (plan,) = [row for row in rows if row["type"] == "start" and row["name"] == name]
+    days = script_days(plan, rows)
+    return float((1 + days[days.index > plan["start"]]).prod() - 1)
+
+
+def test_paper_days_are_read_in_time(state: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    steps = Steps(monkeypatch)
+    steps.follow("A", "B", "C")
+    steps.each_day()
+    assert [paper_made(name) for name in "ABC"] == pytest.approx([0.0, 0.0, 0.10])
+
+
+def test_a_first_wrong_close_leaves_the_whole_move_as_it_was(
+    state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    steps = Steps(monkeypatch)
+    steps.follow("Long")
+    for sent in ((100,), (100, 110), (100, 100, 110)):
+        steps.scan(*sent)
+    assert paper_made("Long") == pytest.approx(0.10)
 
 
 def test_a_weekend_goes_into_the_next_day_and_a_missing_day_is_empty() -> None:

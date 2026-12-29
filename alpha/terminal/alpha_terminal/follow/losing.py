@@ -6,8 +6,8 @@
 Why it is built this way: the journal holds the day, the position and the return, but no trades, and
 both questions need trades. So the followed script runs once more on the newest bars, the way
 the daily update runs it, and the result takes the shape of a recorded run. The journal stays the
-record: where the rerun reads a day differently, the text says so and gives the journal's own loss.
-Nothing is written, neither to the journal nor to the ledger.
+record: where the rerun reads a day differently, the text says so and gives what the paper account
+of the journal lost. Nothing is written, neither to the journal nor to the ledger.
 
 The rerun keeps its one added flat bar, so a trade that is still open has an exit to count up to.
 The days to look at end before it: closing the open trade there may cost a commission, which is no
@@ -30,12 +30,12 @@ from alpha_terminal.follow.book import (
     HUNT,
     PROBLEMS,
     ROUNDING,
+    PaperDays,
     active,
     cost_words,
     error_words,
     journal,
-    newest_seen,
-    paper_returns,
+    paper_days,
 )
 from alpha_terminal.follow.replay import Seen, data_files, read_bars, replay
 from alpha_terminal.follow.show import FEW_DAYS
@@ -64,14 +64,14 @@ class PaperRun:
     problems: tuple[str, ...]  # what is wrong with the journal
 
     @property
-    def written(self) -> dict[str, Seen]:
-        """Each day in the journal, by its newest reading."""
-        return newest_seen(self.rows, self.plan["follow"])
+    def account(self) -> PaperDays:
+        """The days in the journal, as the paper account counts them."""
+        return paper_days(self.rows, self.plan["follow"])
 
     @property
     def made(self) -> float:
         """The return of the paper account so far, as `followed()` prints it."""
-        return math.prod(1 + ret for ret in paper_returns(self.rows, self.plan["follow"])) - 1
+        return math.prod(1 + ret for ret in self.account.returns.values()) - 1
 
 
 @dataclass(frozen=True)
@@ -82,7 +82,7 @@ class OnPaper:
     rec: Recorded  # the rerun, with the added flat bar
     equity: pd.Series  # the account from the close of the start day to the last real close
     latest: Mapping[str, Seen]  # each day since the start as the rerun reads it
-    written: Mapping[str, Seen]  # each day in the journal, by its newest reading
+    account: Mapping[str, float]  # what the paper account made on each day in the journal
     problems: tuple[str, ...]  # what is wrong with the journal
 
     @property
@@ -118,20 +118,19 @@ class OnPaper:
     def beside_journal(self, stretch: Stretch) -> tuple[list[str], dict]:
         """What to say about the journal beside the rerun, and the figures behind it."""
         first, last = day(stretch.start), day(stretch.end)
-        inside = [seen.ret for on, seen in self.written.items() if first < on <= last]
+        inside = [ret for on, ret in self.account.items() if first < on <= last]
         lost = 1 - math.prod(1 + ret for ret in inside)
         differ = sum(
-            abs(self.latest.get(on, GONE).ret - seen.ret) > ROUNDING
-            for on, seen in self.written.items()
+            abs(self.latest.get(on, GONE).ret - ret) > ROUNDING for on, ret in self.account.items()
         )
-        missing = len(self.latest.keys() - self.written.keys())
+        missing = len(self.latest.keys() - self.account.keys())
         lines = list(self.problems)
         if differ:
             lines.append(
                 f"On {_count(differ)} since the start the rerun gives another return than the "
                 "journal: LSE changed its history, or the script reads later bars. The journal is "
-                f"the record: it {'lost' if lost >= 0 else 'gained'} {abs(lost):.1%} in this "
-                "stretch. The shares come from the rerun."
+                f"the record: its paper account {'lost' if lost >= 0 else 'gained'} "
+                f"{abs(lost):.1%} in this stretch. The shares come from the rerun."
             )
         if missing:
             lines.append(
@@ -221,4 +220,4 @@ def on_paper(name: str, start: object, end: object, api: TerminalApi) -> OnPaper
             f'On the newest bars "{plan["name"]}" never closed below an earlier high since '
             f"{plan['start']}, and its paper return so far is {paper.made:+.2%}."
         )
-    return OnPaper(plan, rec, equity, paper.latest, paper.written, paper.problems)
+    return OnPaper(plan, rec, equity, paper.latest, paper.account.returns, paper.problems)

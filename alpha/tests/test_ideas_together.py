@@ -17,12 +17,13 @@ from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.run_store import store_result
 from alpha_terminal.follow.book import journal
 from alpha_terminal.ideas.saved import save_idea
-from alpha_terminal.ideas.together import ideas_together
+from alpha_terminal.ideas.together import ideas_together, joined_returns
 from alpha_terminal.launcher import build_app
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
+from paper_steps import Steps
 
 DAY = 86400
 MONDAY = 1577836800 // DAY + 5  # 2020-01-06
@@ -265,7 +266,9 @@ def test_many_left_out_ideas_are_counted_and_the_text_stays_short() -> None:
 # --- the followed ideas ---------------------------------------------------------------------------
 
 
-def paper(name: str, returns: Sequence[float], number: int, kind: str = "run") -> str:
+def paper(
+    name: str, returns: Sequence[float], number: int, kind: str = "run", **more: object
+) -> str:
     """A followed idea with one day line for each return, from 2020-01-06 on; its follow id."""
     start = {
         "type": "start",
@@ -277,6 +280,7 @@ def paper(name: str, returns: Sequence[float], number: int, kind: str = "run") -
         "symbol": "TEST",
         "start": "2020-01-05",
         "options": {"commission_pct": 0.1},
+        **more,
     }
     days = [
         {"type": "day", "follow": name, "day": on(k), "position": "long", "return": value}
@@ -290,9 +294,11 @@ def on(k: int) -> str:
     return str(np.datetime64("2020-01-06") + np.timedelta64(k, "D"))
 
 
-def changed(name: str, k: int, position: str, value: float) -> None:
+def changed(name: str, k: int, position: str, value: float, counts: float | None = None) -> None:
+    """A later reading of day `k`; `counts` is the one on the bars up to it when it differs."""
     now = {"position": position, "return": value}
     line = {"type": "changed", "follow": name, "day": on(k), "was": {}, "now": now}
+    line["counts"] = {"position": position, "return": value if counts is None else counts}
     journal().add(lambda _rows: [line])
 
 
@@ -315,8 +321,8 @@ def test_only_paper_days_say_why_their_sharpe_can_differ_from_followed() -> None
     paper("A", [0.1, -0.1, 0.2], 1)
     paper("B", [0.1, 0.3, 0.2], 2)
     sentence = (
-        "The Sharpe here is scaled by the common days and uses the newest reading of each day, "
-        "so it can differ from the one in followed()."
+        "The Sharpe here is scaled by the common days, so it can differ from the one in "
+        "followed(). Each day counts on the prices of now, read on the bars up to that day."
     )
     assert str(ideas_together(paper=True)).count(sentence) == 1
     runs = [run(noise(1, 80)), run(noise(2, 80))]
@@ -329,6 +335,59 @@ def test_paper_uses_the_newest_value_of_a_day() -> None:
     changed("B", 1, "long", 0.4)
     changed("B", 1, "long", -0.1)
     assert ideas_together(paper=True).data["correlations"][0][1] == pytest.approx(1)
+
+
+def test_the_reading_on_the_bars_up_to_the_day_is_the_one_that_counts() -> None:
+    paper("A", [0.1, -0.1, 0.2], 1)
+    paper("B", [0.1, 0.3, 0.2], 2)
+    changed("B", 1, "long", 0.4, counts=-0.1)
+    assert ideas_together(paper=True).data["correlations"][0][1] == pytest.approx(1)
+
+
+def test_a_trade_that_was_written_afterwards_is_no_paper_return(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = Steps(monkeypatch)
+    steps.follow("A", "B", "C")
+    steps.each_day()
+    found = ideas_together(paper=True).data
+    a, b, c = found["ideas"]
+    assert (found["common_days"], found["moving"]) == (12, 1)
+    assert (a["year_pct"], a["sharpe"], b["year_pct"], b["sharpe"]) == (0, None, 0, None)
+    assert c["year_pct"] == pytest.approx((1.1 ** (365.25 / 12) - 1) * 100, rel=0.2)
+    assert c["sharpe"] > 0
+
+
+def test_a_day_in_the_middle_that_lost_its_bar_for_good_is_no_common_day(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = Steps(monkeypatch)
+    steps.follow("Long", "C")
+    for sent in ((100,), (100, 110), (100, None, 110), (100, None, 110, 110)):
+        steps.scan(*sent)
+    found = joined_returns(paper=True).returns
+    assert [f"{day:%m-%d}" for day in found.index] == ["01-06", "01-08", "01-09"]
+    assert (1 + found["Long"]).prod() == pytest.approx(1.1)
+
+
+def test_an_old_line_without_a_reading_in_time_is_said() -> None:
+    paper("A", [0.1, -0.1, 0.2], 1)
+    paper("B", [0.1, 0.3, 0.2], 2)
+    seen = {"position": "long", "return": 0.4}
+    old = {"type": "changed", "follow": "B", "day": on(1), "was": seen, "now": seen}
+    journal().add(lambda _rows: [old])
+    said = str(ideas_together(paper=True))
+    assert "1 of these days counts as first written" in said
+    assert "Each day counts on the prices of now" not in said
+
+
+def test_a_script_that_hides_its_open_trade_is_said_beside_its_figures() -> None:
+    paper("A", [0.1, -0.1, 0.2], 1, hides_open=True)
+    paper("B", [0.1, 0.3, 0.2], 2, hides_open=False)
+    said = str(ideas_together(paper=True))
+    (of_a,) = [line for line in said.splitlines() if line.startswith("1. A: ")]
+    assert of_a.endswith("Finished trades only, and not all of their days.")
+    assert said.count("Finished trades only") == 1
 
 
 def test_a_paper_day_that_lost_its_bar_is_no_common_day() -> None:

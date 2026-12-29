@@ -63,6 +63,8 @@ NOT_CHECKED = (
     "LSE changed its history, the script reads later bars, or it wrote this trade only after it "
     "ended"
 )
+# Said beside the figures of a script with `hides_open`.
+FINISHED_ONLY = "Finished trades only, and not all of their days."
 
 
 def journal() -> Journal:
@@ -108,14 +110,17 @@ def own_fields(plan: Mapping) -> dict:
     return {key: plan[key] for key in ("follow", "beside") if key in plan}
 
 
+def _seen(reading: Mapping) -> Seen:
+    return Seen(reading["position"], reading["return"], tuple(reading.get("names", ())))
+
+
 def newest_seen(rows: Iterable[Mapping], follow_id: str) -> dict[str, Seen]:
-    """The newest reading of each day of one follow."""
+    """The newest reading of each day of one follow. It may hold what the script wrote afterwards,
+    so a return on paper comes from `paper_days`."""
     found = {}
     for row in rows:
         if row["follow"] == follow_id and row["type"] in ("day", "changed"):
-            seen = row if row["type"] == "day" else row["now"]
-            names = tuple(seen.get("names", ()))
-            found[row["day"]] = Seen(seen["position"], seen["return"], names)
+            found[row["day"]] = _seen(row if row["type"] == "day" else row["now"])
     return dict(sorted(found.items()))
 
 
@@ -123,11 +128,29 @@ def newest_seen(rows: Iterable[Mapping], follow_id: str) -> dict[str, Seen]:
 class PaperDays:
     """The days of one follow as the paper account counts them."""
 
-    returns: dict[str, float]  # by day, oldest first
+    seen: dict[str, Seen]  # by day, oldest first: its position and its return, of one reading
     late: list[str]  # their bar came after that of a later day, or came back
     gone: list[str]  # they have no bar any more
     reread: frozenset[str]  # they count as the scan read them that saw a bar come late or go away
     as_written: frozenset[str]  # they read differently later, but an old line does not say `counts`
+
+    @property
+    def returns(self) -> dict[str, float]:
+        return {day: seen.ret for day, seen in self.seen.items()}
+
+    def how_counted(self, days: Iterable[str]) -> str:
+        """How these days count, which read differently later."""
+        return how_counted(len(self.as_written.intersection(days)))
+
+
+def how_counted(old: int) -> str:
+    """How days count that read differently later, when `old` of them count as first written."""
+    if not old:
+        return "Each day counts on the prices of now, read on the bars up to that day."
+    return (
+        f"{old} of these days count{'s' if old == 1 else ''} as first written: an older version of "
+        "the terminal noted the change and did not read the day again."
+    )
 
 
 def paper_days(rows: Iterable[Mapping], follow_id: str) -> PaperDays:
@@ -136,7 +159,7 @@ def paper_days(rows: Iterable[Mapping], follow_id: str) -> PaperDays:
     The lines without `counts`, from an older journal, count from a bar that came late or went away
     on, by the readings of the scan that saw it."""
     mine = [r for r in rows if r["follow"] == follow_id and r["type"] in ("day", "changed")]
-    made: dict[str, float] = {}
+    made: dict[str, Seen] = {}
     late: set[str] = set()
     gone: set[str] = set()
     reread: set[str] = set()
@@ -149,7 +172,7 @@ def paper_days(rows: Iterable[Mapping], follow_id: str) -> PaperDays:
         for row in scan:
             day = row["day"]
             if row["type"] == "day":
-                made[day] = row["return"]
+                made[day] = _seen(row)
                 if day < newest:
                     moved.add(day)
                     late.add(day)
@@ -172,7 +195,7 @@ def paper_days(rows: Iterable[Mapping], follow_id: str) -> PaperDays:
                 if day not in reread:
                     as_written.add(day)
                 continue
-            made[day] = counts["return"]
+            made[day] = _seen(counts)
             as_written.discard(day)
             # What the script wrote afterwards is no work of the bar, so it keeps its own reason.
             if by_move and abs(counts["return"] - now["return"]) <= ROUNDING:
