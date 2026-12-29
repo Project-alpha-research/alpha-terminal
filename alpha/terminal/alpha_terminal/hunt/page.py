@@ -18,14 +18,12 @@ from pathlib import Path
 import pandas as pd
 
 from alpha_terminal.files import write_whole
-from alpha_terminal.hunt import outside, summary
+from alpha_terminal.hunt import formulas, leaders, outside, summary
 from alpha_terminal.hunt.grounds import SURVIVORS
-from alpha_terminal.hunt.makers import GROUNDS, MORE, NOT_YET, TOSS, Ground
+from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground
 from alpha_terminal.hunt.paper import followed_keys
-from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
-from alpha_terminal.hunt.published import WRITTEN_FAMILY
 from alpha_terminal.hunt.reading import MIN_MARKETS
-from alpha_terminal.hunt.signals import COIN_FAMILY, FAMILIES, NEEDS
+from alpha_terminal.hunt.signals import COIN_FAMILY, NEEDS
 from alpha_terminal.hunt.store import SEARCHING, WAITING, Store, StoreError, hunt_folder
 from alpha_terminal.research.bars_store import BarsStoreError
 
@@ -287,9 +285,7 @@ def _long_check() -> list[str]:
 
 def the_map(ideas: pd.DataFrame) -> pd.DataFrame:
     """Kinds of idea down, grounds across: the tries and the last day read, or what is missing."""
-    written = (PUBLISHED_FAMILY, WRITTEN_FAMILY)
-    rows = [*FAMILIES, COIN_FAMILY, *outside.FAMILIES, *written, *NOT_YET]
-    grounds = list(GROUNDS)
+    rows, grounds = list(FAMILIES), list(GROUNDS)
     done = ideas[(ideas["maker"] != TOSS) & ideas["search_days"].notna()]
     last = done["look_last"].fillna(done["search_last"]).astype(str)
     count = pd.crosstab(done["family"], done["ground"]).reindex(
@@ -316,14 +312,17 @@ def _what_is_there(ground: Ground) -> dict[str, str]:
     lost = [words for frame, words in NEEDS.items() if frame not in there]
     trades = f"no data yet: {', '.join(lost)}" if lost else ""
     more = {family: outside.cell(family, ground.coins, days) for family in outside.FAMILIES}
-    return {COIN_FAMILY: trades, **more}
+    more |= dict.fromkeys(formulas.FAMILIES, formulas.needs(len(ground.symbols())))
+    leads = leaders.needs(ground) or leaders.left_out(ground)
+    return {COIN_FAMILY: trades, leaders.FAMILY: leads, **more}
 
 
 def _cell(tries: int, last: object, empty: str, more: str) -> str:
     if tries:
         said = f"{_tries(tries)}, last day {last}"
         return f"{said}. {more}" if more else said
-    # Few years to search are no reason why nobody has looked; a missing file is one.
+    # Few years to search or a few stocks left out are no reason why nobody has looked; a missing
+    # file is one.
     return empty or (f"{NOBODY}. {more}" if more.startswith("This") else more or NOBODY)
 
 

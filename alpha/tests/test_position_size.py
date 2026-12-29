@@ -14,7 +14,7 @@ from alpha_terminal.sizing.fees import order_fee
 from alpha_terminal.terminal_api import TerminalApi
 
 DAY = 86400
-MON = 1577664000  # 2019-12-30 00:00 UTC
+MON = 1578268800  # 2020-01-06 00:00 UTC
 LONG = {"entry": 100, "stop": 96}
 SHORT = {"entry": 100, "stop": 104}
 
@@ -26,7 +26,7 @@ def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def closes(monkeypatch: pytest.MonkeyPatch) -> list[float]:
-    """The closes the fake terminal sends, one a day from 2019-12-30; the test fills the list."""
+    """The closes the fake terminal sends, one a day from 2020-01-06; the test fills the list."""
     sent: list[float] = []
 
     def answer(request: httpx.Request) -> httpx.Response:
@@ -130,15 +130,15 @@ def test_the_worst_day_against_a_long_and_a_short(closes: list[float]) -> None:
     closes += [100, 104, 93.6, 98.28]  # +4%, -10%, +5%
     long, short = (position_size(5000, **t, symbol="SPY") for t in (LONG, SHORT))
     assert line(long, "Worst") == (
-        "Worst one-day fall of SPY, close to close: 10.00% on 2020-01-01. "
+        "Worst one-day fall of SPY, close to close: 10.00% on 2020-01-08. "
         "On this position that costs 120.00."
     )
     assert line(short, "Worst") == (
-        "Worst one-day rise of SPY, close to close: 5.00% on 2020-01-02. "
+        "Worst one-day rise of SPY, close to close: 5.00% on 2020-01-09. "
         "On this position that costs 60.00."
     )
     assert line(long, "Read") == (
-        "Read: daily bars from 2019-12-30 to 2020-01-02, UTC days with extended hours. "
+        "Read: daily bars from 2020-01-06 to 2020-01-09, UTC days with extended hours. "
         "A worse day can come."
     )
     assert len(str(long)) < 1500
@@ -151,7 +151,7 @@ def test_a_newer_bar_counts_only_when_its_move_is_larger(closes: list[float]) ->
     assert line(position_size(5000, **LONG, symbol="SPY"), "Worst") == before
     closes[-1] = 72
     after = line(position_size(5000, **LONG, symbol="SPY"), "Worst")
-    assert "20.00% on 2020-01-02" in after
+    assert "20.00% on 2020-01-09" in after
 
 
 def test_bars_without_a_move_against_the_trade_say_so(closes: list[float]) -> None:

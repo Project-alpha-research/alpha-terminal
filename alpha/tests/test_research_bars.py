@@ -31,6 +31,7 @@ from alpha_terminal.research.bars_store import (
     refresh,
 )
 from alpha_terminal.research.universe import UNIVERSE_NOTE, research_markets
+from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 
@@ -38,7 +39,7 @@ TODAY = date(2026, 12, 8)
 NEXT_DAY = date(2026, 12, 9)
 NOW = datetime(2026, 12, 8, 0, 30, tzinfo=UTC)
 A, B, C = Market("A", "stock"), Market("B", "stock"), Market("C", "crypto")
-STOCK_DAYS = pd.bdate_range(end="2026-12-07", periods=320)
+STOCK_DAYS = sessions("2025-01-01", "2026-12-07")[-320:]
 COIN_DAYS = pd.date_range(end="2026-12-07", periods=330)
 
 

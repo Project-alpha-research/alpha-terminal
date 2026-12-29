@@ -1,11 +1,10 @@
 [project]
 name = "alpha-core"
 version = "1.0.0"
-description = "Domain types, protocols, errors, and config for Project ALPHA."
+description = "Domain types, protocols and errors for Project ALPHA."
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.7",
-    "pydantic-settings>=2.3",
 ]
 
 [build-system]

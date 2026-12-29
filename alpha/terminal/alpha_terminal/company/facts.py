@@ -23,7 +23,15 @@ from datetime import UTC, datetime, timedelta
 import pandas as pd
 
 from alpha_terminal.company.filings import next_business_day
-from alpha_terminal.company.sec import FOLDER, CompanyError, SecClient, cik_of
+from alpha_terminal.company.sec import (
+    FOLDER,
+    CompanyError,
+    SecClient,
+    SecEmpty,
+    SecNotFound,
+    cik_of,
+    unknown,
+)
 from alpha_terminal.files import write_whole
 from alpha_terminal.paths import state_dir
 
@@ -60,6 +68,9 @@ TAGS: dict[str, tuple[str, ...]] = {
         "WeightedAverageNumberOfSharesOutstandingBasic",
     ),
 }
+# The count of shares on a report's first page. It only tells a split from a correction.
+COVER = "cover"
+COVER_TAG = "EntityCommonStockSharesOutstanding"
 COLUMNS = ["name", "order", "start", "end", "value", "filed", "form"]
 _KEY = ["name", "order", "start", "end", "filed", "form"]
 
@@ -67,12 +78,13 @@ _KEY = ["name", "order", "start", "end", "filed", "form"]
 def rows_of(body: dict) -> pd.DataFrame:
     """The figures ALPHA uses, one row for each period, tag and filing. A date is text."""
     held = body.get("facts")
-    held = held.get("us-gaap") if isinstance(held, dict) else None
+    held = held if isinstance(held, dict) else {}
     rows = []
-    for name, tags in TAGS.items():
+    for name, tags in (*TAGS.items(), (COVER, (COVER_TAG,))):
+        part = held.get("dei" if name == COVER else "us-gaap") or {}
         for order, tag in enumerate(tags):
-            units = ((held or {}).get(tag) or {}).get("units") or {}
-            for fact in units.get("shares" if name == "shares" else "USD") or []:
+            units = (part.get(tag) or {}).get("units") or {}
+            for fact in units.get("shares" if name in ("shares", COVER) else "USD") or []:
                 value = fact.get("val")
                 usable = isinstance(value, int | float) and fact.get("end") and fact.get("filed")
                 if usable and fact.get("form") in FORMS:
@@ -95,14 +107,20 @@ def load_facts(
 ) -> pd.DataFrame:
     """All versions of the figures of `symbol`; asked again when the copy is older than a week.
 
+    An empty answer is never kept: the older copy is used, and the next question asks again.
     `attrs` holds the company's `name` and the day the copy was read.
     """
     client, now = client or SecClient(), now or datetime.now(UTC)
-    cik, company = cik_of(symbol, client)
-    folder = state_dir() / FOLDER / cik
-    table, read_at = _held(folder)
-    if table is None or now - read_at > FRESH:
-        fresh = rows_of(client.json(f"{FACTS}CIK{cik}.json"))
+    try:
+        cik, company = cik_of(symbol, client)
+        body, folder = {}, state_dir() / FOLDER / cik
+        table, read_at = _held(folder)
+        if table is None or now - read_at > FRESH:
+            body = _asked(symbol, cik, client, has_copy=table is not None)
+    except CompanyError as error:
+        raise unknown(error, f"the numbers of {symbol}") from None
+    if body:
+        fresh = rows_of(body)
         # The copy on disk comes first, so a figure once read is never replaced.
         parts = [part for part in (table, fresh) if part is not None and len(part)]
         table = pd.concat(parts, ignore_index=True) if parts else fresh
@@ -113,13 +131,30 @@ def load_facts(
         about = json.dumps({"read_at": now.isoformat()}).encode()
         write_whole(folder / "facts.json", about)
         read_at = now
-    if table.empty:
+    if table is None or table["name"].eq(COVER).all():
         raise CompanyError(
             f"{symbol} files no figures in US dollars under US accounting rules, "
             "so its numbers are unknown here."
         )
     table.attrs.update(company=company, read_on=read_at.date().isoformat())
     return table
+
+
+def _asked(symbol: str, cik: str, client: SecClient, *, has_copy: bool) -> dict:
+    """The SEC's answer, or {} when no figure is in it."""
+    try:
+        body = client.json(f"{FACTS}CIK{cik}.json")
+    except SecEmpty as error:
+        if has_copy:
+            return {}
+        if isinstance(error, SecNotFound):
+            raise SecNotFound(
+                f"The SEC holds no figures for {symbol}, so its numbers are unknown. "
+                "A fund has none."
+            ) from None
+        raise
+    held = body.get("facts")
+    return body if isinstance(held, dict) and any(held.values()) else {}
 
 
 def _held(folder) -> tuple[pd.DataFrame | None, datetime]:

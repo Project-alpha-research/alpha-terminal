@@ -20,12 +20,12 @@ import pandas as pd
 
 from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.recorded import SURVIVORS
+from alpha_terminal.setup_lab.ahead import check_lookahead
 from alpha_terminal.setup_lab.candles import WARMUP, candles
 from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import bare, costs_words, parts_cell, percent
 from alpha_terminal.setup_lab.study import (
-    check_lookahead,
     complete_returns,
     forward_returns,
     generator,

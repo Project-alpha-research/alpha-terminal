@@ -7,6 +7,7 @@ rows answers are the real ones.
 
 from __future__ import annotations
 
+import html
 import math
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -30,6 +31,7 @@ from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
 from alpha_terminal.notes import my_call, my_score, notes, write
 from alpha_terminal.research import agent_files, bars_store
+from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.shapes import unusual
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
@@ -46,7 +48,7 @@ def http() -> TestClient:
 
 def weekday_rows(count: int = 320) -> Rows:
     """Clean completed bars: weekdays, the last one Monday 2026-12-07."""
-    days = pd.bdate_range(end="2026-12-07", periods=count)
+    days = sessions("2020-01-01", "2026-12-07")[-count:]
     return [[d.timestamp(), 10.0, 11.0, 9.0, 10.0, 1.0] for d in days]
 
 
@@ -336,12 +338,39 @@ def test_a_scan_counts_the_bars_of_a_market_that_has_too_few(
     assert (row["time"][:10], row["ant"], row["needed"]) == ("2026-12-07", 120.0, 300.0)
     assert set(row) == {"time", "ant", "needed"}
     assert "ANT: needs 300 bars, has 120." in lines(report.brief_id)
+    phone = (state / "briefs" / "brief-2026-12-07.html").read_text(encoding="utf-8")
+    assert "<p>ANT: needs 300 bars, has 120.</p>" in phone
 
     bars["ANT"] = weekday_rows(300)
     report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
     (row,) = api.get("/api/data/alpha_short_history/rows")["rows"]
     assert set(row) == {"time", "needed"}
     assert not [line for line in lines(report.brief_id) if line.startswith("ANT: needs")]
+
+
+def test_a_scan_adds_the_chart_template_and_goes_on_when_it_cannot(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    api_put = api.put
+
+    def refuse(path: str, body: object, *, window: str | None = None) -> object:
+        if path == "/api/workspace/layouts":
+            raise TerminalApiError("The disk is full.", 507)
+        return api_put(path, body, window=window)
+
+    monkeypatch.setattr(api, "put", refuse)
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    (note,) = [text for text in report.unwritten if "template" in text]
+    assert note == "Chart template ALPHA Classic: not added. The disk is full."
+    assert "alpha_things" in report.tables
+
+    monkeypatch.setattr(api, "put", api_put)
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert not [text for text in report.unwritten if "template" in text]
+    (row,) = api.get("/api/workspace/layouts")["value"]
+    assert row["name"] == "ALPHA Classic"
 
 
 def test_a_scan_writes_the_last_500_rows_of_a_reading_table(
@@ -461,7 +490,7 @@ def test_a_scan_writes_the_trend_tables_after_the_data_check(
 
 def moving_rows(drift: float, count: int = 640) -> Rows:
     """Completed weekday bars that rise by `drift` a day and swing 1 % each way."""
-    days = pd.bdate_range(end="2026-12-07", periods=count)
+    days = sessions("2020-01-01", "2026-12-07")[-count:]
     closes = [100 * math.exp(drift * t + 0.01 * (-1) ** t) for t in range(count)]
     return [
         [d.timestamp(), c, c * 1.001, c * 0.999, c, 1.0] for d, c in zip(days, closes, strict=True)
@@ -593,6 +622,37 @@ def test_a_scan_can_leave_the_brief_out(
     assert not [p for p in paths if p.startswith("/api/notebooks")]
 
 
+def test_a_scan_writes_the_brief_as_a_file_for_the_phone_too(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    long_line = "A saved setup with a long sentence " * 5 + "ends here."
+    monkeypatch.setattr(scan_module, "tomorrow_lines", lambda *_a, **_k: [long_line])
+    api, _ = terminal(http, lambda _s: weekday_rows(320))
+    scan(api, now=NOW, state=state, pacer=Quiet().pacer(), brief=False)
+    assert not (state / "briefs").exists()
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    page = (state / "briefs" / "brief-2026-12-07.html").read_text(encoding="utf-8")
+    texts = brief_texts(api, report.brief_id)
+    assert len(texts) > 5
+    assert long_line in texts
+    for text in texts:
+        assert f">{html.escape(text)}<" in page
+    assert not ledger_path().exists()
+
+
+def test_a_brief_file_that_cannot_be_written_is_a_note(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    state.mkdir()
+    (state / "briefs").write_text("a file where the folder should be")
+    api, _ = terminal(http, lambda _s: weekday_rows(320))
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert report.brief_id
+    assert [n for n in report.unwritten if n.startswith("Brief for the phone: ")]
+
+
 def test_no_brief_asks_the_terminal_nothing_about_notebooks(
     http: TestClient,
     state: Path,
@@ -625,10 +685,12 @@ def test_a_damaged_report_index_leaves_the_brief_out_with_one_note(
     report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
     assert "alpha_trend" in report.tables
     assert report.brief_id is None
-    assert [page["folder"] for page in api.get("/api/notebooks")] == ["Learn"]  # no brief
+    # The cards, the guide and six lessons, and no brief.
+    assert [page["folder"] for page in api.get("/api/notebooks")] == ["Learn"] * 8
     said = [note for note in report.unwritten if note.startswith("Daily brief: not written. ")]
     assert len(said) == 1
     assert "index.json cannot be used" in said[0]
+    assert (state / "briefs" / "brief-2026-12-07.html").is_file()  # it does not need the index
 
 
 def test_the_command_names_the_second_page_when_the_owner_wrote_on_the_first(
@@ -733,6 +795,8 @@ def test_the_brief_names_a_finished_research_job_on_one_day_only(
     told = "Research agent: 0 factors on 'calm stocks'. Ask: what did the research agent find?"
     assert lines()[0] == [*before[:-1], told, before[-1]]
     assert lines()[0] == [*before[:-1], told, before[-1]]
+    phone = (state / "briefs" / "brief-2026-12-07.html").read_text(encoding="utf-8")
+    assert phone.count(html.escape(told)) == 1
     assert told not in lines(NOW + timedelta(days=1))[0]
     (agent_files.root() / "told.json").write_text("not json")
     said, notes = lines()

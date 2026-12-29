@@ -28,8 +28,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
-from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.universe import WEEKEND_DROPPED
+from alpha_terminal.home.bars import Pacer, without_closed_days
 from alpha_terminal.journal import JournalError
 from alpha_terminal.notes.write import damaged, journal, one_line
 from alpha_terminal.research.bars_store import BarsStoreError, rows_or_copy, stored_bars
@@ -119,9 +118,8 @@ def counted(note: Mapping, bars: pd.DataFrame) -> tuple[pd.DataFrame, int, int]:
 
     A place at or after the end of the bars is that of a bar that is not there yet.
     """
-    if note["asset_class"] in WEEKEND_DROPPED:
-        # `load_bars` keeps the stub bars when the terminal cannot say the class today.
-        bars = bars[pd.to_datetime(bars["ts"], unit="s").dt.day_of_week < 5]
+    # `load_bars` keeps the bars of closed days when the terminal cannot say the class today.
+    bars = without_closed_days(bars, note["asset_class"])
     count = note["bars"] if note["type"] == "call" else note["hold"]
     at = datetime.fromisoformat(note["at"]).timestamp()
     first = int(np.searchsorted(bars["ts"].to_numpy(), at, side="right"))
