@@ -43,6 +43,18 @@ TOPIC_WORDS = {
     "tries": "a number of tries",
     "commission": "a commission",
     "bars": "a number of bars",
+    "winners": "a number of winning trades",
+    "losers": "a number of losing trades",
+    "winrate": "a win rate",
+    "avgtrade": "an average trade",
+    "avgwin": "an average win",
+    "avgloss": "an average loss",
+    "maxwin": "a largest win",
+    "maxloss": "a largest loss",
+    "winstreak": "a number of wins in a row",
+    "losestreak": "a number of losses in a row",
+    "grossprofit": "a gross profit",
+    "grossloss": "a gross loss",
 }
 # Whose figure a reading is when it is not the run's own, by the start of its name.
 _SIDES = {
@@ -76,6 +88,7 @@ class Fact:
     run: int  # 0 for a difference between two runs
     key: str = ""  # the name in the row; "" for a setting, which has no difference to compare
     side: str = ""  # a key of _SIDE_WORDS, or "" for a figure of the run itself
+    pair: tuple[Fact, Fact] | None = None  # the two sides of a difference
 
 
 def _topic(key: str) -> str:
@@ -86,15 +99,19 @@ def _side(key: str) -> str:
     return next((side for start, side in _SIDES.items() if key.startswith(start)), "")
 
 
-def sides_named(before: str, after: str) -> set[str]:
+def sides_named(before: str, after: str, own_words: str = "") -> set[str]:
     """The sides that the words before and after a number name. Of the earlier and the recent part
-    only one can own it: the nearest word before it, or without one the nearest after it."""
+    only one can own it: the one in the number's own words right after it, else the nearest word
+    before it, or without one the nearest after it."""
     around = f"{before} {after}"
     sides = {side for side, word in _SIDE_WORDS.items() if re.search(word, around, re.IGNORECASE)}
     if {"earlier", "recent"} <= sides:
-        ahead = _PART.findall(before)
-        nearest = ahead[-1] if ahead else _PART.findall(after)[0]
-        sides = sides - {"earlier", "recent"} | {nearest.lower()}
+        nearest = [
+            *_PART.findall(own_words)[:1],
+            *_PART.findall(before)[::-1],
+            *_PART.findall(after),
+        ]
+        sides = sides - {"earlier", "recent"} | {nearest[0].lower()}
     return sides
 
 
@@ -155,8 +172,9 @@ def run_facts(row: Mapping, script: str = "") -> list[Fact]:
 
 
 def differences(facts: Sequence[Fact]) -> list[Fact]:
-    """The differences an answer may state, without their sign: the same reading in two runs, and
-    in one run the earlier beside the recent part and the strategy beside holding."""
+    """The differences an answer may state: the same reading in two runs, and in one run the earlier
+    beside the recent part and the strategy beside holding. The value has no sign; `pair` keeps
+    both sides, for the direction."""
     known = {(fact.run, fact.key): fact for fact in facts if fact.key}
     pairs = []
     by_key: dict[str, list[Fact]] = {}
@@ -169,7 +187,14 @@ def differences(facts: Sequence[Fact]) -> list[Fact]:
     for same in by_key.values():
         pairs += [(first, second, 0) for first, second in combinations(same, 2)]
     return [
-        Fact(abs(a.value - b.value), a.unit, a.topic, f"{a.label}, beside: {b.label}", run)
+        Fact(
+            abs(a.value - b.value),
+            a.unit,
+            a.topic,
+            f"{a.label}, beside: {b.label}",
+            run,
+            pair=(a, b),
+        )
         for a, b, run in pairs
     ]
 

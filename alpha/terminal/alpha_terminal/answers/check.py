@@ -7,7 +7,9 @@ numbers, names, days and markets; it does not judge the reasoning. It blocks not
 returns is a note for the writer. With two runs, a figure belongs to the run its sentence names,
 because the right number beside the wrong run is as wrong as an invented one. So is the figure of
 holding the market under the name of the rule. In a table the names stand in the row and in the head
-of the column (`tables`). The number and word patterns are ported from Project-ALPHA's
+of the column (`tables`). Whose figure a number is stands in `owners`, what the words call it in
+`names`, the figures of the stored trades in `trades`, the direction of a difference in `direction`,
+and `values` compares two numbers. The number and word patterns are ported from Project-ALPHA's
 `alpha results check`; its citation tags and its old labels are not carried.
 """
 
@@ -17,6 +19,7 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from alpha_terminal.answers.direction import wrong_direction
 from alpha_terminal.answers.facts import (
     TOPIC_WORDS,
     Fact,
@@ -24,9 +27,23 @@ from alpha_terminal.answers.facts import (
     has_readings,
     run_days,
     run_facts,
-    sides_named,
+)
+from alpha_terminal.answers.names import EXPOSURE, has_other_unit, topic_of
+from alpha_terminal.answers.owners import (
+    NUMBER,
+    RUN,
+    RUNS,
+    failed_owner,
+    names_market,
+    runs_named,
+    says_it_failed,
+    sentence_after,
+    sentence_before,
+    sides_around,
 )
 from alpha_terminal.answers.tables import cell_at
+from alpha_terminal.answers.trades import TRADE_TOPICS, stored_profits, trade_facts
+from alpha_terminal.answers.values import equals, is_apart
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.run_store import RunStoreError, load_script
 from alpha_terminal.reports.words import market_parts
@@ -34,24 +51,15 @@ from alpha_terminal.text import fit
 
 SHOWN = 12
 LIMITS = "This compares numbers, names, days and markets. It does not check the reasoning."
-# "runs 12, 15 and 18" is a list; after "run 12," the next number is a figure. In "it runs
-# 42 trades" the number is a figure too.
-_RUNS = r"\bruns\s+(?:\d+(?:,\s*\d+)*,?\s+and\s+)?\d+\b(?!\s+(?:trades?|bars|tries)\b)|\brun\s+\d+"
 _CODE = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
 _DAY = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 # Not a measured figure: a clock time, a list number, a name such as `run 12`, `h=5` or an index,
 # and the 95% that names a range.
 _SKIPPED = re.compile(
-    rf"\b\d{{1,2}}:\d{{2}}\b|(?m:^[ \t]*\d+[.)](?=\s))|{_RUNS}|\bh=\d+"
+    rf"\b\d{{1,2}}:\d{{2}}\b|(?m:^[ \t]*\d+[.)](?=\s))|{RUNS}|\bh=\d+"
     r"|\b95%(?=[ -](?:sharpe |wilson |block-bootstrap )?(?:range|interval|confidence)\b)"
     r"|\b(?:S&P|Nasdaq|Russell|Dow)[ -]\d+",
     re.IGNORECASE,
-)
-_NUMBER = re.compile(r"(?<![\w.,])[+-]?\d+(?:,\d{3})*(?:\.\d+)?%?(?![\w%]|\.\d)")
-_RUN = re.compile(_RUNS, re.IGNORECASE)
-# "0.52 in run 18": the run that follows a figure owns it.
-_RUN_AFTER = re.compile(
-    r"\s*(?:a year|trades?|tries|bars)?\s*(?:\(|(?:in|of|for)\s+)(run\s+\d+)", re.IGNORECASE
 )
 _DIFFERENCE = re.compile(
     r"\s*(?:(?:percentage\s+)?(points?)\b(?:\s+(?:higher|lower|more|less))?"
@@ -66,28 +74,8 @@ _WORD = (
 _SPELLED = re.compile(
     rf"\b{_WORD}(?:[\s-]+(?:and[\s-]+)?{_WORD})*(?=\s+(?:trades?|tries|percent)\b)", re.IGNORECASE
 )
-# What the words around a number call it. A unit right after the number speaks first.
-_AFTER = (
-    (r"\s*trades?\b", "trades"),
-    (r"\s*(?:tries|trials)\b", "tries"),
-    (r"\s*bars\b", "bars"),
-    (r"\s*(?:a side|commission)\b", "commission"),
-    (r"\s*a year\b(?!,? after)", "return"),
-)
-_BEFORE = (
-    (r"deflated sharpe", "deflated"),
-    (r"sharpe", "sharpe"),
-    (r"worst fall|drawdown|deepest fall", "fall"),
-    (r"profit factor", "factor"),
-    (r"net profit", "profit"),
-    (r"returns?\b", "return"),
-    (r"commission", "commission"),
-    # In a table and in "Trades: 42" the count stands after its name.
-    (r"\btrades\s*[|:]", "trades"),
-    (r"\btries\s*[|:]", "tries"),
-)
 _TRIES = r"\b(?:tries|trials|try count)\b"
-_COUNTS = ("trades", "tries", "bars")
+_OF_TRADES = re.compile(r"\b(?:trades?|won|win(?:s|ners?|ning)?)\b", re.IGNORECASE)
 _LOSS = re.compile(r"\b(?:fall|fell|lost|loss|drawdown|down|dropped)\b", re.IGNORECASE)
 
 
@@ -98,98 +86,31 @@ class Findings:
     skipped: list[str] = field(default_factory=list)  # small counts without a name
 
 
+@dataclass(frozen=True)
+class _Facts:
+    """What the numbers of an answer are compared with."""
+
+    known: Sequence[Fact]
+    gaps: Sequence[Fact]  # the differences between two of them
+    failed: set[int]  # the runs that ended with an error
+    unread: set[int]  # the runs whose stored trades cannot be read
+
+
 def _blank(match: re.Match[str]) -> str:
     return re.sub(r"[^\n]", " ", match.group())
 
 
-def _sentence_before(text: str, at: int) -> str:
-    return re.split(r"(?<=[.!?;])\s+|\n", text[:at])[-1]
+def _answers_to(fact: Fact, topic: str) -> bool:
+    """The fact may carry this name. The shares of a Setup Lab horizon have a name of their own, and
+    "win rate" is a fair word for one."""
+    key = (fact.pair[0] if fact.pair else fact).key
+    return not topic or fact.topic == topic or (topic in TRADE_TOPICS and " " in key)
 
 
-def _sides_around(text: str, start: int, end: int) -> set[str]:
-    """The sides named in the sentence of a number, or in its row and the head of its column."""
-    cell = cell_at(text, start)
-    if cell:
-        row = text[:start].rpartition("\n")[2]
-        return sides_named(f"{row} {cell.column_head}", text[end:].partition("\n")[0])
-    after = re.split(r"(?<=[.!?;])\s+|\n", text[end:], maxsplit=1)[0]
-    return sides_named(_sentence_before(text, start), after)
-
-
-def _named(text: str, start: int, end: int, written: str) -> str:
-    """The topic the words give this number, or "" when they give none."""
-    after = text[end:]
-    for pattern, topic in _AFTER:
-        # "Sharpe 0.84 a year" is a Sharpe: only a percentage is a return a year.
-        if topic == "return" and not written.endswith("%"):
-            continue
-        if re.match(pattern, after, re.IGNORECASE):
-            return topic
-    before = _sentence_before(text, start)[-60:]
-    best, place = "", -1
-    for pattern, topic in _BEFORE:
-        for found in re.finditer(pattern, before, re.IGNORECASE):
-            if found.end() > place:
-                best, place = topic, found.end()
-    # The word belongs to the nearest number after it; "Sharpe 0.84 to 1.20" and a list share it.
-    between = before[place:] if place >= 0 else ""
-    return best if len(re.findall(r"[a-z]{4,}", between, re.IGNORECASE)) <= 4 else ""
-
-
-def _equal(written: str, fact: Fact, loss: bool, topic: str) -> bool:
-    """The stored value, rounded to the decimals that were written, is the number written. An
-    amount may also be rounded to its zeros: 14,917 is "about 15,000"."""
-    percent = written.endswith("%")
-    if percent and fact.unit == "number" or not percent and fact.unit == "percent":
-        return False
-    text = written.rstrip("%").replace(",", "")
-    decimals = len(text.partition(".")[2])
-    stored = fact.value * (100 if percent and fact.unit == "share" else 1)
-    said = float(text)
-    if loss and said > 0:
-        stored = abs(stored)
-    if fact.topic == "fall":  # a fall is stored without a sign, and many people write -18.3%
-        said = abs(said)
-    unit, digits = 10.0**-decimals, text.lstrip("+-")
-    amount = not percent and topic in ("", "profit") and fact.topic not in _COUNTS
-    if amount and not decimals and len(digits.rstrip("0")) >= 2:
-        unit = 10.0 ** (len(digits) - len(digits.rstrip("0")))
-    return abs(stored - said) <= 0.5 * unit + 1e-9 * max(1.0, abs(stored))
-
-
-def _apart(written: str, points: bool, gap: Fact) -> bool:
-    """The difference is the number written. People subtract rounded figures, so one unit of the
-    last decimal is allowed; "lower" says the sign."""
-    percent = written.endswith("%") or (points and gap.unit != "number")
-    if percent == (gap.unit == "number"):
-        return False
-    text = written.rstrip("%").replace(",", "")
-    value = gap.value * (100 if gap.unit == "share" else 1)
-    room = 10 ** -len(text.partition(".")[2])
-    return abs(value - abs(float(text))) <= room + 1e-9 * max(1.0, value)
-
-
-def _numbers(said: str) -> set[int]:
-    return {int(n) for n in re.findall(r"\d+", said)}
-
-
-def _runs_named(visible: str, start: int, end: int) -> set[int]:
-    """The run a number belongs to: the one right after it, else the one in the head of its column
-    or in the first cell of its row, else the last one before it in its sentence. Empty when none is
-    named, or when the number is the old one of "up from"."""
-    after = _RUN_AFTER.match(visible, end)
-    if after:
-        return _numbers(after.group(1))
-    before = _sentence_before(visible, start)
-    if re.search(r"\b(?:up|down) from\s*$", before, re.IGNORECASE):
-        return set()
-    cell = cell_at(visible, start)
-    for head in (cell.column_head, cell.row_head) if cell else ():
-        runs = _numbers(" ".join(_RUN.findall(head)))
-        if len(runs) == 1:
-            return runs
-    named = _RUN.findall(before)
-    return _numbers(named[-1]) if named else set()
+def _not_kept(written: str, runs: set[int]) -> str:
+    names = " and ".join(str(n) for n in sorted(runs))
+    whose = f"run{'s' if len(runs) > 1 else ''} {names}"
+    return f"{written}: the trades of {whose} are not kept, so it cannot be compared."
 
 
 def _note_on(
@@ -197,7 +118,7 @@ def _note_on(
 ) -> str | None:
     """What to look at in a number, given the facts of the same value; None when it is on record.
     `place` is where its names were read: "sentence" or "table"."""
-    right = [f for f in fits if not topic or f.topic == topic]
+    right = [f for f in fits if _answers_to(f, topic)]
     here = [f for f in right if not named or not f.run or f.run in named]
     if any(not f.side or f.side in sides for f in here):
         return None
@@ -221,14 +142,31 @@ def _note_on(
     return f"{written} is written as {TOPIC_WORDS[topic]}. In run {known.run} it is: {known.label}."
 
 
-def _check_numbers(scanned: str, visible: str, facts: Sequence[Fact], out: Findings) -> None:
+def _fits(
+    scanned: str, match: re.Match[str], gap: re.Match[str] | None, topic: str, facts: _Facts
+) -> list[Fact]:
+    """The facts, or for "0.21 higher" the differences, that have the value written."""
+    written = match.group()
+    if gap:
+        fits = [f for f in facts.gaps if is_apart(written, bool(gap.group(1)), f)]
+        # A difference has no name of its own to correct: under another name it is no fit.
+        fits = [f for f in fits if _answers_to(f, topic)]
+    else:
+        loss = bool(_LOSS.search(sentence_before(scanned, match.start())))
+        fits = [f for f in facts.known if equals(written, f, loss, topic)]
+    # Every stored return is a return a year.
+    yearly = not has_other_unit(scanned, match.end())
+    return [f for f in fits if yearly or f.topic != "return"]
+
+
+def _check_numbers(scanned: str, visible: str, facts: _Facts, out: Findings) -> None:
     """`scanned` has blanks for what is not a figure; `visible` has the run numbers, place by
     place the same."""
-    gaps, sent = differences(facts), {fact.run for fact in facts}
-    for match in _NUMBER.finditer(scanned):
-        written = match.group()
-        gap = _DIFFERENCE.match(scanned, match.end())
-        topic = _named(scanned, match.start(), gap.end() if gap else match.end(), written)
+    sent = {fact.run for fact in facts.known}
+    for match in NUMBER.finditer(scanned):
+        written, (start, end) = match.group(), match.span()
+        gap = _DIFFERENCE.match(scanned, end)
+        topic = topic_of(scanned, start, gap.end() if gap else end, written)
         plain = re.fullmatch(r"\d+", written)
         # A bare count up to 10 or a year is ordinary language unless a word makes it a figure.
         if plain and not topic and (int(written) <= 10 or 1900 <= int(written) <= 2100):
@@ -236,18 +174,29 @@ def _check_numbers(scanned: str, visible: str, facts: Sequence[Fact], out: Findi
                 out.skipped.append(written)
             continue
         out.checked += 1
-        if gap:
-            fits = [f for f in gaps if _apart(written, bool(gap.group(1)), f)]
-            # A difference has no name of its own to correct: under another name it is no fit.
-            fits = [f for f in fits if not topic or f.topic == topic]
-        else:
-            loss = bool(_LOSS.search(_sentence_before(scanned, match.start())))
-            fits = [f for f in facts if _equal(written, f, loss, topic)]
+        owners = runs_named(visible, scanned, start, end)
+        failed = failed_owner(visible, start, end, owners, facts.failed)
+        if failed:
+            out.notes.append(f"{written}: run {failed} ended with an error, so it has no figures.")
+            continue
+        if topic == EXPOSURE:
+            said = f"{written} is written as the time in the market."
+            out.notes.append(f"{said} The ledger does not keep that.")
+            continue
+        fits = _fits(scanned, match, gap, topic, facts)
         # A run without facts here has its own note, and says nothing about the number.
-        named = _runs_named(visible, match.start(), match.end()) & sent
-        sides = _sides_around(visible, match.start(), match.end())
-        place = "table" if cell_at(visible, match.start()) else "sentence"
+        named = owners & sent
+        sides = sides_around(visible, start, end)
+        place = "table" if cell_at(visible, start) else "sentence"
         note = _note_on(written, topic, fits, named, sides, place)
+        unread = named & facts.unread if named else facts.unread
+        sentence = sentence_before(scanned, start) + sentence_after(scanned, end)
+        of_trades = topic in TRADE_TOPICS or not topic and not fits and _OF_TRADES.search(sentence)
+        if note and unread and of_trades:
+            note = _not_kept(written, unread)
+        elif gap and not note:
+            size = f"{written} points" if gap.group(1) else written
+            note = wrong_direction(visible, start, end, size, fits)
         if note:
             out.notes.append(note)
 
@@ -268,7 +217,7 @@ def _check_days(text: str, rows: Sequence[Mapping], out: Findings) -> None:
 def _check_markets(text: str, rows: Sequence[Mapping], markets: set[str], out: Findings) -> None:
     own = {market_parts(row)[0] for row in rows}
     for name in sorted(markets - own):
-        if re.search(rf"(?<![\w/]){re.escape(name)}(?![\w/])", text):
+        if names_market(text, name):
             out.notes.append(f"{name}: not a market of these runs ({', '.join(sorted(own))}).")
 
 
@@ -283,7 +232,7 @@ def _says_tries(text: str, run: int, tries: int) -> bool:
             or re.search(rf"{_TRIES}[^\d\n]{{0,10}}$", text[:start], re.IGNORECASE)
             or (cell and re.search(_TRIES, f"{cell.row_head}\n{cell.column_head}", re.IGNORECASE))
         )
-        named = _runs_named(text, start, end) if cell else set()
+        named = runs_named(text, text, start, end) if cell else set()
         if near and (not named or run in named):
             return True
     return False
@@ -306,15 +255,20 @@ def _check_said(text: str, rows: Sequence[Mapping], out: Findings) -> None:
             out.notes.append(f"Run {row['run_index']} had no costs: its result is not after costs.")
 
 
+def _ended_with_error(row: Mapping) -> bool:
+    return "error" in (row.get("labels") or [])
+
+
 def _pick_rows(text: str, runs: Sequence[int], rows: Sequence[Mapping], out: Findings) -> list:
     """The finished rows asked for; a run in the text that is not among them is named."""
-    said = [int(n) for group in _RUN.findall(text) for n in re.findall(r"\d+", group)]
+    said = [int(n) for group in RUN.findall(text) for n in re.findall(r"\d+", group)]
     kept, bare = [], []
     for number in dict.fromkeys([*runs, *said]):
         if not 1 <= number <= len(rows):
             out.notes.append(f"There is no run {number}. The newest run is run {len(rows)}.")
-        elif "error" in (rows[number - 1].get("labels") or []):
-            out.notes.append(f"Run {number} ended with an error, so it has no figures.")
+        elif _ended_with_error(rows[number - 1]):
+            if not says_it_failed(text, number, rows[number - 1]):
+                out.notes.append(f"Run {number} ended with an error, so it has no figures.")
         elif number in runs:
             kept.append(rows[number - 1])
             if not has_readings(rows[number - 1]):
@@ -328,26 +282,49 @@ def _pick_rows(text: str, runs: Sequence[int], rows: Sequence[Mapping], out: Fin
     return kept
 
 
+def _facts_of(
+    kept: Sequence[Mapping],
+    rows: Sequence[Mapping],
+    script_of: Callable[[Mapping], str],
+    profits_of: Callable[[Mapping], Sequence[float] | None] | None,
+) -> _Facts:
+    known, unread = [], set()
+    for row in kept:
+        known += run_facts(row, script_of(row))
+        profits = profits_of(row) if profits_of else None
+        if profits is not None:
+            known += trade_facts(row["run_index"], profits)
+        elif profits_of and "totalTrades" in (row.get("readings") or {}):
+            unread.add(row["run_index"])
+    failed = {number for number, row in enumerate(rows, 1) if _ended_with_error(row)}
+    return _Facts(known, differences(known), failed, unread)
+
+
 def compare_text(
     text: str,
     runs: Sequence[int],
     rows: Sequence[Mapping],
     script_of: Callable[[Mapping], str] = lambda row: "",
+    profits_of: Callable[[Mapping], Sequence[float] | None] | None = None,
 ) -> Findings:
-    """The pure check: the answer against ledger rows that are already read."""
+    """The pure check: the answer against ledger rows that are already read. `profits_of` gives the
+    profits of a run's stored trades, or None when they cannot be read; without it no figure of the
+    trades is compared."""
     out = Findings()
     visible = _CODE.sub(_blank, text.replace("\u2212", "-").replace("\uff04", "$"))
+    # "-$30" is the number -30; every place in the text stays where it is.
+    visible = re.sub(r"(?<![\w.,%])-\$(?=\d)", "$-", visible)
     kept = _pick_rows(visible, runs, rows, out)
-    facts = [fact for row in kept for fact in run_facts(row, script_of(row))]
     scanned = _DAY.sub(_blank, _SKIPPED.sub(_blank, visible)).replace("$", " ")
-    _check_numbers(scanned, visible, facts, out)
+    _check_numbers(scanned, visible, _facts_of(kept, rows, script_of, profits_of), out)
     for spelled in _SPELLED.finditer(scanned):
         out.notes.append(
             f'"{spelled.group()}" is written in words: write it in digits to check it.'
         )
     if kept:
         _check_days(visible, kept, out)
-        _check_markets(visible, kept, {market_parts(row)[0] for row in rows}, out)
+        asked = [rows[number - 1] for number in runs if 1 <= number <= len(rows)]
+        _check_markets(visible, asked, {market_parts(row)[0] for row in rows}, out)
         _check_said(visible, kept, out)
     return out
 
@@ -388,6 +365,6 @@ def check_answer(text: str, runs: Sequence[int]) -> str:
         return f"The answer could not be checked. {problem}"
     if not rows or not runs:
         return "Nothing to check against: name the run numbers of the answer in runs=[...]."
-    found = compare_text(text, runs, rows, _script)
+    found = compare_text(text, runs, rows, _script, stored_profits)
     notes, skipped = (list(dict.fromkeys(said)) for said in (found.notes, found.skipped))
     return _text(found.checked, runs, notes, skipped)
