@@ -28,6 +28,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.clean import lookup
+from alpha_terminal.engine.ledger import tested_on
 from alpha_terminal.engine.recorded import (
     SURVIVORS,
     Recorded,
@@ -291,7 +292,7 @@ def _spy_line(rec: Recorded) -> str | None:
     # Here and not at the top: Setup Lab imports the report page, and the page imports this module.
     from alpha_terminal.setup_lab import SetupLabError, load_bars
 
-    name = str((rec.row.get("pin") or {}).get("symbol") or rec.row.get("symbol") or "").upper()
+    name = tested_on(rec.row)[0].upper()
     plain, frame = rec.market
     returns, ts = (np.asarray(rec.result[key]) for key in ("returns", "ts"))
     if plain == "SPY" or not len(returns) or not np.ptp(returns) > 0:

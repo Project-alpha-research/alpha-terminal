@@ -533,9 +533,9 @@ def listed(api: TerminalApi) -> list[dict]:
 def two_ideas(f10) -> tuple[str, str]:
     """Two runs of one pinned script and one of another; returns the two idea names."""
     engine = AlphaEngine()
-    engine.run(S1, f10(), "T", "1d")
-    engine.run(S1, f10(), "T", "1d")
-    engine.run(S2, f10(), "T", "1d")
+    engine.run(S1, f10(), "AAPL", "1d")
+    engine.run(S1, f10(), "AAPL", "1d")
+    engine.run(S2, f10(), "AAPL", "1d")
     first, second = group_ideas(read_rows())
     return first, second
 
@@ -583,7 +583,7 @@ def test_11_a_new_run_updates_the_same_page(
     api: TerminalApi, two_ideas: tuple[str, str], f10
 ) -> None:
     first = write_reports(api)
-    AlphaEngine().run(S1, f10(), "T", "1d")
+    AlphaEngine().run(S1, f10(), "AAPL", "1d")
     second = write_reports(api)
     assert [r.action for r in second] == ["updated", "unchanged"]
     assert second[0].page_id == first[0].page_id
@@ -600,7 +600,7 @@ def test_12_a_page_the_owner_wrote_on_is_never_touched(
     doc["blocks"][-1].update(text="my idea", size=16)
     api.put(f"/api/notebooks/{first.page_id}", doc)
     left = client.get(f"/api/notebooks/{first.page_id}").content
-    AlphaEngine().run(S1, f10(), "T", "1d")
+    AlphaEngine().run(S1, f10(), "AAPL", "1d")
     receipts = write_reports(api)
     assert [r.action for r in receipts] == ["written", "unchanged"]
     assert receipts[0].page_id != first.page_id
@@ -609,7 +609,7 @@ def test_12_a_page_the_owner_wrote_on_is_never_touched(
     assert client.get(f"/api/notebooks/{first.page_id}").content == left
     assert len(listed(api)) == 3
     # The next write follows the new page, not the owner's.
-    AlphaEngine().run(S1, f10(), "T", "1d")
+    AlphaEngine().run(S1, f10(), "AAPL", "1d")
     assert [r.action for r in write_reports(api)] == ["updated", "unchanged"]
     assert len(listed(api)) == 3
 
@@ -619,7 +619,7 @@ def test_13_a_deleted_page_is_written_again_as_a_new_page(
 ) -> None:
     first = write_reports(api)[0]
     assert client.delete(f"/api/notebooks/{first.page_id}").status_code < 300
-    AlphaEngine().run(S1, f10(), "T", "1d")
+    AlphaEngine().run(S1, f10(), "AAPL", "1d")
     receipts = write_reports(api)
     assert [r.action for r in receipts] == ["written", "unchanged"]
     assert receipts[0].page_id != first.page_id
@@ -706,13 +706,13 @@ def test_the_command_counts_new_updated_and_unchanged_pages(
     )
     assert main(["report"]) == 0
     assert capsys.readouterr().out == "No runs in the ledger yet.\n"
-    AlphaEngine().run(S1, f10(), "T", "1d")
-    AlphaEngine().run(S2, f10(), "T", "1d")
+    AlphaEngine().run(S1, f10(), "AAPL", "1d")
+    AlphaEngine().run(S2, f10(), "AAPL", "1d")
     assert main(["report"]) == 0
     assert capsys.readouterr().out == (
         "Report pages: 2 new, 0 updated, 0 unchanged. Open Notebooks › ALPHA reports.\n"
     )
-    AlphaEngine().run(S2, f10(), "T", "1d")
+    AlphaEngine().run(S2, f10(), "AAPL", "1d")
     assert main(["report", "--idea", group_ideas(read_rows()).popitem()[0]]) == 0
     assert capsys.readouterr().out == (
         "Report pages: 0 new, 1 updated, 0 unchanged. Open Notebooks › ALPHA reports.\n"

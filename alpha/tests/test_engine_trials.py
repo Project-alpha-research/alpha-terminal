@@ -71,7 +71,7 @@ def sharpe(r: np.ndarray) -> float:
 
 
 def test_a_first_look_counts_one_trial_and_is_read_against_zero(f10, state: Path) -> None:
-    result = AlphaEngine().run(PIN + S1, f10(), "T", "1d")
+    result = AlphaEngine().run(PIN + S1, f10(), "AAPL", "1d")
     stats = result.stats
     assert stats["alphaTrialCount"] == 1
     assert stats["alphaEarlierLooks"] == 0
@@ -84,8 +84,8 @@ def test_a_first_look_counts_one_trial_and_is_read_against_zero(f10, state: Path
 
 def test_a_second_script_on_the_same_market_deflates_by_both_sharpes(f10, state: Path) -> None:
     engine = AlphaEngine()
-    first = engine.run(PIN + S1, f10(), "T", "1d")
-    second = engine.run(PIN + S2, f10(), "T", "1d")
+    first = engine.run(PIN + S1, f10(), "AAPL", "1d")
+    second = engine.run(PIN + S2, f10(), "AAPL", "1d")
     stats = second.stats
     assert (stats["alphaTrialCount"], stats["alphaEarlierLooks"]) == (2, 1)
     both = [sharpe(returns(first)), sharpe(returns(second))]
@@ -97,30 +97,30 @@ def test_a_second_script_on_the_same_market_deflates_by_both_sharpes(f10, state:
 
 def test_another_market_has_its_own_count(f10, state: Path) -> None:
     engine = AlphaEngine()
-    engine.run(PIN + S1, f10(), "T", "1d")
-    engine.run(PIN + S2, f10(), "T", "1d")
-    other = engine.run("# run: BTC/USD 1d\n" + S1, f10(), "T", "1d")
+    engine.run(PIN + S1, f10(), "AAPL", "1d")
+    engine.run(PIN + S2, f10(), "AAPL", "1d")
+    other = engine.run("# run: BTC/USD 1d\n" + S1, f10(), "BTC/USD", "1d")
     assert (other.stats["alphaTrialCount"], other.stats["alphaEarlierLooks"]) == (1, 0)
 
 
 def test_an_error_run_is_not_an_earlier_look(f10, state: Path) -> None:
     engine = AlphaEngine()
     with pytest.raises(BacktestError):
-        engine.run(PIN + "trades = [1/0]", f10(), "T", "1d")
-    assert engine.run(PIN + S1, f10(), "T", "1d").stats["alphaEarlierLooks"] == 0
+        engine.run(PIN + "trades = [1/0]", f10(), "AAPL", "1d")
+    assert engine.run(PIN + S1, f10(), "AAPL", "1d").stats["alphaEarlierLooks"] == 0
 
 
 def test_the_variants_of_a_walkforward_are_earlier_trials(f10, state: Path) -> None:
     engine = AlphaEngine()
     engine.walkforward(PIN + WALK, f10(), {"k": "1,2"}, folds=1, train=0.6)
-    stats = engine.run(PIN + S1, f10(), "T", "1d").stats
+    stats = engine.run(PIN + S1, f10(), "AAPL", "1d").stats
     assert (stats["alphaTrialCount"], stats["alphaEarlierLooks"]) == (3, 2)
 
 
 def test_a_run_whose_returns_do_not_vary_says_the_deflation_is_not_defined(
     f10, state: Path
 ) -> None:
-    stats = AlphaEngine().run(PIN + "trades = []", f10(), "T", "1d").stats
+    stats = AlphaEngine().run(PIN + "trades = []", f10(), "AAPL", "1d").stats
     for key in ("alphaDeflatedSharpe", "alphaProbSharpePositive", "alphaExpectedMaxSharpe"):
         assert stats[key] is None, key
         assert read_rows()[0]["readings"][key] is None, key
@@ -136,14 +136,14 @@ def test_a_montecarlo_reports_the_readings_of_its_base_run(f10, state: Path) -> 
     result = AlphaEngine().montecarlo(PIN + S1, f10(), runs=20, seed=1)
     assert result["alphaTrialCount"] == 1
     assert result["alphaTrialCountNote"] == NOTE
-    base = AlphaEngine().run(PIN + S1, f10(), "T", "1d")
+    base = AlphaEngine().run(PIN + S1, f10(), "AAPL", "1d")
     assert result["alphaDeflatedSharpe"] == pytest.approx(psr(returns(base), 0.0), rel=1e-9)
 
 
 def test_the_same_look_again_is_not_a_new_try(f10, state: Path) -> None:
     engine = AlphaEngine()
-    engine.run(PIN + S1, f10(), "T", "1d")
-    again = engine.run(PIN + S1, f10(), "T", "1d")
+    engine.run(PIN + S1, f10(), "AAPL", "1d")
+    again = engine.run(PIN + S1, f10(), "AAPL", "1d")
     carlo = engine.montecarlo(PIN + S1, f10(), runs=20, seed=1)
     for stats in (again.stats, carlo):
         assert (stats["alphaTrialCount"], stats["alphaEarlierLooks"]) == (1, 0)
@@ -154,15 +154,15 @@ def test_the_same_look_again_is_not_a_new_try(f10, state: Path) -> None:
 
 def test_other_options_are_another_look(f10, state: Path) -> None:
     engine = AlphaEngine()
-    engine.run(PIN + S1, f10(), "T", "1d")
-    second = engine.run(PIN + S1, f10(), "T", "1d", {"commission_pct": 0.2})
+    engine.run(PIN + S1, f10(), "AAPL", "1d")
+    second = engine.run(PIN + S1, f10(), "AAPL", "1d", {"commission_pct": 0.2})
     assert second.stats["alphaTrialCount"] == 2
 
 
 def test_other_data_is_another_look(f10, state: Path) -> None:
     engine = AlphaEngine()
-    engine.run(PIN + S1, f10(), "T", "1d")
-    second = engine.run(PIN + S1, f10(bar9={"close": 150.0}), "T", "1d")
+    engine.run(PIN + S1, f10(), "AAPL", "1d")
+    second = engine.run(PIN + S1, f10(bar9={"close": 150.0}), "AAPL", "1d")
     assert second.stats["alphaTrialCount"] == 2
 
 
@@ -170,11 +170,11 @@ def test_an_unrecorded_run_is_not_in_the_count(f10, state: Path) -> None:
     state.mkdir(parents=True)
     (state / "ledger").write_text("a file where the folder should be")
     engine = AlphaEngine()
-    first = engine.run(PIN + S1, f10(), "T", "1d")
+    first = engine.run(PIN + S1, f10(), "AAPL", "1d")
     assert first.stats["alphaRunId"] == 0
     assert not tested_runs.tested_runs_path().exists()
     (state / "ledger").unlink()
-    second = engine.run(PIN + S1, f10(), "T", "1d")
+    second = engine.run(PIN + S1, f10(), "AAPL", "1d")
     assert second.stats["alphaRunId"] == 1
     assert second.stats["alphaEarlierLooks"] == 0
 
@@ -185,7 +185,7 @@ def test_a_damaged_ledger_gives_a_count_of_one_and_says_it_is_not_recorded(
     append_row({"kind": "run"})
     with ledger_path().open("ab") as fh:
         fh.write(b"not json\n")
-    stats = AlphaEngine().run(PIN + S1, f10(), "T", "1d").stats
+    stats = AlphaEngine().run(PIN + S1, f10(), "AAPL", "1d").stats
     assert (stats["alphaTrialCount"], stats["alphaEarlierLooks"]) == (1, 0)
     assert stats["alphaRunId"] == 0
     assert NOT_RECORDED in stats["alphaNotes"]
@@ -198,7 +198,7 @@ def records() -> list[dict]:
 def test_a_recorded_run_is_written_to_their_tested_runs_file(
     f10, state: Path, tmp_path: Path
 ) -> None:
-    result = AlphaEngine().run(PIN + S1, f10(), "T", "1d")
+    result = AlphaEngine().run(PIN + S1, f10(), "AAPL", "1d")
     assert (
         tested_runs.tested_runs_path() == tmp_path / "config" / "ai-workspace" / "tested_runs.json"
     )
@@ -210,7 +210,7 @@ def test_a_recorded_run_is_written_to_their_tested_runs_file(
 
 
 def test_their_stamp_finds_the_run_that_tested_a_script(f10, state: Path) -> None:
-    AlphaEngine().run(PIN + S1, f10(), "T", "1d")
+    AlphaEngine().run(PIN + S1, f10(), "AAPL", "1d")
     http = TestClient(create_app(), base_url="http://127.0.0.1")
     answer = http.post("/api/assistant/stamp", json={"script": S1}).json()
     assert answer["source"] == "tested"
@@ -226,13 +226,13 @@ def test_without_a_pin_the_arguments_name_the_market(f10, state: Path) -> None:
 
 def test_calls_that_cannot_name_a_tested_run_add_no_record(f10, state: Path) -> None:
     engine = AlphaEngine()
-    engine.run(PIN + S2, f10(), "T", "1d")
+    engine.run(PIN + S2, f10(), "AAPL", "1d")
     before = records()
     engine.run(S2, f10(), "", "")
     engine.montecarlo(PIN + S1, f10(), runs=20, seed=1)
     engine.walkforward(PIN + WALK, f10(), {"k": "1,2"}, folds=1, train=0.6)
     with pytest.raises(BacktestError):
-        engine.run(PIN + "trades = [1/0]", f10(), "T", "1d")
+        engine.run(PIN + "trades = [1/0]", f10(), "AAPL", "1d")
     assert records() == before
 
 
@@ -243,7 +243,7 @@ def test_the_newest_run_is_first_and_the_file_keeps_500(f10, state: Path) -> Non
     ]
     tested_runs.tested_runs_path().parent.mkdir(parents=True)
     tested_runs.tested_runs_path().write_text(json.dumps(old))
-    AlphaEngine().run(PIN + S1, f10(), "T", "1d")
+    AlphaEngine().run(PIN + S1, f10(), "AAPL", "1d")
     got = records()
     assert len(got) == 500
     assert got[0]["hash"] == run_pin_hash(S1)
@@ -254,12 +254,12 @@ def test_the_newest_run_is_first_and_the_file_keeps_500(f10, state: Path) -> Non
 def test_a_tested_runs_file_that_is_not_a_list_starts_again(f10, state: Path, junk: str) -> None:
     tested_runs.tested_runs_path().parent.mkdir(parents=True)
     tested_runs.tested_runs_path().write_text(junk)
-    AlphaEngine().run(PIN + S1, f10(), "T", "1d")
+    AlphaEngine().run(PIN + S1, f10(), "AAPL", "1d")
     assert [r["hash"] for r in records()] == [run_pin_hash(S1)]
 
 
 def test_the_file_is_replaced_not_left_with_a_temporary(f10, state: Path) -> None:
-    AlphaEngine().run(PIN + S1, f10(), "T", "1d")
+    AlphaEngine().run(PIN + S1, f10(), "AAPL", "1d")
     assert [p.name for p in tested_runs.tested_runs_path().parent.iterdir()] == ["tested_runs.json"]
 
 
@@ -268,7 +268,7 @@ def test_a_tested_runs_folder_that_cannot_be_written_never_withholds_the_result(
 ) -> None:
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "ai-workspace").write_text("a file where the folder should be")
-    stats = AlphaEngine().run(PIN + S1, f10(), "T", "1d").stats
+    stats = AlphaEngine().run(PIN + S1, f10(), "AAPL", "1d").stats
     assert stats["totalTrades"] == 2
     assert stats["alphaRunId"] == 1
     assert "tested-run record could not be written" in stats["alphaNotes"]
@@ -277,9 +277,9 @@ def test_a_tested_runs_folder_that_cannot_be_written_never_withholds_the_result(
 def test_no_reading_is_nan_or_infinite(f10, state: Path) -> None:
     engine = AlphaEngine()
     shown = [
-        engine.run(PIN + S1, f10(), "T", "1d").stats,
-        engine.run(PIN + S2, f10(), "T", "1d").stats,
-        engine.run(PIN + "trades = []", f10(), "T", "1d").stats,
+        engine.run(PIN + S1, f10(), "AAPL", "1d").stats,
+        engine.run(PIN + S2, f10(), "AAPL", "1d").stats,
+        engine.run(PIN + "trades = []", f10(), "AAPL", "1d").stats,
         engine.montecarlo(PIN + S1, f10(), runs=20, seed=1),
     ]
     for stats in shown:
@@ -344,9 +344,9 @@ def test_a_montecarlo_with_no_pin_is_recorded_for_the_carried_market(f10, state:
     assert read_rows()[0]["market"] == "SPY|1d"  # 6
 
 
-def test_the_pin_wins_over_the_carried_market(f10, state: Path) -> None:  # 7
+def test_the_carried_market_wins_over_the_pin(f10, state: Path) -> None:  # 7
     AlphaEngine().montecarlo(PIN + S1, f10(), runs=20, seed=1, options=CARRIED)
-    assert read_rows()[0]["market"] == "AAPL|1d"
+    assert read_rows()[0]["market"] == "SPY|1d"
 
 
 @pytest.mark.parametrize("options", [None, {"alpha_symbol": 7}])
@@ -395,7 +395,7 @@ def hand_suspect(market: str = "AAPL|1d", sharpes: tuple[float, ...] = (0.4,)) -
 def two_after_a_suspect(f10, **hand):
     hand_suspect(**hand)
     engine = AlphaEngine()
-    return engine.run(PIN + S1, f10(), "T", "1d"), engine.run(PIN + S2, f10(), "T", "1d")
+    return engine.run(PIN + S1, f10(), "AAPL", "1d"), engine.run(PIN + S2, f10(), "AAPL", "1d")
 
 
 def test_a_suspect_look_counts_as_a_try_but_does_not_set_the_spread(f10, state: Path) -> None:
@@ -448,7 +448,7 @@ def test_every_reading_after_a_suspect_look_is_finite(f10, state: Path) -> None:
 def test_a_run_that_is_itself_flagged_keeps_its_own_sharpe(
     walk400, lookahead_scripts, state: Path
 ) -> None:  # 17
-    result = AlphaEngine().run(PIN + lookahead_scripts["SHIFT"], walk400, "T", "1d")
+    result = AlphaEngine().run(PIN + lookahead_scripts["SHIFT"], walk400, "AAPL", "1d")
     assert result.stats["alphaLookaheadFlags"] > 0
     assert "earlier tr" not in result.stats["alphaNotes"]
     want = psr(returns(result), 0.0)
@@ -468,9 +468,9 @@ def five_setup_tries(bars, symbol: str = "AAPL") -> None:
 
 def test_setup_lab_tries_are_in_the_deflated_sharpe(f10, walk400, state: Path) -> None:
     engine = AlphaEngine()
-    first = engine.run(PIN + S1, f10(), "T", "1d")
+    first = engine.run(PIN + S1, f10(), "AAPL", "1d")
     five_setup_tries(walk400)
-    second = engine.run(PIN + S2, f10(), "T", "1d")
+    second = engine.run(PIN + S2, f10(), "AAPL", "1d")
     stats = second.stats
     assert (stats["alphaTrialCount"], stats["alphaEarlierLooks"]) == (7, 6)
     both = [sharpe(returns(first)), sharpe(returns(second))]
@@ -483,7 +483,7 @@ def test_setup_lab_tries_are_in_the_deflated_sharpe(f10, walk400, state: Path) -
 
 def test_tries_without_a_known_spread_are_said_once(f10, walk400, state: Path) -> None:
     five_setup_tries(walk400)
-    result = AlphaEngine().run(PIN + S1, f10(), "T", "1d")
+    result = AlphaEngine().run(PIN + S1, f10(), "AAPL", "1d")
     assert result.stats["alphaTrialCount"] == 6
     assert result.stats["alphaNotes"].count(NO_SPREAD) == 1
     assert result.stats["alphaDeflatedSharpe"] == pytest.approx(psr(returns(result), 0.0), rel=1e-9)
@@ -491,9 +491,9 @@ def test_tries_without_a_known_spread_are_said_once(f10, walk400, state: Path) -
 
 def test_tries_with_equal_sharpes_have_no_known_spread(f10, state: Path) -> None:
     engine = AlphaEngine()
-    engine.run(PIN + S1, f10(), "T", "1d")
+    engine.run(PIN + S1, f10(), "AAPL", "1d")
     for comment in ("# a\n", "# b\n"):  # another script to the count, with the same trades
-        stats = engine.run(PIN + comment + S1, f10(), "T", "1d").stats
+        stats = engine.run(PIN + comment + S1, f10(), "AAPL", "1d").stats
     assert stats["alphaTrialCount"] == 3
     assert stats["alphaExpectedMaxSharpe"] == 0.0
     assert stats["alphaNotes"].count(NO_SPREAD) == 1
@@ -508,7 +508,7 @@ def test_equal_sharpes_whose_mean_is_rounded_have_no_known_spread(state: Path) -
 
 
 def test_a_first_try_has_no_note_on_the_spread(f10, state: Path) -> None:
-    assert NO_SPREAD not in AlphaEngine().run(PIN + S1, f10(), "T", "1d").stats["alphaNotes"]
+    assert NO_SPREAD not in AlphaEngine().run(PIN + S1, f10(), "AAPL", "1d").stats["alphaNotes"]
 
 
 def test_a_setup_on_the_long_history_is_a_look_at_the_same_market(
@@ -528,10 +528,11 @@ def test_a_default_sent_in_words_is_the_same_try(f10, state: Path) -> None:
     engine = AlphaEngine()
     sent = [{"capital": 100000}, {"commission_pct": 0.1}, None, {"capital": 100000.0}]
     counts = [
-        engine.run(PIN + S1, f10(), "T", "1d", options).stats["alphaTrialCount"] for options in sent
+        engine.run(PIN + S1, f10(), "AAPL", "1d", options).stats["alphaTrialCount"]
+        for options in sent
     ]
     assert counts == [1, 1, 1, 1]
     # The stored keys stay as they were: only the comparison leaves the defaults out.
     assert json.loads(read_rows()[0]["look_key"])["options"] == {"capital": 100000}
-    free = engine.run(PIN + S1, f10(), "T", "1d", {"commission_pct": 0})
+    free = engine.run(PIN + S1, f10(), "AAPL", "1d", {"commission_pct": 0})
     assert free.stats["alphaTrialCount"] == 2

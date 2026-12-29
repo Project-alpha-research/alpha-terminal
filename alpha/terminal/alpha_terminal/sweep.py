@@ -3,9 +3,10 @@
 Why it is built this way: the data key lives in the terminal and `run_python` is a separate
 process, so only the terminal's own `/api/backtest` route can fetch bars. That route also runs the
 engine, so each market gets the same cleaning, cost, look-ahead check, try count and ledger row as
-a single backtest, with no second code path. The first-line `# run:` pin makes the ledger record
-the market and keeps the script's hash equal across markets. The whole call keeps inside `seconds`,
-because when `run_python` times out it returns no output at all and every row would be lost.
+a single backtest, with no second code path. The first-line `# run:` pin names the market in
+each stored script; the script's hash leaves it out, so it stays equal across markets. The whole
+call keeps inside `seconds`, because when `run_python` times out it returns no output at all and
+every row would be lost.
 
 The table has counts and medians only: no rate, no cut-off, no word of judgement. The caller
 reads it.

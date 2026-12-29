@@ -41,6 +41,30 @@ def market_key(symbol: str, timeframe: str) -> str:
     return f"{symbol.upper().removesuffix('_LONG')}|{timeframe}"
 
 
+def tested_on(row: Mapping) -> tuple[str, str]:
+    """The symbol and the timeframe of the bars a run was tested on, as the call gave them.
+
+    `row` is a ledger row, or a call with the same three keys. The name in the call is always the
+    name of the bars, so the script's `# run:` line (`pin`) speaks only where the call gave none.
+    """
+    pin = row.get("pin") or {}
+    return (
+        row.get("symbol") or pin.get("symbol") or "",
+        row.get("timeframe") or pin.get("timeframe") or "",
+    )
+
+
+def _with_true_market(row: dict) -> dict:
+    """The row with the market of its call: older rows can hold that of the script's line.
+
+    A stored name that differs in capitals alone stays: a published series keeps its spelling.
+    """
+    if not (row.get("symbol") and row.get("timeframe")):
+        return row
+    market = market_key(row["symbol"], row["timeframe"])
+    return row if str(row.get("market")).upper() == market.upper() else {**row, "market": market}
+
+
 def _unusable(path: Path, error: OSError) -> LedgerError:
     return LedgerError(
         f"The run ledger {path} cannot be used: {error}. No run is recorded until it can."
@@ -115,11 +139,12 @@ def append_row(values: Mapping[str, Any]) -> dict:
 
 
 def read_rows() -> list[dict]:
+    """Every row, with its true market; the file itself is never rewritten."""
     path = ledger_path()
     try:
         if not path.parent.exists():
             return []
         with locked(path, LedgerError):
-            return _history(path)
+            return [_with_true_market(row) for row in _history(path)]
     except OSError as error:
         raise _unusable(path, error) from None
