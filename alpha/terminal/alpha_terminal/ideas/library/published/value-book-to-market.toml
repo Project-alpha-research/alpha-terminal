@@ -9,7 +9,7 @@ data_needed = ["accounting data: book equity", "market value"]
 direction = "long-short"
 holding_clock = "months to years"
 decay_evidence = "McLean and Pontiff (2016, Journal of Finance 71(1), doi 10.1111/jofi.12365) report that, across many published stock characteristics, average returns were lower after publication than in the original sample."
-can_test_today = "no - waits for company filings by their filing date."
+can_test_today = "partly - by the filed numbers of the library's stocks that still exist."
 notes = ""
 
 [source]

@@ -1,4 +1,4 @@
-"""Volume, reversal and season as rankings: values by hand, and the ideas that wait for filings."""
+"""Volume, reversal and season as rankings: values by hand, and the ideas ranked by filings."""
 
 from __future__ import annotations
 
@@ -123,9 +123,10 @@ def test_other_ideas_without_code_name_no_company_test(company: None) -> None:
     assert "rank_companies" not in run_idea("accruals")
 
 
-def test_value_waits_for_filings() -> None:
-    said = "no - waits for company filings by their filing date."
-    assert find_record("value-book-to-market").can_test_today == said
+@pytest.mark.parametrize("name", ["value-book-to-market", "f-score"])
+def test_the_card_says_what_filed_numbers_can_test(name: str) -> None:
+    said = "partly - by the filed numbers of the library's stocks that still exist."
+    assert find_record(name).can_test_today == said
 
 
 # --- survivors -------------------------------------------------------------------------------
