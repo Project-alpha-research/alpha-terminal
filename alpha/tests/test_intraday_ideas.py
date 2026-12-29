@@ -21,6 +21,7 @@ from alpha_terminal.launcher import build_app
 from alpha_terminal.reports.words import FORBIDDEN_WORDS, kind_words
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
+from half_hours import AFTER, FAULTS, check_faults, step_bars
 
 NY = "America/New_York"
 
@@ -161,6 +162,7 @@ def test_a_day_idea_is_one_run_through_the_app(app, capsys: pytest.CaptureFixtur
         assert found.text.count(once) == 1
     assert "SPY: the first bar is of 2024-03-04" in found.text
     assert "x 0.20% = " in found.text
+    assert found.text.count("These bars are not daily, so they were not checked") == 1
     assert len(found.text) < 3000
 
 
@@ -356,3 +358,17 @@ def test_a_ledger_that_cannot_be_written_withholds_nothing(state) -> None:
     text = night_day("SPY", api=Candles(two_sessions()), now=NOW).text
     assert "Not recorded" in text
     assert "+3.000" in text
+
+
+@pytest.mark.parametrize("case", FAULTS)
+def test_a_false_night_or_a_hole_is_named(state, case: str) -> None:
+    bars, wanted = FAULTS[case]
+    check_faults(night_day("SPY", api=Candles(bars), now=AFTER).text, wanted)
+
+
+@pytest.mark.parametrize(("step", "mean"), [(160, 60 / 39), (55, -45 / 39)])
+def test_a_false_night_that_is_named_still_counts(state, step: float, mean: float) -> None:
+    found = night_day("SPY", api=Candles(step_bars(step)), now=AFTER)
+    assert len(found.data["moves"]) == 39
+    assert found.data["parts"]["All"]["night"]["mean"] == pytest.approx(mean)
+    assert f"{mean:+.3f}" in found.text

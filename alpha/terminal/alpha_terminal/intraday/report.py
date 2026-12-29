@@ -20,7 +20,7 @@ import pandas as pd
 from alpha_terminal.engine.clean import contract_note, file_source
 from alpha_terminal.intraday.hours import NEW_YORK, OPEN, close_of, is_session
 from alpha_terminal.intraday.load import COLUMNS, IntradayError, load_intraday
-from alpha_terminal.intraday.sessions import day_table, sessions
+from alpha_terminal.intraday.sessions import day_table, session_faults, sessions
 from alpha_terminal.setup_lab.load import call_text, from_file, line_of, with_hint
 from alpha_terminal.sizing.position import _price
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
@@ -156,7 +156,8 @@ def day_sessions(
     running = running_session(now)
     if from_file(symbol, my_data) and running not in set(marked["day"]):
         running = None  # a file can end long ago, and then no session of it is running
-    table = _table(marked[marked["day"] != running], timeframe)
+    over = marked[marked["day"] != running]
+    table = _table(over, timeframe)
     figures = _figures(table)
     lines = [f"{symbol}: {bars.attrs['note']}", *hours_lines(symbol, timeframe)]
     if contracts := contract_note(symbol, None, file_source(line_of([symbol], my_data))):
@@ -169,5 +170,5 @@ def day_sessions(
         lines.append("No whole session lies in these bars, so there is nothing to average.")
     else:
         lines += [*_day_lines(table, days, opening, timeframe), *_all_lines(figures, opening)]
-    lines.append(CLOCK)
+    lines += [CLOCK, *session_faults(over)]
     return Reading("\n".join(lines), {**figures, "bars": marked, "days": table})
