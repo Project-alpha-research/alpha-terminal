@@ -23,7 +23,7 @@ if (!flagged.length) {
   ui.text("Crash flag on: " + flagged.map((n) => n.toUpperCase()).join(", "), { small: true });
 }
 
-// One table for the page's box: a widget draws at most one, or their layout shrinks each to nothing.
+// One table for the page's box: a widget draws at most one, or two crowd each other in the box.
 const CLASS_ORDER = ["Stock", "ETF", "Crypto"];
 const classRank = (word) => (CLASS_ORDER.includes(word) ? CLASS_ORDER.indexOf(word) : CLASS_ORDER.length);
 const rows = [];
