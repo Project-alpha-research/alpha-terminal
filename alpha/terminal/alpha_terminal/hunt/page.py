@@ -104,7 +104,7 @@ def refresh_page() -> str:
 
 def page_html(store: Store) -> str:
     ideas, hunts = store.ideas(), store.hunts()
-    listed = summary.ranked(ideas)
+    listed = summary.ranked(ideas, hunts)
     followed, trouble = followed_keys()
     so_far = _numbers(summary.funnel(ideas, hunts, followed))
     parts = [

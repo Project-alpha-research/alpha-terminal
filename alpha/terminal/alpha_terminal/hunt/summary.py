@@ -55,14 +55,21 @@ def number(value: float) -> str:
     return f"{value * 100:.1f}%" if value < 0.1 else f"{value * 100:.0f}%"
 
 
-def ranked(ideas: pd.DataFrame) -> pd.DataFrame:
+def _chosen(hunt: Mapping, ideas: pd.DataFrame) -> pd.DataFrame:
+    """The ideas a hunt chose for a second look; `waits` says that this look is still to come."""
+    chosen = ideas[ideas["number"].isin(json.loads(hunt["chosen"] or "[]"))]
+    return chosen.assign(waits=chosen["look_p"].isna() & chosen["error"].isna())
+
+
+def ranked(ideas: pd.DataFrame, hunts: Sequence[Mapping] = ()) -> pd.DataFrame:
     """All ideas but the coin tosses, with `corrected` and their place in the list.
 
     One correction over all second looks ever made, clean and marked ideas apart. Second looks come
     first, the smallest corrected number on top; the rest follow by their search. Look-alikes stand
     behind the best of their group, and `twin` is the one of them that had a second look. `group`
-    numbers the groups, and `behind` counts the others of its group without a second look. An idea
-    with an error is at the end and still in the list.
+    numbers the groups, and `behind` counts the others of its group without a second look. `to_come`
+    is the one of the group that waits for its look; only `hunts` can tell it. An idea with an error
+    is at the end and still in the list.
     """
     found = ideas[ideas["maker"] != TOSS].copy()
     looked = found["look_p"].notna()
@@ -80,6 +87,10 @@ def ranked(ideas: pd.DataFrame) -> pd.DataFrame:
     ).astype(str)
     twins = found.loc[looked, "number"].groupby(group[looked]).first()
     found["twin"] = group.map(twins).astype(float)
+    chosen = [_chosen(hunt, ideas) for hunt in hunts]
+    waits = {number for each in chosen for number in each.loc[each["waits"], "number"]}
+    to_come = found.loc[found["number"].isin(waits), "number"].groupby(group).first()
+    found["to_come"] = group.map(to_come).astype(float)
     found["group"] = group.map({name: i for i, name in enumerate(dict.fromkeys(group))})
     # Counted here, on the whole list: a column put on an empty choice of rows would add rows.
     found["behind"] = (~looked).groupby(found["group"]).transform("sum") - ~looked
@@ -102,11 +113,13 @@ def behind_words(row: Mapping) -> str:
     """How many look-alikes stand behind a row of the two lists above, or behind which it stands."""
     if pd.notna(row["look_p"]) and row["twin"] != row["number"]:
         return f"; a look-alike of idea {int(row['twin'])}"
-    if not row["behind"]:
-        return ""
-    if row["behind"] == 1:
-        return "; 1 look-alike stands behind it"
-    return f"; {row['behind']} look-alikes stand behind it"
+    said = ""
+    if row["behind"]:
+        many = "look-alike stands" if row["behind"] == 1 else "look-alikes stand"
+        said = f"; {row['behind']} {many} behind it"
+    if pd.isna(row["look_p"]) and pd.notna(row["look_twin"]):
+        said += f"; a look-alike of idea {int(row['look_twin'])}, which had the second look"
+    return said
 
 
 def error_words(listed: pd.DataFrame) -> str:
@@ -174,10 +187,9 @@ def still_changing(hunts: Sequence[Mapping], ideas: pd.DataFrame) -> str:
     """
     made = of = 0
     for hunt in hunts:
-        chosen = ideas[ideas["number"].isin(json.loads(hunt["chosen"] or "[]"))]
-        looked = chosen["look_p"].notna()
-        if (~looked & chosen["error"].isna()).any():
-            made, of = made + int(looked.sum()), of + len(chosen)
+        chosen = _chosen(hunt, ideas)
+        if chosen["waits"].any():
+            made, of = made + int(chosen["look_p"].notna().sum()), of + len(chosen)
     if not of:
         return ""
     return (
@@ -194,6 +206,8 @@ def hunt_line(hunt: dict, ideas: pd.DataFrame, going: str) -> str:
         STOPPED: "It was stopped; start it again and it goes on.",
         DONE: "It is at its end.",
     }[hunt["state"]]
+    if hunt["state"] == STOPPED and not hunt["last_step"] and not done:
+        words = "No step of it has worked yet; start it and it goes on."
     at = f" ({hunt['last_step'].replace('T', ' ')})" if hunt["last_step"] else ""
     note = f" Last step{at}: {hunt['note']}" if hunt["note"] and hunt["state"] != DONE else ""
     if hunt["note"] and "Not recorded" in hunt["note"] and not note:
@@ -323,6 +337,8 @@ def standing(idea: Mapping, ideas: int) -> str:
         if low <= 0 <= high:
             said += " This cannot be told apart from nothing."
         return said
+    if idea["to_come"] == idea["number"]:
+        return f"{place} It is chosen for a second look, and this look is not made yet."
     if not idea["search_days"]:
         return f"{place} No money ever went in: there are too few bars for it."
     before, own = idea["search_before"], idea["search_low_cost"]
@@ -336,6 +352,11 @@ def standing(idea: Mapping, ideas: int) -> str:
         )
     if own <= 0:
         return f"{place} It earned less than its group in the search, also before costs."
+    if pd.notna(idea["to_come"]):
+        return (
+            f"{place} Its look-alike, idea {int(idea['to_come'])}, is chosen for a second look, "
+            "and this look is not made yet."
+        )
     twin = idea["twin"] if pd.notna(idea["twin"]) else idea["look_twin"]  # of this hunt first
     if pd.notna(twin):
         return f"{place} Its look-alike, idea {int(twin)}, had the second look."
