@@ -124,7 +124,8 @@ test('12: alphaColumns changes neither the columns nor the rows it was given', (
 test('13: alphaRows draws a table for rows and a dim small sentence for none', () => {
   const { alphaRows } = loadCommon();
   const drawn = [];
-  const ui = { table: (...a) => drawn.push(['table', ...a]), text: (...a) => drawn.push(['text', ...a]) };
+  // Their table gives its element back; alphaRows sets the least height on it.
+  const ui = { table: (...a) => { drawn.push(['table', ...a]); return { style: {} }; }, text: (...a) => drawn.push(['text', ...a]) };
   alphaRows(ui, [], { columns: [] }, 'None here.');
   assert.deepEqual(plain(drawn), [['text', 'None here.', { dim: true, small: true }]]);
   drawn.length = 0;

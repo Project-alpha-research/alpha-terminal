@@ -4,10 +4,6 @@
 // is a key, not a time. Its name is the `n_<number>_` column that holds 1, its market the `m_` one.
 const follows = await alphaTable(lse, "alpha_follows");
 const ideas = follows ? follows.rows.filter((r) => r.following === 1) : [];
-if (!ideas.length) {
-  ui.text("No followed ideas yet. Ask the assistant: follow my idea <name>.", { dim: true });
-  return;
-}
 const NONE = "–";
 const POSITIONS = { "1": "long", "-1": "short", "0": "none" };
 const has = (v) => typeof v === "number" && Number.isFinite(v);
@@ -32,7 +28,7 @@ const rows = ideas.map((r) => ({
   last: has(r.last) ? dayOf(r.last) : NONE,
 }));
 // A phone shows the left columns first and scrolls to the others, so the idea and its position lead.
-ui.table(rows, {
+alphaRows(ui, rows, {
   columns: alphaColumns(rows, [
     { key: "idea", label: "Idea" },
     { key: "position", label: "Position now" },
@@ -42,6 +38,7 @@ ui.table(rows, {
     { key: "market", label: "Market" },
     { key: "last", label: "Last update" },
   ]),
-});
+}, "No followed ideas yet. Ask the assistant: follow my idea <name>.");
+if (!rows.length) return;
 ui.text("Paper only. No order is sent.", { small: true });
 ui.text("Backtest = the 5th to 95th percentile of its own return over as many days.", { dim: true, small: true });
