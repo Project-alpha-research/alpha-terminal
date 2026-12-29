@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import math
 import zlib
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -84,6 +84,16 @@ def inputs_of(panel: object) -> dict[str, np.ndarray]:
 def asked(families: Sequence[str] | None) -> bool:
     """Only on request: each search is thousands of tries."""
     return families is not None and FAMILY in families
+
+
+def asked_in(hunt: Mapping) -> bool:
+    """Whether a stored hunt asked for the formula search."""
+    return asked(json.loads(hunt["families"] or "null"))
+
+
+def made_in(hunt: Mapping) -> bool:
+    """Whether the formula search of a stored hunt is done and counted."""
+    return "formulas" in json.loads(hunt["facts"] or "{}")
 
 
 def path_of(hunt: int) -> Path:

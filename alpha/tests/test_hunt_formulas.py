@@ -263,6 +263,67 @@ def test_every_night_is_a_new_search(play, monkeypatch: pytest.MonkeyPatch) -> N
     assert "say " in hunt.start("stocks") or "I have" in hunt.start("stocks")
 
 
+def stopped_at_the_looks(monkeypatch: pytest.MonkeyPatch, **more: object) -> list[int]:
+    """A formula hunt that finds too little memory once its looks are chosen; its ledger counts."""
+    small(monkeypatch, no_skill(seed=1, markets=60))
+    hunt.start("stocks", families=["formula search"], **more)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(work, "free_memory", lambda: 24 if Store().hunts()[0]["chosen"] else 90)
+        assert "Only 24% of the memory is free" in work.step()
+    return [row["variants"] for row in read_rows()]
+
+
+def test_the_words_to_go_on_start_no_second_search(play, monkeypatch: pytest.MonkeyPatch) -> None:
+    play()
+    counted = stopped_at_the_looks(monkeypatch)
+    words = "Go on with the edge hunt on stocks now, only the kinds formula search."
+    assert f'To go on, say: "{words}"' in hunt.status()
+    said = hunt.start("stocks", ["formula search"], now=True)
+    assert "I have 75 ideas for stocks" in said and "starts now" in said
+    assert "The hunt goes on with its second looks." in said and "first breeds" not in said
+    # What is left is short, so it does not wait for the night as a new search would.
+    monkeypatch.setattr(bred, "minutes", lambda *args: 100.0)
+    assert "starts now" in hunt.start("stocks", ["formula search"])
+    assert work.step().endswith("The hunt is at its end.")
+    assert [row["state"] for row in Store().hunts()] == ["done"]
+    assert len(Store().ideas()) == 75
+    assert [row["variants"] for row in read_rows()] == counted
+
+
+def test_other_kinds_beside_an_open_search_breed_nothing(
+    play, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    play()
+    counted = stopped_at_the_looks(monkeypatch)
+    hunt.stop()
+    said = hunt.start("stocks", ["calm", "formula search"], now=True)
+    assert "I have 36 ideas for stocks" in said and "first breeds" not in said
+    assert "comes after hunt 1" in said
+    assert [json.loads(row["families"]) for row in Store().hunts()] == [
+        ["formula search"],
+        ["calm"],
+    ]
+    for _ in range(2):
+        assert work.step().endswith("The hunt is at its end.")
+    assert [row["variants"] for row in read_rows()] == [*counted, 36, 0]
+
+
+def test_a_later_last_day_waits_for_the_end_of_the_looks(
+    play, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ideas read after the looks are chosen would never have a chance of one."""
+    play()
+    counted = stopped_at_the_looks(monkeypatch, until="2999-01-01")
+    Store().set_hunt(1, until="2020-01-01")
+    Store().set_idea(1, state="waiting")
+    said = hunt.start("stocks", ["formula search"], until="2999-01-01", now=True)
+    assert "1 idea that its last day left behind waits: start again after its end." in said
+    assert Store().hunts()[0]["until"] == "2020-01-01" and len(Store().hunts()) == 1
+    work.step()
+    assert Store().idea(1)["state"] == "waiting"
+    assert [row["variants"] for row in read_rows()] == counted
+
+
 def test_an_open_hunt_takes_the_search_in(play, monkeypatch: pytest.MonkeyPatch) -> None:
     play()
     small(monkeypatch, no_skill(seed=1, markets=60))
