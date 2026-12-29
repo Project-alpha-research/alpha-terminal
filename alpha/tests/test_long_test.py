@@ -293,6 +293,17 @@ def test_the_same_long_test_again_names_the_first_run(store) -> None:
     assert second.data["stats"]["alphaRepeatOfRun"] == 1
 
 
+def test_the_same_long_test_written_anew_names_the_first_run(store) -> None:
+    script = 'trades = [{"entry_i": i, "exit_i": i + 3} for i in (5, 25, 45, 65)]'
+    first, second = long_test(script, "AAA"), long_test(f"# Written anew.\n{script}", "AAA")
+    said = "A test with the same trades and settings was made before: run 1 on "
+    assert said not in first.text
+    lines = second.text.splitlines()
+    assert lines[lines.index("Run 2; 1 try on this market.") + 1].startswith(said)
+    assert second.text.count(said) == 1
+    assert second.data["stats"]["alphaRepeatOfRun"] == 1
+
+
 def test_bars_without_a_known_rate_are_named(store, tmp_path: Path) -> None:
     path = tmp_path / "data/main/context/fred/DFF.parquet"
     table = pd.read_parquet(path)

@@ -20,6 +20,7 @@ from alpha_terminal.engine.ledger import _plain
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.trials import (
     LEAST_MATCHES,
+    SAME_TRADES_BEFORE,
     _compared,
     is_at_market,
     is_error,
@@ -102,8 +103,7 @@ def repeated_trades(
         return 0, ""
     for old in same_settings(rows, own):
         if old.get("result_sha256") == own["result_sha256"] or _same_trades(old, own, trades):
-            said = f"A test with the same trades and settings was made before: {run_words(old)}."
-            return old["run_index"], said
+            return old["run_index"], f"{SAME_TRADES_BEFORE}{run_words(old)}."
     return 0, ""
 
 

@@ -45,6 +45,7 @@ SUSPECT = "lookahead-suspected"
 HUNT = "hunt"
 LEAST_MATCHES = 3  # with fewer equal matches or trades two different rules look the same too often
 TESTED_BEFORE = "The same script, settings and market were tested before: "
+SAME_TRADES_BEFORE = "A test with the same trades and settings was made before: "
 TRIAL_NOTE = "lower bound: only the tests recorded in this terminal are counted"
 # The options that change the strategy's returns. Monte Carlo draws, folds and the like do not.
 LOOK_OPTIONS = ("from", "to", "params", "commission_pct", "capital")
