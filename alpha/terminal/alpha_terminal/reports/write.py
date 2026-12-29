@@ -43,8 +43,8 @@ class ReportError(RuntimeError):
 @dataclass(frozen=True)
 class ReportReceipt:
     # Its key in the index: the script's name, the id of a saved idea, `story-<name>`,
-    # `brief-<day>`, `pictures-<run>`, `market-<symbol>`, `mine-shapes|<settings>` or the name of a
-    # setup's page, such as `Setup: <name> on <symbol>`.
+    # `brief-<day>`, `pictures-<run>`, `market-<symbol>`, `mine-shapes|<settings>`,
+    # `find-shape|<stretch>` or the name of a setup's page, such as `Setup: <name> on <symbol>`.
     idea: str
     action: str  # "written", "updated" or "unchanged"
     page_id: str | None

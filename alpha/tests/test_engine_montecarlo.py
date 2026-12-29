@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import alpha_terminal.engine.montecarlo as montecarlo
 import numpy as np
@@ -299,3 +300,55 @@ def test_a_negative_seed_is_an_answer_and_is_reported_as_given(f10, seed: int) -
     again = AlphaEngine().montecarlo(S, f10(), runs=20, seed=seed, options=options)
     assert again["finalEquity"] == got["finalEquity"]
     assert bootstrap_paths(np.full(9, 0.01), 100000, runs=5, seed=seed)["probLoss"] == 0.0
+
+
+def timed(monkeypatch: pytest.MonkeyPatch, seconds: float) -> list[int]:
+    """A clock that moves `seconds` with each script run, and only then; one entry per run."""
+    ran: list[int] = []
+    original = AlphaEngine._execute
+
+    def counting(self, script, df, params, datasets, timeout=120.0):
+        ran.append(len(df))
+        return original(self, script, df, params, datasets, timeout)
+
+    monkeypatch.setattr(AlphaEngine, "_execute", counting)
+    clock = SimpleNamespace(monotonic=lambda: seconds * len(ran))
+    monkeypatch.setattr("alpha_terminal.engine.runner.time", clock)
+    return ran
+
+
+def test_a_slow_script_is_ranked_among_the_shuffled_histories_that_fit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ran = timed(monkeypatch, 6.0)
+    got = AlphaEngine().montecarlo(MOMENTUM, series(0.6, 3), runs=50, seed=1, options=FREE)
+    # 260 s hold 43 runs of 6 s: the base run, the real history scored once more, 41 shuffled ones.
+    assert got["alphaPermutations"] == 41
+    assert len(ran) == 43
+    assert got["alphaPermutationP"] == pytest.approx(1 / 42, rel=1e-12)
+    assert (
+        "The permutation test ran 41 of 100 shuffled histories, "
+        "because the script takes 6.0 s a run."
+    ) in got["alphaNotes"]
+    assert got["finalEquity"]["p50"] > 0
+
+
+def test_a_script_too_slow_for_one_shuffled_history_still_gets_its_paths(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ran = timed(monkeypatch, 100.0)
+    got = AlphaEngine().montecarlo(MOMENTUM, series(0.6, 3), runs=50, seed=1, options=FREE)
+    assert (got["alphaPermutations"], got["alphaPermutationP"]) == (0, None)
+    assert len(ran) == 1
+    said = "The permutation test was not made, because the script takes 100.0 s a run."
+    assert said in got["alphaNotes"]
+    assert got["finalEquity"]["p50"] > 0
+
+
+# Measured on 2026-12-29, before the time limit was added: p = 58/101.
+def test_a_fast_script_runs_every_shuffled_history(monkeypatch: pytest.MonkeyPatch) -> None:
+    timed(monkeypatch, 0.01)
+    got = AlphaEngine().montecarlo(MOMENTUM, series(0.0, 3), runs=50, seed=1, options=FREE)
+    assert got["alphaPermutations"] == 100
+    assert got["alphaPermutationP"] == pytest.approx(58 / 101, rel=1e-12)
+    assert "permutation test" not in got["alphaNotes"]

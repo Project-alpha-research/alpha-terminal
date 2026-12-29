@@ -1,4 +1,4 @@
-// How old the data on Home is: `alphaAge` of `_common.js`, and the five widgets that call it.
+// How old the data on Home is: `alphaAge` of `_common.js`, and the widgets that call it.
 // Why: a scan that stopped leaves its last tables on the board, and nothing on them looks wrong.
 import fs from 'node:fs';
 import test from 'node:test';
@@ -19,6 +19,7 @@ const WIDGETS = [
   ['alpha-home-vol', 'alpha_vol_pct', '2026-12-04'],
   ['alpha-home-things', 'alpha_things', '2026-12-04'],
   ['alpha-home-breadth', 'alpha_breadth', '2026-12-04'],
+  ['alpha-home-small-charts', 'alpha_small_charts', '2026-12-07'],
 ];
 const after = (day, days, clock) => new Date(Date.parse(day) + days * 86400000).toISOString().slice(0, 10) + clock;
 

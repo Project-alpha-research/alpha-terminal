@@ -1,0 +1,5 @@
+group = "Learn"
+name = "Lesson: leaks"
+what = "Shows a rule that reads tomorrow's close, and what the look-ahead check says about it."
+prompt = "Teach me what cheating looks like in a test. Print lesson(\"leaks\") from alpha_terminal.learn."
+call = "alpha_terminal.learn:lesson"

@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -50,17 +51,18 @@ class SeedResult:
     message: str
 
 
-def _recorded_hash(state: Path) -> str | None:
+def read_record(path: Path) -> dict:
+    """What a seed wrote down the last time; empty when there is no readable record."""
     try:
-        record = json.loads((state / RECORD_FILE).read_text(encoding="utf-8"))
+        record = json.loads(path.read_text(encoding="utf-8"))
     except (FileNotFoundError, json.JSONDecodeError):
-        return None
-    return record.get("board_hash") if isinstance(record, dict) else None
+        return {}
+    return record if isinstance(record, dict) else {}
 
 
-def _write_record(state: Path, new_hash: str) -> None:
-    record = {"board_hash": new_hash, "seeded_at": dt.datetime.now(dt.UTC).isoformat()}
-    write_whole(state / RECORD_FILE, json.dumps(record, indent=2).encode())
+def write_record(path: Path, hashes: Mapping[str, str]) -> None:
+    record = {**hashes, "seeded_at": dt.datetime.now(dt.UTC).isoformat()}
+    write_whole(path, json.dumps(record, indent=2).encode())
 
 
 def _place(doc: object, board: dict, forced: bool, recorded: str | None) -> tuple[Action, object]:
@@ -98,9 +100,10 @@ def seed_home(api: TerminalApi, state: Path | None = None, *, force: bool = Fals
     new_hash = board_hash(board)
     doc = api.get(_PATH, window=SEED_WINDOW)["value"]
     state = state if state is not None else state_dir()
-    action, to_store = _place(doc, board, force, _recorded_hash(state))
+    recorded = read_record(state / RECORD_FILE).get("board_hash")
+    action, to_store = _place(doc, board, force, recorded)
     if action in ("created", "added", "replaced"):
         api.put(_PATH, to_store, window=SEED_WINDOW)
     if action != "kept-edited":
-        _write_record(state, new_hash)
+        write_record(state / RECORD_FILE, {"board_hash": new_hash})
     return SeedResult(action, _MESSAGES[action])
