@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Ideas on fear, the Fed and recessions"
+what = "Tests what follows a jump of the VIX, a rise of fear before a Fed decision, or a recession announcement, each read as it was known on the day."
+prompt = "What does the S&P do after a jump of the VIX? Use run_idea from alpha_terminal.ideas.find with path-after-a-fear-spike and symbol SPY."
+call = "alpha_terminal.ideas.find:run_idea"
+place = 336

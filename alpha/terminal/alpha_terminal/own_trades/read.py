@@ -2,9 +2,10 @@
 
 Why it is built this way: a position is one trade from the moment it is opened until it is flat
 again, because that is how a person thinks of it; ten part sales are not ten wins. Prices are the
-averages of what was bought and sold. Nothing is guessed: a row that cannot be read, or a sale of
-something that was bought before the list begins, is counted and told. The file is only read. It is
-never copied, and no row of it goes to the ledger.
+averages of what was bought and sold, and the fills that opened a position are kept beside them,
+because a look at one day may only use what was paid before it. Nothing is guessed: a row that
+cannot be read, or a sale of something that was bought before the list begins, is counted and told.
+The file is only read. It is never copied, and no row of it goes to the ledger.
 
 Two kinds of file are read. The terminal's own export of a replay: `Trade #,Type,Entry Price,Exit
 Price,Lot Size,P&L,Entry Time,Exit Time` (times on the computer's clock, the market in the file's
@@ -36,6 +37,15 @@ class OwnTradesError(ValueError):
 
 
 @dataclass(frozen=True)
+class Opening:
+    """One fill that opened a position or added to it."""
+
+    at: pd.Timestamp  # UTC
+    qty: float
+    price: float
+
+
+@dataclass(frozen=True)
 class OwnTrade:
     symbol: str
     side: int  # 1 long, -1 short
@@ -46,6 +56,8 @@ class OwnTrade:
     closed: pd.Timestamp
     fees: float
     money: float  # after fees
+    openings: tuple[Opening, ...]
+    part_sold: bool = False  # a part was closed before the rest
 
     @property
     def pct(self) -> float:
@@ -62,6 +74,8 @@ class OpenTrade:
     side: int
     entry: float
     opened: pd.Timestamp
+    openings: tuple[Opening, ...]
+    part_sold: bool = False
 
 
 @dataclass(frozen=True)
@@ -114,6 +128,8 @@ class _Open:
     left: float = 0.0
     got: float = 0.0
     fees: float = 0.0
+    openings: list[Opening] = field(default_factory=list)
+    part_sold: bool = False
 
 
 def match_fills(fills: Iterable[dict]) -> OwnTrades:
@@ -162,6 +178,8 @@ def match_fills(fills: Iterable[dict]) -> OwnTrades:
                 trades.append(_closed(symbol, position, when))
                 del held[symbol]
                 position = None
+            else:
+                position.part_sold = True
         if rest > _FLAT * qty:
             if position is None:
                 position = held.setdefault(symbol, _Open(sign, when))
@@ -169,14 +187,28 @@ def match_fills(fills: Iterable[dict]) -> OwnTrades:
             position.left += rest
             position.paid += rest * price
             position.fees += fee * rest / qty
-    still = [OpenTrade(s, p.side, p.paid / p.bought, p.opened) for s, p in sorted(held.items())]
+            position.openings.append(Opening(when, rest, price))
+    still = [
+        OpenTrade(s, p.side, p.paid / p.bought, p.opened, tuple(p.openings), p.part_sold)
+        for s, p in sorted(held.items())
+    ]
     return OwnTrades(trades, still, unread, headless, sorted(moves), own_clock=own_clock)
 
 
 def _closed(symbol: str, p: _Open, when: pd.Timestamp) -> OwnTrade:
     money = p.side * (p.got - p.paid) - p.fees
     return OwnTrade(
-        symbol, p.side, p.bought, p.paid / p.bought, p.got / p.bought, p.opened, when, p.fees, money
+        symbol,
+        p.side,
+        p.bought,
+        p.paid / p.bought,
+        p.got / p.bought,
+        p.opened,
+        when,
+        p.fees,
+        money,
+        tuple(p.openings),
+        p.part_sold,
     )
 
 
@@ -188,14 +220,17 @@ def _export_row(row: dict, symbol: str) -> OwnTrade:
         raise ValueError
     opened, closed = _utc(row["Entry Time"]), _utc(row["Exit Time"])
     # A lot is not one unit on every market, so the money is the file's own.
-    return OwnTrade(symbol, side, qty, entry, exit_, opened, closed, 0.0, money)
+    openings = (Opening(opened, qty, entry),)
+    return OwnTrade(symbol, side, qty, entry, exit_, opened, closed, 0.0, money, openings)
 
 
 def _export_open(row: dict, symbol: str) -> OpenTrade:
     side, entry = {"BUY": 1, "SELL": -1}[row["Type"].strip().upper()], _number(row["Entry Price"])
     if not entry > 0:
         raise ValueError
-    return OpenTrade(symbol, side, entry, _utc(row["Entry Time"]))
+    opened = _utc(row["Entry Time"])
+    openings = (Opening(opened, _number(row.get("Lot Size")), entry),)
+    return OpenTrade(symbol, side, entry, opened, openings)
 
 
 def read_file(path: Path, symbol: str = "") -> OwnTrades:

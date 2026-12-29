@@ -14,10 +14,6 @@ places it. Nothing new is measured, so the call writes no ledger row and adds no
 
 from __future__ import annotations
 
-import textwrap
-from collections.abc import Sequence
-from dataclasses import replace
-
 import pandas as pd
 
 from alpha_terminal.engine.benchmarks import hold
@@ -43,7 +39,6 @@ from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import Reading, day
 
-WRAP = 90  # characters; the height of a block follows its line breaks
 HINDSIGHT = "These pictures look back on one run. Nothing here is a signal."
 BARS = (
     "Bars are in UTC, and a daily bar holds the extended hours too. Stock lists hold survivors "
@@ -88,15 +83,9 @@ PICTURES = (
 )
 
 
-def _text_blocks(texts: Sequence[Line], y: int, count: int) -> tuple[list[dict], int]:
-    # A table keeps its own lines.
-    wrapped = [t if t.mono else replace(t, text=textwrap.fill(t.text, WRAP)) for t in texts]
-    return layout(wrapped, y=y, first_id=count + 1)
-
-
 def _document(run: Drawn, name: str) -> list[dict]:
     head = [Line(name, 28, bold=True), *map(Line, (run.rec.headline(), BARS, HINDSIGHT))]
-    blocks, y = _text_blocks(head, 40, 0)
+    blocks, y = layout(head)
     for one in (*PICTURES, *trade_pictures(run)):
         heading = one.heading
         try:
@@ -104,14 +93,15 @@ def _document(run: Drawn, name: str) -> list[dict]:
             said = one.about(run)
         except NoPicture as why:
             both, said = [], [str(why)]
-        placed, y = _text_blocks([Line(heading, 18, bold=True), *map(Line, said)], y, len(blocks))
+        lines = [Line(heading, 18, bold=True), *map(Line, said)]
+        placed, y = layout(lines, y=y, first_id=len(blocks) + 1)
         blocks += placed
         for svg, suffix in zip(both, ("", ", with notes"), strict=False):
             number = len(blocks) + 1
             blocks.append(image_block(number, 40, y, WIDTH, HEIGHT, heading + suffix, svg))
             y += HEIGHT + 16
         if both:
-            placed, y = _text_blocks(one.under(run), y, len(blocks))
+            placed, y = layout(one.under(run), y=y, first_id=len(blocks) + 1)
             blocks += placed
     return blocks
 

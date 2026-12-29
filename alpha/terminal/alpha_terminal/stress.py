@@ -12,17 +12,14 @@ The text holds readings only: nothing is chosen, no figure is a cut-off and no w
 
 from __future__ import annotations
 
-import ast
 import contextlib
 import io
-import math
 import time
 from collections.abc import Callable, Mapping, Sequence
-from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import partial
 from hashlib import sha256
-from numbers import Integral, Real
+from numbers import Integral
 
 import numpy as np
 import pandas as pd
@@ -30,7 +27,7 @@ from lse_terminal.backtest.contract import BacktestError, Trade
 
 from alpha_terminal.engine import ENGINE_VERSION
 from alpha_terminal.engine.ledger import LedgerError, read_rows
-from alpha_terminal.engine.looks import write_look
+from alpha_terminal.engine.looks import made_before, write_look
 from alpha_terminal.engine.recorded import (
     Recorded,
     RecordedError,
@@ -40,6 +37,7 @@ from alpha_terminal.engine.recorded import (
 )
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.script_errors import FAILURES
+from alpha_terminal.engine.settings_read import recording, settings_seen
 from alpha_terminal.engine.state import call, current
 from alpha_terminal.engine.trials import look_key
 from alpha_terminal.reports.words import NOT_DEFINED, day, kind_words, market_parts, text_table
@@ -51,29 +49,7 @@ __all__ = ["stress", "where_from"]  # both look at one recorded run; each has it
 COPIES = 50
 MAX_SETTINGS = 6  # two reruns each, so at most 12
 _PRICES = ["open", "high", "low", "close"]
-_RECORDER_LINE = "from alpha_terminal.stress import _Recorder; params = _Recorder(params)"
-_SEEN: ContextVar[dict] = ContextVar("alpha_stress_settings")
 _LATE = "it did not fit in the time"
-
-
-class _Recorder(dict):
-    """The script's `params`, noting each numeric setting it reads and the value it got."""
-
-    def __init__(self, params: Mapping) -> None:
-        super().__init__(params)
-        # Taken now: a thread the script starts does not inherit the context variable.
-        self._seen = _SEEN.get()
-
-    def _note(self, name: object, value: object) -> object:
-        if isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value):
-            self._seen.setdefault(name, value)
-        return value
-
-    def get(self, name: object, default: object = None) -> object:
-        return self._note(name, super().get(name, default))
-
-    def __getitem__(self, name: object) -> object:
-        return self._note(name, super().__getitem__(name))
 
 
 class _Flipped(AlphaEngine):
@@ -192,14 +168,6 @@ def _noisy(bars: pd.DataFrame, run: int, copy: int, sigma: float) -> pd.DataFram
     return out
 
 
-def _recording(script: str) -> str:
-    """The script with its `params` wrapped, after a `from __future__` import when it has one."""
-    lines = script.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    imports = [node for node in ast.parse(script).body if isinstance(node, ast.ImportFrom)]
-    at = max((node.end_lineno for node in imports if node.module == "__future__"), default=0)
-    return "\n".join([*lines[:at], _RECORDER_LINE, *lines[at:]])
-
-
 def _moves(value: float) -> tuple[float, float] | None:
     """The value at 80% and 120%, lower one first; None when they are the same."""
     if isinstance(value, Integral):
@@ -211,12 +179,8 @@ def _moves(value: float) -> tuple[float, float] | None:
 
 def _nearby(reruns: _Reruns) -> tuple[list[_Move], list[str]]:
     """Each numeric setting moved alone, and the sentences on what was not moved."""
-    numeric: dict = {}
-    token = _SEEN.set(numeric)
-    try:
-        recorded = reruns.once(script=_recording(reruns.script))
-    finally:
-        _SEEN.reset(token)
+    with settings_seen() as numeric:
+        recorded = reruns.once(script=recording(reruns.script))
     if recorded.problem:
         return [], [f"The settings could not be read: {recorded.problem}."]
     if not numeric:
@@ -336,8 +300,13 @@ def _record(row: Mapping, run: int, moves: Sequence[_Move]) -> str:
         "readings": {},
         "result_sha256": None,
     }
+    again = made_before(row["market"], key)
     index, problem = write_look(values)
-    return problem or f"Recorded as run {index}; nearby settings counted as tries: {len(ran)}."
+    if problem:
+        return problem
+    if again:
+        return f"Recorded as run {index}; the same look was made before, so it adds no try."
+    return f"Recorded as run {index}; nearby settings counted as tries: {len(ran)}."
 
 
 def _head(row: Mapping, run: int) -> list[str]:

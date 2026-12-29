@@ -9,7 +9,7 @@ data_needed = ["daily prices for many coins"]
 direction = "long-short"
 holding_clock = "weeks"
 decay_evidence = "Grobys and others (2025, Financial Markets and Portfolio Management, doi 10.1007/s11408-025-00474-9) looked at momentum among large coins: severe crashes, and the worst one came from one extreme price move and not from a turn of the market."
-can_test_today = "yes - crypto daily bars are held for the coins in the stored panel."
+can_test_today = "yes - In the old pipeline, before LSE: crypto daily bars are held for the coins in the stored panel."
 notes = ""
 
 [source]

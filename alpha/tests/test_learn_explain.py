@@ -20,7 +20,7 @@ from alpha_terminal.reports.words import (
     FORBIDDEN_WORDS,
     READING_LABELS,
     format_value,
-    reading_lines,
+    reading_rows,
 )
 
 CROSS = """fast = df.close.rolling(int(params.get("fast", 5))).mean()
@@ -140,6 +140,7 @@ def test_the_cards_of_the_extra_numbers_are_whole(walk400: pd.DataFrame) -> None
 def test_the_figures_are_those_of_the_report_page(walk400: pd.DataFrame) -> None:
     run = backtest(walk400)
     page = "\n".join(b.get("text", "") for b in idea_document("Idea", read_rows()))
+    squeezed = " ".join(page.split())
     head = f"Your own numbers, run {run}: Backtest, TEST 1d, made on "
     seen = 0
     for card in cards():
@@ -150,8 +151,10 @@ def test_the_figures_are_those_of_the_report_page(walk400: pd.DataFrame) -> None
         assert own[0].endswith(", commission 0.10% a side.")
         for line in own[1:]:
             seen += 1
-            # The notes stand on the page in one line of their own.
-            assert line.startswith(("Notes: ", "Details of the run: ")) or line in page, line
+            # The notes stand on the page in lines of their own, and a reading in two columns.
+            if line.startswith(("Notes: ", "Details of the run: ")) or line in page:
+                continue
+            assert " ".join(line.replace(": ", " ", 1).split()) in squeezed, line
     assert seen > 60
 
 
@@ -292,4 +295,4 @@ def test_the_report_page_says_how_to_ask(walk400: pd.DataFrame) -> None:
     shown_lines = [b.get("text", "") for b in idea_document("Idea", read_rows())]
     assert shown_lines.count(ASK_LINE) == 1
     assert shown_lines.index(ASK_LINE) == len(shown_lines) - 2  # above the line on the bars
-    assert all(card_for(line) for line in reading_lines(read_rows()[0]["readings"]))
+    assert all(card_for("  ".join(cells)) for cells in reading_rows(read_rows()[0]["readings"]))

@@ -24,6 +24,7 @@ from alpha_terminal.notebook import REPORT_FOLDER, Line, layout
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.svg import one_line, svg_text
 from alpha_terminal.reports.write import ReportError, write_named_page
+from alpha_terminal.setup_lab.ahead import check_lookahead
 from alpha_terminal.setup_lab.conditions import Conditions, evaluate, rule_of, sentence
 from alpha_terminal.setup_lab.confirm_answers import (
     MATCH,
@@ -38,14 +39,12 @@ from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.pictures import (
     LEFT,
     PAGE_WIDTH,
-    WRAP,
     chart_svg,
     place_charts,
 )
 from alpha_terminal.setup_lab.report import market_line, matches_line
 from alpha_terminal.setup_lab.study import (
     Rule,
-    check_lookahead,
     generator,
 )
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
@@ -204,7 +203,7 @@ def _document(
 ) -> list[dict]:
     """The blocks of the page. It holds no count of all bars, because later bars change those."""
     head = [Line(f"Is this what you meant? {name} on {symbol}", 28, bold=True)]
-    head += [Line(textwrap.fill(line, WRAP)) for line in (*stated, LEGEND)]
+    head += [Line(line) for line in (*stated, LEGEND)]
     blocks, y = layout(head, w=PAGE_WIDTH)
     numbered = list(enumerate(marks, start=1))
     for group in groups:

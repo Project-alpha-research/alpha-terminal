@@ -82,6 +82,7 @@ READING_LABELS: dict[str, str] = {
     "alphaBarsTo": "Last bar tested",
     "alphaBarCount": "Bars tested",
     "alphaBarsDroppedWeekend": "Weekend stub bars dropped",
+    "alphaBarsDroppedClosedDay": "Bars dropped for a day the exchange was closed",
     "alphaBarsDroppedForming": "Unfinished bars dropped",
     "alphaBarsDroppedMisplaced": "Bars dropped for not being stamped at 00:00 UTC",
     "alphaBarsDroppedDuplicate": "Repeated days dropped",

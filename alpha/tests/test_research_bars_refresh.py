@@ -14,13 +14,16 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
+import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal import cli
 from alpha_terminal.daily_scan import ScanReport
+from alpha_terminal.home import bars as home_bars
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.universe import Market
 from alpha_terminal.research.bars_store import RefreshSummary, index, refresh, stored_bars
+from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi
 
 MONDAY = date(2026, 12, 7)
@@ -112,6 +115,20 @@ def test_the_second_day_asks_for_40_bars_and_equals_a_whole_read(new_state) -> N
     assert contents(folder) == whole
     assert summary.extended == summary.written == tuple(market.symbol for market in FIVE)
     assert summary.reads() == "Bars library: 0 markets read whole, 5 extended."
+
+
+def test_a_kept_bar_on_a_closed_day_is_gone_after_one_refresh(new_state, monkeypatch) -> None:
+    folder = new_state("daily")
+    with monkeypatch.context() as before:  # the cleaner as it was
+        before.setattr(home_bars, "closed_weekdays", lambda days: np.zeros(len(days), dtype=bool))
+        read_whole(folder, [KO], MONDAY)
+    labor_day, thanksgiving = (pd.Timestamp(d).timestamp() for d in ("2025-09-01", "2026-11-26"))
+    assert stored_bars("KO")["ts"].isin([labor_day, thanksgiving]).sum() == 2
+
+    summary = Fake(lambda _s: bars(TUESDAY)).refresh([KO], TUESDAY)
+
+    assert not stored_bars("KO")["ts"].isin([labor_day, thanksgiving]).any()
+    assert (summary.extended, dict(summary.failed)) == (("KO",), {})
 
 
 def test_a_split_between_the_days_reads_that_market_whole(new_state) -> None:
@@ -261,7 +278,7 @@ def test_bars_older_than_the_window_stay_in_the_file(new_state) -> None:
 
     (row,) = index()
     assert (row["first"], row["last"]) == ("2025-06-02", "2027-01-06")
-    assert row["rows"] == len(pd.bdate_range("2025-06-02", "2027-01-06"))
+    assert row["rows"] == len(sessions("2025-06-02", "2027-01-06"))
 
 
 @pytest.mark.parametrize("damage", ['{"markets": [{"sym', "{}", ""])

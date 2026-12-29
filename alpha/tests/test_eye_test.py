@@ -113,7 +113,7 @@ def test_the_page_the_text_and_the_page_file_give_nothing_away(state: Path, clie
         assert not re.search(r"\d{4}-\d{2}-\d{2}", shown)
     assert "pullback" not in source.text
     assert 'Eye test "pullback" (seed 7): 30 pairs from 6 markets' in str(result)
-    assert f"http://127.0.0.1:7787{path(result.data['id'])}" in str(result)
+    assert f"http://127.0.0.1:9{path(result.data['id'])}" in str(result)
     assert re.fullmatch(r"[0-9a-f]{8}", result.data["id"])
     assert read_rows() == []
 
@@ -346,8 +346,9 @@ def test_a_rule_that_looks_ahead_is_said_and_never_on_the_page(state: Path, clie
     fill(library())
     first = eye_test(future, name="future")
     said = (
-        "Look-ahead suspected: with later bars removed, the rule gave another answer on 24 of 24 "
-        "checked matches. The charts may have been picked with days that you cannot see."
+        "Look-ahead suspected: when later bars were removed or changed, the rule gave another "
+        "answer on 24 of 24 checked matches. The charts may have been picked with days "
+        "that you cannot see."
     )
     assert said in str(first)
     assert said in str(eye_test(future, name="future"))

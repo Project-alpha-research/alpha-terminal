@@ -13,8 +13,8 @@ why = "writes and repairs the code, and remembers code that worked"
 
 [[part]]
 part = "Report reader (factor_from_report)"
-state = "later"
-why = "reads factors out of a paper; comes with the order agent-paper"
+state = "used"
+why = "reads the first round's factors out of a paper you give, after your yes for that file"
 
 [[part]]
 part = "Qlib runner in Docker"

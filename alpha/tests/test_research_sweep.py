@@ -161,6 +161,16 @@ def test_every_flag_is_named_in_its_order() -> None:
     ]
 
 
+def test_a_market_with_trades_that_was_not_checked_has_the_flag() -> None:
+    def flags(**changes: float) -> list[str]:
+        return row_from_answer("SPY", answer(**changes))["flags"]
+
+    assert flags(alphaLookaheadChecked=0, totalTrades=12) == ["not checked for look-ahead"]
+    assert flags(alphaLookaheadChecked=8, totalTrades=12) == []
+    # Without a trade there is no cut point to check.
+    assert flags(alphaLookaheadChecked=0, totalTrades=0) == ["no trades"]
+
+
 # --- the summary -----------------------------------------------------------------------------
 
 
@@ -337,6 +347,14 @@ def test_small_numbers_keep_the_digits_that_tell_them_apart() -> None:
     cells = row.split(" | ")
     assert (cells[2], cells[5], cells[8], cells[10]) == ("0.45", "0.04", "0.35", "0.40")
     assert "median Sharpe 0.45." in summary
+
+
+def test_a_median_of_no_market_has_no_percent_sign() -> None:
+    fake = Fake({"A": TerminalApiError("x", 400), "B": TerminalApiError("x", 400)})
+    text = run(fake, ["A", "B"])["text"]
+    assert "median return/yr none," in text
+    assert "none%" not in text
+    assert "median return/yr 6.0%," in run(Fake(), ["A"])["text"]
 
 
 # --- the client ------------------------------------------------------------------------------

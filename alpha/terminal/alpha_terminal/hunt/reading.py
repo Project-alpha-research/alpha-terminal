@@ -5,10 +5,9 @@ day is held untouched for `hold` days and then sold at the open, as a person wou
 are parts of one fixed account of size 1, so nothing compounds and thousands of ideas of any kind
 become daily series that can stand beside each other. Frames are days by markets.
 
-Why own code: the reading of order rank-markets (`rank_markets/reading.py`) holds overlapping
-returns over `horizon` days, not a daily account. The paper account of order rank-account
-(`research/rank_book.py`) is one, but it takes 0.4 to 1.1 seconds an idea and this takes 0.03, and a
-hunt reads thousands. It is the check on this reading: where it is installed, a test holds the two
+Why own code: `rank_markets.reading` holds overlapping returns over `horizon` days, not a daily
+account. `research.rank_book` is the account and stays the check on this reading, but it takes 0.4
+to 1.1 seconds an idea and this takes 0.03, and a hunt reads thousands. The tests hold the two
 beside each other.
 
 No look-ahead: row t is made from money that the close of day t decides, and it is earned from the
@@ -128,13 +127,18 @@ def group_money(money: pd.DataFrame, open_: pd.DataFrame, close: pd.DataFrame) -
     return _evenly(filled.sum(axis=1), open_, close)
 
 
+def shares(money: pd.DataFrame, open_: pd.DataFrame, hold: int) -> pd.DataFrame:
+    """The shares held for a part of the account: row t from the open of t+1 to that of t+2."""
+    units = (money / open_.where(open_ > 0).shift(-1)).fillna(0.0)
+    held = units.rolling(hold, min_periods=1).sum()
+    return held.where(held > _DUST, 0.0)
+
+
 def book(
     money: pd.DataFrame, open_: pd.DataFrame, marks: pd.DataFrame, hold: int
 ) -> tuple[pd.Series, pd.Series]:
     """What was earned and what changed hands each day, as parts of the account, before costs."""
-    units = (money / open_.where(open_ > 0).shift(-1)).fillna(0.0)
-    held = units.rolling(hold, min_periods=1).sum()
-    held = held.where(held > _DUST, 0.0)
+    held = shares(money, open_, hold)
     gross = (held * (marks.shift(-2) - marks.shift(-1))).fillna(0.0).sum(axis=1)
     traded = (held.diff().fillna(held).abs() * marks.shift(-1)).fillna(0.0).sum(axis=1)
     return gross.iloc[:-2], traded.iloc[:-2]  # the last two rows have no open to sell at

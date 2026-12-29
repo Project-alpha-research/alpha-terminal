@@ -9,6 +9,9 @@ that goes on when the terminal restarts. Each function returns a short text to q
     print(agent.status())
     print(agent.best())
     print(agent.stop())
+
+A paper can give the first round: `agent.start(theme, paper="~/Downloads/paper.pdf")`. Its text goes
+to the model provider, so the first call only asks for the owner's yes to that file.
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ from pathlib import Path
 import filelock
 
 from alpha_terminal.research import agent_files as files
-from alpha_terminal.research import agent_handover
+from alpha_terminal.research import agent_handover, agent_paper
 from alpha_terminal.research.agent_best import CALL_BEST, best
 from alpha_terminal.research.agent_files import AgentError, read_json
 from alpha_terminal.research.agent_markets import check_class
@@ -42,6 +45,8 @@ def start(
     rounds: int | None = None,
     lessons: bool = False,
     handover: bool = True,
+    paper: str | Path | None = None,
+    paper_yes: str | None = None,
 ) -> str:
     """Start a job, or go on with the last one when it asked the same and is not finished.
 
@@ -51,6 +56,9 @@ def start(
 
     A new job is told first what is known (`agent_handover`). `lessons=True` adds the owner's own
     notes, which then go to the model provider: only after his yes. `handover=False` tells nothing.
+
+    `paper` is a .pdf or .txt file whose signals make the first round. Without `paper_yes`, the code
+    that the first call prints, nothing starts and nothing is sent.
     """
     if not isinstance(theme, str) or not theme.strip():
         raise AgentError('Give a theme in words: agent.start("calm stocks after a sharp fall").')
@@ -63,6 +71,8 @@ def start(
     for name, value in (("lessons", lessons), ("handover", handover)):
         if not isinstance(value, bool):  # a word such as "no" must never count as a yes
             raise AgentError(f"{name} must be True or False.")
+    if paper is None and paper_yes is not None:
+        raise AgentError("paper_yes belongs to a paper: give paper= with the file too.")
     check_class(asset_class)
     files.worker_python()
     files.route()
@@ -72,13 +82,19 @@ def start(
         "horizon": horizon,
         "runs": runs,
         "rounds": rounds,
+        "paper": None,
     }
+    given = None if paper is None else agent_paper.read_paper(paper)
+    if given:
+        if not agent_paper.is_yes(given, paper_yes):
+            return agent_paper.ask(given)
+        asked["paper"] = given.sha256
     # Two calls at the same moment would start two jobs, and `stop` would find only one of them.
     with filelock.FileLock(files.root() / "start.lock"):
-        return _start(asked, lessons, handover)
+        return _start(asked, lessons, handover, given)
 
 
-def _start(asked: dict, lessons: bool, handover: bool) -> str:
+def _start(asked: dict, lessons: bool, handover: bool, paper: agent_paper.Paper | None) -> str:
     job = files.latest_job()
     if job and files.is_supervised(job):
         now = read_json(job / "job.json")["theme"]
@@ -89,14 +105,22 @@ def _start(asked: dict, lessons: bool, handover: bool) -> str:
         return (
             f"Going on with the last job on this theme. {agent_handover.KEEPS}\n{short_text(job)}"
         )
-    said, text = "Nothing was handed over, as you asked.", ""
+    said, texts, facts = "Nothing was handed over, as you asked.", {}, dict(asked)
     if handover:
         # Made before the job exists: a job that stands alone would be started by `resume`.
         given = agent_handover.handover(asked["theme"], asked["asset_class"], lessons)
-        said, text = agent_handover.said_of(given), given.text
-    job = files.new_job(asked)
-    if text:
-        files.write_text(job / agent_handover.FILE, text)
+        said = agent_handover.said_of(given)
+        if given.text:
+            texts[agent_handover.FILE] = given.text
+    if paper:
+        texts[agent_paper.FILE] = paper.text
+        facts["paper_file"] = agent_paper.facts_of(paper)
+    job = files.new_job(facts, texts)
+    if paper:
+        said += (
+            f"\n{agent_paper.report_line(job)} After a stop, this job goes on only when the same "
+            "theme is started with the same paper."
+        )
     _launch(job)
     return (
         f"Started. RD-Agent works on '{asked['theme'][:200]}' by itself: up to {asked['runs']} "
@@ -152,7 +176,7 @@ def _state(job: Path) -> str:
 
 def _can_go_on(job: Path, asked: dict) -> bool:
     facts = read_json(job / "job.json")
-    return _state(job) != "finished" and all(facts[name] == asked[name] for name in asked)
+    return _state(job) != "finished" and all(facts.get(name) == asked[name] for name in asked)
 
 
 def _launch(job: Path) -> None:

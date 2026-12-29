@@ -73,13 +73,13 @@ def test_the_notes_of_four_planned_trades(shown_run) -> None:
             "Longest held: 10 days, from 2017-02-03.",
         ]
     )
-    # Of -5 and -2 a tenth lies below -4.7; of 3 and 20 a tenth lies above 18.3.
+    # Of two trades, 9 in 10 are both, so each level is the further one of the two.
     assert sorted(shown.notes(DOTS)) == sorted(
         [
             "4 trades: 2 gained, 2 lost.",
             "Largest loss: -8.00%, in on 2017-01-26.",
-            "9 in 10 of the trades that gained never fell below -4.70%.",
-            "9 in 10 of the trades that lost never rose above +18.30%.",
+            "9 in 10 of the trades that gained never fell below -5.00%.",
+            "9 in 10 of the trades that lost never rose above +20.00%.",
             "Gave back the most: +20.00% at its best point, -1.00% at the end.",
         ]
     )

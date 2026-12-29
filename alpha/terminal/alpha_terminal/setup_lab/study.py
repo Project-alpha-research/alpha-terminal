@@ -1,16 +1,16 @@
 """What happened after a setup: the matches, their forward returns, random dates beside them.
 
 The rule is the caller's own code, so it is checked twice: its answers must be one True or False
-per bar, and it is rerun on cut copies of the bars to flag a rule that reads later ones. The flag
-changes nothing else, because a problem is a sentence on the result and never a withheld one.
-Each horizon is one try in the run ledger.
+per bar, and `ahead.py` reruns it on changed copies of the bars to flag a rule that reads later
+ones. The flag changes nothing else, because a problem is a sentence on the result and never a
+withheld one. Each horizon is one try in the run ledger.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from numbers import Integral
 from typing import Any
@@ -18,13 +18,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.clean import dividend_note
+from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.ledger import market_key
-from alpha_terminal.engine.looks import write_look
+from alpha_terminal.engine.looks import made_before, write_look
 from alpha_terminal.engine.state import call
-from alpha_terminal.owner_code import RULE_ERRORS
+from alpha_terminal.setup_lab.ahead import Rule, check_lookahead
 from alpha_terminal.setup_lab.controls import (
     RANDOM_DRAWS,
     eligible_returns,
@@ -35,9 +35,6 @@ from alpha_terminal.setup_lab.facts import horizon_facts, lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import render
 from alpha_terminal.text import Reading as SetupLabResult
-
-CUTS = 8
-Rule = Callable[[pd.DataFrame], Any]
 
 
 def answers(df: pd.DataFrame, rule: Rule) -> np.ndarray:
@@ -80,22 +77,6 @@ def forward_returns(
         raise SetupLabError(
             "The bars hold a missing or zero open price, so returns cannot be worked out."
         ) from None
-
-
-def check_lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, matches: list[int]) -> dict:
-    """Rerun the rule with the later bars removed, at cut points spread over the matches."""
-    picks = np.linspace(0, len(matches) - 1, min(CUTS, len(matches))).round().astype(int)
-    found: dict = {"checked": 0, "flags": [], "errors": 0}
-    for t in dict.fromkeys(matches[i] for i in picks):
-        found["checked"] += 1
-        try:
-            again = np.asarray(rule(df.iloc[: t + 1].reset_index(drop=True)))
-        except RULE_ERRORS:
-            found["errors"] += 1
-            continue
-        if not np.array_equal(again, mask[: t + 1]):
-            found["flags"].append(t)
-    return found
 
 
 def part(returns: np.ndarray) -> dict:
@@ -203,23 +184,26 @@ def record(
     readings: dict | None = None,
     variant_sharpes: Sequence[float] = (),
     result_sha256: str | None = None,
-) -> None:
+) -> bool:
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
+    The answer is True when the same look was recorded before, so that this one adds no try.
+
+    The bars are daily unless `data` names another `timeframe`.
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
     markets, a setup trade, `when_it_works`, `compare_setup`, `event_days`, `take_apart`,
-    `eye_score`, `candle_table`, `correlations`, `character`, `character_table`, `two_markets` and
-    `volatility_ahead` send no `readings`: they cannot be saved as an idea, so no page is drawn from
-    them. `variant_sharpes` holds the defined Sharpe a bar of each try, and `result_sha256` names
-    the stored result of a call that keeps one.
+    `eye_score`, `candle_table`, `correlations`, `character`, `character_table`, `two_markets`,
+    `night_day` and `volatility_ahead` send no `readings`: they cannot be saved as an idea, so no
+    page is drawn from them. `variant_sharpes` holds the defined Sharpe a bar of each try, and
+    `result_sha256` names the stored result of a call that keeps one.
     """
-    pct = data["commission_pct"]
+    pct, timeframe = data["commission_pct"], data.get("timeframe", "1d")
     row = {
         "source": source or kind,
         "kind": kind,
         "symbol": data["symbol"],
-        "timeframe": "1d",
-        "market": market_key(data["symbol"], "1d"),
+        "timeframe": timeframe,
+        "market": market_key(data["symbol"], timeframe),
         "bars_from": data["bars_from"],
         "bars_to": data["bars_to"],
         "bar_count": data["bar_count"],
@@ -242,9 +226,11 @@ def record(
         row["readings"] = readings
     if result_sha256 is not None:
         row["result_sha256"] = result_sha256
+    again = made_before(row["market"], look_key)
     data["run_id"], problem = write_look(row)
     if problem:
         data["notes"].insert(0, problem)
+    return again
 
 
 def read_market(
@@ -323,6 +309,8 @@ def read_one_horizon(
         return f"No match of {symbol} has {horizon} bars after it yet."
     ts = df["ts"].to_numpy(dtype=np.int64)
     facts["notes"] += data_flags(df, match_spans(ts, facts["match_bars"], [horizon]))[1]
+    if sentence := contract_note(symbol, df):
+        facts["notes"].append(sentence)
     return OneHorizon(usable, complete, own, facts | {"horizon": horizon})
 
 
@@ -345,7 +333,7 @@ def read_horizons(
     }
     _, flagged = data_flags(df, match_spans(ts, matches, horizons))
     data["notes"] += [*flagged, *horizon_facts(data), *lookahead_facts(data["lookahead"])]
-    if sentence := dividend_note(symbol, df):
+    if sentence := dividend_note(symbol, df) or contract_note(symbol, df):
         data["notes"].append(sentence)
     return data
 
@@ -387,5 +375,5 @@ def setup_lab(
     matches = data["match_bars"]
     key = look_key(df, [symbol, matches, list(horizons), data["commission_pct"], warmup, seed])
     options = {"horizons": list(horizons)}
-    record("setup_lab", data, len(horizons), options, key, readings=_readings(data))
-    return SetupLabResult(text=render(data), data=data)
+    again = record("setup_lab", data, len(horizons), options, key, readings=_readings(data))
+    return SetupLabResult(text=render(data, again), data=data)
