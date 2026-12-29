@@ -82,9 +82,9 @@ def test_invested_money_earns_no_interest() -> None:
     assert booked.interest == 0.0
 
 
-def test_holding_gets_every_dividend_after_its_first_bar() -> None:
+def test_holding_puts_back_every_dividend_after_its_first_bar() -> None:
     held = hold(flat(dividend=[5.0, 1.0, 0.0, 0.0, 2.0]), 10_000, 0.0)
-    assert held.final_equity == 10_300.0
+    assert held.final_equity == pytest.approx(10_000 * 1.01 * 1.02)
 
 
 def test_bars_without_the_columns_book_as_before() -> None:

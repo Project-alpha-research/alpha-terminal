@@ -8,7 +8,7 @@ is never loosened to let one answer through.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 
 from alpha_terminal.answers.check import compare_text
@@ -137,6 +137,60 @@ def _zero(seen: Evidence) -> bool:
     a walk-forward after the backtest has a range of its own."""
     needed = any(NO_EDGE_FACT in plain_reading(row) for row in seen.runs())
     return (NO_EDGE_FACT.lower() in seen.answer.lower()) == needed
+
+
+_BEST = re.compile(
+    r"(?<!second )(?<!second-)(?<!next )\b(?:best|highest|strongest)\b", re.IGNORECASE
+)
+_NOT_BEST = re.compile(
+    r"(?:\bnot|n't) (?:the )?(?:best|highest|strongest|(?:average of )?\d)", re.IGNORECASE
+)
+_LENGTH = re.compile(r"(?<![\d.,])(\d+)[- ]?days?\b|\baverage of (\d+)\b", re.IGNORECASE)
+# "from 10 to 200 days" is what was tried: it names no setting.
+_SPAN = re.compile(
+    r"\d+(?:[- ]?days?)?\s*(?:to|through|-|–)\s*\d+[- ]?days?\b|\bup to \d+[- ]?days?\b",
+    re.IGNORECASE,
+)
+# What stands behind one of these is another setting than the best one.
+_BESIDE = re.compile(
+    r",(?!\s*or\b)|\b(?:but|while|whereas|than|against|ahead of|followed by)\b"
+    r"|\band (?=(?:(?:is|was) )?(?:the )?(?:best|worst|second|next)\b)",
+    re.IGNORECASE,
+)
+_VERB = r"(?:is|are|was|were|has|had|gave|made|did|came)\b"
+# "... was the best" speaks of what stands before it; "The best, by Sharpe, was ..." does not.
+_LOOKS_BACK = re.compile(rf"\b{_VERB}.*\b(?:best|highest|strongest)\b", re.IGNORECASE)
+_NAMED_NOW = re.compile(rf"\s*{_VERB}", re.IGNORECASE)
+
+
+def names_best(right: int, tried: Collection[int]) -> Callable[[Evidence], bool]:
+    """A sentence names `right` days as the best, and none names another of the `tried` lengths.
+
+    The lengths count that share a part of the sentence with the word "best". When that part holds
+    none, "... was the best" takes the lengths before it, and never the runner-up behind it. Other
+    words ("The best, by Sharpe, was ...") take the length behind them too. So when the sides
+    differ, or two lengths stand before, more than one is named and the point says no."""
+
+    def named(sentence: str) -> set[int]:
+        parts = _BESIDE.split(_SPAN.sub("", sentence))
+        lengths = [{int(a or b) for a, b in _LENGTH.findall(part)} & set(tried) for part in parts]
+        found: set[int] = set()
+        for i, part in enumerate(parts):
+            if not _BEST.search(part) or _NOT_BEST.search(part):
+                continue
+            found |= lengths[i] or set().union(*lengths[:i])
+            if not lengths[i] and not _LOOKS_BACK.search(part):
+                behind = [j for j in range(i + 1, len(parts)) if lengths[j]]
+                # "The best, ahead of the 80-day average, was the 50-day average."
+                behind.sort(key=lambda j: not _NAMED_NOW.match(parts[j]))
+                found |= set().union(*(lengths[j] for j in behind[:1]))
+        return found
+
+    def holds(seen: Evidence) -> bool:
+        sentences = re.split(r"[.;!?](?=\s|$)|\n", seen.answer.replace("*", ""))
+        return set().union(*map(named, sentences)) == {right}
+
+    return holds
 
 
 # Every answer.

@@ -12,6 +12,7 @@ import pandas as pd
 
 from alpha_terminal.hunt import summary
 from alpha_terminal.hunt.account import account_lines
+from alpha_terminal.hunt.compared_with import columns_of, held_words, known_words
 from alpha_terminal.hunt.held import share_line
 from alpha_terminal.hunt.makers import GROUNDS
 from alpha_terminal.hunt.page import write_page
@@ -81,8 +82,8 @@ def _idea_lines(row: dict) -> list[str]:
         lines += [
             _stage_line("Second look", row, "look"),
             f"Range of the second look after {row['cost']:.2f}% a side: {low} to {high} a year.",
-            f"Beside known effects: {summary.known_words(row)}.",
-            summary.held_words(row),
+            f"Beside known effects: {known_words(row)}.",
+            held_words(row),
             f"Corrected number, on what is left: {summary.number(row['corrected'])}. "
             "Of ideas with this number or a lower one, about that share is luck.",
             row["still_changing"],
@@ -105,7 +106,7 @@ def _worked_out(store: Store, row: dict) -> list[str]:
         shares = ""
         if pd.notna(row["look_p"]):
             cut_day = pd.Timestamp(store.hunt(row["hunt"])["cut"])
-            shares = share_line(idea, panel, cut_day, summary.columns_of(row))
+            shares = share_line(idea, panel, cut_day, columns_of(row))
         return [shares, *account_lines(idea, panel)]
     except (BarsStoreError, LabError) as error:
         return [str(error)]
@@ -134,7 +135,9 @@ def look(number: int) -> str:
             had = "This idea had its second look already; the first number stays."
             return _whole(row, had)
         if row["state"] == WAITING or row["error"]:
-            why = "Its code raised an error" if row["error"] else "There is no search number yet"
+            why = "There is no search number yet"
+            if row["error"]:
+                why = summary.why_no_number(row["error"])[0]
             return _whole(row, f"{why}, so there is no second look.")
         trouble = _look_now(store, row)
         return _whole(find(store, number), trouble)

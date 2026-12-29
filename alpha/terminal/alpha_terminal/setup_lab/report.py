@@ -127,11 +127,17 @@ def _head(title: str, data: dict) -> list[str]:
     return [market_line(data, title), *([data["bars_note"]] if data["bars_note"] else [])]
 
 
-def _recorded(counted: str, data: dict) -> str:
+def _recorded(counted: str, data: Mapping) -> str:
     if not data["run_id"]:
         return "Not recorded; not in the try count."
     run = data["run_id"]
     return data["repeat"].counted(run, f"{counted} counted as one try (run {run}).")
+
+
+def recorded_line(data: Mapping) -> str:
+    """The last line of a look: whether it is recorded, and its random dates."""
+    dates = random_dates_line(data["seed"], way=data["counted"])
+    return f"{_recorded('Each horizon', data)} {dates}"
 
 
 def render(data: dict) -> str:
@@ -142,8 +148,7 @@ def render(data: dict) -> str:
     for horizon, row in data["horizons"].items():
         lines += row_lines(horizon, row)
     lines += data["notes"]
-    dates = random_dates_line(data["seed"], way=data["counted"])
-    lines.append(f"{_recorded('Each horizon', data)} {dates}")
+    lines.append(recorded_line(data))
     return "\n".join(lines)
 
 

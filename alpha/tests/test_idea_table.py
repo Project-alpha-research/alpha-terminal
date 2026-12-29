@@ -195,10 +195,12 @@ def test_always_in_beside_holding_by_hand(idea: Write, store: Write, tmp_path: P
     (trade,) = run.result.trades
     assert (trade._entry_i, trade._exit_i) == (1, 260)
     assert run.result.final_equity == pytest.approx(end, rel=1e-9)
-    assert run.held.final_equity == pytest.approx(end, rel=1e-9)
+    # Holding buys 10 more shares with its dividend and pays the commission when it sells them.
+    assert run.held.final_equity == pytest.approx(end - 1, rel=1e-9)
     # 4 January 2010 to 3 January 2011 are 364 days, and one bar more than the steps between them.
     yearly = ((end / 100_000) ** (365.25 / 364) - 1) * 100
-    assert row["return"] == row["hold_return"] == pytest.approx(yearly, abs=0.01)
+    assert row["return"] == pytest.approx(yearly, abs=0.01)
+    assert row["hold_return"] == pytest.approx(yearly, abs=0.01)
     assert row["trades"] == 1
 
 

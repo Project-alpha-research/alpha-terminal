@@ -14,9 +14,11 @@ many markets, so its days come from `hunt/paper.py` and the bars library, not fr
 The first line of a follow of a script may hold `hides_open`: whether the script writes a trade only
 after it ended (`replay.hides_open_trades`). Without the field nothing was checked.
 
-The source may send a bar only after the bar of a later day. The return of that later day held the
-move of the hole already, so the late day moves the paper account no second time (`late_days`). The
-order of the lines tells which day came late, so a journal from before this rule needs no rewrite.
+The paper account keeps the first reading of each day, so a price that the source corrects later
+moves no figure. A bar that comes late or goes away is another matter: the days after the hole were
+read on other bars, so beside the new reading of the hole a move would be missing or counted twice.
+From the first such day on the account takes the readings of the scan that saw it (`paper_days`).
+The lines of one scan share their `at`, so a journal from before this rule needs no rewrite.
 
 An idea that ends in an error gets one line that says so, and the next idea goes on.
 """
@@ -25,6 +27,8 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from itertools import groupby
 
 from lse_terminal.backtest.contract import BacktestError
 
@@ -109,26 +113,57 @@ def newest_seen(rows: Iterable[Mapping], follow_id: str) -> dict[str, Seen]:
     return dict(sorted(found.items()))
 
 
-def _day_lines(rows: Iterable[Mapping], follow_id: str) -> list[tuple[Mapping, bool]]:
-    """The day lines of one follow as they were written, and whether each one came late."""
-    found, newest = [], ""
-    for row in rows:
-        if row["follow"] == follow_id and row["type"] == "day":
-            found.append((row, row["day"] < newest))
-            newest = max(newest, row["day"])
-    return found
+@dataclass(frozen=True)
+class PaperDays:
+    """The days of one follow as the paper account counts them."""
+
+    returns: dict[str, float]  # by day, oldest first
+    late: list[str]  # their bar came after that of a later day, or came back
+    gone: list[str]  # they have no bar any more
+    reread: frozenset[str]  # they count with a later reading than their first one
 
 
-def late_days(rows: Iterable[Mapping], follow_id: str) -> list[str]:
-    """The days written after a later day of the same follow, oldest first."""
-    return sorted(row["day"] for row, late in _day_lines(rows, follow_id) if late)
+def paper_days(rows: Iterable[Mapping], follow_id: str) -> PaperDays:
+    """Each day by its first reading; from a bar that came late or went away on, by the readings of
+    the scan that saw it. A day without a line in that scan keeps its value."""
+    mine = [r for r in rows if r["follow"] == follow_id and r["type"] in ("day", "changed")]
+    made: dict[str, float] = {}
+    late: set[str] = set()
+    gone: set[str] = set()
+    reread: set[str] = set()
+    newest = ""
+    # A line that is not written yet has no `at`: such lines are the scan of now.
+    for _, scan in groupby(mine, key=lambda row: row.get("at")):
+        again: dict[str, float] = {}  # what this scan read anew for a day written before
+        moved: set[str] = set()  # the days whose bar turned up or went away
+        for row in scan:
+            day = row["day"]
+            if row["type"] == "day":
+                made[day] = row["return"]
+                if day < newest:
+                    moved.add(day)
+                    late.add(day)
+                newest = max(newest, day)
+                continue
+            again[day] = row["now"]["return"]
+            if row["now"]["position"] == GONE.position:
+                moved.add(day)
+                gone.add(day)
+                late.discard(day)
+            elif row["was"].get("position") == GONE.position:
+                moved.add(day)
+                late.add(day)
+                gone.discard(day)
+        for day in again.keys() & made.keys():
+            if moved and day >= min(moved):
+                made[day] = again[day]
+                reread.add(day)
+    return PaperDays(dict(sorted(made.items())), sorted(late), sorted(gone), frozenset(reread))
 
 
 def paper_returns(rows: Iterable[Mapping], follow_id: str) -> list[float]:
-    """What the paper account made on each day: its first reading, and 0 for a day that came late,
-    because the day after the hole holds its move."""
-    made = {row["day"]: 0.0 if late else row["return"] for row, late in _day_lines(rows, follow_id)}
-    return [made[day] for day in sorted(made)]
+    """What the paper account made on each day, oldest first."""
+    return list(paper_days(rows, follow_id).returns.values())
 
 
 def _why_changed(plan: Mapping, was: str, now: str) -> str:
@@ -178,15 +213,17 @@ def _new_lines(
     for day, seen in fresh.items():
         if day not in written:
             written[day] = seen
-            line = {"type": "day", **own_fields(plan), "day": day} | seen.as_json()
-            made = paper_returns([*rows, *lines, line], follow_id)
-            lines.append(line | {"equity": math.prod(1 + ret for ret in made)})
+            lines.append({"type": "day", **own_fields(plan), "day": day} | seen.as_json())
+    changed: list[dict] = []
     for day, was in sorted(written.items()):
         now = latest.get(day, GONE)
         if _differs(was, now):
             line = {"type": "changed", **own_fields(plan), "day": day}
-            lines.append(line | {"was": was.as_json(), "now": now.as_json()})
-    return lines
+            changed.append(line | {"was": was.as_json(), "now": now.as_json()})
+    for count, line in enumerate(lines, start=1):
+        made = paper_returns([*rows, *lines[:count], *changed], follow_id)
+        line["equity"] = math.prod(1 + ret for ret in made)
+    return [*lines, *changed]
 
 
 def _changed_words(days: list[str]) -> str:

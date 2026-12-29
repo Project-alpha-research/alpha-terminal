@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.alpha_panel import load_tools
+from alpha_terminal.engine.benchmarks import PUTS_BACK
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.recorded import load_run
 from alpha_terminal.engine.run_series import returns_by_bar
@@ -240,6 +241,21 @@ def test_a_known_fall_is_shaded_and_measured(shown_run) -> None:
     assert sum("The dates are known only afterwards." in text for text in shown.prose) == 1
     line = next(one for one in str(how_bad(run)).split("\n") if one.startswith("Early 2020"))
     assert f"market {market}, strategy {own}" in line
+
+
+def test_holding_in_a_known_fall_puts_its_dividends_back(shown_run) -> None:
+    bars = year_2020()
+    # On 20 February the fund opens at 100 and pays 10: 1.1 shares end at 70 each.
+    paid = bars["ts"] == pd.Timestamp("2020-02-20").timestamp()
+    run = backtest(bars.assign(dividend=np.where(paid, 10.0, 0.0)), HOLD)
+    shown = shown_run(run)
+    ((_, _, market, _),) = fall_rows(shown)
+    assert market == "-23.0%"
+    line = next(one for one in str(how_bad(run)).split("\n") if one.startswith("Early 2020"))
+    assert f"market {market}, " in line
+    prose = " ".join(shown.prose).replace("\n", " ")
+    assert prose.count(PUTS_BACK) == str(how_bad(run)).count(PUTS_BACK) == 1
+    assert "price alone" not in prose
 
 
 def test_a_run_that_was_out_shows_nothing_lost(shown_run) -> None:
