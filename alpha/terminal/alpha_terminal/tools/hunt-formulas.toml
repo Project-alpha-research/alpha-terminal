@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Let the machine breed formulas"
+what = "Breeds thousands of new formulas on stocks or coins, sets as many random ones beside them, and gives the best to the edge hunt. The search beats chance only a little."
+prompt = "Let the machine breed new formulas for stocks tonight. Use alpha_terminal.hunt with the family formula search."
+call = "alpha_terminal.hunt:start"

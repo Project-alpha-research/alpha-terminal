@@ -21,7 +21,7 @@ from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.hunt.makers import GROUNDS, TOSS
-from alpha_terminal.hunt.store import Store
+from alpha_terminal.hunt.store import DONE, Store
 
 NOT_RECORDED = "Not recorded"  # how the sentence of `write_look` begins
 _EPOCH = pd.Timestamp("1970-01-01")
@@ -78,6 +78,21 @@ def count(store: Store, hunt: dict) -> str:
     return trouble
 
 
+def count_formulas(hunt: dict) -> str:
+    """One row for a formula search: every different formula that got a score is a try.
+
+    The ideas made from the best of them are counted again when they are read as an account, because
+    each hold is one more look at them.
+    """
+    facts = json.loads(hunt["facts"] or "{}")
+    if "formulas" not in facts:
+        return ""
+    made = facts["formulas"]
+    more = {"variants": made["scored"], "variant_sharpes": [], "labels": ["formula-search"]}
+    more |= {"formulas_without_a_score": made["failed"]} | facts["search"]
+    return append(hunt, "hunt", made["key"], more)
+
+
 def count_looks(store: Store, hunt: dict) -> str:
     """One row for the second looks the hunt gives out; a sentence when it fails.
 
@@ -95,9 +110,10 @@ def count_again(store: Store) -> str:
     said = []
     for hunt in store.hunts():
         failed = NOT_RECORDED in (hunt["note"] or "")
-        if not failed and not store.uncounted(hunt["hunt"]):
+        trouble = count_formulas(hunt) if failed or hunt["state"] != DONE else ""
+        if not (failed or trouble or store.uncounted(hunt["hunt"])):
             continue
-        trouble = count(store, hunt) or (count_looks(store, hunt) if failed else "")
+        trouble = trouble or count(store, hunt) or (count_looks(store, hunt) if failed else "")
         if failed or trouble:
             store.set_hunt(hunt["hunt"], note=trouble)
         said.append(trouble)
