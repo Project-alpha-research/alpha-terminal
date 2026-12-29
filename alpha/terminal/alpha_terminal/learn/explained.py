@@ -5,8 +5,8 @@ Prompt that leads here: "Teach me what the deflated Sharpe means on my last run.
 Why it is built this way: a definition alone stays empty, so the card is followed by the figures of
 a recorded run, in the labels and formats of its report page, and by one call that looks further.
 The figures are read from the ledger or from the page itself, so they cannot differ from the page.
-A text that stands on the page of the run never goes to the word search, because a wrong card is
-worse than none.
+A text that stands on the page of the run, or on that of a saved idea with the run, never goes to
+the word search, because a wrong card is worse than none.
 Explaining tests nothing: no ledger row and no try.
 """
 
@@ -17,8 +17,16 @@ from collections.abc import Mapping, Sequence
 from alpha_terminal.checks import Check, shown
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.recorded import RERUN_KINDS, RecordedError, find_row, warnings_of
+from alpha_terminal.ideas.records import RecordsError
+from alpha_terminal.ideas.saved import SavedIdeaError
 from alpha_terminal.learn.cards import Card, card_for, cards, named
-from alpha_terminal.learn.page_lines import look_up, newest_with_parts, page_lines, why_missing
+from alpha_terminal.learn.page_lines import (
+    look_up,
+    newest_with_parts,
+    page_lines,
+    saved_lines,
+    why_missing,
+)
 from alpha_terminal.reports.more_numbers import BEST_SETTINGS, table_of
 from alpha_terminal.reports.words import (
     NOT_DEFINED,
@@ -74,7 +82,13 @@ def _meant(text: str, run: int | None) -> Card | None:
     try:
         row = newest_with_parts() if run is None else find_row(run)
         on_page, card = look_up(text, page_lines(row) if row else [])
+        for lines in saved_lines(row) if row and not on_page else []:
+            on_page, card = look_up(text, lines)
+            if on_page:
+                break
     except (LedgerError, RecordedError):  # `explain` says it under the card
+        on_page = False
+    except (SavedIdeaError, RecordsError):  # without the owner's files there is no saved page
         on_page = False
     return card if on_page else card_for(text)
 

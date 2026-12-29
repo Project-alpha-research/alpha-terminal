@@ -33,6 +33,7 @@ from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import cut, fit, table
 
 SETUP_LAB = "setup_lab"
+WHY = "Why: "  # the owner's reason for saving stands after it on the page
 # What a reader of the file may count on; a file without them is damaged.
 FIELDS = ("id", "name", "why", "run", "kind", "symbol", "timeframe", "saved_at")
 # What can keep a page from being written after its idea or its card is stored.
@@ -154,19 +155,24 @@ def _code(row: Mapping, sent: str | None) -> tuple[str, list[str]]:
     ]
 
 
-def _page(idea: Mapping, row: Mapping, rows: Sequence[Mapping], about: list[str]) -> list[dict]:
-    remarks = [f"Why: {idea['why']}"] if idea["why"] else []
-    remarks += about
-    stated, reasons = page_card(idea["name"])
-    if row["kind"] == SETUP_LAB:
-        stated += reason_lines(reasons)
-        return setup_document(idea["name"], row, idea["code"], remarks, stated)
-    same = [
+def _same_script(row: Mapping, rows: Sequence[Mapping]) -> list[Mapping]:
+    """The runs of the script of `row` on its market: those the page of a saved idea lists."""
+    return [
         other
         for other in rows
         if other.get("kind") in KINDS
         and all(other.get(key) == row.get(key) for key in ("script_hash", "market"))
     ]
+
+
+def _page(idea: Mapping, row: Mapping, rows: Sequence[Mapping], about: list[str]) -> list[dict]:
+    remarks = [f"{WHY}{idea['why']}"] if idea["why"] else []
+    remarks += about
+    stated, reasons = page_card(idea["name"])
+    if row["kind"] == SETUP_LAB:
+        stated += reason_lines(reasons)
+        return setup_document(idea["name"], row, idea["code"], remarks, stated)
+    same = _same_script(row, rows)
     # A run of another script is not in the page's table, so its reason stands with the card.
     in_table = {other["run_index"] for other in same[-MAX_TABLE_RUNS:]}
     stated += reason_lines({run: why for run, why in reasons.items() if run not in in_table})
@@ -183,12 +189,32 @@ def _write(
     return f"Open Workspace, Notebook, {receipt.name}."
 
 
+def _about(idea: Mapping, row: Mapping) -> list[str]:
+    # An idea saved before these sentences were stored: they follow from its code.
+    return idea["about"] if "about" in idea else _code(row, idea["code"])[1]
+
+
+def report_pages(run: int) -> list[list[dict]]:
+    """The page of each saved backtest that lists `run` or gives a reason for it, as written now.
+
+    A Setup Lab page is left out: it holds no report of a backtest.
+    """
+    rows, pages = read_rows(), []
+    for idea in load_ideas():
+        row = next((row for row in rows if row["run_index"] == idea["run"]), None)
+        if row is None or row["kind"] == SETUP_LAB:
+            continue
+        listed = {other["run_index"] for other in _same_script(row, rows)}
+        if run in listed or run in page_card(idea["name"])[1]:
+            pages.append(_page(idea, row, rows, _about(idea, row)))
+    return pages
+
+
 def _page_again(idea: Mapping, rows: Sequence[Mapping], api: TerminalApi | None) -> str:
     row = next((row for row in rows if row["run_index"] == idea["run"]), None)
     if row is None:
         return f"The page was not updated. Run {idea['run']} is not in the run ledger."
-    # An idea saved before these sentences were stored: they follow from its code.
-    about = idea["about"] if "about" in idea else _code(row, idea["code"])[1]
+    about = _about(idea, row)
     try:
         return _write(idea, row, rows, about, api)
     except PAGE_ERRORS as error:

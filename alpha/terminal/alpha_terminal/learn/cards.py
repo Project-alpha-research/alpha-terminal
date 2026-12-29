@@ -19,6 +19,7 @@ from pathlib import Path
 
 from alpha_terminal.checks import Check, search
 from alpha_terminal.home.bars import NO_EDGE_LINE
+from alpha_terminal.reports.page import RUN_HEADER
 from alpha_terminal.reports.words import (
     CONFIRMATION_LINE,
     LOST_MONEY,
@@ -40,6 +41,8 @@ SENTENCES = {
     "Last run:": "record",
     "Details:": "record",
     "Runs of this idea:": "record",
+    "Runs of this script on this market:": "record",
+    " ".join(RUN_HEADER): "record",  # a page can add a column at its end
     "Out-of-sample Sharpe": "unseen-part",
     "fills lie outside their bar's low to high": "fills",
     "Split reading": "earlier-recent",

@@ -15,6 +15,8 @@ import pytest
 from alpha_terminal import return_source
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.ideas.card import add_run, idea_card
+from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
 from alpha_terminal.learn import card_for, explain
 from alpha_terminal.reports import page
@@ -95,10 +97,17 @@ def backtest(bars: pd.DataFrame, script: str = EVERY_TEN, **options: object) -> 
     return len(read_rows())
 
 
+def terminal() -> TerminalApi:
+    return TerminalApi(client=TestClient(build_app(), base_url="http://127.0.0.1"))
+
+
 def written() -> list[tuple[str, str]]:
-    """Each line of the pages in the Notebook, with the heading above it."""
-    api = TerminalApi(client=TestClient(build_app(), base_url="http://127.0.0.1"))
-    ids = [receipt.page_id for receipt in write_reports(api)]
+    """Each line of the report pages in the Notebook, with the heading above it."""
+    api = terminal()
+    return lines_of(api, [receipt.page_id for receipt in write_reports(api)])
+
+
+def lines_of(api: TerminalApi, ids: list[str]) -> list[tuple[str, str]]:
     found, heading = [], ""
     for block in [one for page_id in ids for one in api.get(f"/api/notebooks/{page_id}")["blocks"]]:
         heading = block.get("text", "") if block.get("bold") else heading
@@ -283,3 +292,74 @@ def test_the_lines_of_a_walk_forward_say_that_its_settings_are_the_best_ones() -
     assert "Trade streaks: " in said
     assert "These are its best settings, chosen on the same bars." in said
     assert id_of(line_of("Out-of-sample Sharpe 0"), 1) == "unseen-part"
+
+
+OWN_NAME = "Gold in calm and wild months"
+OWN_LINES = (
+    OWN_NAME,
+    "Claim: the Sharpe of calm days beats random dates",
+    "Wrong if: the worst fall is deeper than the market's own move",
+    "Why: a trend after costs, and $5 a trade",
+    "Sharpe above 1 in the recent years",
+)
+
+
+def saved_page() -> list[tuple[str, str]]:
+    """The page of a saved idea with a card, whose second run has a reason."""
+    api = terminal()
+    claim, wrong_if = (line.partition(": ")[2] for line in OWN_LINES[1:3])
+    why = "\n".join(OWN_LINES[3:]).removeprefix("Why: ")
+    idea_card(OWN_NAME, claim=claim, wrong_if=wrong_if, api=api)
+    add_run(OWN_NAME, 2, reason="deflated Sharpe with fewer trials", api=api)
+    assert "Open Workspace" in save_idea(OWN_NAME, run=1, why=why, api=api)
+    pages = [page["id"] for page in api.get("/api/notebooks") if page["name"] == OWN_NAME]
+    # A page stores the dollar sign in a form of its own, and the owner types the plain one.
+    return [(head, line.replace("＄", "$")) for head, line in lines_of(api, pages)]
+
+
+@pytest.mark.parametrize("run", [1, 2, None])
+def test_each_line_of_the_page_of_a_saved_idea_finds_its_card_or_none(run: int | None) -> None:
+    backtest(market())
+    backtest(market())
+    page = saved_page()
+    lines = [line for _, line in page]
+    assert set(OWN_LINES) <= set(lines)
+    for line in OWN_LINES:
+        assert str(explain(line, run)).startswith(NO_CARD), line
+    head, second, first = [line for head, line in page if head == "Every run"][1:]
+    assert head.endswith("Reason") and second.endswith("deflated Sharpe with fewer trials")
+    count = "Runs of this script on this market: 2 (0 with an error)."
+    assert count in lines
+    for line in (head, second, first, f"{head}\n{second}\n{first}", count):
+        assert id_of(line, run) == id_of(" ".join(line.split()), run) == "record", line
+
+
+def test_every_figure_of_the_page_of_a_saved_idea_has_the_card_of_the_report_page() -> None:
+    backtest(market())
+    backtest(market())
+    known = {"Saved run: ": "record", "Runs of this script on this market: ": "record"}
+    for heading, line in saved_page():
+        if (
+            line in OWN_LINES
+            or line.startswith("All readings of run")
+            or not re.search(r"\d", line)
+        ):
+            continue
+        card = next((card for start, card in known.items() if line.startswith(start)), None)
+        assert id_of(line, 1) == (card or expected(heading, line)), line
+
+
+def test_a_reason_for_a_run_of_another_script_is_no_reading() -> None:
+    backtest(market())
+    backtest(market(), HOLD)
+    page = saved_page()
+    line = "Run 2: deflated Sharpe with fewer trials"
+    assert ("The idea", line) in page
+    assert str(explain(line, 1)).startswith(NO_CARD)
+    assert str(explain(line, 2)).startswith(NO_CARD)
+
+
+def test_a_damaged_file_of_saved_ideas_does_not_stop_the_explaining(state: Path) -> None:
+    run = backtest(market())
+    (state / "saved-ideas.json").write_text("{")
+    assert id_of("how did it do in bad months", run) == "capture"

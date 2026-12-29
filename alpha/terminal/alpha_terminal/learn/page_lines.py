@@ -4,7 +4,8 @@ Why it is built this way: `explain` is asked about lines copied from the page, a
 worse than none. So the page itself is made again, by the function that writes it, and a line gets
 its card from the place where it stands: the heading above it, else the name it begins with. A new
 card shows its figures from the same lines, so they cannot differ from the page. Nothing is guessed:
-a line that has neither has no card.
+a line that has neither has no card. The page of an idea that the owner saved is read too: it has
+lines of its own, and what the owner wrote there explains no reading, so it has no card.
 """
 
 from __future__ import annotations
@@ -15,10 +16,11 @@ from dataclasses import dataclass
 from itertools import groupby
 
 from alpha_terminal.engine.ledger import read_rows
+from alpha_terminal.ideas.saved import WHY, report_pages
 from alpha_terminal.learn.cards import Card, by_start, flat, named
 from alpha_terminal.notebook import SAFE_DOLLAR
 from alpha_terminal.reports.ideas import group_ideas
-from alpha_terminal.reports.page import idea_document
+from alpha_terminal.reports.page import IDEA_HEAD, idea_document
 from alpha_terminal.reports.words import CHECKS_MISSING, error_line
 from alpha_terminal.return_source import MISSING, page_parts
 
@@ -46,15 +48,28 @@ def page_lines(row: dict) -> list[PageLine]:
     return []
 
 
+def saved_lines(row: dict) -> list[list[PageLine]]:
+    """The lines of each saved idea's page that holds the run; the name is the owner's too."""
+    return [
+        [PageLine(blocks[0]["text"].replace(SAFE_DOLLAR, "$"), None, True), *_lines(blocks)]
+        for blocks in report_pages(row["run_index"])
+    ]
+
+
 def _lines(blocks: Sequence[dict]) -> list[PageLine]:
     found: list[PageLine] = []
     held: Card | None = None  # the card of the heading above
+    head = ""
     # The first block is the name of the idea, which can be any word.
     for block in blocks[1:]:
         lines = block.get("text", "").replace(SAFE_DOLLAR, "$").split("\n")
         if block.get("bold"):
-            held = named(lines[0])
-            found.append(PageLine(lines[0], held, True))
+            head, held = lines[0], named(lines[0])
+            found.append(PageLine(head, held, True))
+            continue
+        if head == IDEA_HEAD or lines[0].startswith(WHY):
+            found += [PageLine(line, None, False) for line in lines if line]
+            head = ""  # the idea is one block, and the figures of the run follow it
             continue
         # Each note has a line of its own, and all of them are one reading.
         above = by_start(lines[0]) if lines[0].startswith("Notes: ") else held
