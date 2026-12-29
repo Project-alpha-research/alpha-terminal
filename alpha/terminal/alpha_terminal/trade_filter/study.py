@@ -18,7 +18,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.costs import cost_pct
+from alpha_terminal.engine.data_flags import by_kind, largest_faults
 from alpha_terminal.engine.held import empty_line, held_trades
 from alpha_terminal.engine.recorded import Reading, RecordedError, load_run, record_look
 from alpha_terminal.engine.state import call
@@ -58,6 +60,11 @@ class Trades:
         """Entry and exit as whole days since 1970, so trades of all markets share one calendar."""
         return self.entry_ts // DAY_SECONDS, self.exit_ts // DAY_SECONDS
 
+    @property
+    def whole(self) -> np.ndarray:
+        """Which trades have no hole in their row; only these are learned from and read."""
+        return np.isfinite(self.x).all(axis=1)
+
 
 def _trades(bars: pd.DataFrame, entered: np.ndarray, left: np.ndarray, pct: np.ndarray) -> Trades:
     """The trades of one market, from the bar numbers of their entries and exits."""
@@ -72,11 +79,10 @@ def _joined(parts: Sequence[Trades]) -> tuple[Trades, int]:
     if not parts:
         none = np.empty(0, dtype=np.int64)
         return Trades(np.empty((0, len(FEATURES))), none, none, np.empty(0)), 0
-    x, entered, left, pct = (
+    x, entered, left, pct, whole = (
         np.concatenate([getattr(part, name) for part in parts])
-        for name in ("x", "entry_ts", "exit_ts", "pct")
+        for name in ("x", "entry_ts", "exit_ts", "pct", "whole")
     )
-    whole = np.isfinite(x).all(axis=1)
     order = np.flatnonzero(whole)
     order = order[np.argsort(entered[order], kind="stable")]
     return Trades(x[order], entered[order], left[order], pct[order]), int((~whole).sum())
@@ -184,12 +190,16 @@ def _of_rule(
     first = warmup if exits["stop_atr"] is None else max(warmup, ATR_BARS)
     parts: list[Trades] = []
     most: list[MarketRead] = []
+    faults: dict[str, dict] = {}
 
     def use(read: MarketRead) -> None:
         made = setup_trades(read.df, read.matches, exits, first, pct)
         at, own = np.array(made.taken, dtype=np.int64), made.own
         result = made.net[own] / made.entry[own] * 100
-        parts.append(_trades(read.df, at + 1, at + made.held[own], result))
+        trades = _trades(read.df, at + 1, at + made.held[own], result)
+        parts.append(trades)
+        spans = zip(trades.entry_ts[trades.whole], trades.exit_ts[trades.whole], strict=True)
+        faults[read.symbol] = largest_faults(read.df, spans)
         most[:] = sorted([*most, read], key=lambda r: -len(r.matches))[:CHECKED_MARKETS]
 
     data = read_library(held, lambda symbol: rule, first, use, seconds)
@@ -209,6 +219,8 @@ def _of_rule(
         "seed": SEED,
         "commission_pct": pct,
         "commission_from": source,
+        "faults": by_kind(faults),
+        "contracts": contracts_note(faults),
         "notes": list(state.notes),
         "lookahead": {
             r.symbol: check_lookahead(r.df, rule, r.mask, r.matches) for r in most if r.matches

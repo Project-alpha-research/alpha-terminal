@@ -123,9 +123,9 @@ def _fact_lines(groups: dict) -> list[str]:
     ]
 
 
-def library_fault_lines(data: dict, with_names: bool) -> list[str]:
+def library_fault_lines(data: dict, with_names: bool, held: str = "match") -> list[str]:
     """`fault_lines` for an answer on the library; without the names it says where they are."""
-    lines = fault_lines(data["faults"], data["markets"], with_names=with_names)
+    lines = fault_lines(data["faults"], data["markets"], with_names=with_names, held=held)
     return [*lines, NO_NAMES] if lines and not with_names else lines
 
 

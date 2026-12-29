@@ -7,6 +7,7 @@ alone: its range and the filters that learned from chance are on the same line.
 from __future__ import annotations
 
 from alpha_terminal.engine.recorded import SURVIVORS
+from alpha_terminal.setup_lab.many_report import library_fault_lines
 from alpha_terminal.setup_lab.report import SHORT_COST, costs_words, exit_words
 from alpha_terminal.setup_lab.scan_report import skipped_text
 from alpha_terminal.text import day, fit
@@ -50,7 +51,7 @@ def weigh_line(count: int, separate: float) -> str:
 
 
 def rule_line(data: dict) -> list[str]:
-    """The first lines for a rule: the markets read, the exits and the costs."""
+    """The first lines for a rule: the markets read, the exits, the costs and the faults."""
     lines = [
         f"A rule on {data['markets']} markets of the library (group {data['group']}), daily bars "
         f"{day(data['bars_from'])} to {day(data['bars_to'])}. Skipped: {skipped_text(data)}.",
@@ -66,6 +67,9 @@ def rule_line(data: dict) -> list[str]:
             f"The {data['seconds']:g} seconds were used up: markets left and not in this answer: "
             f"{data['left']}."
         )
+    lines += library_fault_lines(data, True, held="trade")
+    if data["contracts"]:
+        lines.append(data["contracts"])
     return lines
 
 

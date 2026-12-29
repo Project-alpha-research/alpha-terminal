@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_core import DataError
+from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.forecast.report import render
 from alpha_terminal.forecast.weights import hub_model, missing_sentence, weights_here
 from alpha_terminal.lab import run_lab
@@ -82,6 +83,8 @@ def forecast(
         "model": model,
     }
     answer = run_lab("kronos_paths", payload, seconds + _GRACE)
+    # An older fault moved no figure here, so only the bars that the model read are looked at.
+    read = bars.iloc[max(0, min(answer["done"]) - CONTEXT + 1) :]
     data = {
         "symbol": symbol,
         **bars_facts(bars),
@@ -90,6 +93,7 @@ def forecast(
         "paths": PATHS,
         "context": min(CONTEXT, len(bars)),
         "bars_note": bars.attrs.get("note", ""),
+        "bars_faults": data_flags(read, ())[1],
         "last_close": float(bars["close"].iloc[-1]),
         "dates": answer["dates"],
         "range": _range(answer["closes"][0]),

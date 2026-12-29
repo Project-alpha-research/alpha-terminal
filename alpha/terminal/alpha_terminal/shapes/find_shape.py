@@ -20,7 +20,7 @@ import pandas as pd
 
 from alpha_terminal.engine.clean import contract_note
 from alpha_terminal.engine.costs import cost_pct
-from alpha_terminal.engine.data_flags import data_flags
+from alpha_terminal.engine.data_flags import by_kind, data_flags, fault_lines, largest_faults
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
 from alpha_terminal.research.one_market import market_bars, whole_bars
@@ -36,6 +36,7 @@ from alpha_terminal.setup_lab.controls import FEW_MATCHES, eligible_returns
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.many import markets_of
 from alpha_terminal.setup_lab.scan import EMPTY
+from alpha_terminal.setup_lab.study import match_spans
 from alpha_terminal.shapes.alike import first_days, likeness_to, shared_level
 from alpha_terminal.shapes.find_report import render, write_page
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
@@ -116,6 +117,7 @@ def find_shape(
 
     found = search(stretch, symbols, read, top)
     rows = follow(found.finds, stretch, read, horizons, 2 * cost / 100)
+    faults = _faults_of_others(found.finds, symbol, read, horizons)
     # Without its own past among the markets, only the stretch itself is used.
     used = (
         stretch.bars if symbol in symbols else stretch.bars.iloc[stretch.first : stretch.last + 1]
@@ -138,13 +140,31 @@ def find_shape(
         "rows": rows,
         "commission_from": source,
         "last_day": max(str(row["last"]) for row in held),
-        "notes": [*state.notes, *data_flags(used, ())[1], *_joined(stretch, found.finds)],
+        "faults": by_kind(faults),
+        "notes": [
+            *state.notes,
+            *data_flags(used, ())[1],
+            *fault_lines(by_kind(faults), len(faults), held="find"),
+            *_joined(stretch, found.finds),
+        ],
         "page": "",
     }
     _record(data, stretch, settings)
     if as_page:
         data["page"] = write_page(api, data, stretch, read)
     return Reading(render(data), data)
+
+
+def _faults_of_others(
+    finds: list[dict], asked: str, read: Read, horizons: Sequence[int]
+) -> dict[str, dict]:
+    """The faults of each market with a find; the one that was asked for has its own sentences."""
+    faults = {}
+    for symbol in dict.fromkeys(find["symbol"] for find in finds if find["symbol"] != asked):
+        bars, ends = read(symbol), [find["end"] for find in finds if find["symbol"] == symbol]
+        spans = match_spans(bars["ts"].to_numpy(dtype=np.int64), ends, horizons)
+        faults[symbol] = largest_faults(bars, spans)
+    return faults
 
 
 def _joined(stretch: Stretch, finds: list[dict]) -> list[str]:

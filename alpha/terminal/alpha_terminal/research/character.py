@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.clean import UNKNOWN_CLASS, contract_note, contracts_note
-from alpha_terminal.engine.data_flags import data_flags
+from alpha_terminal.engine.data_flags import data_flags, fault_lines, panel_faults
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research.bars_store import BarsStoreError, index, load_panel, stored_bars
@@ -133,6 +133,7 @@ def character_table(asset_class: str | None = None) -> SetupLabResult:
     markets.sort(key=lambda market: (-market["strength"], market["symbol"]))
     data = _facts(f"LIBRARY:{asset_class or 'all'}", pd.Series(seconds)) | {
         "markets": markets,
+        "faults": panel_faults(panel.close[[market["symbol"] for market in markets]]),
         "short": len(panel.short),
         "still": still,
         "unreadable": len(panel.missing),
@@ -264,6 +265,7 @@ def _table_text(data: dict) -> str:
         "Picking a market from this list and testing a trend rule on the same days finds the same "
         "luck twice.",
         _left_out(data),
+        *fault_lines(data["faults"], count),
         contracts_note(market["symbol"] for market in printed),
         *data["notes"],
         *_WORDS,
