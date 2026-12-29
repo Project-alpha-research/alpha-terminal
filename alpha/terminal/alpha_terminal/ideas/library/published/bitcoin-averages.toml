@@ -25,7 +25,7 @@ rule = "A fifth of the account for each average of 5, 10, 20, 50 and 100 bars th
 differs = "Our version, not the author's exact system. The paper forecasts the next day's return and tests each average alone. Ours holds the five together."
 run_with = "sweep"
 data_held = "yes"
-data_note = "One coin that exists today, chosen with hindsight. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large and random dates cannot be worked out."
+data_note = "One coin that exists today, chosen with hindsight. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large, and random dates move the steps that overlap as one block."
 markets = ["BTC/USD", "ETH/USD"]
 code = '''
 from alpha_terminal.ideas.steps import step_trades

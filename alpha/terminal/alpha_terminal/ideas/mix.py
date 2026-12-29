@@ -41,7 +41,7 @@ from alpha_terminal.ideas.mix_add import nothing_left, text_with
 from alpha_terminal.ideas.mix_book import MIN_DAYS, PAST_DAYS, WAYS, Mix, mix
 from alpha_terminal.ideas.mix_report import text_of
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas, saved_idea
-from alpha_terminal.ideas.together import Joined, joined_returns, said_lines
+from alpha_terminal.ideas.together import NO_TEST, Joined, joined_returns, said_lines
 from alpha_terminal.journal import JournalError
 from alpha_terminal.research.correlations import STOCKS, read_closes
 from alpha_terminal.research.market_links import weather
@@ -144,6 +144,10 @@ def _new_beside_old(run: int | str, to: int | str | Sequence[int | str] | None) 
         raise SavedIdeaError(
             f"No idea is saved as {cut(run, 30)}. Send a run number or the name of a saved idea."
         )
+    if new[1] is None:
+        raise SavedIdeaError(
+            f'"{new[0]}" has no test yet. Test it and save the run under the same name first.'
+        )
     said = []
     if to is None:
         held = [(idea["name"], idea["run"]) for idea in load_ideas()]
@@ -156,7 +160,9 @@ def _new_beside_old(run: int | str, to: int | str | Sequence[int | str] | None) 
             if pair is None
         ]
         # A run that is named twice is one idea.
-        held = list({pair[1]: pair for pair in pairs.values() if pair}.values())
+        held = list({pair[1] or pair[0]: pair for pair in pairs.values() if pair}.values())
+    said += [f"Left out: {cut(name, 30)}: {NO_TEST}" for name, held_run in held if held_run is None]
+    held = [pair for pair in held if pair[1] is not None]
     old = [pair for pair in held if pair[1] != new[1]]
     if len(old) < len(held):
         said.insert(
@@ -168,7 +174,8 @@ def _new_beside_old(run: int | str, to: int | str | Sequence[int | str] | None) 
     return _joined([*old, new], said)
 
 
-def _name_and_run(asked: int | str) -> tuple[str, int] | None:
+def _name_and_run(asked: int | str) -> tuple[str, int | None] | None:
+    """The run is None for a saved idea that has no test yet."""
     if not isinstance(asked, str):
         return f"run {asked}", asked
     idea = saved_idea(asked)

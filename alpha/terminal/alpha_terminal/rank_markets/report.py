@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from alpha_terminal.engine.data_flags import fault_lines
 from alpha_terminal.research.universe import UNIVERSE_NOTE
 from alpha_terminal.text import day, fit
 
@@ -105,5 +106,6 @@ def render(data: dict) -> str:
         + ", ".join(f"{year} {value:+.3f}" for year, value in data["by_year"].items())
         + ".",
         _ends(data),
+        *fault_lines(data["faults"], len(data["symbols"])),
     ]
     return fit(head, data["notes"], [data["recorded"]], left_out=left_out)

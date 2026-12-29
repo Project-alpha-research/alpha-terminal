@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from alpha_terminal.compare_runs import code_changes, setting_changes
 from alpha_terminal.engine.ledger import read_rows
+from alpha_terminal.engine.lookahead import figures_in
 from alpha_terminal.engine.run_store import RunStoreError, load_script
 from alpha_terminal.ideas.card import card_names, page_card, runs_of
 from alpha_terminal.ideas.records import key_of
@@ -108,7 +109,8 @@ class Records:
         """
         done = [row for row in self.rows if is_test(row) and not failed(row)]
         return next(
-            (row for row in reversed(done) if row.get("readings")), done[-1] if done else None
+            (row for row in reversed(done) if figures_in(row.get("readings") or {})),
+            done[-1] if done else None,
         )
 
     def newest_with(self, key: str) -> Mapping | None:
@@ -142,7 +144,7 @@ def records_of(name: str) -> Records:
     carded = next((one for one in card_names() if key_of(one) == key), None)
     added = dict(runs_of(name))
     title = idea["name"] if idea else carded or title
-    named = [*([idea["run"]] if idea else []), *added]
+    named = [*([idea["run"]] if idea and idea["run"] is not None else []), *added]
     if idea is None and carded is None and not added:
         if not (key.isdecimal() and 1 <= int(key) <= len(ledger)):
             known = list(dict.fromkeys([*(one["name"] for one in ideas), *card_names()]))

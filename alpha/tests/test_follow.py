@@ -203,6 +203,32 @@ def test_the_added_bar_is_the_next_day_the_market_trades_and_is_never_stored(
     assert [row["day"] for row in lines(state, "day")] == ["2020-01-03"]
 
 
+def test_the_added_bar_of_a_fund_passes_over_a_holiday_and_the_day_keeps_its_figures(
+    save: Save,
+    bars: Bars,
+    api: TerminalApi,
+    state: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(clean, "lookup", lambda symbol: "etf")
+    days = pd.bdate_range(end="2026-11-25", periods=10)
+    bars.frame["ts"] = days.as_unit("s").asi8
+    seen = tmp_path / "seen"
+    save(f"open({str(seen)!r}, 'w').write(df.tail(2).to_json(orient='records')); {OPEN}")
+    bars.shown = 9
+    follow(NAME, api=api)
+    grow(bars, api, 1)
+    (row,) = lines(state, "day")
+    assert (row["day"], row["position"]) == ("2026-11-25", "long")
+    # 100,000 / 102 units bought at 102 for a fee of 100; the close goes from 109 to 110.
+    units = 100_000 / 102
+    assert row["return"] == pytest.approx(units / (100_000 - 100 + units * 7), abs=1e-10)
+    real, added = json.loads(seen.read_text())
+    assert real["ts"] == pd.Timestamp("2026-11-25").timestamp()
+    assert added["ts"] == pd.Timestamp("2026-11-27").timestamp()
+
+
 def test_a_weekend_stub_bar_of_a_stock_is_no_day_when_the_class_is_not_known_later(
     save: Save, bars: Bars, api: TerminalApi, state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -732,12 +758,8 @@ def test_what_cannot_be_repeated_on_new_daily_bars_says_why(
     assert "My Data file" in follow(NAME, api=api)
     save("raise ValueError('no')")
     assert "ended with an error" in follow(NAME, api=api)
-    # `save_idea` takes no Setup trade today; the file of saved ideas may hold one all the same.
     row = append_row({"kind": "setup_trade", "market": "BTC/USD|1d", "labels": [], "costs": {}})
-    path = state / "saved-ideas.json"
-    ideas = json.loads(path.read_text())
-    ideas[0].update(kind="setup_trade", run=row["run_index"])
-    path.write_text(json.dumps(ideas))
+    save_idea(NAME, run=row["run_index"], api=api)
     assert "a stop and a target" in follow(NAME, api=api)
     assert not journal(state).exists()
 

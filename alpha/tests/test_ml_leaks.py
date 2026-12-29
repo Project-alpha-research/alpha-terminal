@@ -1,4 +1,4 @@
-"""The leak label of each machine-learning script, and planted proofs of six of them.
+"""The leak label of each machine-learning script, and planted proofs of nine of them.
 
 No training library is installed, so no model is trained here. A proof runs lines taken from the
 script itself on small arrays, changes the test rows only, and looks at what training would see.
@@ -24,6 +24,18 @@ from lse_terminal.ml.runner import SCRIPTS_DIR
 
 RECORD = tomllib.loads(Path(ml_leaks.__file__).with_suffix(".toml").read_text(encoding="utf-8"))
 NOT_CHECKED = "not checked for leaks"
+DOWN = (
+    "The newest bars, as many as the prediction horizon, count as 'down' in the test score, "
+    "although their outcome is not known yet."
+)
+BEWARE = {
+    "arima_forecast": "Its forecast starts where the training part ends, not at the newest bar, "
+    "so do not read it as a forecast from today.",
+    "garch_volatility": "Its forecast and its loss figures start where the training part ends, "
+    "not at the newest bar. EGARCH works only with a forecast horizon of 1.",
+    "xgboost_price": DOWN,
+    "random_forest": DOWN,
+}
 
 
 def _sha256(path: Path) -> str:
@@ -66,12 +78,32 @@ def test_every_entry_shows_its_line() -> None:
     ],
 )
 def test_one_script_answers_to_all_its_names(name: str) -> None:
-    assert leak_label(name) == "leak found: " + RECORD["scripts"]["xgboost_price"]["reason"]
+    reason = RECORD["scripts"]["xgboost_price"]["reason"]
+    assert leak_label(name) == f"leak found: {reason} Beware: {DOWN}"
 
 
 def test_a_script_without_a_leak_says_what_was_checked() -> None:
-    label = leak_label("arima_forecast")
-    assert label == "no leak found: " + RECORD["scripts"]["arima_forecast"]["reason"]
+    label = leak_label("prophet_forecast")
+    assert label == "no leak found: " + RECORD["scripts"]["prophet_forecast"]["reason"]
+
+
+def test_a_script_with_wrong_numbers_says_so_under_each_of_its_names() -> None:
+    for model in MODELS:
+        entry = RECORD["scripts"][model["key"]]
+        for name in (model["key"], model["name"], Path(model["script"]).name):
+            label = leak_label(name)
+            if model["key"] in BEWARE:
+                assert label.endswith(f"{entry['reason']} Beware: {BEWARE[model['key']]}"), name
+            else:
+                assert label.endswith(entry["reason"]) and "Beware:" not in label, name
+
+
+def test_a_script_changed_by_one_byte_shows_no_beware(tmp_path: Path) -> None:
+    scripts = _copy(tmp_path)
+    script = scripts / RECORD["scripts"]["arima_forecast"]["path"]
+    raw = script.read_bytes()
+    script.write_bytes(raw[:-1] + bytes([raw[-1] ^ 1]))
+    assert leak_label("arima_forecast", scripts) == NOT_CHECKED
 
 
 def test_a_script_without_a_test_part_says_so() -> None:
@@ -231,6 +263,47 @@ def test_no_leak_garch_fits_on_earlier_returns_only() -> None:
     assert len(before["train_returns"]) == 80
     assert before["predicted_vol"][:11] == after["predicted_vol"][:11]
     assert before["predicted_vol"][15] != after["predicted_vol"][15]
+
+
+def test_beware_arima_forecasts_from_the_end_of_the_training_part() -> None:
+    def forecast(series: np.ndarray) -> list[float]:
+        names = {"series": series, "test_size_pct": 0.2, "forecast_horizon": 30, "ARIMA": _Model}
+        names |= {"p": 2, "d": 1, "q": 2, "trend": "t"}
+        names = _run("arima_forecast", "split_idx =", "test = series", names)
+        for line in ("model = ARIMA(train, order=(p", "fit_result = model.fit()"):
+            names = _run("arima_forecast", line, line, names)
+        last = "forecast_values ="
+        return _run("arima_forecast", "forecast = fit_result", last, names)["forecast_values"]
+
+    # Bar 80 opens the test: the newest 10 prices move nothing, the last training price does.
+    before = forecast(_walk(100))
+    assert forecast(_with_tail(_walk(100), 90, 500.0)) == before
+    assert forecast(_with_tail(_walk(100), 79, 500.0)) != before
+
+
+def test_beware_garch_forecasts_from_the_end_of_the_training_part() -> None:
+    def forecast(returns: np.ndarray) -> list[float]:
+        names = {"returns": returns, "test_size_pct": 0.2, "arch_model": _Model}
+        names |= {"vol_model": "GARCH", "p_order": 1, "o_order": 0, "q_order": 1}
+        names |= {"mean_model": "Constant", "distribution": "t", "rescale": True}
+        names = _run("garch_volatility", "split_idx =", "test_returns =", names)
+        names = _run("garch_volatility", "am = arch_model(", "result = am.fit(", names)
+        names["forecast_horizon"] = 30
+        last = "forecast_vol ="
+        return _run("garch_volatility", "forecast_result =", last, names)["forecast_vol"]
+
+    returns = np.random.default_rng(7).normal(size=100)
+    before = forecast(returns)
+    assert forecast(_with_tail(returns, 90, 50.0)) == before
+    assert forecast(_with_tail(returns, 79, 50.0)) != before
+
+
+@pytest.mark.parametrize(("key", "quote"), [("xgboost_price", "'"), ("random_forest", '"')])
+def test_beware_the_newest_bars_count_as_down(key: str, quote: str) -> None:
+    names = {"df": pd.DataFrame({"close": 1.01 ** np.arange(100)})}
+    names |= {"horizon": 5, "target_horizon": 5}
+    found = _run(key, f"df[{quote}future_close{quote}] =", "df = df.drop(", names)
+    assert found["df"]["target"].tolist() == [1] * 95 + [0] * 5
 
 
 def test_no_leak_prophet_fits_on_bars_before_the_holdout() -> None:

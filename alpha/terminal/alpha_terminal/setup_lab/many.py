@@ -23,14 +23,14 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.costs import cost_pct
-from alpha_terminal.engine.data_flags import largest_faults
+from alpha_terminal.engine.data_flags import by_kind, largest_faults
 from alpha_terminal.engine.split import last_third
 from alpha_terminal.engine.state import call
 from alpha_terminal.home.universe import SMALL
 from alpha_terminal.research.bars_store import index, listed, stored_bars
 from alpha_terminal.research.coins import load_coin
 from alpha_terminal.research.crypto_wide import LEFT, MERGED_WORD, TRADING, WidePanel, wide_panel
-from alpha_terminal.setup_lab.ahead import check_lookahead
+from alpha_terminal.setup_lab.ahead import check_lookahead, cut_counts
 from alpha_terminal.setup_lab.blocks import DAY_SECONDS, block_days, mean_range
 from alpha_terminal.setup_lab.controls import sample_dates
 from alpha_terminal.setup_lab.facts import plain_facts
@@ -213,17 +213,6 @@ def _sides(markets: list[dict], group: str, horizons: Sequence[int]) -> dict:
     }
 
 
-def _faults(markets: list[dict]) -> dict[str, list[dict]]:
-    """The markets with a jump and those with a gap, the largest first."""
-    return {
-        kind: sorted(
-            ({"symbol": m["symbol"], **m["faults"][kind]} for m in markets if kind in m["faults"]),
-            key=lambda fault: -abs(fault["size"]),
-        )
-        for kind in ("jump", "gap")
-    }
-
-
 def _coin_rows(panel: WidePanel) -> list[dict]:
     """The coins of the files in the shape of the library's own rows."""
     return [
@@ -271,7 +260,7 @@ def pool_markets(
             for r in most[g]
             if r.matches
         },
-        "faults": _faults(markets),
+        "faults": by_kind({m["symbol"]: m["faults"] for m in markets}),
         "per_market": markets,
     }
 
@@ -341,5 +330,6 @@ def setup_many(
     if markets:  # with no market read nothing was tried
         options = {"group": group, "name": name, "horizons": list(horizons)}
         data["tries"] = len(markets) * len(horizons)
-        record("setup_many", data, data["tries"], options, key)
+        seen = cut_counts(*data["lookahead"].values())
+        record("setup_many", data, data["tries"], options, key, lookahead=seen)
     return SetupLabResult(text=render_many(data), data=data)

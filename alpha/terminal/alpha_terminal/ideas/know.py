@@ -23,6 +23,7 @@ from alpha_terminal.ideas.know_parts import (
     tried_markets,
     tries_words,
 )
+from alpha_terminal.ideas.memory_records import is_market
 from alpha_terminal.ideas.records import clean
 from alpha_terminal.ideas.shelf import whole_words
 from alpha_terminal.ideas.story_records import failed
@@ -51,7 +52,7 @@ SHOWN_MARKETS = 40
 
 def _symbols(research: Research) -> list[str]:
     """Every market the records, an edge hunt or the short list name."""
-    saved = [idea["symbol"] for idea in research.ideas]
+    saved = [idea["symbol"] for idea in research.ideas if is_market(idea["symbol"])]
     listed = [symbol for symbols in WORDS.values() for symbol in symbols]
     return list(dict.fromkeys([*research.markets(), *saved, *research.hunted(), *listed]))
 
@@ -83,7 +84,9 @@ def _noted_markets(text: str, research: Research) -> list[str]:
     says = whole_words(text).search
     cards = [one for one in research.cards if says(one.name) or says(one.fields.get("claim", ""))]
     runs = {run for one in cards for run in one.runs}
-    found = [idea["symbol"] for idea in research.ideas if says(idea["name"])]
+    # An idea without a test, and a ranking of a whole class, are on no one market.
+    ideas = [idea for idea in research.ideas if is_market(idea["symbol"])]
+    found = [idea["symbol"] for idea in ideas if says(idea["name"])]
     found += [symbol_of(row) for row in research.tests if row["run_index"] in runs]
     found += [m for one in research.lessons if says(f"{one.text} {one.scope}") for m in one.markets]
     found += [

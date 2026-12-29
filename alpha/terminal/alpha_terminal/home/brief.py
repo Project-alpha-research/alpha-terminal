@@ -64,7 +64,7 @@ def _sentences(code: int, table: Mapping[int, str], symbol: str, *, things: bool
 
 
 def _symbol(name: object) -> str:
-    # The stored column name, as the board shows it: a scan's tables still hold the raw symbol.
+    # The stored column name in capitals: a scan's tables still hold the raw symbol.
     return column_name(name).upper()
 
 

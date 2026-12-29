@@ -339,12 +339,15 @@ STOCK_TEXT = (
     "Top third replaces 3% of its names each period. After costs: top third -1.1% a year; "
     "top third minus all markets -1.1% a year; the same markets held equally +0.0% a year, "
     "without costs.\n"
-    "Earlier part (2021-01-01 to 2021-03-03): rank correlation 0.000, top third -1.8% a "
+    "Earlier part (2021-01-02 to 2021-03-03): rank correlation 0.000, top third -1.8% a "
     "year, top minus all -1.8% a year (12 periods). Recent part (2021-03-03 to 2021-04-10): "
     "rank correlation 0.000, top third +0.0% a year, top minus all +0.0% a year (7 periods).\n"
     "The rank correlation is not defined on any day because the factor does not vary across "
     "markets.\n"
     "Only 19 periods: its numbers say little.\n"
+    "6 of 30 markets have a one-day move over 50% up or 30% down: C00 (-99% on 2021-03-02), "
+    "C01 (-99% on 2021-03-02), C02 (-99% on 2021-03-02), C03 (-99% on 2021-03-02), "
+    "C04 (-99% on 2021-03-02) and 1 more.\n"
     "A panel reading: no order fills were simulated. Counted as one try at PANEL:stock|1d "
     "(run 1; 1 tries so far)."
 )
@@ -355,6 +358,13 @@ def test_a_stock_panel_reads_as_before() -> None:
     result = panel_test(fixed(panel), name="made up", panel=panel)
     assert result["text"] == STOCK_TEXT
     assert read_rows()[0]["variants"] == 1
+
+
+def test_the_wide_list_counts_the_coins_with_a_jump_and_names_none() -> None:
+    result = read(coins_panel(leaving(GONE, 1.0)))
+    [said] = [line for line in result["text"].splitlines() if "one-day move" in line]
+    assert said == "6 of 30 markets have a one-day move over 50% up or 30% down."
+    assert [fault["symbol"] for fault in result["faults"]["jump"]] == GONE
 
 
 def test_without_closes_the_returns_are_as_before() -> None:

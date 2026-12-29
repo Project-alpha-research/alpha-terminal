@@ -40,7 +40,14 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.home.universe import WEEKEND_DROPPED, Market
-from alpha_terminal.research.us_calendar import closed_weekdays, days_of
+from alpha_terminal.research.us_calendar import (
+    FIRST,
+    LAST,
+    closed_weekdays,
+    days_of,
+    planned_sessions,
+    sessions,
+)
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # The plan allows 60 calls a minute for the owner's key, and the terminal itself (the chart, the
@@ -227,6 +234,37 @@ def without_closed_days(bars: pd.DataFrame, asset_class: str | None) -> pd.DataF
         return bars
     days = days_of(bars)
     return bars[~(on_weekend(days) | closed_weekdays(days))]
+
+
+def last_day_traded(day: pd.Timestamp, asset_class: str | None) -> pd.Timestamp:
+    """The last day up to and including `day` on which a market of this class traded.
+
+    A class that is not known counts as one that rests at the weekend.
+    """
+    if asset_class == "crypto":
+        return day
+    if asset_class in WEEKEND_DROPPED and day <= pd.Timestamp(LAST):
+        held = sessions(FIRST, f"{day:%Y-%m-%d}")
+        if len(held):
+            return held[-1]
+    return pd.offsets.BDay().rollback(day)
+
+
+def next_day_traded(day: pd.Timestamp, asset_class: str | None) -> pd.Timestamp:
+    """The day after `day` on which a market of this class is planned to trade.
+
+    A closing at short notice was not known on `day`, so the planned sessions are read. A class
+    other than a stock or a fund gets the next calendar day.
+    """
+    after = day + pd.Timedelta(days=1)
+    if asset_class not in WEEKEND_DROPPED:
+        return after
+    if day >= pd.Timestamp(FIRST):
+        plan = planned_sessions()
+        at = plan.searchsorted(day, side="right")
+        if at < len(plan):
+            return plan[at]
+    return pd.offsets.BDay().rollforward(after)
 
 
 def clean_daily_bars(raw: pd.DataFrame, asset_class: str, now: datetime) -> CleanBars:

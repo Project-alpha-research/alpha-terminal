@@ -2,6 +2,7 @@
 # Every script was read in full, with utils.py, which gives them their data and features: every
 # feature there uses only the bar itself and earlier bars.
 # result: leak, no_leak or no_test_score. line and code: the line of the script that shows it.
+# beware (only where needed): a fault other than a leak that makes the script's numbers wrong.
 # When a test names a changed file, read that file again in full before you update its entry.
 
 utils_sha256 = "5816bd4dfe32f095df9a03bec5e86da7bcd4258ac65562b87b7a57fbb78d6f24"
@@ -19,6 +20,7 @@ path = "forecasting/arima_forecaster.py"
 sha256 = "a1c1f06385f34b9c0ba5e7d532d4e0c2d300eb6ee23995025187c28e078bf460"
 result = "no_leak"
 reason = "The order is chosen on the first part only, and any refit during the test adds only prices from before the forecast one."
+beware = "Its forecast starts where the training part ends, not at the newest bar, so do not read it as a forecast from today."
 line = 166
 code = "history.append(test[i])"
 
@@ -43,6 +45,7 @@ path = "xgboost_classifier.py"
 sha256 = "38409880d3ea6cc3561e98ebafa0d40751742e18d66d1450411bf9d81878fd81"
 result = "leak"
 reason = "The split leaves no gap, so the last training labels, as many as the prediction horizon, are set by closing prices inside the test part."
+beware = "The newest bars, as many as the prediction horizon, count as 'down' in the test score, although their outcome is not known yet."
 line = 625
 code = "X, y, test_size=test_size, shuffle=False  # Time series: don't shuffle!"
 
@@ -51,6 +54,7 @@ path = "classification/random_forest_classifier.py"
 sha256 = "5ddf2d8a547372ba5442479e91f9854f4081b909d8555519d271452b5d01ea54"
 result = "leak"
 reason = "The split leaves no gap, so the last training labels, as many as the prediction horizon, are set by closing prices inside the test part."
+beware = "The newest bars, as many as the prediction horizon, count as 'down' in the test score, although their outcome is not known yet."
 line = 109
 code = "X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=test_size_pct, shuffle=False)"
 
@@ -83,6 +87,7 @@ path = "risk_analysis/garch_volatility.py"
 sha256 = "7747dd8c377f4e2476bf0ee1bfe032d0d783b144411d0dcf03e987ec40d88466"
 result = "no_leak"
 reason = "The model is fitted on the first part, and each refit during the test adds only returns from before the forecast one."
+beware = "Its forecast and its loss figures start where the training part ends, not at the newest bar. EGARCH works only with a forecast horizon of 1."
 line = 125
 code = "history = np.concatenate([train_returns[-(window - i):], test_returns[:i]]) if i > 0 else train_returns[-window:]"
 

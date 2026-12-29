@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine import costs, state, trials
+from alpha_terminal.engine.data_flags import fault_lines, panel_faults
 from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.trials import look_key, trial_readings
@@ -53,7 +54,8 @@ def panel_test(
     source: str | None = None,
     lookahead: tuple[int, int, int] | None = None,
 ) -> dict:
-    """Rank by `factor` each `horizon` days and read the thirds; returns readings, text, runId.
+    """Rank by `factor` each `horizon` days and read the thirds; returns readings, text, runId and
+    the faults of the bars.
 
     `asset_class="crypto-wide"` also ranks the coins that left Binance, and shows what they change.
     """
@@ -73,14 +75,17 @@ def panel_test(
     per_year = call["bars_per_year"] / horizon
     whole = panel_stats.summarise(net, per_year)
     earlier, recent, split = panel_stats.split_tables(net)
+    first_entry = net.index[0] if len(net) else None
     parts = {
         "Earlier": panel_stats.summarise(earlier, per_year),
         "Recent": panel_stats.summarise(recent, per_year),
     }
 
     looked, look_note = check_lookahead(factor, panel, values, first_seconds, lookahead)
+    faults = panel_faults(panel.close)
     notes = notes_of(call, whole, skipped, look_note)
-    readings = readings_of(call, whole, parts, per_year, skipped, split, looked)
+    notes += fault_lines(faults, call["markets"], with_names=not wide)
+    readings = readings_of(call, whole, parts, per_year, skipped, first_entry, split, looked)
     if asset_class == SMALL:
         readings.update(second_cost_readings(table, per_year))
     # Less all markets: the rise of every market is in the top third's own return, and is no skill.
@@ -100,7 +105,8 @@ def panel_test(
     run_id = _record(call, readings, own, notes)
     readings["alphaNotes"] = "; ".join(notes)  # again: a failed write adds its own note
     readings["alphaRunId"] = run_id
-    return {"readings": readings, "text": text_of(call, readings, notes, more), "runId": run_id}
+    text = text_of(call, readings, notes, more)
+    return {"readings": readings, "text": text, "runId": run_id, "faults": faults}
 
 
 def read_panel(asset_class: str) -> object:

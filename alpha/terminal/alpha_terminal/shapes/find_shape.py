@@ -21,6 +21,7 @@ import pandas as pd
 from alpha_terminal.engine.clean import contract_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.state import call
+from alpha_terminal.ideas.setup_notes import FEW_MATCHES
 from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
 from alpha_terminal.research.one_market import market_bars, whole_bars
 from alpha_terminal.research.reading import (
@@ -355,7 +356,8 @@ def _figures(rows: list[dict], finds: int, horizon: int, seed_text: str) -> dict
         return {
             "n": len(inside),
             "difference": float(apart.mean()),
-            "range": limits,
+            # From a few blocks the drawn range is far too narrow: chance alone would stand out.
+            "range": limits if blocks >= FEW_MATCHES else None,
             "blocks": blocks,
         }
 

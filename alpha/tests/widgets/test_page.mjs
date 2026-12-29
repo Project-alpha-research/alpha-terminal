@@ -125,12 +125,39 @@ test('13: alphaRows draws a table for rows and a dim small sentence for none', (
   const { alphaRows } = loadCommon();
   const drawn = [];
   // Their table gives its element back; alphaRows sets the least height on it.
-  const ui = { table: (...a) => { drawn.push(['table', ...a]); return { style: {} }; }, text: (...a) => drawn.push(['text', ...a]) };
+  const ui = { table: (...a) => { drawn.push(['table', ...a]); return { style: {} }; }, text: (...a) => { drawn.push(['text', ...a]); return { style: {} }; } };
   alphaRows(ui, [], { columns: [] }, 'None here.');
   assert.deepEqual(plain(drawn), [['text', 'None here.', { dim: true, small: true }]]);
   drawn.length = 0;
   alphaRows(ui, [{ a: 1 }], { columns: [] }, 'None here.');
-  assert.deepEqual(plain(drawn.map((d) => d[0])), ['table']);
+  assert.deepEqual(plain(drawn.map((d) => d[0])), ['table', 'text']); // the line on moving sideways, hidden
+});
+
+test('13b: a table wider than its box says how to see the rest, until the box is wide enough', () => {
+  let watched = null, changed = null;
+  const { alphaRows } = loadCommon({ ResizeObserver: class {
+    constructor(fn) { changed = fn; }
+    observe(el) { watched = el; }
+  } });
+  const table = { style: {}, scrollWidth: 900, clientWidth: 400 }, line = { style: {} }, said = [];
+  alphaRows({ table: () => table, text: (...a) => { said.push(a); return line; } }, [{ a: 1 }], { columns: [] }, 'None.');
+  assert.deepEqual(plain(said), [['Move the table sideways for more columns.', { dim: true, small: true }]]);
+  assert.equal(watched, table);
+  changed();
+  assert.equal(line.style.display, '');
+  table.clientWidth = 900;
+  changed();
+  assert.equal(line.style.display, 'none');
+});
+
+test('13c: a stored market name is shown as the owner knows it', () => {
+  const { alphaMarket } = loadCommon();
+  for (const [stored, shown] of [['btc_usd', 'BTC/USD'], ['eth_usdt', 'ETH/USDT'], ['brk_b', 'BRK.B'], ['spy', 'SPY'],
+    ['a_b_usd', 'A_B/USD'], ['spy_gld', 'SPY_GLD'], ['usd', 'USD'], ['panel_stock', 'All stocks'], ['panel_etf', 'All ETFs'],
+    ['panel_crypto', 'All coins'], ['panel_crypto_wide', 'All coins, with those that left'], ['panel_small', 'All small stocks'],
+    ['panel_all', 'All markets'], ['panel_list_1a2b3c4d', 'A list of markets'], ['panel_btc_usd_gld', 'A list of markets']]) {
+    assert.equal(alphaMarket(stored), shown, stored);
+  }
 });
 
 test('14: their table keeps the alignment rule that alphaColumns copies', () => {
