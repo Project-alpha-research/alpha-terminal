@@ -22,7 +22,8 @@ for (const r of found) {
     (r.stale === 1 ? ", old bar" : ""));
 }
 const failed = rows.filter((r) => r.matches === -1).length;
-const count = looked + " looked at" + (failed ? ", " + failed + " could not be read" : "");
+const count = looked + " looked at" + (failed ? ", " + failed + " could not be read" : "") +
+  (rows.length && rows[0].left_out ? ", " + rows[0].left_out + " not looked at" : "");
 if (!table) {
   ui.text("No matches table yet. " + ALPHA_START_SCAN, { dim: true });
 } else if (!looked) {

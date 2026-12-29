@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -16,6 +17,7 @@ from alpha_terminal.engine import state as engine_state
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.home import matches as module
+from alpha_terminal.home import notify
 from alpha_terminal.home.bars import clean_daily_bars
 from alpha_terminal.home.matches import SetupToday, read_matches
 from alpha_terminal.home.matches_table import TABLE, matches_frame, write_matches_table
@@ -268,14 +270,49 @@ def test_what_cannot_be_read_is_one_line_and_the_others_go_on(save) -> None:
     assert all("\n" not in text for text in errors.values())
 
 
-def test_only_setups_with_a_rule_and_the_twenty_newest_are_run(save) -> None:
+def test_every_setup_with_a_rule_is_run_and_the_oldest_can_match(save) -> None:
     save(("Script", "SPY", "trades = []"), kind="run")
     save(("Empty", "SPY", ""))
-    save(*[(f"Up {n}", "SPY", UP) for n in range(22)])
+    save(*[(f"Idea {n}", "SPY", UP if n < 3 else DOWN) for n in range(22)])
+    found, left_out = read_matches(Bars({"SPY": bars_until(FRIDAY)}), FRIDAY, after(FRIDAY))
+    assert (len(found), left_out) == (22, 0)
+    assert [one.name for one in found if one.match] == ["Idea 2", "Idea 1", "Idea 0"]
+    assert matches_frame(found)["ideas"].tolist() == [22] * 22
+
+
+@pytest.mark.parametrize("held", [True, False], ids=["with bars", "without bars"])
+def test_setups_on_one_market_cost_one_call_for_its_bars(save, held: bool) -> None:
+    save(*[(f"Idea {n}", "SPY", UP) for n in range(5)])
+    frame = bars_until(FRIDAY)
+    api = Bars({"SPY": frame if held else frame.iloc[:0]})
+    asked: list[str] = []
+    real = api.get
+
+    def counting(path: str, params=None, **more):
+        asked.append(path)
+        return real(path, params, **more)
+
+    api.get = counting
+    found = read(api)
+    assert asked.count("/api/candles") == 1
+    assert [(one.match, one.error == "") for one in found] == [(held, held)] * 5
+
+
+def test_a_rule_that_changes_its_bars_changes_nothing_for_the_next_one(save) -> None:
+    crash = "df.loc[:, 'close'] = -df['close']\n"
+    save(("Second", "SPY", UP), ("First", "SPY", crash + DOWN))
+    assert [one.match for one in read(Bars({"SPY": bars_until(FRIDAY)}))] == [True, True]
+
+
+def test_a_scan_that_runs_out_of_time_counts_the_setups_it_did_not_reach(
+    save, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    save(*[(f"Idea {n}", "SPY", UP) for n in range(5)])
+    ticks = itertools.count()  # each look at the clock is one second later
+    monkeypatch.setattr(module, "monotonic", lambda: next(ticks))
     api = Bars({"SPY": bars_until(FRIDAY)})
-    found, older = read_matches(api, FRIDAY, after(FRIDAY))
-    assert older == 2
-    assert [one.name for one in found] == [f"Up {n}" for n in range(21, 1, -1)]
+    found, left_out = read_matches(api, FRIDAY, after(FRIDAY), seconds=3)
+    assert ([one.name for one in found], left_out) == (["Idea 4", "Idea 3"], 3)
 
 
 def test_a_damaged_list_of_ideas_is_said(state: Path) -> None:
@@ -329,6 +366,15 @@ def test_no_saved_setup_is_one_row_that_takes_the_place_of_the_old_one() -> None
     assert {name: value for name, value in row.items() if name != "time"} == {"ideas": 0}
 
 
+def test_the_table_says_how_many_setups_were_not_looked_at() -> None:
+    api = Bars({})
+    up = SetupToday("a", "Up", "SPY", 1, "2026-12-04", match=True)
+    for left_out, stored in ((2, 2), (0, None)):
+        write_matches_table(api, [up], left_out)
+        (row,) = api.get(f"/api/data/{TABLE}/rows")["rows"]
+        assert (row["ideas"], row.get("left_out")) == (1, stored)
+
+
 # --- the scan -----------------------------------------------------------------------------------
 
 
@@ -369,6 +415,20 @@ def test_a_scan_runs_each_rule_once_and_leaves_the_ledger_as_it_was(
     said = [b["text"] for b in api.get(f"/api/notebooks/{report.brief_id}")["blocks"]]
     assert lines[1].startswith("Pullback matches on SPY on the bar of ")
     assert said[-len(lines) - 1 : -1] == lines
+
+
+def test_home_and_the_notification_get_the_count_of_a_scan_that_stopped(
+    run_scan, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    up = SetupToday("a", "Up", "SPY", 1, "2026-12-04", match=True)
+    monkeypatch.setattr(scan_module, "read_matches", lambda *_a: ([up], 2))
+    sent: list[str] = []
+    monkeypatch.setattr(notify, "_send", lambda text: sent.append(text) or "")
+    api = Bars({})
+    run_scan(api, notify=True)
+    (row,) = api.get(f"/api/data/{TABLE}/rows")["rows"]
+    assert row["left_out"] == 2
+    assert sent == ["Up matches on SPY. 2 saved setups were not looked at."]
 
 
 def test_a_scan_goes_on_when_the_ideas_cannot_be_read(state: Path, run_scan) -> None:
