@@ -185,8 +185,9 @@ def rank_markets(
     `print(rank_markets())` ranks the stocks. Name `symbols` to rank a list of your own (their
     class then does not matter).
 
-    `print(rank_markets(models=["momentum", "linear", "lightgbm"]))` asks if a model beats plain
-    momentum: each line is read on the same unseen days, and no list of today is made.
+    `print(rank_markets(models=["momentum", "linear", "lightgbm", "xgboost", "catboost"]))` asks if
+    a model beats plain momentum: each line is read on the same unseen days, and no list of today is
+    made.
     """
     horizon, seed = whole(horizon, "horizon", 1), whole(seed, "seed", 0, MAX_SEED)
     lines = None if models is None else race_names(models)
