@@ -93,12 +93,13 @@ def test_every_second_look_has_a_line(ended: Store) -> None:
 
 
 def test_an_idea_with_an_error_is_none_of_the_best(ended: Store) -> None:
-    for number in (16, 17):
+    # Eight good groups are left: the limit of ten lines hides no idea with an error.
+    for number in range(16, 21):
         ended.set_idea(number, error="KeyError: 'x'", search_t=None)
     said = hunt.status()
-    assert "3 ideas have an error in their code; they are at the end of the page." in said
+    assert "6 ideas have an error in their code; they are at the end of the page." in said
     lines = said.splitlines()
-    assert numbered(lines[lines.index(REST) :]) == list(range(18, 28))
+    assert numbered(lines[lines.index(REST) :]) == list(range(21, 29))
     assert "has an error" not in said
 
 
