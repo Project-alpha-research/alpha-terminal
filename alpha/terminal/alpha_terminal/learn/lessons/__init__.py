@@ -23,6 +23,7 @@ from alpha_terminal.learn.lessons import (
     missing_data,
     trends,
 )
+from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import Reading
 
 
@@ -71,11 +72,19 @@ def _list() -> str:
     return "\n".join([*lines, *(f"- {one.id}: {one.question}" for one in LESSONS)])
 
 
-def lesson(text: str = "") -> Reading:
-    """The lesson that `text` names, by its id or by words of its title; without text the list."""
+def lesson(text: str = "", as_page: bool = False, *, api: TerminalApi | None = None) -> Reading:
+    """The lesson that `text` names, by its id or by words of its title; without text the list.
+
+    `as_page` also writes it as a page of the Notebook folder `Learn`.
+    """
     if not str(text).strip():
         return Reading(_list(), {})
     one = find(text)
     if one is None:
         return Reading(f"No lesson fits these words.\n{_list()}", {})
-    return Reading(lesson_text(one), {"lesson": one.id})
+    said = lesson_text(one)
+    if as_page:
+        from alpha_terminal.learn.pages import write_lesson  # that module needs this one
+
+        said = f"{said}\n{write_lesson(one, said, api)}"
+    return Reading(said, {"lesson": one.id})

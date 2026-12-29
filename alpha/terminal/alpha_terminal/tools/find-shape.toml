@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Where did this shape happen before?"
+what = "Looks for a stretch of one chart in every market of the bars library and shows what came after each find, good and bad."
+prompt = "Where did the shape of SPY from 1 April to 10 May 2024 happen before, and what came after? Print find_shape('SPY', '2024-04-01', '2024-05-10') from alpha_terminal.shapes."
+call = "alpha_terminal.shapes:find_shape"

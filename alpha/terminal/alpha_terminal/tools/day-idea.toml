@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Known day rules"
+what = "Tests a known rule for trades inside one day: the opening range, the return to the VWAP, the rejection of yesterday's low or the last half hour."
+prompt = "Test the opening range breakout on SPY. Use day_idea from alpha_terminal.intraday.ideas with timeout 600."
+call = "alpha_terminal.intraday.ideas:day_idea"
+place = 552

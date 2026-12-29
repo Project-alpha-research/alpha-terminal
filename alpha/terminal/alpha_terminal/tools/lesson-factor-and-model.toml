@@ -1,0 +1,5 @@
+group = "Learn"
+name = "Lesson: a factor and a model"
+what = "Shows one ranking column, a model of two, and what a hundred columns of noise do to it."
+prompt = "Teach me what a factor is and what a model is. Print lesson(\"factor-and-model\") from alpha_terminal.learn."
+call = "alpha_terminal.learn:lesson"

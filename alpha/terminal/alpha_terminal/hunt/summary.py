@@ -13,7 +13,7 @@ from collections.abc import Collection, Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.hunt.correct import COUNT_AT, chance, corrected
+from alpha_terminal.hunt.correct import COMPARED, COUNT_AT, chance, corrected
 from alpha_terminal.hunt.grounds import GROUNDS
 from alpha_terminal.hunt.makers import TOSS
 from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
@@ -167,6 +167,17 @@ def hunt_line(hunt: dict, ideas: pd.DataFrame) -> str:
     )
 
 
+def compared_words(hunt: Mapping, ideas: pd.DataFrame) -> str:
+    """A sentence when a hunt was too large to hold every pair of its ideas beside each other."""
+    mine = ideas[(ideas["hunt"] == hunt["hunt"]) & (ideas["maker"] != TOSS)]
+    if hunt["chosen"] is None or int(mine["search_sharpe"].notna().sum()) <= COMPARED:
+        return ""
+    return (
+        f"Look-alikes were found among the {COMPARED:,} ideas of hunt {hunt['hunt']} that stand "
+        "highest in the search."
+    )
+
+
 def newest_can_find(hunts: Sequence[dict]) -> list[str]:
     """For the newest hunt that gave out its second looks."""
     for hunt in reversed(hunts):
@@ -224,7 +235,10 @@ def standing(idea: Mapping, ideas: int) -> str:
     if pd.notna(idea["twin"]):
         return f"{place} Its look-alike, idea {int(idea['twin'])}, had the second look."
     if pd.isna(idea["search_group"]):
-        return f"{place} The second looks are given out when all ideas are searched."
+        return (
+            f"{place} It had no second look: they go out when the whole hunt is searched, among "
+            f"only the {COMPARED:,} ideas that stand highest in its search."
+        )
     return f"{place} No second look yet: the looks went to groups higher up."
 
 

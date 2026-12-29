@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 import pandas as pd
 from lse_terminal.providers import userdata
 
-from alpha_terminal.engine.clean import STAMP_AT_MIDNIGHT, UNKNOWN_CLASS, drop_sentence
+from alpha_terminal.engine.clean import STAMP_AT_MIDNIGHT, UNKNOWN_CLASS, drop_sentence, needs_class
 from alpha_terminal.home.bars import CleanBars, Pacer, clean_daily_bars, fetch_daily_bars
 from alpha_terminal.home.universe import classify
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
@@ -39,7 +39,7 @@ def _shaped(raw: pd.DataFrame, cleaned: CleanBars, unknown: bool, source: str = 
     bars = cleaned.frame.reset_index(drop=True)
     bars.insert(0, "ts", cleaned.frame.index.as_unit("s").asi8)
     note = [source, drop_sentence(cleaned.dropped)]
-    if unknown and bool((raw.index.day_of_week >= 5).any()):
+    if unknown and needs_class(raw.index):
         note.append(UNKNOWN_CLASS)
     bars.attrs["note"] = " ".join(s for s in note if s)
     return bars

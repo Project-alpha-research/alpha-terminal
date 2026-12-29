@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Fifteen markets, one scale"
+what = "Draws the last 60 trading days of fifteen main markets side by side on Home, all on one scale."
+prompt = "Show me the main markets side by side. Read my table alpha_small_charts and tell me where its box is on Home."
+call = "alpha_terminal.home.small_charts:small_chart_tables"
+place = 36

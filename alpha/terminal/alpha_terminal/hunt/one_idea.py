@@ -20,6 +20,7 @@ from alpha_terminal.hunt.second import Looker
 from alpha_terminal.hunt.store import FOLLOWED, WAITING, Store, StoreError
 from alpha_terminal.hunt.tried import FAILURES, idea_of
 from alpha_terminal.hunt.tries import append, count, count_looks, facts_of, hash_of, look_row
+from alpha_terminal.lab import LabError
 from alpha_terminal.research.bars_store import BarsStoreError
 from alpha_terminal.text import cut
 
@@ -98,7 +99,7 @@ def _as_account(row: dict) -> list[str]:
         return []
     try:
         return account_lines(idea_of(row), GROUNDS[row["ground"]].load())
-    except BarsStoreError as error:
+    except (BarsStoreError, LabError) as error:
         return [str(error)]
     except FAILURES as error:
         return [f"As a small account: its code raised {type(error).__name__}: {error}."]
@@ -129,7 +130,7 @@ def look(number: int) -> str:
             return _whole(row, f"{why}, so there is no second look.")
         trouble = _look_now(store, row)
         return _whole(find(store, number), trouble)
-    except (StoreError, BarsStoreError) as error:
+    except (StoreError, BarsStoreError, LabError) as error:
         return str(error)
     except FAILURES as error:
         return f"The second look could not be made: {type(error).__name__}: {error}."
@@ -139,6 +140,7 @@ def _look_now(store: Store, row: dict) -> str:
     hunt, ground = store.hunt(row["hunt"]), GROUNDS[row["ground"]]
     cut = pd.Timestamp(hunt["cut"])
     looker = Looker(store, ground.load(), ground, cut)
+    looker.ask_lab([row])  # first: without an answer there is no look to count
     # The search was counted when it was made; this counts it when that row is still missing.
     trouble = count(store, hunt)
     if row["number"] in json.loads(hunt["chosen"] or "[]"):

@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Chart template ALPHA Classic"
+what = "Gives your chart candles, the 50-bar and 200-bar average and volume: open Templates above the chart and choose ALPHA Classic."
+prompt = "How do I use the chart template ALPHA Classic? Read the docstring of alpha_terminal.home.template and tell me where to click."
+call = "alpha_terminal.home.template:seed_layout"
+place = 37

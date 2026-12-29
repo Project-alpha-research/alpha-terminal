@@ -42,9 +42,10 @@ def _named(symbols: Sequence[str]) -> str:
 def _trading_days(close: pd.DataFrame) -> pd.Series:
     """True on the days most of the markets traded.
 
-    A few stocks have a stub bar on an exchange holiday. Such a day would put a hole in every
-    other market's windows. The count is against the markets that had begun by that day, so a
-    market that begins later changes nothing before it.
+    A file that was not refreshed since the cleaner drops them can still hold a stub bar on an
+    exchange holiday. Such a day would put a hole in every other market's windows. The count is
+    against the markets that had begun by that day, so a market that begins later changes nothing
+    before it.
     """
     begun = close.notna().cummax().sum(axis=1)
     return close.notna().sum(axis=1) * 2 >= begun
@@ -185,8 +186,9 @@ def rank_markets(
     `print(rank_markets())` ranks the stocks. Name `symbols` to rank a list of your own (their
     class then does not matter).
 
-    `print(rank_markets(models=["momentum", "linear", "lightgbm"]))` asks if a model beats plain
-    momentum: each line is read on the same unseen days, and no list of today is made.
+    `print(rank_markets(models=["momentum", "linear", "lightgbm", "xgboost", "catboost"]))` asks if
+    a model beats plain momentum: each line is read on the same unseen days, and no list of today is
+    made.
     """
     horizon, seed = whole(horizon, "horizon", 1), whole(seed, "seed", 0, MAX_SEED)
     lines = None if models is None else race_names(models)

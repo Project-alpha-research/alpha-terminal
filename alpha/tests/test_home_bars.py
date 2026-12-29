@@ -25,6 +25,7 @@ from alpha_terminal.home.bars import (
     footer_line,
 )
 from alpha_terminal.home.universe import Market
+from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi
 
 FRI = 1796342400  # 2026-12-04 00:00 UTC
@@ -47,7 +48,7 @@ def raw(rows: list[tuple[float, float]]) -> pd.DataFrame:
 
 
 def weekdays(count: int, end: str = "2026-12-04", close: float = 100.0) -> pd.DataFrame:
-    days = pd.bdate_range(end=end, periods=count)
+    days = sessions("2020-01-01", end)[-count:]
     frame = pd.DataFrame(close, index=days, columns=COLUMNS)
     return frame
 
@@ -113,6 +114,37 @@ def test_a_missing_or_non_positive_close_is_dropped() -> None:
     assert result.dropped["bad_close"] == 2
 
 
+def on_days(*days: str) -> pd.DataFrame:
+    return raw([(pd.Timestamp(day).timestamp(), 10.0) for day in days])
+
+
+@pytest.mark.parametrize(
+    ("asset_class", "before", "closed", "after"),
+    [
+        ("etf", "2024-11-27", "2024-11-28", "2024-11-29"),  # Thanksgiving, before a short day
+        ("stock", "2012-10-26", "2012-10-29", "2012-10-31"),  # the storm, closed at short notice
+        ("stock", "2025-01-08", "2025-01-09", "2025-01-10"),  # the day of mourning
+    ],
+)
+def test_a_stock_loses_the_bar_of_a_day_the_exchange_was_closed(
+    asset_class: str, before: str, closed: str, after: str
+) -> None:
+    bars = on_days(before, closed, after)
+    result = clean_daily_bars(bars, asset_class, utc(9))
+    assert kept_days(result) == [before[5:], after[5:]]
+    assert result.dropped["closed_day"] == 1 and result.dropped["weekend"] == 0
+    for kept_whole in ("crypto", "forex", "futures", "commodity", "index", "volatility", ""):
+        result = clean_daily_bars(bars, kept_whole, utc(9))
+        assert len(result.frame) == 3 and result.dropped["closed_day"] == 0
+
+
+def test_a_short_day_and_a_day_outside_the_calendar_stay() -> None:
+    # New Year's Day 2022 was a Saturday, which closes no Friday.
+    days = ["1989-12-25", "2021-12-31", "2024-07-03", "2024-11-29"]
+    result = clean_daily_bars(on_days(*days), "etf", utc(9))
+    assert len(result.frame) == 4 and not any(result.dropped.values())
+
+
 def test_a_hole_longer_than_seven_days_is_found() -> None:
     nov20 = int(pd.Timestamp("2026-11-20").timestamp())
     dec01 = int(pd.Timestamp("2026-12-01").timestamp())
@@ -143,7 +175,7 @@ def test_a_clean_market_has_no_findings() -> None:
     result = clean_daily_bars(weekdays(320), "stock", utc(9))
     assert result.findings == 0
     assert result.dropped == dict.fromkeys(
-        ("misplaced", "duplicate", "forming", "weekend", "bad_close"), 0
+        ("misplaced", "duplicate", "forming", "weekend", "closed_day", "bad_close"), 0
     )
 
 

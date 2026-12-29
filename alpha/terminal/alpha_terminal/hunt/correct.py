@@ -22,6 +22,7 @@ from scipy.stats import t as student
 
 from alpha_terminal.hunt.reading import rank_money, read
 
+COMPARED = 5000  # the most ideas of one hunt that are held beside each other
 ALIKE_FROM = 0.5  # a link above this makes two ideas look-alikes
 COUNT_AT = 0.10  # `chance` counts a corrected number up to this as named; its text says so
 _DUST = 1e-8
