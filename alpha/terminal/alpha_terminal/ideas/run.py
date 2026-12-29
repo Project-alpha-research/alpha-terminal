@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 from lse_terminal.backtest.contract import BacktestError
 
-from alpha_terminal.engine.clean import dividend_note
+from alpha_terminal.engine.clean import contracts_note, dividend_note
 from alpha_terminal.ideas import episodes, outside
 from alpha_terminal.ideas.library import DATA_NOTE, LibraryError, Record, Run, find_record
 from alpha_terminal.ideas.run_asked import Asked, no_market, not_possible
@@ -41,7 +41,7 @@ from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
 from alpha_terminal.research.coins import load_coin
 from alpha_terminal.research.panel_test import PanelTestError, panel_test
 from alpha_terminal.setup_lab import SetupLabError, load_bars, setup_lab, setup_many
-from alpha_terminal.setup_lab.load import MyData, line_of, offer
+from alpha_terminal.setup_lab.load import MyData, from_file, line_of, offer
 from alpha_terminal.setup_lab.many_report import WIDE
 from alpha_terminal.setup_lab.report import costs_line
 from alpha_terminal.sweep import sweep
@@ -179,7 +179,8 @@ def _run_table(
         source_lines = [f"{LONG_BARS}.", dividend_note(first["symbol"], None)]
     else:
         read = dict.fromkeys(market for market, *_ in made.done)
-        source_lines = [line for line in [line_of(read, asked.my_data)] if line]
+        contracts = contracts_note(m for m in read if not from_file(m, asked.my_data))
+        source_lines = [line for line in (line_of(read, asked.my_data), contracts) if line]
     under = [
         *(["No range: one match."] if alone else []),
         *source_lines,

@@ -15,14 +15,14 @@ bar; the other steps are rules about days.
 
 `dividend_note` is here because it too says what the bars of a stock test hold. It goes by the name
 alone and asks the terminal nothing, so it is also there on hourly bars and with no connection.
-`contract_note` does the same for the contracts of a future, and `row_source` says of a ledger row
-where its bars came from.
+`contract_note` does the same for the contracts of a future, `contracts_note` for several markets,
+and `row_source` says of a ledger row where its bars came from.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime
 
 import pandas as pd
@@ -135,6 +135,11 @@ def contract_note(symbol: str, bars: pd.DataFrame | None, source: str = "") -> s
     if not symbol.upper().endswith(".F") or _from_my_data(bars, source):
         return ""
     return CONTRACTS_JOINED
+
+
+def contracts_note(symbols: Iterable[str]) -> str:
+    """`contract_note` once for several markets; the caller leaves out those read from My Data."""
+    return next(filter(None, (contract_note(symbol, None) for symbol in symbols)), "")
 
 
 def _without_unfinished(candles: pd.DataFrame | None) -> pd.DataFrame | None:

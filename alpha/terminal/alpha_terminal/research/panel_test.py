@@ -212,6 +212,7 @@ def call_facts(
         "market": f"PANEL:{asset_class}|1d",
         "markets": markets,
         "left": left,
+        "stopped": bars_store.count_stopped(panel.close),
         "variants": panel_coins.VARIANTS if asset_class == WIDE else 1,
         "first_list_day": first_list_day(SMALL if asset_class == SMALL else DAILY),
         "first": f"{days[0]:%Y-%m-%d}",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.costs import SHORT_COST
 from alpha_terminal.portfolio_test.trades import Found, days_with_both
 from alpha_terminal.reports.words import LOST_MONEY, NO_EDGE_FACT, NOT_DEFINED
@@ -100,7 +101,9 @@ def render(data: dict) -> str:
         lines.append(
             f"Money by market, most: {_money(money[:shown])}; least: {_money(money[-shown:])}."
         )
-    return fit(lines, data["notes"], [data["recorded"]], left_out=_left_out)
+    contracts = contracts_note(data["symbols"])
+    tail = [*([contracts] if contracts else []), data["recorded"]]
+    return fit(lines, data["notes"], tail, left_out=_left_out)
 
 
 def _script_facts(found: Found) -> list[str]:
