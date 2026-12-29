@@ -28,7 +28,8 @@ test('14: it draws the share in an uptrend, the markets by forecast, and the foo
   const line = plain(draws.find((d) => d.kind === 'line').args[0]);
   assert.deepEqual(line.map((p) => p.v), [100, 100, 50]);
   const last = texts({ draws }).at(-1);
-  assert.equal(last, "pysystemtrade defaults, not a named trader's system. Forecasts run from -20 to +20.");
+  assert.equal(last, 'Forecasts run from -20 (strong fall) to +20 (strong rise). They come from the standard ' +
+    'settings of an open-source trend program, not from tests on your markets.');
 });
 
 test('14b: a forecast above zero is drawn up and one below zero down', async () => {
@@ -42,7 +43,7 @@ test('15: with no trend table it says how to make one and draws no error', async
   const missing = { ...answers, '/api/data/alpha_trend/rows': { __error: 'no dataset named alpha_trend' } };
   const { draws, error } = await runWidget(loadDash(missing), code);
   assert.equal(error, null);
-  assert.deepEqual(texts({ draws }), ['No trend table yet. Run: alpha-terminal scan']);
+  assert.deepEqual(texts({ draws }), ['No trend table yet. The daily scan makes it. To start one now: ALPHA, System, Scan now.']);
   assert.equal(draws.filter((d) => d.kind !== 'text').length, 0);
 });
 

@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.costs import SHORT_COST
 from alpha_terminal.engine.data_flags import fault_lines
+from alpha_terminal.engine.lookahead import OTHER_CAUSES
 from alpha_terminal.portfolio_test.trades import Found, days_with_both
 from alpha_terminal.reports.words import LOST_MONEY, NO_EDGE_FACT, NOT_DEFINED
 from alpha_terminal.text import day, fit
@@ -126,8 +127,7 @@ def _script_facts(found: Found) -> list[str]:
         facts.append(
             f"Look-ahead suspected on {len(found.flagged)} markets ({_named(found.flagged)}"
             "): trades changed when later bars, or the bar's own high, low, close and volume, were "
-            "changed. A stop inside the bar, a trade that is still open or unseeded random "
-            "numbers can also cause this."
+            f"changed. The script may read future bars; {OTHER_CAUSES}"
         )
     facts += found.best_price.sentences
     facts.append(

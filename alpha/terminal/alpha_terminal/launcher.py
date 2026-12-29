@@ -32,8 +32,10 @@ import alpha_terminal
 from alpha_terminal import (
     alpha_panel,
     assistant_claude,
+    ml_lab,
     ml_timeframe,
     python_at_once,
+    quant_own_tables,
     screener_quick,
 )
 from alpha_terminal.assistant_claude import add_script
@@ -155,7 +157,9 @@ def build_app() -> FastAPI:
         *assistant_claude.front_routes(app),
         *alpha_panel.front_routes(app),
         *screener_quick.front_routes(app),
+        *quant_own_tables.front_routes(app),
         *ml_timeframe.front_routes(app),
+        *ml_lab.front_routes(app),
         *_eye_routes(app),
     ]
     root = Route("/", endpoint=_Root(_ui_app(app), home_view), methods=["GET"])

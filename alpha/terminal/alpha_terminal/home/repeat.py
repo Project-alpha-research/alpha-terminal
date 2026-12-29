@@ -14,7 +14,8 @@ rounded here, to the first digit that shows the difference. Its last row is the 
 the day of today. The rows before it are runs that gave other figures at their own last repeat: with
 one repeat a scan, such a run would else be out of sight until its turn comes back. They sit on key
 dates, as in `follow/table.py`. A repeat that fails is a sentence for the scan to print; its row
-holds no answer, and it changes no earlier finding.
+holds no answer but the reason, in the name of a column (`x_<its text as UTF-8 in hex>`, as
+`follow/table.py` carries a name), and it changes no earlier finding.
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from alpha_terminal.home.tables import TableError, write_table
 from alpha_terminal.paths import state_dir
 from alpha_terminal.research.us_calendar import closed_weekdays, days_of
 from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.text import cut
 
 TABLE = "alpha_repeat"
 # The reading, its words, and the fewest digits it is shown with. The code in the table is the
@@ -55,6 +57,7 @@ FIGURES = (
 TEST_AGAIN = "Test the idea again to have a run on the bars of today."
 MOST_DIGITS = 6
 MOST_OLDER = 5  # the runs shown before the newest repeat; `more` counts the others
+REASON_CHARS = 160  # of the reason of a failed repeat, on Home
 ROUNDING = 1e-6  # bringing old prices to today's scale moves the last digits only
 
 
@@ -105,7 +108,9 @@ def _still_different(repeats: Mapping[str, dict]) -> list[int]:
     return [int(run) for run in sorted(runs, key=lambda run: repeats[run]["found_at"])]
 
 
-def _table(run: int, found: Mapping[str, float], repeats: Mapping[str, dict]) -> pd.DataFrame:
+def _table(
+    run: int, found: Mapping[str, float], repeats: Mapping[str, dict], reason: str
+) -> pd.DataFrame:
     """The newest repeat as the last row, and before it the other runs that are still different."""
     # A repeat that failed has no finding to show, so the earlier one of the same run stays.
     others = [other for other in _still_different(repeats) if other != run or not found]
@@ -113,7 +118,10 @@ def _table(run: int, found: Mapping[str, float], repeats: Mapping[str, dict]) ->
     lines = [{"run": other, **repeats[str(other)]["found"]} for other in shown]
     days = [RUN_EPOCH + pd.Timedelta(days=number) for number in range(1, len(shown) + 1)]
     days.append(pd.Timestamp(datetime.now(UTC).date()))
-    frame = pd.DataFrame([*lines, {"run": run, **found}], index=pd.DatetimeIndex(days))
+    newest = {"run": run, **found}
+    if reason:
+        newest[f"x_{cut(reason, REASON_CHARS).encode().hex()}"] = 1.0
+    frame = pd.DataFrame([*lines, newest], index=pd.DatetimeIndex(days))
     return frame.assign(more=len(others) - len(shown))
 
 
@@ -192,10 +200,12 @@ def repeat_oldest(api: TerminalApi, pacer: Pacer | None = None) -> list[str]:
         return [f"Repeat check: no run was repeated. {error_words(error)}"]
     run = row["run_index"]
     found: dict[str, float] = {}
+    reason = ""
     try:
         different = _difference(row.get("readings") or {}, _run_again(api, pacer or Pacer(), row))
     except PROBLEMS as error:
-        said = [f"Repeat check: run {run} could not be repeated. {error_words(error)}"]
+        reason = error_words(error)
+        said = [f"Repeat check: run {run} could not be repeated. {reason}"]
     else:
         versions = {"version": ENGINE_VERSION, "stored_version": row["engine_version"]}
         found = {"same": 0 if different else 1, **versions, **different}
@@ -213,7 +223,7 @@ def repeat_oldest(api: TerminalApi, pacer: Pacer | None = None) -> list[str]:
         numbers = ", ".join(map(str, listed))
         said.append(f"Runs that gave other figures at their last repeat: {numbers}.")
     try:
-        write_table(api, TABLE, _table(run, found, repeats), title="Home: repeat check")
+        write_table(api, TABLE, _table(run, found, repeats, reason), title="Home: repeat check")
     except TableError as error:
         said.append(f"Repeat check: table not written. {error}")
     return said

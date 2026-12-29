@@ -10,6 +10,7 @@ import json
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+import httpx
 import pandas as pd
 import pytest
 from alpha_terminal.engine import clean
@@ -425,6 +426,38 @@ def test_a_calendar_that_does_not_answer_is_one_line_and_the_setups_stay(api: Te
     assert [line for line in lines if "calendar" in line] == [
         "Releases: the calendar cannot be read. The terminal refused (502): try again."
     ]
+
+
+def _no_answer(request: httpx.Request) -> httpx.Response:
+    raise httpx.ConnectError("refused", request=request)
+
+
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        (
+            lambda _request: httpx.Response(
+                409, json={"detail": "Enter your LSE API key to view the economic calendar."}
+            ),
+            "Enter your LSE API key to view the economic calendar.",
+        ),
+        (
+            lambda _request: httpx.Response(500, text="Internal Server Error"),
+            "The terminal refused GET /api/economic-calendar (500): Internal Server Error",
+        ),
+        (
+            _no_answer,
+            "ALPHA Terminal does not answer at http://127.0.0.1. "
+            "Start it with alpha-terminal, then run this command again.",
+        ),
+    ],
+)
+def test_a_calendar_that_refuses_gives_its_own_sentence_when_it_has_one(
+    state: Path, answer, said: str
+) -> None:
+    client = httpx.Client(transport=httpx.MockTransport(answer), base_url="http://127.0.0.1")
+    lines = tomorrow_lines(TerminalApi(client=client), SATURDAY)
+    assert lines[1:] == [f"Releases: the calendar cannot be read. {said}"]
 
 
 def test_a_damaged_line_is_named_and_the_others_are_used(

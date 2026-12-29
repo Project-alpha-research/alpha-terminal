@@ -8,7 +8,7 @@ const check = await alphaTable(lse, "alpha_data_check");
 const universe = await alphaTable(lse, "alpha_universe");
 const short = await alphaTable(lse, "alpha_short_history");
 if (!things && !check) {
-  ui.text("Nothing to know yet. Run: alpha-terminal scan", { dim: true });
+  ui.text("Nothing to know yet. " + ALPHA_START_SCAN, { dim: true });
 } else {
   alphaAge(ui, (things || check).rows.at(-1)?.time);
 }

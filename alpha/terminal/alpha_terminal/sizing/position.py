@@ -14,6 +14,7 @@ import math
 
 import numpy as np
 
+from alpha_terminal.engine.clean import contract_note
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.setup_lab.load import (
     SetupLabError,
@@ -177,7 +178,7 @@ def _worst_day(
         said,
         f"Read: daily bars from {days[0]} to {days[-1]}, UTC days with extended hours. "
         "A worse day can come.",
-        *filter(None, [line_of([symbol], my_data)]),
+        *filter(None, [line_of([symbol], my_data), contract_note(symbol, bars)]),
     ]
 
 

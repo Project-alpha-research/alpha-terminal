@@ -99,11 +99,16 @@ def store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Write:
     fed_rate(root, 3.0)
 
     def write(
-        symbol: str, close: np.ndarray, first: str = "2010-01-04", paid: dict | None = None
+        symbol: str,
+        close: np.ndarray,
+        first: str = "2010-01-04",
+        paid: dict | None = None,
+        high: float = 1.0,  # times the close
     ) -> None:
         days = pd.bdate_range(first, periods=len(close))
         frame = {"ts": days.tz_localize("UTC"), **dict.fromkeys(("open", "high"), close)}
         frame |= {**dict.fromkeys(("low", "close"), close), "volume": 1.0}
+        frame["high"] = close * high
         pd.DataFrame(frame).to_parquet(root / f"store/bars/{symbol}.parquet", index=False)
         actions = [
             {"action_type": "dividend", "ex_date": f"{days[bar]:%Y-%m-%d}", "amount": cash}
@@ -367,7 +372,7 @@ def made_rows(count: int) -> list[dict]:
     figures |= {"earlier": 13.0, "recent": 15.0, "hold_earlier": 24.2, "hold_recent": 28.3}
     figures |= {"ok": True, "commission_pct": 0.1, "trades": 1234, "lookahead_flags": 0}
     figures |= {"first": 883699200, "last": 1766620800}
-    figures |= {"fills_outside": 0, "no_rate": 0}
+    figures |= {"fills_outside": 0, "no_rate": 0, "jumps": 0, "gaps": 0}
     return [
         {"idea": f"made-up-trend-idea-{i:02d}", "market": m, "run_id": 4 * i + n + 1, **figures}
         for i in range(count)
@@ -389,7 +394,8 @@ def test_a_script_that_sells_at_the_high_is_marked(idea: Write, store: Write) ->
     script = """trades = [{"entry_i": i, "exit_i": i + 2, "exit": df.high[i + 2]}
           for i in range(1, 200, 10)]"""
     idea("at-the-high", script, markets=("AAA",))
-    store("AAA", walk(1))
+    # On a bar without a range the high is the close, and a sale at the close is honest.
+    store("AAA", walk(1), high=1.01)
     (line,) = market_lines(idea_table("trend").text)
     assert line.endswith(" look-ahead suspected")
 

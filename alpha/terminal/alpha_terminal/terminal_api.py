@@ -32,6 +32,8 @@ class TerminalApiError(RuntimeError):
     `slow` is True only when the terminal is there but one answer took too long: the next call may
     still be answered, so a caller with more to read can go on. `source_status` is the status LSE
     itself gave when the terminal passes on its refusal of bars, and None in every other case.
+    `sentence` is the terminal's own words for a refusal, without the route and the status, for a
+    text the owner reads; None when the answer holds none.
     """
 
     def __init__(
@@ -41,11 +43,13 @@ class TerminalApiError(RuntimeError):
         *,
         slow: bool = False,
         source_status: int | None = None,
+        sentence: str | None = None,
     ) -> None:
         super().__init__(message)
         self.status = status
         self.slow = slow
         self.source_status = source_status
+        self.sentence = sentence
 
 
 class TerminalApi:
@@ -98,11 +102,13 @@ class TerminalApi:
                 "Check whether the change was made before you run it again."
             ) from error
         if response.status_code >= 400:
-            detail = _detail(response)
+            sentence = _sentence(response)
+            detail = response.text[:_DETAIL_CHARS] if sentence is None else sentence
             raise TerminalApiError(
                 f"The terminal refused {method} {path} ({response.status_code}): {detail}",
                 response.status_code,
                 source_status=_source_status(response.status_code, detail),
+                sentence=sentence,
             )
         try:
             return response.json()
@@ -117,9 +123,9 @@ def _source_status(status: int, detail: str) -> int | None:
     return int(found[1]) if found else None
 
 
-def _detail(response: httpx.Response) -> str:
+def _sentence(response: httpx.Response) -> str | None:
     try:
         detail = response.json().get("detail")
     except (ValueError, AttributeError):
         detail = None
-    return detail if isinstance(detail, str) else response.text[:_DETAIL_CHARS]
+    return detail if isinstance(detail, str) else None

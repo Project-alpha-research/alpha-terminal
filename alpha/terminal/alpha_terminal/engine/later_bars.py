@@ -14,6 +14,11 @@ hidden too, in one of two pairs. In the flat pair its high, low and close are it
 is wide" is False there. "The close is not under the open" stays True on a flat bar, so there is a
 shaped pair: the bar falls far in the quiet copy and rises far in the wild one. The shaped pair
 cannot stand alone, because both its bars have a wide range and a large body.
+
+An exit inside bar `t` may use that bar, as a stop or a limit does, so it cannot be hidden there. It
+is widened instead: the high goes up and the low goes down by the same small part of the range. An
+order keeps its price on such a bar, and so does the middle of the high and the low. A price made
+from the high or the low, which nobody knows before the bar ends, moves.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ PRICES = ("open", "high", "low", "close")
 FLAT = (1.0, 1.0, 1.0, 1.0)
 FALLS = (1.0, 1.0, 0.70, 0.75)
 RISES = (1.0, 1.40, 1.0, 1.35)
+WIDER = 0.1  # of the bar's own range, added over its high and under its low
 
 
 def _later(opens: np.ndarray, high: float, low: float, close: float) -> dict[str, np.ndarray]:
@@ -61,21 +67,31 @@ def _hidden(df: pd.DataFrame, t: int, shape: tuple[float, ...]) -> pd.DataFrame:
     return df
 
 
+def _widened(df: pd.DataFrame, t: int) -> pd.DataFrame:
+    high, low = df["high"].astype("float64"), df["low"].astype("float64")
+    more = WIDER * (high.iloc[t] - low.iloc[t])
+    high.iloc[t] += more
+    low.iloc[t] -= more
+    return df.assign(high=high, low=low)
+
+
 def changed_copies(
-    df: pd.DataFrame, t: int, hide: bool = False, shaped: bool = False
+    df: pd.DataFrame, t: int, hide: bool = False, shaped: bool = False, widen: bool = False
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The quiet and the wild copy of `df`: the bars up to `t` are the same, those after it are not.
 
     With `hide`, bar `t` too keeps only what is known at its open: its high, low and close are that
     open or, when `shaped`, a far fall in the quiet copy and a far rise in the wild one. Its volume
-    is 0 in the quiet copy and ten times its own in the wild one. `df` itself is not changed.
+    is 0 in the quiet copy and ten times its own in the wild one. With `widen`, only the
+    high and the low of bar `t` differ: they lie further apart in both copies. `df` itself is not
+    changed.
     """
     n = min(CHANGED, len(df) - t - 1)
     steps = np.arange(n)
     opened = float(df["open"].iloc[t])
     volumes = df["volume"].iloc[: t + 1] if "volume" in df else pd.Series([0.0])
     largest, own = float(volumes.max()), float(volumes.iloc[-1])
-    calm = wild = df
+    calm = wild = _widened(df, t) if widen else df
     if hide:
         calm, wild = (_hidden(df, t, s) for s in ((FALLS, RISES) if shaped else (FLAT, FLAT)))
     falling = opened * 0.5 * 0.97 ** (steps + 1)

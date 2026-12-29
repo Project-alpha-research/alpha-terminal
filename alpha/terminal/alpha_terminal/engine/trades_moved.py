@@ -7,14 +7,23 @@ trade that was open on that bar and is missing there is left out of the comparis
 An exit on a hidden bar says less than one before it. A trade that leaves at the bar's close leaves
 at another price without any fault, and an honest stop inside the bar is hit by the far fall of the
 shaped pair. So at an entry it is compared on the flat pair only, without the trades that left at
-the close; and at an exit the shaped pair leaves out a trade that ends inside the bar only in the
-copy, such as one of several open trades that has a stop.
+the close; and at an exit the shaped pair and the widened one leave out a trade that ends inside the
+bar only in the copy, such as one of several open trades that has a stop.
+
+A purchase at the close of a hidden bar costs another price in the copy without any fault. So a
+trade that entered at that close is compared without its price: in the copy it must enter at the
+copy's own close, for the same size or, as a script may buy for a fixed amount, the same money. A
+script that decides on that close is still found, because there the trade itself comes or goes.
+
+What a trade that ends on a bar may know of it depends on its price, so `exit_kinds` names each exit
+bar: one left at its open is hidden, one left at its close is whole, any other is widened.
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Sequence
+from copy import copy
 
 import pandas as pd
 from lse_terminal.backtest.contract import Trade
@@ -86,7 +95,7 @@ def _trades_moved(
 def _without_new_stops(
     base: Sequence[Trade], rerun: Sequence[Trade], bar: int, opened: float
 ) -> list[Trade]:
-    """The rerun without the trades that end inside the shaped `bar` there and not in `base`."""
+    """The rerun without the trades that end inside the changed `bar` there and not in `base`."""
     left = {t._entry_i for t in base if t._exit_i == bar}
     return [t for t in rerun if t._exit_i != bar or t._entry_i in left or _at(t.exit_price, opened)]
 
@@ -115,9 +124,62 @@ def _evidence(base: Sequence[Trade], rerun: Sequence[Trade], bar: int) -> list[T
     return kept
 
 
-def leaves_at_open(base: Sequence[Trade], seen: pd.DataFrame, bar: int) -> bool:
-    opened = float(seen["open"].iloc[bar])
-    return all(_at(t.exit_price, opened) for t in base if t._exit_i == bar)
+def exit_kinds(base: Sequence[Trade], seen: pd.DataFrame) -> dict[int, str]:
+    """Each exit bar in time order: did its trades leave at the "open", the "close" or "inside"?
+
+    A bar left at both its open and its close counts as "close", as does one where they are equal.
+    """
+    opened, close = seen["open"].to_numpy(), seen["close"].to_numpy()
+    prices: dict[int, list[float]] = {}
+    for trade in base:
+        prices.setdefault(trade._exit_i, []).append(trade.exit_price)
+    kinds = {}
+    for bar in sorted(prices):
+        at_open = [_at(price, float(opened[bar])) for price in prices[bar]]
+        at_close = [_at(price, float(close[bar])) for price in prices[bar]]
+        if all(at_open) and not all(at_close):
+            kinds[bar] = "open"
+        elif all(map(any, zip(at_open, at_close, strict=True))):
+            kinds[bar] = "close"
+        else:
+            kinds[bar] = "inside"
+    return kinds
+
+
+def _same_size(t: Trade, other: Trade) -> bool:
+    return _same(t.qty, other.qty) or _at(t.qty * t.entry_price, other.qty * other.entry_price)
+
+
+def _with_first_prices(
+    base: Sequence[Trade], rerun: Sequence[Trade], bar: int, seen: pd.DataFrame, close: float
+) -> list[Trade]:
+    """The rerun, where a purchase at the close of `bar` has the price and size it had in `base`.
+
+    `close` is that of the copy. A purchase with no such twin in `base` keeps its own price.
+    """
+    first_close = float(seen["close"].iloc[bar])
+    if _at(first_close, float(seen["open"].iloc[bar])):
+        return list(rerun)
+    twins = [t for t in base if t._entry_i == bar and _at(t.entry_price, first_close)]
+    out = []
+    for trade in rerun:
+        if trade._entry_i == bar and _at(trade.entry_price, close):
+            twin = next(
+                (t for t in twins if t.direction == trade.direction and _same_size(t, trade)), None
+            )
+            if twin is not None:
+                twins.remove(twin)
+                out.append(_priced_as(trade, twin))
+                continue
+        out.append(trade)
+    return out
+
+
+def _priced_as(trade: Trade, twin: Trade) -> Trade:
+    # A shallow copy keeps the bar numbers, which are no fields of a Trade.
+    trade = copy(trade)
+    trade.entry_price, trade.qty = twin.entry_price, twin.qty
+    return trade
 
 
 def moved(
@@ -126,12 +188,18 @@ def moved(
     bar: int,
     kind: str,
     seen: pd.DataFrame,
-    shaped: bool,
+    pair: str,
+    close: float,
 ) -> bool:
-    """Does the rerun on one copy say that the script knew more than it could at `bar`?"""
+    """Does the rerun on one copy say that the script knew more than it could at `bar`?
+
+    `pair` names the pair of the copy, and `close` is the close of `bar` in the copy.
+    """
+    if kind == "entry":
+        rerun = _with_first_prices(base, rerun, bar, seen, close)
     first = _evidence(base, rerun, bar)
     if kind == "entry":
-        return _trades_moved(first, rerun, bar, seen, shaped)
-    if shaped:
+        return _trades_moved(first, rerun, bar, seen, pair == "shaped")
+    if pair in ("shaped", "widened"):
         rerun = _without_new_stops(base, rerun, bar, float(seen["open"].iloc[bar]))
     return _exits_moved(first, rerun, bar)

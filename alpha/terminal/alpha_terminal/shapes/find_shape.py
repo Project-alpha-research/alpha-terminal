@@ -20,6 +20,7 @@ import pandas as pd
 
 from alpha_terminal.engine.clean import contract_note
 from alpha_terminal.engine.costs import cost_pct
+from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
 from alpha_terminal.research.one_market import market_bars, whole_bars
@@ -115,6 +116,10 @@ def find_shape(
 
     found = search(stretch, symbols, read, top)
     rows = follow(found.finds, stretch, read, horizons, 2 * cost / 100)
+    # Without its own past among the markets, only the stretch itself is used.
+    used = (
+        stretch.bars if symbol in symbols else stretch.bars.iloc[stretch.first : stretch.last + 1]
+    )
     settings = {
         "from": day(stretch.days[0]),
         "to": day(stretch.days[1]),
@@ -133,7 +138,7 @@ def find_shape(
         "rows": rows,
         "commission_from": source,
         "last_day": max(str(row["last"]) for row in held),
-        "notes": [*state.notes, *_joined(stretch, found.finds)],
+        "notes": [*state.notes, *data_flags(used, ())[1], *_joined(stretch, found.finds)],
         "page": "",
     }
     _record(data, stretch, settings)

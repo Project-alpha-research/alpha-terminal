@@ -25,9 +25,10 @@ fills the message box and never sends; a draft in the box stays, with the prompt
 
 `ui/after.js` runs directly after their `app.js`, because it wraps functions that exist only then. It
 prints our lines under the report of RUN (the words come from
-`alpha/terminal/alpha_terminal/engine/run_lines.py`), says "The script is empty." on an empty file,
-draws the Dashboard again after a change of theme, and shows an answer of the hidden `#status` in one
-line at the bottom of the page.
+`alpha/terminal/alpha_terminal/engine/run_lines.py`), says "The script is empty." on an empty file
+and that a page of the library is no script, draws the Dashboard again after a change of theme, shows an
+answer of the hidden `#status` in one line at the bottom of the page, starts the folders `alpha-library`
+and "ALPHA Home" closed, and says above the Manual backtest what a lot is.
 
 ## Numbers and times
 
@@ -72,7 +73,18 @@ on a table with no rows or on two columns that run together.
 ## Names of markets
 
 The library keeps a market as a column name (`btc_usd`, `brk_b`, `panel_stock`). Each widget shows it through
-`alphaMarket(name)` of `_common.js`: `BTC/USD`, `BRK.B`, "All stocks".
+`alphaMarket(name)` of `_common.js`: `BTC/USD`, `BRK.B`, "All stocks". The daily brief names a market with
+`market_name` of `home/tables.py`, the same rule in Python; its list of currencies fills the token in `_common.js`.
+
+## Before the first scan
+
+A widget without its table says so in its own sentence, then `ALPHA_START_SCAN` of `_common.js`: where the
+owner starts a scan. A widget never names a command, because the owner has no place to type one.
+
+## Text in a table
+
+A table holds numbers only, so a text travels as a column name `x_...<its UTF-8 in hex>` with 1 on its row:
+the names of the followed ideas and the reason of a failed repeat. `alphaFromHex(hex)` of `_common.js` reads it.
 
 ## A source that may fail
 

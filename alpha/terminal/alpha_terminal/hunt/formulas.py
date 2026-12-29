@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import re
 from collections.abc import Callable, Iterator, Sequence
 from functools import cache
 from itertools import product
@@ -31,7 +32,7 @@ from alpha_terminal.files import write_whole
 from alpha_terminal.hunt.reading import HOLDS
 from alpha_terminal.hunt.signals import NONE, SIDES, Scores
 from alpha_terminal.hunt.store import Idea
-from alpha_terminal.lab import LabError, run_lab
+from alpha_terminal.lab import LAB_FOLDER, LabError, run_lab
 
 MAKER, MIN_MARKETS = "known formulas", 60
 PROGRAM = "hunt_features"
@@ -39,6 +40,7 @@ type Ask = Callable[[object, Sequence[str]], list[np.ndarray]]
 _FIELDS = ("open", "high", "low", "close", "volume")
 _NAMES_LIMIT, _TABLES_LIMIT = 120, 3600  # seconds
 _PUBLISHED = "published 2015"
+_FILE_2015 = LAB_FOLDER / "vendor" / "methods" / "alpha101" / "alpha101.py"
 # Each family: the fronts of its names, and one sentence.
 _FAMILIES = {
     "bar shape": (
@@ -105,6 +107,22 @@ def in_use() -> list[str]:
     """The names that become ideas: all but those that rank by the price itself."""
     every, prices = _asked()
     return [name for name in every if name not in prices]
+
+
+@cache
+def _functions_in(path: Path) -> int:
+    return len(re.findall(r"^    def alpha\d+\(", path.read_text(encoding="utf-8"), re.MULTILINE))
+
+
+def count_2015() -> str:
+    """How many formulas the copied file holds, with a space behind; nothing without the file.
+
+    The file is read as a text: to ask the lab would start its program for one number.
+    """
+    try:
+        return f"{_functions_in(_FILE_2015)} "
+    except OSError:
+        return ""
 
 
 def said(markets: int) -> str:

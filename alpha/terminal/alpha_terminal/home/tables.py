@@ -26,6 +26,12 @@ MAX_CSV_BYTES = 3_500_000
 TIME_NAMES = frozenset({"ts", "time", "timestamp", "date", "datetime"})
 NAME_PATTERN = re.compile(r"^alpha_[a-z0-9_]{1,40}$")
 _REL_TOL = 1e-9
+# The last part of a stored name that makes it a pair; `alphaMarket` in _common.js gets this list.
+CURRENCIES = (
+    "usd", "eur", "gbp", "jpy", "chf", "aud", "cad", "nzd", "sek", "nok", "dkk", "pln",
+    "czk", "huf", "try", "zar", "mxn", "brl", "cny", "cnh", "hkd", "sgd", "krw", "inr",
+    "thb", "ils", "usdt",
+)  # fmt: skip
 
 
 class TableError(RuntimeError):
@@ -45,6 +51,21 @@ class TableReceipt:
 def column_name(label: object) -> str:
     """The name their importer stores for a column label (`userdata.series_frame`)."""
     return re.sub(r"[^A-Za-z0-9_]+", "_", str(label)).strip("_").lower() or "value"
+
+
+def market_name(label: object) -> str:
+    """A market as the owner knows it (BTC/USD, BRK.B), from its raw symbol or its stored name.
+
+    The rule of `alphaMarket` in _common.js, without the names of groups (`panel_`), which stand
+    only in the table of the research runs.
+    """
+    name = column_name(label)
+    first, _, last = name.rpartition("_")
+    if first and last in CURRENCIES:
+        name = f"{first}/{last}"
+    elif first and re.fullmatch("[a-z]", last):
+        name = f"{first}.{last}"
+    return name.upper()
 
 
 def write_table(

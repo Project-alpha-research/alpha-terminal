@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.clean import contracts_note, lookup
+from alpha_terminal.engine.data_flags import fault_lines
 from alpha_terminal.home.universe import WEEKEND_DROPPED
 from alpha_terminal.research.bars_store import rows_or_copy
 from alpha_terminal.research.correlations import (
@@ -33,6 +34,7 @@ from alpha_terminal.research.correlations import (
     not_read,
     prices_key,
     read_markets,
+    shared_faults,
     shown,
 )
 from alpha_terminal.research.pair import (
@@ -193,6 +195,9 @@ def two_markets(first: str, second: str, *, my_data: MyData = False) -> SetupLab
     source = line_of(frames, files)
     contracts = contracts_note(symbol for symbol in asked if symbol not in files)
     said += filter(None, [source, file_hint(call, asked, unread, files), contracts])
+    closes = {symbol: frames[symbol]["close"] for symbol in asked}
+    faults = shared_faults(closes, asked, one.index)
+    said += fault_lines(faults, len(asked))
     ratio = one["close"] / other["close"]
     level, seed_text = np.log(ratio).round(DIGITS), f"two-markets:{first}|{second}"
     data = figures(pd.DataFrame({first: one["close"], second: other["close"]}), spy) | {
@@ -204,6 +209,7 @@ def two_markets(first: str, second: str, *, my_data: MyData = False) -> SetupLab
         "stock_beside_coin": _stock_beside_coin((first, second)),
         "said": said,
         "bars_note": source,
+        "faults": faults,
     }
     key = prices_key("two_markets", pd.concat({first: one, second: other}, axis=1))
     record(KIND, data, 0, {"symbols": data["symbols"]}, key)

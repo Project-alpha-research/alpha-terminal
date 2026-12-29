@@ -3,7 +3,7 @@
 // A widget of its own so that it draws one table, which their layout needs to give it height.
 const mine = await alphaUniverse(lse);
 if (!mine.size) {
-  ui.text("Your markets show here after the first scan: alpha-terminal scan", { dim: true, small: true });
+  ui.text("Your markets show here after the first scan. " + ALPHA_START_SCAN, { dim: true, small: true });
 } else {
   const answer = await alphaScreener({ sort: "days_to_earnings", desc: false, limit: 3000 });
   const due = answer.data.filter(

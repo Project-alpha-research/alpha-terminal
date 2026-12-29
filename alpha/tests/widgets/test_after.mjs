@@ -13,8 +13,15 @@ const THEIRS = {
   pyTermConsole: 'function pyTermConsole() { return { term: consoleTerm }; }',
   pyRun: 'function pyRun() { said("pyRun"); return "ran"; }',
   pyShowErr: 'function pyShowErr(text) { said("pyShowErr", text); }',
+  setPricePollError: 'function setPricePollError(text) { const s = document.getElementById("status"); s.textContent = [s.textContent.split(" · ")[0], text].filter(Boolean).join(" · "); }',
   wsxRun: 'function wsxRun() { said("wsxRun"); return "ran"; }',
   wsxShowErr: 'function wsxShowErr(text) { said("wsxShowErr", text); const e = document.getElementById("wsx-err"); e.textContent = text; e.classList.remove("hidden"); }',
+};
+// Their constants of the top level.
+const CONSTANTS = {
+  py: 'const py = { open: "a.py" };',
+  wsx: 'const wsx = { data: null, open: "a.py", bufs: { "a.py": { content: "x = 1" } }, closedDirs: {} };',
+  state: 'const state = {};',
 };
 
 class Element {
@@ -33,8 +40,8 @@ class Element {
   querySelector(selector) { assert.equal(selector, '.dash-body'); return this.body; }
 }
 
-function load({ gone = [], dash = true } = {}) {
-  const calls = [], warnings = [], heard = {}, timers = [];
+function load({ gone = [], dash = true, constants = {} } = {}) {
+  const calls = [], warnings = [], heard = {}, timers = [], watchers = [];
   const clock = { now: 1_000_000 };
   const nodes = Object.fromEntries([new Element('status', 'hidden'), new Element('py-code'), new Element('dash'),
     new Element('wsx-err', 'hidden')].map((node) => [node.id, node]));
@@ -51,8 +58,9 @@ function load({ gone = [], dash = true } = {}) {
     addEventListener: listen,
     document: { body, head, addEventListener: listen, createElement: () => new Element(), getElementById: (id) => nodes[id] ?? null },
     MutationObserver: class {
-      constructor(fn) { this.fn = fn; }
-      observe(node) { node.watcher = this.fn; }
+      constructor(fn) { this.fn = fn; this.records = []; watchers.push(this); }
+      observe(node) { node.watcher = () => this.records.push({}); }
+      takeRecords() { return this.records.splice(0); }
     },
     Date: { now: () => clock.now },
     setTimeout: (fn, ms) => timers.push({ fn, at: clock.now + ms }),
@@ -61,25 +69,29 @@ function load({ gone = [], dash = true } = {}) {
   });
   page.window = page;
   const app = Object.entries(THEIRS).filter(([name]) => !gone.includes(name)).map(([, text]) => text);
-  if (!gone.includes('wsx')) app.push('const wsx = { data: null, open: "a.py", bufs: { "a.py": { content: "x = 1" } } };');
+  for (const [name, text] of Object.entries({ ...CONSTANTS, ...constants })) if (!gone.includes(name)) app.push(text);
   vm.runInContext(app.join('\n'), page);
   vm.runInContext(code, page);
   // Their dash.js comes after our script.
   page.redraw = () => { calls.push(['dashRender']); nodes.dash.body = { scrollTop: 0 }; };
   if (dash) vm.runInContext('function dashRender() { redraw(); }', page);
-  const send = (kind) => { for (const fn of heard[kind] ?? []) fn({}); };
+  // As in a browser: an observer hears of its changes after the task that made them.
+  const tell = () => { for (const watcher of watchers) if (watcher.takeRecords().length) watcher.fn(); };
+  const send = (kind) => { tell(); for (const fn of heard[kind] ?? []) fn({}); };
   send('DOMContentLoaded');
   const wait = (ms) => {
+    tell();
     clock.now += ms;
     for (const timer of timers) if (timer.at <= clock.now) { timer.fn(); timer.fn = () => {}; }
   };
   // As their own code calls it: by name, not through our object.
   const run = (text) => vm.runInContext(text, page);
-  return { page, calls, warnings, nodes, term, consoleTerm, send, wait, run, line: () => body.children[0] };
+  return { page, calls, warnings, nodes, term, consoleTerm, send, wait, run, line: () => { tell(); return body.children[0]; } };
 }
 
-const FLAGGED = 'This rule probably uses future prices: 8 of 8 checks changed when later bars were hidden. ' +
-  'Do not trust these figures.';
+const FLAGGED = 'This rule may use future prices: 8 of 8 checks changed when later bars were changed. ' +
+  'A stop or limit order inside the bar can also cause this. ' +
+  'Do not trust these figures before the script is checked.';
 const COSTS = 'Costs: 0.10% a side, the default.';
 const RUN_25 = 'Recorded as run 25. Ask the assistant what its figures mean.';
 const answer = (...lines) => ({
@@ -98,11 +110,11 @@ test('the report of theirs comes first with the same arguments, then our lines i
   it.run('pyTermReport(res, 1200, own)');
   assert.equal(it.calls.length, 1);
   assert.deepEqual(it.calls[0].slice(1), [it.page.res, 1200, own]);
-  assert.deepEqual(own.out, ['theirs', `  \x1b[31m${FLAGGED}\x1b[0m\r\n`, `  ${COSTS}\r\n`, `  ${RUN_25}\r\n`]);
+  assert.deepEqual(own.out, ['theirs', `  \x1b[97;41m${FLAGGED}\x1b[0m\r\n`, `  ${COSTS}\r\n`, `  ${RUN_25}\r\n`]);
   assert.deepEqual(it.consoleTerm.out, []);
 });
 
-test('a report without a terminal goes to the console of RUN, and only a warning is red', () => {
+test('a report without a terminal goes to the console of RUN, and only a warning has colours', () => {
   for (const lines of [
     [[COSTS], [RUN_25]],
     [['Not checked for future prices.'], [COSTS], [RUN_25]],
@@ -113,7 +125,7 @@ test('a report without a terminal goes to the console of RUN, and only a warning
     it.page.res = answer(...lines);
     it.run('pyTermReport(res, 1200)');
     assert.deepEqual(it.consoleTerm.out, ['theirs',
-      ...lines.map(([text, warn]) => (warn ? `  \x1b[31m${text}\x1b[0m\r\n` : `  ${text}\r\n`))]);
+      ...lines.map(([text, warn]) => (warn ? `  \x1b[97;41m${text}\x1b[0m\r\n` : `  ${text}\r\n`))]);
   }
 });
 
@@ -136,6 +148,22 @@ test('RUN in Algo Development: an empty or blank script gets a sentence, one wit
   it.nodes['py-code'].value = 'trades = []';
   assert.equal(it.run('pyRun()'), 'ran');
   assert.deepEqual(it.calls.slice(2), [['pyRun']]);
+});
+
+test('RUN in Algo Development: a page to read gets a sentence and is not run', () => {
+  const it = load({ constants: { py: 'const py = { open: "alpha-library/a.md" };' } });
+  for (const text of ['# 52-week high', '']) {
+    it.nodes['py-code'].value = text;
+    it.run('pyRun()');
+  }
+  const said = ['pyShowErr', 'This is a page to read, not a script. Open a .py file, then press RUN.'];
+  assert.deepEqual(it.calls, [said, said]);
+});
+
+test('RUN in Algo Development: with no open file theirs answers', () => {
+  const it = load({ constants: { py: 'const py = { open: null };' } });
+  assert.equal(it.run('pyRun()'), 'ran');
+  assert.deepEqual(it.calls, [['pyRun']]);
 });
 
 test('RUN in the IDE: an empty or blank script gets a sentence, which goes when a script runs', () => {
@@ -225,13 +253,45 @@ test('no answer is shown without a click, after an old click, or while their own
   for (const it of [silent, old, visible]) assert.equal(it.line().textContent, '');
 });
 
-test('an old text that their price poll writes again is no answer to a later click', () => {
+test('a text that their price poll writes is no answer to a click', () => {
+  // At once, or some time later; alone, or with their message on prices behind it.
+  for (const pause of [0, 3000]) {
+    for (const more of ['', 'Watchlist prices unavailable; retrying']) {
+      const it = load();
+      it.send('click');
+      it.nodes.status.textContent = TABLE;
+      assert.equal(it.line().textContent, TABLE);
+      it.wait(9000);
+      assert.equal(it.line().textContent, '');
+      it.send('click');
+      it.wait(pause);
+      it.run(`setPricePollError(${JSON.stringify(more)})`);
+      assert.equal(it.nodes.status.textContent, more ? `${TABLE} · ${more}` : TABLE);
+      assert.equal(it.line().textContent, '', `${pause} ${more}`);
+    }
+  }
+});
+
+test('a new answer in the same moment as their price poll is shown', () => {
   const it = load();
-  it.nodes.status.textContent = TABLE;
   it.send('click');
-  it.wait(3000);
   it.nodes.status.textContent = TABLE;
-  assert.equal(it.line().textContent, '');
+  it.run('setPricePollError("Watchlist prices unavailable; retrying")');
+  assert.equal(it.line().textContent, TABLE);
+});
+
+test('the same table clicked twice shows its answer twice, for 8 seconds each', () => {
+  const it = load();
+  for (let i = 0; i < 2; i += 1) {
+    it.send('click');
+    it.wait(1000); // longer than a moment: the answer to a click can take its time
+    it.nodes.status.textContent = TABLE;
+    assert.equal(it.line().textContent, TABLE);
+    it.wait(7900);
+    assert.equal(it.line().textContent, TABLE);
+    it.wait(200);
+    assert.equal(it.line().textContent, '');
+  }
 });
 
 test('the texts of a chart that loads are never shown', () => {
@@ -246,13 +306,19 @@ test('the texts of a chart that loads are never shown', () => {
 test('a function of theirs that is gone stops one part and is named in one warning', () => {
   const works = {
     pyRun: (it) => { it.nodes['py-code'].value = ''; it.run('pyRun()'); return it.calls.at(-1)[0] === 'pyShowErr'; },
+    colours: (it) => { it.page.res = answer([FLAGGED, true]); it.run('pyTermReport(res, 1200)'); return it.consoleTerm.out.at(-1).includes(FLAGGED); },
+    wsxRun: (it) => { it.run('wsx.bufs["a.py"].content = ""; wsxRun()'); return it.calls.at(-1)[0] === 'wsxShowErr'; },
+    answers: (it) => { it.send('click'); it.nodes.status.textContent = TABLE; return it.line().textContent === TABLE; },
     dashRender: (it) => { it.send('theme-change'); return it.calls.at(-1)[0] === 'dashRender'; },
   };
-  for (const name of [...Object.keys(THEIRS), 'wsx']) {
+  for (const name of [...Object.keys(THEIRS), ...Object.keys(CONSTANTS)]) {
     const it = load({ gone: [name] });
     assert.equal(it.warnings.length, 1, name);
     assert.ok(it.warnings[0].includes(name), it.warnings[0]);
-    if (!['pyRun', 'pyShowErr'].includes(name)) assert.ok(works.pyRun(it), name);
+    if (!['pyRun', 'pyShowErr', 'py'].includes(name)) assert.ok(works.pyRun(it), name);
+    if (!['pyTermReport', 'pyTermConsole'].includes(name)) assert.ok(works.colours(it), name);
+    if (!['wsxRun', 'wsxShowErr', 'wsx'].includes(name)) assert.ok(works.wsxRun(it), name);
+    if (name !== 'setPricePollError') assert.ok(works.answers(it), name);
     assert.ok(works.dashRender(it), name);
   }
   const it = load({ dash: false });
@@ -265,8 +331,57 @@ test('their files still hold the functions as top-level functions, and dash.js c
   const folder = '../../../lse_terminal/ui/static/';
   const app = read(`${folder}app.js`);
   for (const name of Object.keys(THEIRS)) assert.match(app, new RegExp(`^function ${name}\\(`, 'm'));
-  assert.match(app, /^const wsx = \{/m);
+  for (const name of Object.keys(CONSTANTS)) assert.match(app, new RegExp(`^const ${name} = \\{`, 'm'));
+  for (const name of ['closedDirs', 'dataTreeOpen']) assert.ok(app.includes(name), name);
   assert.match(read(`${folder}dash/dash.js`), /^function dashRender\(/m);
   const page = read(`${folder}index.html`);
+  assert.ok(page.includes('id="manual-backtest"'));
+  assert.ok(read('../../../frontend/src/lib/contractSpecs.ts').includes('lotSize: 100000'));
   assert.ok(page.indexOf('src="./app.js"') < page.indexOf('src="./dash/dash.js"'));
+});
+
+// As plain text: the objects are of the page's realm, so they are never equal to ours.
+const folders = (it) => JSON.parse(it.run('JSON.stringify([wsx.closedDirs, state.dataTreeOpen])'));
+
+test('the folders of ALPHA start closed, and what is already set stays', () => {
+  assert.deepEqual(folders(load()), [{ 'alpha-library': true }, { 'ALPHA Home': false }]);
+  for (const [before, after] of [
+    ['{ Mine: false }', { 'ALPHA Home': false, Mine: false }],
+    ['{ "ALPHA Home": true }', { 'ALPHA Home': true }],
+  ]) {
+    const it = load({ constants: { state: `const state = { dataTreeOpen: ${before} };` } });
+    assert.deepEqual(folders(it), [{ 'alpha-library': true }, after]);
+  }
+});
+
+test('without their list of closed folders one part stops and is named', () => {
+  const gone = [
+    load({ gone: ['state'] }),
+    load({ constants: { wsx: CONSTANTS.wsx.replace(', closedDirs: {}', '') } }),
+  ];
+  for (const it of gone) {
+    assert.equal(it.warnings.length, 1);
+    assert.ok(it.warnings[0].includes('closedFolders'), it.warnings[0]);
+    it.run('wsx.bufs["a.py"].content = ""; wsxRun(); pyRun()');
+    assert.deepEqual(it.calls.map(([name]) => name), ['wsxShowErr', 'pyRun']);
+    it.send('click');
+    it.nodes.status.textContent = TABLE;
+    assert.equal(it.line().textContent, TABLE);
+  }
+});
+
+test('the folders have the names that our Python writes', () => {
+  const python = '../../terminal/alpha_terminal/';
+  assert.match(read(`${python}home/tables.py`), /^TABLE_FOLDER = "ALPHA Home"$/m);
+  assert.match(read(`${python}ideas/workspace_pages.py`), /else "alpha-library"$/m);
+});
+
+test('the Manual page says what a lot is, above the page and by style only', () => {
+  const style = load().page.document.head.children.map((node) => node.textContent).join('\n');
+  const line = style.match(/#manual-backtest::before \{\s*content: "([^"]+)"/)[1];
+  assert.equal(line, 'Size: 1 lot is 1 share of a US stock or fund that this page knows. With another file name ' +
+    'it can be 100,000 shares, and 0.01 lot is then 1,000 shares. Orders fill at their own price, also when ' +
+    'the market jumps over it, so results can look better than real trading.');
+  assert.ok(style.includes('#manual-backtest > :first-child {'));
+  assert.ok(!style.includes('#manual-backtest > *'));
 });

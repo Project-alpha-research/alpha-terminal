@@ -16,7 +16,8 @@ bar; the other steps are rules about days.
 `dividend_note` is here because it too says what the bars of a stock test hold. It goes by the name
 alone and asks the terminal nothing, so it is also there on hourly bars and with no connection.
 `contract_note` does the same for the contracts of a future, `contracts_note` for several markets,
-and `row_source` says of a ledger row where its bars came from.
+`group_contracts` for a group of the library and `row_contracts` for a ledger row, and `row_source`
+says of a row where its bars came from.
 """
 
 from __future__ import annotations
@@ -140,6 +141,21 @@ def contract_note(symbol: str, bars: pd.DataFrame | None, source: str = "") -> s
 def contracts_note(symbols: Iterable[str]) -> str:
     """`contract_note` once for several markets; the caller leaves out those read from My Data."""
     return next(filter(None, (contract_note(symbol, None) for symbol in symbols)), "")
+
+
+def group_contracts(group: str, symbols: Iterable[str]) -> str:
+    """The sentence for a whole class of the library, or for these markets of any other group."""
+    return CONTRACTS_JOINED if group == "futures" else contracts_note(symbols)
+
+
+def row_contracts(row: Mapping) -> str:
+    """The sentence when a ledger row read a future: one market, a pair, a list or the class."""
+    if _from_my_data(None, row_source(row)):
+        return ""
+    name = str(row.get("market") or "").partition("|")[0]
+    group = name.removeprefix("PANEL:")
+    listed = (row.get("options") or {}).get("symbols")  # a list of many has no names in its market
+    return group_contracts(group if group != name else "", listed or group.split("+"))
 
 
 def _without_unfinished(candles: pd.DataFrame | None) -> pd.DataFrame | None:

@@ -248,6 +248,40 @@ def test_a_failed_repeat_leaves_no_older_answer_in_the_table(
     assert "same" not in row
 
 
+def reason_of(row: dict) -> str | None:
+    """The reason the row carries in the name of a column, as the status widget reads it."""
+    names = [name for name in row if name.startswith("x_")]
+    assert all(row[name] == 1 for name in names)
+    return bytes.fromhex(names[0][2:]).decode() if names else None
+
+
+def test_the_row_of_a_failed_repeat_carries_the_reason_until_the_next_repeat(
+    served: Served, api: TerminalApi
+) -> None:
+    record(served.frame, symbol="GONE")
+    record(served.frame)
+    said = repeat(api)
+    reason = reason_of(row_of(api))
+    assert "no such market" in reason
+    assert said == f"Repeat check: run 1 could not be repeated. {reason}"
+    repeat(api)
+    assert row_of(api)["same"] == 1
+    assert reason_of(row_of(api)) is None
+
+
+def test_a_long_reason_is_cut_and_comes_back_whole_from_the_library(
+    served: Served, api: TerminalApi
+) -> None:
+    record(served.frame, f"assert df.close[3] < 105, '{'ü€' * 200}'; trades = []")
+    served.frame.loc[3, "close"] = 105.0
+    said = repeat(api)
+    assert "ü€" * 200 in said
+    reason = reason_of(row_of(api))
+    assert len(reason) == 160
+    assert reason.endswith("ü€...") or reason.endswith("€ü...")
+    assert reason[:-3] in said
+
+
 def test_bars_that_share_no_day_with_the_run_are_a_sentence(
     served: Served, api: TerminalApi
 ) -> None:

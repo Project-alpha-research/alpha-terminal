@@ -64,6 +64,7 @@ def closing_lines(data: dict, words: Sequence[str]) -> list[str]:
         *words,
         SURVIVORS,
         *([DIVIDENDS_OUT] if any(_pays_dividends(idea.symbol) for idea in data["ideas"]) else []),
+        *dict.fromkeys(idea.contracts for idea in data["ideas"] if idea.contracts),
         *_counted(data),
     ]
 

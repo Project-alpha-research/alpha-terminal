@@ -66,6 +66,8 @@ def _figures(run: LongRun) -> dict:
         "hold_recent": held["alphaRecentReturnPerYearPct"],
         "lookahead_flags": suspected(stats),
         "fills_outside": stats.get("alphaFillsOutsideBar", 0),
+        "jumps": stats.get("alphaDataJumps", 0),
+        "gaps": stats.get("alphaDataGaps", 0),
         "no_rate": run.no_rate,
     }
 
@@ -136,6 +138,9 @@ def _market_line(row: dict) -> str:
         return f"{row['market']}: {row['reason']}"
     flag = " look-ahead suspected" if row["lookahead_flags"] else ""
     flag += " fills outside their bar" if row["fills_outside"] else ""
+    counts = {"price jump": row["jumps"], "gap": row["gaps"]}
+    faults = [f"{n} {word}{'' if n == 1 else 's'}" for word, n in counts.items() if n]
+    flag += f" {', '.join(faults)}" if faults else ""
     return (
         f"{row['market']} {_signed(row['return'])} {_fall(row['fall'])}|"
         f"{_signed(row['hold_return'])} {_fall(row['hold_fall'])}|"

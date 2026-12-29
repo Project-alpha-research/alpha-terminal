@@ -33,7 +33,7 @@ import pandas as pd
 from alpha_terminal.engine import clean
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.loss_parts import midnight
-from alpha_terminal.engine.recorded import SURVIVORS, Recorded, RecordedError, warnings_of
+from alpha_terminal.engine.recorded import SURVIVORS, Recorded, RecordedError, said_of
 from alpha_terminal.engine.run_series import (
     equity_by_bar,
     market_by_bar,
@@ -336,7 +336,7 @@ def _text(paper: PaperRun) -> Reading:
         f"{who}: {plan['symbol']} 1d, run {plan['run']}, followed since {plan['start']}, "
         f"{cost_words(rec.cost_pct)}. "
         f"Day {(count - 1) % LOOKS + 1} of watch {watch_number(count)}.",
-        *warnings_of(rec.row),
+        *said_of(rec.row),
         *(line.text(last, after) for line in four),
     ]
     if count < FEW_DAYS:

@@ -21,6 +21,7 @@ from alpha_terminal.home.bars import (
     SHORT_SENTENCE,
 )
 from alpha_terminal.home.breadth import LOSERS_LINE
+from alpha_terminal.home.tables import CURRENCIES
 from alpha_terminal.home.things import THING_SENTENCES
 from alpha_terminal.home.universe import CLASS_WORDS
 from alpha_terminal.home.volatility import STATE_WORDS
@@ -68,6 +69,7 @@ def tokens() -> dict[str, str]:
         "__ALPHA_SHORT__": json.dumps({"bit": SHORT, "sentence": SHORT_SENTENCE}),
         "__ALPHA_NO_EDGE__": json.dumps(NO_EDGE_LINE),
         "__ALPHA_FOOTER__": json.dumps(FOOTER_LINE),
+        "__ALPHA_CURRENCIES__": json.dumps(CURRENCIES),
         "__ALPHA_LOSERS__": json.dumps(LOSERS_LINE),
     }
 

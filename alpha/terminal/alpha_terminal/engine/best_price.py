@@ -1,10 +1,10 @@
 """Fills at the best price of their bar: a price that nobody knows before the bar ends.
 
-"Sold at the high of the day" gives a fine Sharpe and moves no trade when later bars change: the
-reruns of the look-ahead check leave the bar of an exit whole, because an honest stop may use it. So
-these fills are counted. The best price is the low for a purchase and the high for a sale. A fill at
-the bar's open or close says nothing, as both are fair prices to trade at, and a bar without a range
-has no best price.
+"Sold at the high of the day" gives a fine Sharpe. The reruns of the look-ahead check see it only at
+the few bars they widen, and not at all in a run that is too slow for them. So these fills are
+counted on the trades as they are, which needs no rerun. The best price is the low for a purchase
+and the high for a sale. A fill at the bar's open or close says nothing, as both are fair prices to
+trade at, and a bar without a range has no best price.
 
 An honest limit order can lie exactly on the high by chance: on made-up prices in cents that was 2%
 of the fills at a price of 100 and 18% at a price of 8. So a run is suspected only when more than

@@ -110,5 +110,6 @@ def render(data: dict) -> str:
         + ".",
         _ends(data),
         *fault_lines(data["faults"], len(data["symbols"])),
+        *([data["contracts"]] if data["contracts"] else []),
     ]
     return fit(head, data["notes"], [data["recorded"]], left_out=left_out)

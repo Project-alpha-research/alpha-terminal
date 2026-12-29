@@ -21,8 +21,9 @@ def run_lines(stats: Mapping) -> list[dict]:
     flags, checked = stats.get("alphaLookaheadFlags", 0), stats.get("alphaLookaheadChecked", 0)
     if flags:
         say(
-            f"This rule probably uses future prices: {flags} of {checked} checks changed when "
-            "later bars were changed. Do not trust these figures.",
+            f"This rule may use future prices: {flags} of {checked} checks changed when later bars "
+            "were changed. A stop or limit order inside the bar can also cause this. "
+            "Do not trust these figures before the script is checked.",
             warn=True,
         )
     elif stats.get("alphaBestPriceFlag"):

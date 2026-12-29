@@ -2,7 +2,9 @@
 
 It reads the stored bars and never the terminal, so a scan of the whole list takes seconds. The
 past is that of `study.py` and the look-ahead check that of `ahead.py`, both only for the markets
-the text can show. A market that cannot be read is counted and never stops the others. A market
+the text can show. Without a match now the check runs on the few markets with the most earlier
+matches: a rule that reads tomorrow is never true on the newest bar, so it would look like a quiet
+day. A market that cannot be read is counted and never stops the others. A market
 whose bars end before those of its class has no "now", so its match is named apart. The same holds
 for each market of a class that the newest scan did not read, because beside its own class none of
 them looks old. The whole call is one ledger row that counts each market as one try.
@@ -47,6 +49,12 @@ HORIZON = 5
 SEED = 7  # the default of `setup_lab`, so both draw the same random dates
 VOLUME_BARS = 20
 ERROR_CHARS = 200
+CHECKED_WITHOUT = 5  # markets checked for look-ahead when none matches now
+SAYS_NOTHING = (
+    "A rule that reads later bars cannot be true on the newest bar, so this count says nothing "
+    "about today."
+)
+NEVER_TRUE = "The rule was never true on any market, so it was not checked for look-ahead."
 EMPTY = "The bars library is empty: run alpha-terminal scan to fill it, then ask again."
 
 
@@ -164,6 +172,22 @@ def _lookahead_notes(checks: dict[str, dict]) -> list[str]:
     return notes
 
 
+def _most_matches(reads: list[MarketRead]) -> list[MarketRead]:
+    """The few markets with the most matches; on a tie, the first by symbol."""
+    ranked = sorted(reads, key=lambda read: (-len(read.matches), read.symbol))
+    return [read for read in ranked if read.matches][:CHECKED_WITHOUT]
+
+
+def _check_without_match(
+    rule: Rule, often: list[MarketRead], markets: int
+) -> tuple[dict[str, dict], list[str]]:
+    """The look-ahead checks when no market matches now, and what to say of the count itself."""
+    checks = {r.symbol: check_lookahead(r.df, rule, r.mask, r.matches) for r in often}
+    if any(check["flags"] for check in checks.values()):
+        return checks, [SAYS_NOTHING]
+    return checks, [NEVER_TRUE] if markets and not often else []
+
+
 def read_library(
     held: list[dict],
     rule_for: Callable[[str], Rule],
@@ -253,8 +277,11 @@ def scan_setup(
     old: list[dict] = []
     behind: list[str] = []
     reads: dict[str, MarketRead] = {}
+    often: list[MarketRead] = []
 
     def use(read: MarketRead) -> None:
+        # Cut at each market, so that the bars of the whole library are never held at once.
+        often[:] = _most_matches([*often, read])
         last, class_last = day(int(read.df["ts"].iloc[-1])), newest[read.asset_class]
         found = _match(read, within)
         class_read = read.asset_class not in unread
@@ -290,7 +317,9 @@ def scan_setup(
         "notes": [],
     }
     data["matches"].sort(key=lambda m: (-m["ts"], -m["dollar_volume"], m["symbol"]))
-    checks = {}
+    checks, about_count = {}, []
+    if not matches:
+        checks, about_count = _check_without_match(rule, often, data["markets"])
     for match in data["matches"][:MAX_MARKETS]:
         read = reads[match["symbol"]]
         match["past"] = _past(match, read.df, warmup)
@@ -298,7 +327,7 @@ def scan_setup(
         spans = match_spans(ts, match["earlier"], [HORIZON])
         match["faults"] = largest_faults(read.df, spans)
         checks[read.symbol] = check_lookahead(read.df, rule, read.mask, read.matches)
-    data["notes"] += _lookahead_notes(checks)
+    data["notes"] += _lookahead_notes(checks) + about_count
     options = {"name": name, "within": within, "horizons": [HORIZON]}
     seen = cut_counts(*checks.values())
     record("setup_scan", data, data["markets"], options, key, lookahead=seen)

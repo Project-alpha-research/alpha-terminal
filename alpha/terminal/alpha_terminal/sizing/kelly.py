@@ -32,8 +32,8 @@ from alpha_terminal.engine.recorded import (
     RecordedError,
     find_row,
     record_look,
+    said_of,
     sizes_used,
-    warnings_of,
     with_interest,
 )
 from alpha_terminal.engine.run_store import RunStoreError, load_result
@@ -137,7 +137,7 @@ def _head(row: Mapping) -> list[str]:
     pct = (row.get("costs") or {}).get("pct")
     cost = f"commission {pct:g}% a side" if pct else "not after costs"
     dates = f"{day(row['bars_from'])} to {day(row['bars_to'])}"
-    lines = [f"Run {row['run_index']}: {symbol} {frame}, {dates}, {cost}.", *warnings_of(row)]
+    lines = [f"Run {row['run_index']}: {symbol} {frame}, {dates}, {cost}.", *said_of(row)]
     return lines + ([BEST_SETTINGS] if row["kind"] == "walkforward" else [])
 
 
