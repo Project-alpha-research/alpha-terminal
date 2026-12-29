@@ -1,0 +1,5 @@
+group = "Learn"
+name = "Lesson: costs"
+what = "Shows what the same costs take from a rule that trades often and from one that trades seldom."
+prompt = "Teach me what costs do to a rule that trades often. Print lesson(\"costs\") from alpha_terminal.learn."
+call = "alpha_terminal.learn:lesson"

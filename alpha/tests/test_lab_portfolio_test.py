@@ -13,6 +13,7 @@ import pytest
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.lab import LabError, lab_installed
 from alpha_terminal.portfolio_test import portfolio_test
+from alpha_terminal.portfolio_test.study import PortfolioReading
 from alpha_terminal.portfolio_test.trades import market_bars
 from alpha_terminal.research import bars_store
 from alpha_terminal.research.bars_store import load_panel
@@ -27,10 +28,10 @@ for i in range(20, len(df) - 1):
         trades.append({"entry_i": e, "exit_i": i + 1, "dir": "SIDE"}); e = None"""
 
 
-def bars_of(days: int, markets: int, seed: int = 3) -> dict[str, np.ndarray]:
+def bars_of(days: int, markets: int, seed: int = 3, swing: float = 0.015) -> dict[str, np.ndarray]:
     """Made-up bars without any edge."""
     rng = np.random.default_rng(seed)
-    close = 50 * np.exp(np.cumsum(rng.normal(0, 0.015, (days, markets)), axis=0))
+    close = 50 * np.exp(np.cumsum(rng.normal(0, swing, (days, markets)), axis=0))
     opened = np.r_[close[:1], close[:-1]] * (1 + rng.normal(0, 0.002, (days, markets)))
     return {
         "open": opened,
@@ -157,6 +158,21 @@ def test_later_bars_move_no_earlier_day_of_the_account(size: str) -> None:
     assert first.equity_curve[-1] != second.equity_curve[-1]
 
 
+def test_a_later_fall_to_a_thousandth_moves_earlier_days_by_rounding_only() -> None:
+    """The decimals of a size come from the lowest open of all the bars, also of later ones."""
+    bars, cut = bars_of(300, 3), 200
+    symbols = ["S00", "S01", "S02"]
+    fill_library(bars)
+    first = portfolio_test(IN_AND_OUT, symbols)
+    for name in ("open", "high", "low", "close"):
+        bars[name][cut + 1 :] /= 1000
+    fill_library(bars)
+    second = portfolio_test(IN_AND_OUT, symbols)
+    early, again = worth_of(first)[: cut + 1], worth_of(second)[: cut + 1]
+    assert again == pytest.approx(early, rel=1e-6)
+    assert first.equity_curve[-1] != second.equity_curve[-1]
+
+
 def test_more_than_a_hundred_entries_at_one_open_are_all_taken() -> None:
     """Nautilus refuses a burst of orders unless told not to; a real library has such mornings."""
     fill_library(bars_of(12, 120))
@@ -218,3 +234,81 @@ def test_more_shares_than_nautilus_can_count_is_a_plain_sentence() -> None:
         portfolio_test(script, ["S00"], capital=1e9)
     with pytest.raises(LabError, match="capital must be 1e[+]12 or less"):
         portfolio_test(script, ["S00"], capital=1e13)
+
+
+IN_AND_OUT = """trades = [{"entry_i": i, "exit_i": i + 4, "dir": "long" if i % 2 else "short"}
+          for i in range(1, len(df) - 5, 3)]"""
+
+
+def three_markets(price_divided_by: float = 1, capital: float = 100_000) -> PortfolioReading:
+    """One account on the same made-up bars, with the price in another unit.
+
+    With this seed and swing each of the smaller units left a position open by 0.000000001 share
+    while every size had 9 decimals.
+    """
+    bars = bars_of(300, 3, seed=16, swing=0.04)
+    for name in ("open", "high", "low", "close"):
+        bars[name] /= price_divided_by
+    fill_library(bars)
+    return portfolio_test(IN_AND_OUT, ["S00", "S01", "S02"], capital=capital)
+
+
+def worth_of(got: PortfolioReading) -> np.ndarray:
+    return np.array([v for _, v in got.equity_curve])
+
+
+def test_the_account_does_not_depend_on_the_unit_of_the_price() -> None:
+    near_50 = three_markets()
+    for unit in (2_500, 25_000, 5_000_000):
+        cheap = three_markets(price_divided_by=unit)
+        assert len(cheap.trades) == len(near_50.trades) > 100
+        assert worth_of(cheap) == pytest.approx(worth_of(near_50), rel=1e-5)
+
+
+def test_a_thousand_times_the_capital_gives_a_thousand_times_the_account() -> None:
+    small, large = three_markets(), three_markets(capital=100_000_000)
+    assert len(large.trades) == len(small.trades)
+    assert worth_of(large) / 100_000_000 == pytest.approx(worth_of(small) / 100_000, rel=1e-5)
+
+
+def test_prices_near_50_give_the_sizes_they_gave_with_nine_decimals() -> None:
+    """The figures were written down from the program before its decimals followed the market."""
+    got = three_markets()
+    assert [t.qty for t in got.trades[:3]] == pytest.approx(
+        [684.3632283029999, 649.4584119320001, 640.483122384], rel=1e-8
+    )
+    assert sum(t.qty for t in got.trades) == pytest.approx(119087.986975317, rel=1e-8)
+    assert got.equity_curve[-1][1] == pytest.approx(88273.61197146, rel=1e-8)
+
+
+def test_a_cheap_market_beside_a_dear_one_gives_a_result() -> None:
+    bars = bars_of(300, 2, seed=16, swing=0.04)
+    for name in ("open", "high", "low", "close"):
+        bars[name] *= [0.002 / 50, 100 / 50]
+    fill_library(bars)
+    got = portfolio_test(IN_AND_OUT, ["S00", "S01"])
+    assert set(got.data["by_market"]) == {"S00", "S01"}
+    assert len(got.trades) == got.data["found"] - got.data["full"] > 50
+    assert all(t.exit_ts > t.entry_ts and t.exit_price > 0 for t in got.trades)
+
+
+@pytest.mark.parametrize(("side", "end"), [("long", 200_000), ("short", 0)])
+def test_a_market_at_one_cent_that_doubles_by_hand(side: str, end: float) -> None:
+    price = [[0.01] * 4 + [0.02] * 6]
+    fill_library(by_hand(price, price))
+    script = f'trades = [{{"entry_i": 2, "exit_i": 5, "dir": "{side}"}}]'
+    got = portfolio_test(script, ["S00"], commission_pct=0)
+    assert [t.qty for t in got.trades] == [10_000_000]
+    assert got.equity_curve[-1][1] == pytest.approx(end, abs=1e-4)
+
+
+def test_a_trade_that_nautilus_leaves_open_is_a_plain_sentence() -> None:
+    """The script's own price lies far below every open, so its size has more digits than fit."""
+    fill_library(by_hand([[50.0] * 20], [[50.0] * 20]))
+    script = """trades = [{"entry_i": 5, "exit_i": 5, "entry": 0.000339, "exit": 0.000339}]"""
+    said = (
+        "^No result was made, because Nautilus closed 0 of 1 trades; "
+        "this is a fault of the test and not of the idea[.]$"
+    )
+    with pytest.raises(LabError, match=said):
+        portfolio_test(script, ["S00"], commission_pct=0)

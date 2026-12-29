@@ -9,7 +9,7 @@ data_needed = ["daily prices and market value for many coins"]
 direction = "long-short"
 holding_clock = "weeks"
 decay_evidence = "none found; the sample is short and the market is young."
-can_test_today = "partly - Bybit and Binance bars are held for a subset of coins; market values may need to be added."
+can_test_today = "partly - In the old pipeline, before LSE: Bybit and Binance bars are held for a subset of coins; market values may need to be added."
 notes = ""
 
 [source]

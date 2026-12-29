@@ -86,6 +86,18 @@ def sessions(first: str, last: str) -> pd.DatetimeIndex:
     return held[(held >= first) & (held <= last)]
 
 
+def closed_weekdays(days: pd.DatetimeIndex) -> np.ndarray:
+    """True for each Monday to Friday on which the exchange was closed, at short notice too.
+
+    A day outside the years of the calendar is not known, so it is False.
+    """
+    days = days.normalize()
+    asked = (days.day_of_week < 5) & (days >= FIRST) & (days <= LAST)
+    if not asked.any():
+        return asked  # no day to look up, so the package is not loaded
+    return asked & ~days.isin(sessions(FIRST, LAST))
+
+
 @lru_cache(maxsize=1)
 def closing_times() -> dict[date, time]:
     """The New York time at which each session from 1990 to 2035 ends: 16:00, or earlier."""

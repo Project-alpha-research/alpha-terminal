@@ -43,6 +43,15 @@ def keep_page(
         raise _unusable(index, error) from None
 
 
+def remember(index: Path, key: str, value: str) -> None:
+    """Keep one word of the writer beside its pages; raises as `keep_page` does."""
+    try:
+        with locked(index, ReportError, LOCK_TIMEOUT):
+            _save(index, {**_load(index), key: value})
+    except OSError as error:
+        raise _unusable(index, error) from None
+
+
 def _as_written(api: TerminalApi, last: dict) -> bool:
     try:
         page = api.get(f"/api/notebooks/{last['id']}")

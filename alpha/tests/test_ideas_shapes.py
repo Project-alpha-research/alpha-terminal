@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.ideas import shapes
+from alpha_terminal.ideas.library import find_record
 
 
 def bars(rows: list[tuple[float, float, float, float]]) -> pd.DataFrame:
@@ -96,6 +97,16 @@ def test_a_mark_moves_with_each_step() -> None:
     usual = shapes.usual_range(df)
     assert got == [21, 24]
     assert 2 * usual[21] <= 6 and 2 * usual[20] > 3
+
+
+def test_the_first_mark_is_the_close_of_the_15th_bar_as_the_rule_says() -> None:
+    closes = [100.0 + 3 * k for k in range(14)] + [139.0] * 20
+    df = bars([(c, c + 0.5, c - 0.5, c) for c in closes])
+    usual = shapes.usual_range(df)
+    assert np.flatnonzero(usual.notna())[0] == 14
+    assert closes[14] - closes[0] > 2 * usual[14]  # a mark at the first close would give a match
+    assert not shapes.steps_up(df).any()
+    assert "15th bar" in find_record("step-up-by-usual-range").run.rule
 
 
 def flag(rest: float) -> pd.DataFrame:

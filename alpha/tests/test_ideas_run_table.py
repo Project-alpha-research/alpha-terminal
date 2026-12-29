@@ -5,8 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import alpha_terminal.ideas.library as library
+import numpy as np
+import pandas as pd
 import pytest
 from alpha_terminal.ideas.library import LibraryError, find_record, library_page, load_records
+from alpha_terminal.setup_lab.controls import separate_matches
 
 HEAD = """id = "my-idea"
 name = "My idea"
@@ -142,3 +145,18 @@ def test_the_page_shows_how_to_run_a_record_with_code() -> None:
 
 def test_the_page_of_a_record_without_code_has_no_run_line() -> None:
     assert "run_idea" not in library_page(find_record("accruals"))
+
+
+def test_a_deeper_fall_can_have_more_matches_and_the_page_says_so() -> None:
+    record = find_record("bounce-after-a-fall")
+    space: dict = {}
+    exec(record.run.code, space)
+    closes = [100.0] * 60 + [94.0, 89.0] + [94.0] * 11 + [89.0] + [94.0] * 60
+    df = pd.DataFrame({"close": closes})
+    days = {v: np.flatnonzero(space["rule"](df, version=v)).tolist() for v in (5, 10)}
+    assert days == {5: list(range(60, 79)), 10: [61, 73]}
+    assert separate_matches(days[5]) == [60]
+    assert separate_matches(days[10]) == [61, 73]
+    page = library_page(record)
+    assert "Matches within 10 bars of the one before count as one, the first." in page
+    assert "can have more matches" in page

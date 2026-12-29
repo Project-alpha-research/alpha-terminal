@@ -64,8 +64,8 @@ _FITS: dict[str, Switch | None] = {}
 def _kept_fit(past: np.ndarray) -> Switch | None:
     """`fit_switch`, once for the same moves.
 
-    Setup Lab reruns a rule on cut copies of the bars. A copy gives the same moves to a fit, so it
-    gets the same numbers here at no cost.
+    Setup Lab reruns a rule on changed copies of the bars. The fits up to the change get the same
+    moves, so they get the same numbers here at no cost; only the later ones are made again.
     """
     key = hashlib.sha256(np.ascontiguousarray(past).tobytes()).hexdigest()
     if key not in _FITS:
@@ -81,7 +81,8 @@ def state_on(df: pd.DataFrame) -> pd.DataFrame:
     `state`: "calm", "stormy" or None in the first 500 bars. `average`: "above" or "below" the
     200-bar average. `volatility`: "calm third", "middle third" or "wild third" of the bars before.
     `attrs["unsettled"]` is the number of yearly fits that did not settle; last year's numbers then
-    go on. 2,500 bars take about a second. As a filter in a Setup Lab rule, with `warmup=500`:
+    go on. 2,500 bars take about a second, and the look-ahead check of Setup Lab about 15 times as
+    long. As a filter in a Setup Lab rule, with `warmup=500`:
 
         lambda df: my_rule(df) & (state_on(df)["state"] == "calm").to_numpy()
     """

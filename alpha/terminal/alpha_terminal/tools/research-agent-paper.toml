@@ -1,0 +1,5 @@
+group = "Find an idea"
+name = "Research agent, starting from a paper"
+what = "Reads the signals out of a paper you give and tests them first; its text goes to the model provider only after your yes for that file."
+prompt = "Read this paper and test its signals overnight. Use agent.start from alpha_terminal.research with paper= and the file, and ask me before its text is sent."
+call = "alpha_terminal.research.agent:start"

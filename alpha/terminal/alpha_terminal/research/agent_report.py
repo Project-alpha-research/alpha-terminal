@@ -13,10 +13,12 @@ from pathlib import Path
 from alpha_terminal.research import agent_files as files
 from alpha_terminal.research.agent_files import read_json, run_id
 from alpha_terminal.research.agent_markets import coin_words
+from alpha_terminal.research.agent_paper import report_line
 from alpha_terminal.research.panel_coins import VARIANTS
 from alpha_terminal.research.panel_report import WIDE
 
 LIMIT = 2830  # `agent.status` adds two sentences of its own
+CODE_LINES = 40
 
 
 def _fixed(about: list[str], tries: str) -> str:
@@ -52,7 +54,10 @@ def _money(job: Path, runs: int) -> str:
 def _rounds(job: Path) -> list[dict]:
     rounds = [read_json(path) for path in sorted((job / "rounds").glob("*.json"))]
     for entry in rounds:
-        found = [read_json(job / "factors" / key / "reading.json") for key in entry["factors"]]
+        found = [
+            {**read_json(job / "factors" / key / "reading.json"), "folder": job / "factors" / key}
+            for key in entry["factors"]
+        ]
         entry["readings"] = found or [
             {"name": name, "error": entry["observations"]} for name in entry["names"]
         ]
@@ -98,6 +103,7 @@ def short_text(job: Path) -> str:
     rounds = _rounds(job)
     lines = [
         f"Research agent (RD-Agent) on '{facts['theme'][:200]}'. {_state_line(job, facts, state)}",
+        *filter(None, [report_line(job)]),
         _money(job, state["run"]),
     ]
     if facts.get("markets"):
@@ -125,8 +131,22 @@ def short_text(job: Path) -> str:
     return "\n".join([*lines, last])
 
 
+def _code(reading: dict) -> list[str]:
+    """The start of the factor's own code, where its formula is."""
+    if "folder" not in reading:
+        return []
+    path = reading["folder"] / "factor.py"
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    if not lines:
+        return []
+    cut_off = len(lines) > CODE_LINES
+    said = f"The first {CODE_LINES} of its {len(lines)} lines of code:" if cut_off else "Its code:"
+    # Four waves: the code may hold a fence of three marks itself.
+    return [said, "\n".join(["~~~~python", *lines[:CODE_LINES], "~~~~"])]
+
+
 def write_report(job: Path) -> None:
-    """The full page: each round's idea, every reading whole, and what RD-Agent said."""
+    """The full page: each round's idea, each reading whole with its code, what RD-Agent said."""
     parts = ["# Research agent report", short_text(job)]
     for entry in _rounds(job):
         parts += [f"## Round {entry['round']}", entry["hypothesis"], f"Why: {entry['why']}"]
@@ -134,6 +154,7 @@ def write_report(job: Path) -> None:
             parts += [
                 f"### {reading['name']}",
                 reading.get("text") or f"No reading. {reading['error']}",
+                *_code(reading),
             ]
         kept = "yes" if entry["built_on"] else "no"
         parts += [

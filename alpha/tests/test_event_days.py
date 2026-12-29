@@ -14,6 +14,7 @@ import pytest
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
 from alpha_terminal.reports.words import FORBIDDEN_WORDS, headline_lines
+from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import SetupLabError, event_days
 from alpha_terminal.terminal_api import TerminalApi
 
@@ -27,7 +28,7 @@ def state(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def weekdays(count: int, start: str = "2021-01-04") -> pd.DatetimeIndex:
-    return pd.bdate_range(start, periods=count)
+    return sessions(start, "2035-12-31")[:count]
 
 
 def release(day, title: str = FED, clock: str = "19:00:00", **figures) -> dict:
@@ -89,10 +90,10 @@ def test_planted_release_days_give_one_percent_less_costs() -> None:
     assert row["mean"] == pytest.approx(0.008)
     assert row["random_mean"] == pytest.approx(30 / 639 * 0.01 - 0.002, abs=0.0005)
     assert list(result.data["horizons"]) == [1, 3, 5, 10]
-    # The last bar before a Monday release is the Friday's.
+    # The last bar before a Monday release is that of the session before it, the Friday.
     dates = terminal.days[1 : 1 + 30 * 21 : 21]
     assert any(day.day_of_week == 0 for day in dates)
-    assert match_days(result) == [f"{day - pd.offsets.BDay(1):%Y-%m-%d}" for day in dates]
+    assert match_days(result) == [f"{day:%Y-%m-%d}" for day in terminal.days[: 30 * 21 : 21]]
     assert result.data["lookahead"]["flags"] == []
     assert f"30 release days found, {dates[0]:%Y-%m-%d} to {dates[-1]:%Y-%m-%d}" in result.text
     assert "known in advance" in result.text

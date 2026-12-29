@@ -9,7 +9,7 @@ data_needed = ["daily prices and volume for a wide stock universe"]
 direction = "long"
 holding_clock = "weeks"
 decay_evidence = "none found."
-can_test_today = "yes - daily bars for US stocks are held (Yahoo and Alpaca snapshots)."
+can_test_today = "yes - In the old pipeline, before LSE: daily bars for US stocks are held (Yahoo and Alpaca snapshots)."
 notes = ""
 
 [source]

@@ -12,7 +12,12 @@ Why it is built this way (the feed follows Project-ALPHA's `alpha_backtest.feed`
   entry at an open knows nothing of that day's high, low or close.
 - Quotes are sent only for a market with a position or a fill that day; the others change nothing.
 - One venue in hedging mode, so two trades in one market stay two trades.
-- Prices, sizes and money carry 9 or more decimals. Cents would round every commission.
+- Prices and money carry 9 or more decimals. Cents would round every commission.
+- Sizes carry up to 9 decimals, fewer in a market with a low price: Nautilus keeps a position as a
+  double, which holds about 15 digits. With more, an exit can leave a rest of the position open.
+  An instrument has one count of decimals for the whole test, so it is chosen from the market's
+  lowest open, which may come later than a trade. It sets only how finely a size is rounded down: a
+  market that later falls to a thousandth moves an earlier account by less than 1 part in a million.
 - Daily bars do not say in what order prices inside a bar came. On one day, the exits of earlier
   trades are taken first, then the entries, then the exits of that day's trades; the caller says so.
 - Never above 1x: an entry gets at most what the account is worth less what it already holds, less
@@ -46,11 +51,12 @@ from nautilus_trader.model.objects import Currency, Money, Price, Quantity
 from nautilus_trader.trading.strategy import Strategy
 
 VENUE = Venue("SIM")
-PRICE_DIGITS, SIZE_DIGITS, MONEY_DIGITS = 12, 9, 9
+PRICE_DIGITS, MOST_SIZE_DIGITS, MONEY_DIGITS = 12, 9, 9
 # The account's own unit: a dollar with more decimals than cents.
 MONEY = Currency("ACC", MONEY_DIGITS, 0, "Account money", CurrencyType.FIAT)
 MOST = 1e12  # Nautilus counts money and shares up to about 1.7e13; an account may still grow
-DEPTH = Quantity(MOST, SIZE_DIGITS)  # every order fills whole: size does not move the price
+DOUBLE_DIGITS = 14  # digits of a size that a double keeps with one to spare
+GROWTH = 1000  # room in the count of digits for an account that grows
 SECOND = 1_000_000_000
 INSIDE, CLOSE = 12 * 3600 * SECOND, 23 * 3600 * SECOND
 
@@ -168,9 +174,10 @@ class Account(Strategy):
     def _send_exits(self, numbers: list[int]) -> bool:
         going = [n for n in numbers if n in self._held]
         for number in going:
-            _, size = self._held.pop(number)
+            market, size = self._held.pop(number)
             side = OrderSide.SELL if size > 0 else OrderSide.BUY
-            self._send(number, side, Quantity(abs(size), SIZE_DIGITS), close=True)
+            digits = self._instruments[market].size_precision
+            self._send(number, side, Quantity(abs(size), digits), close=True)
         return bool(going)
 
     def _send_entries(self) -> None:
@@ -190,7 +197,8 @@ class Account(Strategy):
         for number, money in wanted.items():
             trade = self._trades[number]
             size = money * scale / (1 + self._rate) / self._price[trade["market"]]
-            size = math.floor(size * 10**SIZE_DIGITS) / 10**SIZE_DIGITS
+            digits = self._instruments[trade["market"]].size_precision
+            size = math.floor(size * 10**digits) / 10**digits
             # A cut of less than one part in a million is rounding, not a full account.
             if size <= 0 or scale < 1e-6:
                 self.full.append(number)
@@ -203,14 +211,14 @@ class Account(Strategy):
                 )
             if scale < 1 - 1e-6:
                 self.cut.append(number)
-            sized.append((number, size))
+            sized.append((number, size, digits))
         self._same = step.same
-        for number, size in sized:
+        for number, size, _ in sized:
             long = self._trades[number]["long"]
             self._held[number] = (self._trades[number]["market"], size if long else -size)
-        for number, size in sized:
+        for number, size, digits in sized:
             side = OrderSide.BUY if self._trades[number]["long"] else OrderSide.SELL
-            self._send(number, side, Quantity(size, SIZE_DIGITS), close=False)
+            self._send(number, side, Quantity(size, digits), close=False)
 
     def on_order_filled(self, event) -> None:
         self._waiting.discard(event.client_order_id)
@@ -231,7 +239,14 @@ class Account(Strategy):
         self.refused.append(str(event.reason))
 
 
-def _instrument(iid: InstrumentId) -> Cfd:
+def _size_digits(opened: np.ndarray, capital: float) -> int:
+    """The decimals of a size with which the largest likely position still fits in a double."""
+    lowest = opened[opened > 0].min(initial=np.inf)
+    whole = len(str(int(GROWTH * capital / lowest)))
+    return min(MOST_SIZE_DIGITS, max(0, DOUBLE_DIGITS - whole))
+
+
+def _instrument(iid: InstrumentId, size_digits: int) -> Cfd:
     """A plain carrier for one market. Nautilus's equity takes whole shares only; this does not."""
     return Cfd(
         instrument_id=iid,
@@ -239,9 +254,9 @@ def _instrument(iid: InstrumentId) -> Cfd:
         asset_class=AssetClass.EQUITY,
         quote_currency=MONEY,
         price_precision=PRICE_DIGITS,
-        size_precision=SIZE_DIGITS,
+        size_precision=size_digits,
         price_increment=Price(10**-PRICE_DIGITS, PRICE_DIGITS),
-        size_increment=Quantity(10**-SIZE_DIGITS, SIZE_DIGITS),
+        size_increment=Quantity(10**-size_digits, size_digits),
         ts_event=0,
         ts_init=0,
         margin_init=Decimal(0),
@@ -249,12 +264,14 @@ def _instrument(iid: InstrumentId) -> Cfd:
     )
 
 
-def _quotes(steps: dict, ids: list[InstrumentId]) -> list[QuoteTick]:
+def _quotes(steps: dict, instruments: dict[int, Cfd]) -> list[QuoteTick]:
+    # Every order fills whole: size does not move the price.
+    depth = {m: Quantity(MOST, i.size_precision) for m, i in instruments.items()}
     out = []
     for at, step in steps.items():
         for m, value in step.quotes.items():
             price = Price(value, PRICE_DIGITS)
-            out.append(QuoteTick(ids[m], price, price, DEPTH, DEPTH, at, at))
+            out.append(QuoteTick(instruments[m].id, price, price, depth[m], depth[m], at, at))
     return out
 
 
@@ -301,17 +318,25 @@ def main(request: dict) -> dict:
         fee_model=ShareOfValue(request["rate"]),
         bar_execution=False,
     )
-    for m in sorted({t["market"] for t in trades}):
-        engine.add_instrument(_instrument(ids[m]))
-    engine.add_data(_quotes(steps, ids))
+    instruments = {
+        m: _instrument(ids[m], _size_digits(opened[:, m], capital))
+        for m in sorted({t["market"] for t in trades})
+    }
+    for instrument in instruments.values():
+        engine.add_instrument(instrument)
+    engine.add_data(_quotes(steps, instruments))
     account = Account(steps, trades, ids, request["rate"], len(ts))
     engine.add_strategy(account)
     engine.run()
     done = _fills(engine)
     left_out = len(account.full) + len(account.empty)
     if len(done) + left_out != len(trades) or account.refused:
-        why = account.refused[0] if account.refused else "it stopped before the last trade"
-        raise RuntimeError(f"Nautilus closed {len(done)} of {len(trades)} trades: {why}.")
+        why = f" ({account.refused[0].rstrip('. ')})" if account.refused else ""
+        raise ProgramError(
+            f"No result was made, because Nautilus closed {len(done)} of "
+            f"{len(trades) - left_out} trades{why}; "
+            "this is a fault of the test and not of the idea."
+        )
     engine.dispose()
     return {
         "equity": account.equity,

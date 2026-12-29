@@ -236,8 +236,11 @@ def find_record(record_id: str) -> Record:
     raise LibraryError(f"No library record named {record_id}. {more}")
 
 
-DATA_NOTE = "ALPHA's note on data (old pipeline, before LSE):"
-# The words before 2026-12-27. Pages in the owner's workspace still hold them (`earlier_pages`).
+DATA_NOTE = "ALPHA's note on data:"
+# A note on a store of the old pipeline says so itself, after its first word.
+_OLD_PIPELINE = "In the old pipeline, before LSE: "
+# The words of earlier pages. Pages in the owner's workspace still hold them (`earlier_pages`).
+_OLD_DATA_NOTE = "ALPHA's note on data (old pipeline, before LSE):"
 _OLD_LSE_LINE = (
     "With LSE data: about 10 years of bars, today's names only (survivors only), "
     "split-adjusted; no split or dividend tables."
@@ -252,7 +255,7 @@ _START = (
 )
 
 
-def library_page(record: Record, *, lse_line: str = _LSE_LINE) -> str:
+def library_page(record: Record, *, lse_line: str = _LSE_LINE, data_note: str = DATA_NOTE) -> str:
     """The Markdown page for one record: its fields in plain words, then how to start a test."""
     source = record.source
     year = source.year if source.year is not None else "year not stated"
@@ -264,7 +267,7 @@ def library_page(record: Record, *, lse_line: str = _LSE_LINE) -> str:
         f"Direction: {record.direction}",
         f"Holding: {record.holding_clock}",
         f"What later work found: {record.decay_evidence}",
-        f"{DATA_NOTE} {record.can_test_today}",
+        f"{data_note} {record.can_test_today}",
     ]
     if record.notes:
         parts.append(f"Notes: {record.notes}")
@@ -290,8 +293,13 @@ def earlier_pages(record: Record) -> tuple[str, ...]:
     """The texts a page of this record can hold from before the command kept hashes."""
     # Those pages had no line for a family or for versions.
     old_run = record.run and record.run.model_copy(update={"family": None, "versions": []})
+    note = record.can_test_today.replace(_OLD_PIPELINE, "")
     return tuple(
-        library_page(record.model_copy(update={"run": run}), lse_line=line)
+        library_page(
+            record.model_copy(update={"run": run, "can_test_today": note}),
+            lse_line=line,
+            data_note=_OLD_DATA_NOTE,
+        )
         for run in (None, old_run)
         for line in (_OLD_LSE_LINE, _LSE_LINE)
     )

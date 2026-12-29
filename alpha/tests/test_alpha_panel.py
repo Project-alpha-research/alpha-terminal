@@ -251,6 +251,17 @@ def test_a_group_is_found_in_any_case_and_an_unknown_one_shows_the_names() -> No
     assert said == f"There is no group named Magic.\n{tool_lines()}"
 
 
+def test_the_group_system_is_printed_when_it_is_asked_for_and_named_nowhere_else() -> None:
+    lines = tool_lines("system").splitlines()
+    assert lines == tool_lines("System").splitlines()
+    assert all(line.startswith("System | ") for line in lines)
+    (seed,) = [line for line in lines if line.startswith("System | Put the Home board back | ")]
+    assert seed.endswith(" | from alpha_terminal.home.seed import seed_home")
+    answer = {"exit_code": 0, "stdout": "\n".join(lines), "stderr": "", "note": ""}
+    assert len(json.dumps(answer)) < 20_000
+    assert "System:" not in tool_lines()
+
+
 def test_every_command_has_an_entry(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         main(["--help"])
