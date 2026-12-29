@@ -46,6 +46,8 @@ def answer(**changes: float) -> dict:
         "extended": {"annualizedReturn": 6.0},
         "alphaHoldReturnPerYearPct": 9.76,
         "alphaHoldMaxDrawdownPct": 50.1,
+        "alphaRandomReturnPerYearPct": 8.61,
+        "alphaRandomBeatPct": 37.2,
         "alphaCostPct": 0.1,
         "alphaCostsOn": 1,
         "alphaTrialCount": 4,
@@ -350,7 +352,7 @@ def test_small_numbers_keep_the_digits_that_tell_them_apart() -> None:
     fake = Fake({"A": made(6, 0.449, alphaCostPct=0.04, alphaEarlierSharpe=0.351)})
     _, row, summary = run(fake, ["A"])["text"].splitlines()[:3]
     cells = row.split(" | ")
-    assert (cells[3], cells[7], cells[10], cells[12]) == ("0.45", "0.04", "0.35", "0.40")
+    assert (cells[5], cells[9], cells[12], cells[14]) == ("0.45", "0.04", "0.35", "0.40")
     assert "median Sharpe 0.45." in summary
 
 
@@ -385,11 +387,34 @@ def test_an_answer_without_holding_says_none_and_still_counts() -> None:
     row = result["rows"][1]
     assert (row["holdReturnPerYearPct"], row["holdMaxDrawdownPct"]) == (None, None)
     cells = result["text"].splitlines()[2].split(" | ")
-    assert (cells[2], cells[6]) == ("none", "none")
+    assert (cells[2], cells[8]) == ("none", "none")
     assert result["summary"]["tested"] == 2
     # The median is that of the markets that have the figure.
     assert "median holding return/yr 9.8%" in result["text"]
     assert "median holding return/yr none," in run(Fake({"B": bare}), ["B"])["text"]
+
+
+def test_the_random_dates_stand_directly_after_holding() -> None:
+    result = run(Fake(), ["A"])
+    header, row = result["text"].splitlines()[:2]
+    names = "holding return/yr % | random dates return/yr % | beat % of random dates | Sharpe"
+    assert f"| {names} |" in header
+    assert row.startswith("A | 6.0 | 9.8 | 8.6 | 37 | 1.20 |")
+    kept = result["rows"][0]
+    assert (kept["randomReturnPerYearPct"], kept["randomBeatPct"]) == (8.61, 37.2)
+    said = "Random dates: the same trades placed on random dates, the middle of 1,000 draws."
+    assert result["text"].splitlines().count(said) == 1
+
+
+def test_an_answer_without_random_dates_says_none_and_still_counts() -> None:
+    bare = answer()
+    del bare["stats"]["alphaRandomReturnPerYearPct"], bare["stats"]["alphaRandomBeatPct"]
+    result = run(Fake({"A": bare}), ["A"])
+    kept = result["rows"][0]
+    assert (kept["randomReturnPerYearPct"], kept["randomBeatPct"]) == (None, None)
+    row = result["text"].splitlines()[1]
+    assert row.startswith("A | 6.0 | 9.8 | none | none | 1.20 |") and row.count("none") == 2
+    assert result["summary"]["tested"] == 1
 
 
 # --- the client ------------------------------------------------------------------------------
@@ -485,7 +510,7 @@ def test_holding_through_the_app_is_that_of_the_ledger_and_of_the_hand(
     assert row["holdReturnPerYearPct"] == pytest.approx(9.79, abs=0.05)
     assert row["holdMaxDrawdownPct"] == pytest.approx(50.1)
     cells = result["text"].splitlines()[1].split(" | ")
-    assert (cells[2], cells[6]) == ("9.8", "50.1")
+    assert (cells[2], cells[8]) == ("9.8", "50.1")
     readings = kept["readings"]
     assert row["holdReturnPerYearPct"] == readings["alphaHoldReturnPerYearPct"]
     assert row["holdMaxDrawdownPct"] == readings["alphaHoldMaxDrawdownPct"]

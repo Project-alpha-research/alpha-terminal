@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from alpha_terminal.compare_runs import code_changes, setting_changes
-from alpha_terminal.engine.ledger import read_rows
+from alpha_terminal.engine.ledger import main_sharpe, read_rows
 from alpha_terminal.engine.lookahead import figures_in
 from alpha_terminal.engine.run_store import RunStoreError, load_script
 from alpha_terminal.ideas.card import card_names, page_card, runs_of
@@ -178,10 +178,9 @@ def result_line(row: Mapping) -> str:
         return f"It ended with an error: {reason.rstrip('.')}."
     readings = row.get("readings") or {}
     said = []
-    if readings.get("sharpeRatio") is not None:
-        said.append(f"Sharpe {readings['sharpeRatio']:.2f}")
-    elif readings.get("alphaOosSharpe") is not None:
-        said.append(f"out-of-sample Sharpe {readings['alphaOosSharpe']:.2f}")
+    sharpe, name = main_sharpe(row)
+    if sharpe is not None:
+        said.append(f"{name} {sharpe:.2f}")
     if readings.get("totalTrades") is not None:
         count = readings["totalTrades"]
         said.append(f"{count:,} trade{'' if count == 1 else 's'}")

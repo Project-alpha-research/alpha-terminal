@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
-from alpha_terminal.engine.ledger import LedgerError, market_key, read_rows
+from alpha_terminal.engine.ledger import LedgerError, main_sharpe, market_key, read_rows
 from alpha_terminal.engine.recorded import warnings_of
 from alpha_terminal.engine.trials import HUNT, earlier_looks, own_rows
 from alpha_terminal.follow.book import journal
@@ -161,10 +161,9 @@ def figure(row: Mapping) -> str:
         reason = " ".join(str(row.get("error") or "no reason on record").split())
         return f"it ended with an error: {reason[:160].rstrip('.')}"
     readings = row.get("readings") or {}
-    if readings.get("sharpeRatio") is not None:
-        said = f"Sharpe {readings['sharpeRatio']:.2f} a year"
-    elif readings.get("alphaOosSharpe") is not None:
-        said = f"out-of-sample Sharpe {readings['alphaOosSharpe']:.2f} a year"
+    sharpe, name = main_sharpe(row)
+    if sharpe is not None:
+        said = f"{name.replace('Out', 'out')} {sharpe:.2f} a year"  # it stands inside a sentence
     elif readings.get("horizons"):
         # The middle one, so that no result decides which horizon is told.
         held = sorted(readings["horizons"], key=int)

@@ -18,6 +18,7 @@ import statistics
 import time
 from collections.abc import Callable, Mapping, Sequence
 
+from alpha_terminal.engine.benchmarks import DRAWS
 from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
 from alpha_terminal.home.bars import DAY_DEFINITION, GAP_DAYS, JUMP_WORDS, Pacer
@@ -41,9 +42,13 @@ _MARGIN = 5.0
 # The route had the bars and the script failed on them, so other bars would not help.
 _SCRIPT_FAULT = 400
 HEADER = (
-    "market | return/yr % | holding return/yr % | Sharpe | trades | "
+    "market | return/yr % | holding return/yr % | random dates return/yr % | "
+    "beat % of random dates | Sharpe | trades | "
     "worst fall % | holding worst fall % | commission % | tries | "
     "earlier return/yr % | earlier Sharpe | recent return/yr % | recent Sharpe | flags"
+)
+RANDOM_LINE = (
+    f"Random dates: the same trades placed on random dates, the middle of {DRAWS:,} draws."
 )
 SURVIVORS_LINE = (
     "Stock lists hold survivors only. Each market counts as one try; "
@@ -106,6 +111,8 @@ def row_from_answer(symbol: str, answer: Mapping) -> dict:
         "returnPerYearPct": stats.get("extended", {}).get("annualizedReturn", 0.0),
         # None, never 0, when the answer has no such figure: 0 would read as a flat market.
         "holdReturnPerYearPct": stats.get("alphaHoldReturnPerYearPct"),
+        "randomReturnPerYearPct": stats.get("alphaRandomReturnPerYearPct"),
+        "randomBeatPct": stats.get("alphaRandomBeatPct"),
         "sharpe": stats.get("sharpeRatio", 0.0),
         "trades": stats.get("totalTrades", 0),
         "maxDrawdownPct": stats.get("maxDrawdownPct", 0.0),
@@ -168,6 +175,8 @@ def _row_line(row: Mapping) -> str:
         row["symbol"],
         _one(row["returnPerYearPct"]),
         _one(row["holdReturnPerYearPct"]),
+        _one(row["randomReturnPerYearPct"]),
+        "none" if row["randomBeatPct"] is None else f"{row['randomBeatPct']:.0f}",
         _two(row["sharpe"]),
         str(row["trades"]),
         _one(row["maxDrawdownPct"]),
@@ -206,7 +215,7 @@ def render(
     hint: str = "",
     my_data: MyData = False,
 ) -> str:
-    lines = [HEADER, *(_row_line(row) for row in rows), _summary_line(summary)]
+    lines = [HEADER, *(_row_line(row) for row in rows), _summary_line(summary), RANDOM_LINE]
     if any(JUMP in flag for row in rows if row["ok"] for flag in row["flags"]):
         lines.append(JUMP_LINE)
     files = [r["symbol"] for r in rows if r["ok"] and r["source"].startswith("My Data file")]

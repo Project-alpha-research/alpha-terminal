@@ -32,7 +32,7 @@ MAX_REASON = 160
 YEAR = pd.Timedelta(days=366)
 HEADER = (
     "market, return a year %, worst fall % | holding the same | "
-    "earlier, recent return a year % | trades"
+    "earlier, recent return a year % | trades | random dates beaten"
 )
 WORDS = (
     "An idea that looks back a year is in cash for the first year; holding is not.",
@@ -56,6 +56,7 @@ def _figures(run: LongRun) -> dict:
         "last": run.result.equity_curve[-1][0],
         "commission_pct": stats["alphaCostPct"],
         "trades": stats["totalTrades"],
+        "random_beat": stats.get("alphaRandomBeatPct"),
         "return": stats.get("alphaReturnPerYearPct"),
         "fall": abs(stats["maxDrawdownPct"]),
         "hold_return": stats.get("alphaHoldReturnPerYearPct"),
@@ -133,7 +134,13 @@ def _fall(value: float) -> str:
     return shown if shown == "0" else f"-{shown}"
 
 
-def _market_line(row: dict) -> str:
+def _random_words(beat: float | None, named: bool) -> str:
+    if beat is None:
+        return "random dates: none" if named else "none"
+    return f"beat {beat:.0f}% of random dates" if named else f"{beat:.0f}%"
+
+
+def _market_line(row: dict, named: bool) -> str:
     if not row["ok"]:
         return f"{row['market']}: {row['reason']}"
     flag = " look-ahead suspected" if row["lookahead_flags"] else ""
@@ -144,7 +151,8 @@ def _market_line(row: dict) -> str:
     return (
         f"{row['market']} {_signed(row['return'])} {_fall(row['fall'])}|"
         f"{_signed(row['hold_return'])} {_fall(row['hold_fall'])}|"
-        f"{_signed(row['earlier'])} {_signed(row['recent'])}|{row['trades']}{flag}"
+        f"{_signed(row['earlier'])} {_signed(row['recent'])}|{row['trades']}{flag}|"
+        f"{_random_words(row['random_beat'], named)}"
     )
 
 
@@ -161,7 +169,7 @@ def less_holding(rows: Sequence[dict]) -> dict:
 
 
 def _idea_lines(idea: str, rows: Sequence[dict], named: bool) -> list[str]:
-    """The lines of one idea; `named` says in words what the two numbers less holding are."""
+    """The lines of one idea; `named` says in words what its numbers are."""
     good = [row for row in rows if row["ok"]]
     head = f"{idea}:"
     if len(good) > 1:
@@ -171,7 +179,7 @@ def _idea_lines(idea: str, rows: Sequence[dict], named: bool) -> list[str]:
         if named:
             less = f"less holding, middle of the markets: earlier {earlier}, recent {recent}"
         head += f" {less}; smaller fall {middle['smaller_falls']}/{middle['markets']}"
-    return [head, *(_market_line(row) for row in rows)]
+    return [head, *(_market_line(row, named) for row in rows)]
 
 
 def _late_starts(good: Sequence[dict], start: str | None) -> list[str]:
@@ -246,8 +254,9 @@ def _render(
 ) -> str:
     """Whole ideas leave from the end when the text is too long, never a poor one from between.
 
-    Each idea names its two numbers less holding. When that does not fit, only the first idea
-    that has them does, so that the words push out as few ideas as they can.
+    Each idea names its two numbers less holding and its share of random dates beaten. When that
+    does not fit, only the first idea that has the two numbers does, so that the words push out as
+    few ideas as they can.
     """
     ideas = list(dict.fromkeys(row["idea"] for row in rows))
 

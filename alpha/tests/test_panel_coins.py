@@ -218,6 +218,7 @@ def test_one_row_with_four_tries() -> None:
     assert result["readings"]["alphaTrialCount"] == 4
     assert "Counted as 4 tries at PANEL:crypto-wide|1d" in result["text"]
     assert result["runId"] == row["run_index"]
+    assert result["text"].count("that it beats the best of 4 tries without skill, ") == 1
     assert len(result["text"]) < 3000
 
 
@@ -326,7 +327,7 @@ def test_a_panel_without_its_coins_is_one_sentence() -> None:
     assert read_rows() == []
 
 
-# Printed by the code before the coins that left could be ranked.
+# Printed by the code before the coins that left could be ranked; the line on luck came later.
 STOCK_TEXT = (
     "Panel test: made up. 30 stock markets, 100 UTC days (2021-01-01 to 2021-04-10). Stock "
     "lists hold survivors only: delisted names are absent. Prices leave dividends out.\n"
@@ -339,6 +340,7 @@ STOCK_TEXT = (
     "Top third replaces 3% of its names each period. After costs: top third -1.1% a year; "
     "top third minus all markets -1.1% a year; the same markets held equally +0.0% a year, "
     "without costs.\n"
+    "Luck: the chance that the top third less all markets is above 0 is under 1%.\n"
     "Earlier part (2021-01-02 to 2021-03-03): rank correlation 0.000, top third -1.8% a "
     "year, top minus all -1.8% a year (12 periods). Recent part (2021-03-03 to 2021-04-10): "
     "rank correlation 0.000, top third +0.0% a year, top minus all +0.0% a year (7 periods).\n"

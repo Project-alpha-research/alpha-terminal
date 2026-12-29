@@ -47,6 +47,7 @@ NO_ENTRY = {
     ("alpha_terminal.context.known", "known_names"): (
         "the names known_on takes; the entry Outside data lists them"
     ),
+    ("alpha_terminal.engine.benchmarks", "random_dates_said"): "one sentence; long_test prints it",
     ("alpha_terminal.follow.book", "update_follows"): "the daily scan calls it",
     ("alpha_terminal.forecast.weights", "weights_here"): (
         "says if the weights are on this computer; forecast and allow_weights ask it"

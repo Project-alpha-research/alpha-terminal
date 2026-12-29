@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 import httpx
 
+from alpha_terminal.engine.ledger import main_sharpe
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.ideas.know_parts import (
     Part,
@@ -63,8 +64,7 @@ class MarketPages:
 
 
 def _run_cells(row: Mapping) -> list[str]:
-    readings, pct = row.get("readings") or {}, (row.get("costs") or {}).get("pct")
-    sharpe = readings.get("sharpeRatio", readings.get("alphaOosSharpe"))
+    sharpe, pct = main_sharpe(row)[0], (row.get("costs") or {}).get("pct")
     paid = "not on record" if pct is None else f"{pct:.2f}%" if pct > 0 else "none"
     return [
         str(row["run_index"]),
