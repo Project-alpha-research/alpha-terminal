@@ -209,16 +209,23 @@ def test_the_added_bar_is_the_next_day_the_market_trades_and_is_never_stored(
     assert [row["day"] for row in lines(state, "day")] == ["2020-01-03"]
 
 
-def test_the_added_bar_of_a_fund_passes_over_a_holiday_and_the_day_keeps_its_figures(
+@pytest.mark.parametrize(
+    ("market", "last", "after"),
+    [("etf", "2026-11-25", "2026-11-27"), ("forex", "2026-12-04", "2026-12-06")],
+)
+def test_the_added_bar_passes_over_closed_days_and_the_day_keeps_its_figures(
     save: Save,
     bars: Bars,
     api: TerminalApi,
     state: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    market: str,
+    last: str,
+    after: str,
 ) -> None:
-    monkeypatch.setattr(clean, "lookup", lambda symbol: "etf")
-    days = pd.bdate_range(end="2026-11-25", periods=10)
+    monkeypatch.setattr(clean, "lookup", lambda symbol: market)
+    days = pd.bdate_range(end=last, periods=10)
     bars.frame["ts"] = days.as_unit("s").asi8
     seen = tmp_path / "seen"
     save(f"open({str(seen)!r}, 'w').write(df.tail(2).to_json(orient='records')); {OPEN}")
@@ -226,13 +233,13 @@ def test_the_added_bar_of_a_fund_passes_over_a_holiday_and_the_day_keeps_its_fig
     follow(NAME, api=api)
     grow(bars, api, 1)
     (row,) = lines(state, "day")
-    assert (row["day"], row["position"]) == ("2026-11-25", "long")
+    assert (row["day"], row["position"]) == (last, "long")
     # 100,000 / 102 units bought at 102 for a fee of 100; the close goes from 109 to 110.
     units = 100_000 / 102
     assert row["return"] == pytest.approx(units / (100_000 - 100 + units * 7), abs=1e-10)
     real, added = json.loads(seen.read_text())
-    assert real["ts"] == pd.Timestamp("2026-11-25").timestamp()
-    assert added["ts"] == pd.Timestamp("2026-11-27").timestamp()
+    assert real["ts"] == pd.Timestamp(last).timestamp()
+    assert added["ts"] == pd.Timestamp(after).timestamp()
 
 
 def test_a_weekend_stub_bar_of_a_stock_is_no_day_when_the_class_is_not_known_later(

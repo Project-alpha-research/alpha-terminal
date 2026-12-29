@@ -64,7 +64,7 @@ class Bars(TerminalApi):
 
 @pytest.fixture(autouse=True)
 def classes_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    known = {"BTC/USD": "crypto", "EUR/USD": "forex"}
+    known = {"BTC/USD": "crypto", "EUR/USD": "forex", "SPX": "index"}
     classes = lambda _api, symbol: known.get(symbol, "etf")  # noqa: E731
     monkeypatch.setattr(market, "classify", classes)
     monkeypatch.setattr(load, "classify", classes)
@@ -189,6 +189,14 @@ def test_a_friday_bar_is_old_only_when_its_market_traded_since(
         ("EUR/USD", "2026-11-26", "2026-11-28", True),
         ("EUR/USD", "2026-11-27", "2026-11-29", False),
         ("BTC/USD", "2026-11-27", "2026-11-28", True),
+        ("EUR/USD", "2026-12-24", "2026-12-25", False),
+        ("EUR/USD", "2026-12-24", "2026-12-26", False),
+        ("EUR/USD", "2026-12-24", "2026-12-27", False),
+        ("EUR/USD", "2026-12-31", "2027-01-01", False),
+        ("EUR/USD", "2026-12-31", "2027-01-04", True),
+        ("EUR/USD", "2026-12-30", "2027-01-01", True),
+        ("EUR/USD", "2027-01-01", "2027-01-01", False),  # it has a bar on the holiday
+        ("BTC/USD", "2026-12-31", "2027-01-01", True),
     ],
 )
 def test_a_bar_is_old_when_it_is_from_before_the_last_day_its_market_traded(
@@ -209,6 +217,13 @@ def test_a_bar_is_old_when_it_is_from_before_the_last_day_its_market_traded(
         ("SPY", "2025-01-08", "2025-01-09"),  # closed at short notice: not known the day before
         ("SPY", "2035-12-31", "2036-01-01"),  # after the calendar, only the weekend is known
         ("BTC/USD", "2026-11-25", "2026-11-26"),
+        ("BTC/USD", "2026-12-18", "2026-12-19"),
+        ("EUR/USD", "2026-12-18", "2026-12-20"),  # a pair has a Sunday bar, an index has none
+        ("EUR/USD", "2026-12-24", "2026-12-27"),
+        ("EUR/USD", "2026-12-31", "2027-01-03"),
+        ("SPX", "2026-12-18", "2026-12-21"),
+        ("SPX", "2026-12-24", "2026-12-28"),
+        ("SPX", "2026-12-31", "2027-01-04"),
     ],
 )
 def test_the_rule_enters_on_the_next_day_its_market_is_planned_to_trade(
