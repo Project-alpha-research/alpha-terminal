@@ -26,6 +26,8 @@ from alpha_terminal.return_source import MISSING, page_parts
 
 # A count, or the name of a column, that stands before the name of a reading.
 _BEFORE_A_NAME = re.compile(r"^(\d+|Whole run:|Earlier part:|Recent part:) ")
+# The blocks that close each page: they stand under no heading, whatever part comes before them.
+CLOSING = 2
 ENOUGH_WORDS = 4  # a shorter piece of a line can be a word that the owner typed
 
 
@@ -61,7 +63,9 @@ def _lines(blocks: Sequence[dict]) -> list[PageLine]:
     held: Card | None = None  # the card of the heading above
     head = ""
     # The first block is the name of the idea, which can be any word.
-    for block in blocks[1:]:
+    for place, block in enumerate(blocks[1:], start=1):
+        if place == len(blocks) - CLOSING:
+            held = None
         lines = block.get("text", "").replace(SAFE_DOLLAR, "$").split("\n")
         if block.get("bold"):
             head, held = lines[0], named(lines[0])

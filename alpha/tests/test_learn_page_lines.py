@@ -24,6 +24,7 @@ from alpha_terminal.reports.labels import READING_LABELS
 from alpha_terminal.reports.write import write_reports
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
+from lse_terminal.backtest.contract import BacktestError
 
 EVERY_TEN = 'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(20, 980, 10)]'
 HOLD = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
@@ -276,6 +277,20 @@ def test_a_run_without_its_stored_result_says_why_it_has_no_figures(card: str, s
     assert "stored result is missing or damaged" in why and "\n" not in why
     # Without a number an older run that has figures is shown, and here there is none.
     assert "\n\n" not in str(explain(card))
+
+
+def test_the_closing_lines_of_an_idea_with_only_failed_runs_are_no_rows_of_its_table() -> None:
+    """There the table "Every run" is the last part above the two lines that close a page."""
+    with pytest.raises(BacktestError):
+        backtest(market(), 'raise ValueError("no such column")')
+    run = len(read_rows())
+    lines = [line for _, line in written()]
+    ask, bars = lines[-2:]
+    assert ask == "Ask the assistant: explain <any line of this page>."
+    assert bars.startswith("Readings; no tested edge.")
+    assert id_of(bars, run) == "bars"
+    assert str(explain(ask, run)).startswith(NO_CARD)
+    assert id_of(line_of("1    Backtest "), run) == "record"
 
 
 def test_a_sentence_that_stands_in_every_part_leaves_a_doubt_and_gets_no_card() -> None:
