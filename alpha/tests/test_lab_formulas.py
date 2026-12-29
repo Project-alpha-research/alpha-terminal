@@ -98,7 +98,6 @@ def test_a_formula_has_the_values_that_pandas_gives() -> None:
 
 def test_the_score_is_the_mean_rank_correlation_with_the_next_opens() -> None:
     panel = part(two_lead(seed=1), "search", True)
-    text = "Std($close_ret,20d)"
     cache = breed(panel, 200, 1)["cache"]
     simple = {t: s for t, s in cache.items() if s is not None and t.count("(") == 1}
     text = next(iter(simple))
@@ -108,6 +107,12 @@ def test_the_score_is_the_mean_rank_correlation_with_the_next_opens() -> None:
     later = opens.shift(-bred.HORIZON - 1) / opens.shift(-1) - 1
     by_day = value.rank(axis=1).corrwith(later.where(value.notna()).rank(axis=1), axis=1)
     assert simple[text] == pytest.approx(by_day.dropna().mean(), abs=0.004)
+
+
+def test_a_formula_that_is_too_long_is_counted_without_a_score() -> None:
+    cache = breed(no_skill(seed=5, days=300, markets=20), 200, 3)["cache"]
+    long = [text for text in cache if text.count("(") + text.count(")") > 20]
+    assert long and all(cache[text] is None for text in long)
 
 
 def test_later_bars_change_no_value_of_random_formulas() -> None:

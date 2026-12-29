@@ -148,8 +148,9 @@ def facts_of(state: dict, panel: object) -> dict:
     """The numbers of the page and of the ledger."""
     bred, random = state["search"]["cache"], state["random"]
     found, chance = _highest(bred), _highest(random)
-    rest = found[KEPT:] + chance[KEPT_RANDOM:]
     both = dict(found) | dict(chance)
+    ideas = dict(found[:KEPT]) | dict(chance[:KEPT_RANDOM])
+    rest = [score for text, score in both.items() if text not in ideas]
     return {
         "scored": len(both),
         "failed": len((bred | random).keys() - both.keys()),
@@ -159,7 +160,7 @@ def facts_of(state: dict, panel: object) -> dict:
         "best_random": _mean(chance[:SHOWN]),
         "luck": _luck(panel),
         "rest": len(rest),
-        "rest_best": max((score for _, score in rest), default=None),
+        "rest_best": max(rest, default=None),
     }
 
 
@@ -190,14 +191,15 @@ def words(facts: dict) -> list[str]:
             f"They are further apart than the {facts['luck']:.3f} that luck gives to one formula."
         )
     rest = (
-        f"; the best of the others had {facts['rest_best']:.3f}"
+        f"; the other {facts['rest']:,} had {facts['rest_best']:.3f} at best"
         if facts["rest_best"] is not None
         else ""
     )
     return [
         f"The machine made {facts['scored']:,} different formulas that got a score, "
         f"{facts['bred']:,} by breeding and {facts['random']:,} at random. All of them count as "
-        f"tries. {facts['failed']:,} more had no score, because they name no order of the markets.",
+        f"tries. {facts['failed']:,} more had no score, because they are too long, look too "
+        "far back, cannot be worked out, or name no order of the markets.",
         f"The score is the mean rank correlation with the next {HORIZON} days, in the search only. "
         f"The search's best {SHOWN}: {facts['best']:.3f}. The best {SHOWN} of the random formulas: "
         f"{facts['best_random']:.3f}. {said}",

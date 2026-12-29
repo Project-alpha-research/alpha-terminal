@@ -143,6 +143,23 @@ def test_two_that_are_far_apart_are_said_to_be_so() -> None:
     assert "The two are alike" in said and "further apart" not in said
 
 
+def test_the_page_counts_the_formulas_that_are_no_ideas(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(bred, "KEPT", 2)
+    monkeypatch.setattr(bred, "KEPT_RANDOM", 1)
+    cache = {"a": 0.09, "b": 0.08, "c": 0.07, "d": 0.01, "too long": None}
+    # "b" is an idea by breeding and "c" was made twice: neither may be counted once more.
+    state = {"search": {"cache": cache}, "random": {"e": 0.085, "b": 0.08, "c": 0.07, "f": None}}
+    facts = bred.facts_of(state, no_skill(seed=1, days=60, markets=5))
+    assert (facts["scored"], facts["failed"], facts["rest"]) == (5, 2, 2)
+    said = " ".join(bred.words(facts))
+    assert "the other 2 had 0.070 at best" in said
+    assert "2 more had no score, because they are too long, look too far back" in said
+    assert "the other 1,234 had 0.081" in " ".join(
+        bred.words(facts | {"rest": 1234, "rest_best": 0.081})
+    )
+    assert "the other" not in " ".join(bred.words(facts | {"rest": 0, "rest_best": None}))
+
+
 def test_a_formula_that_leads_and_no_later_bar_in_the_search(
     play, monkeypatch: pytest.MonkeyPatch
 ) -> None:

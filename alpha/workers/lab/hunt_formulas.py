@@ -149,14 +149,14 @@ class Scorer:
         self.calculator = QLibStockDataCalculator(bars.data, _Given(target_of(open_, horizon)))
 
     def __call__(self, text: str) -> float:
-        if text.count("(") + text.count(")") > MOST_BRACKETS:
-            return UNFIT
         if text not in self.cache:
             self.cache[text] = self._score(text)
         score = self.cache[text]
         return UNFIT if score is None else score
 
     def _score(self, text: str) -> float | None:
+        if text.count("(") + text.count(")") > MOST_BRACKETS:
+            return None
         try:
             formula = self.bars.formula(text)
             if not tells_apart(formula.evaluate(self.bars.data)):
