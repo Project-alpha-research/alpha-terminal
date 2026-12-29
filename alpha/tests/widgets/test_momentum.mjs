@@ -70,7 +70,7 @@ test('14: with no momentum table it says how to make one and draws no error', as
   const missing = { ...answers, '/api/data/alpha_mom_rank/rows': { __error: 'no dataset named alpha_mom_rank' } };
   const { draws, error } = await runWidget(loadDash(missing), code);
   assert.equal(error, null);
-  assert.deepEqual(texts({ draws }), ['No momentum table yet. Run: alpha-terminal scan']);
+  assert.deepEqual(texts({ draws }), ['No momentum table yet. The daily scan makes it. To start one now: ALPHA, System, Scan now.']);
   assert.equal(draws.filter((d) => d.kind !== 'text').length, 0);
 });
 

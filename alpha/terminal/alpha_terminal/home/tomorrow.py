@@ -305,7 +305,8 @@ def _part(
     try:
         calendar = _calendar(api, last_day, after)
     except (TerminalApiError, KeyError, TypeError, ValueError) as error:
-        ahead.append(f"Releases: the calendar cannot be read. {error_words(error)}")
+        plain = error.sentence if isinstance(error, TerminalApiError) else None
+        ahead.append(f"Releases: the calendar cannot be read. {plain or error_words(error)}")
     else:
         shown, left_out = _shown(calendar, now, after)
         ahead += _release_lines(shown, left_out)

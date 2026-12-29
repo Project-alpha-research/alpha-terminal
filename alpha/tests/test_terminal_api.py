@@ -178,3 +178,25 @@ def test_default_url_follows_the_environment(monkeypatch: pytest.MonkeyPatch) ->
     assert default_url() == DEFAULT_URL
     monkeypatch.delenv("ALPHA_TERMINAL_URL")
     assert default_url() == "http://127.0.0.1:7787"
+
+
+@pytest.mark.parametrize(
+    ("answer", "said", "sentence"),
+    [
+        (
+            httpx.Response(409, json={"detail": "Enter your key."}),
+            "Enter your key.",
+            "Enter your key.",
+        ),
+        (httpx.Response(500, text="Oops"), "Oops", None),
+        (httpx.Response(422, json={"detail": [1]}), '{"detail":[1]}', None),
+    ],
+)
+def test_a_refusal_keeps_the_plain_sentence_beside_the_whole_text(
+    answer: httpx.Response, said: str, sentence: str | None
+) -> None:
+    api, _ = fake(lambda _request: answer)
+    with pytest.raises(TerminalApiError) as error:
+        api.get("/api/x")
+    assert error.value.sentence == sentence
+    assert str(error.value) == f"The terminal refused GET /api/x ({answer.status_code}): {said}"

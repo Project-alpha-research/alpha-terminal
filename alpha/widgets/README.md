@@ -72,7 +72,18 @@ on a table with no rows or on two columns that run together.
 ## Names of markets
 
 The library keeps a market as a column name (`btc_usd`, `brk_b`, `panel_stock`). Each widget shows it through
-`alphaMarket(name)` of `_common.js`: `BTC/USD`, `BRK.B`, "All stocks".
+`alphaMarket(name)` of `_common.js`: `BTC/USD`, `BRK.B`, "All stocks". The daily brief names a market with
+`market_name` of `home/tables.py`, the same rule in Python; its list of currencies fills the token in `_common.js`.
+
+## Before the first scan
+
+A widget without its table says so in its own sentence, then `ALPHA_START_SCAN` of `_common.js`: where the
+owner starts a scan. A widget never names a command, because the owner has no place to type one.
+
+## Text in a table
+
+A table holds numbers only, so a text travels as a column name `x_...<its UTF-8 in hex>` with 1 on its row:
+the names of the followed ideas and the reason of a failed repeat. `alphaFromHex(hex)` of `_common.js` reads it.
 
 ## A source that may fail
 

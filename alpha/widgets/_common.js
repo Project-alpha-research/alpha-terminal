@@ -17,6 +17,9 @@ const ALPHA_VOL_WORDS = __ALPHA_VOL_WORDS__;
 const ALPHA_THINGS = __ALPHA_THINGS__;
 const ALPHA_FINDINGS = __ALPHA_FINDINGS__;
 
+// What a widget says after "no table yet". The owner has no place to type a command.
+const ALPHA_START_SCAN = "The daily scan makes it. To start one now: ALPHA, System, Scan now.";
+
 // `t` is epoch seconds or a "YYYY-MM-DD hh:mm:ss" string; the answer is the UTC day, or "".
 function alphaDay(t) {
   if (t == null) return "";
@@ -147,8 +150,9 @@ function alphaColumn(symbol) {
 // A stored column name as the owner knows the market. The library keeps a to z, 0 to 9 and _ of a name, so
 // only the last part can say what stood before it: a currency makes a pair, one letter a class of a share.
 // A name with `panel_` stands for a group of markets; one that is not in the list is a list of your own.
-const ALPHA_CURRENCIES = ["usd", "eur", "gbp", "jpy", "chf", "aud", "cad", "nzd", "sek", "nok", "dkk", "pln", "czk",
-  "huf", "try", "zar", "mxn", "brl", "cny", "cnh", "hkd", "sgd", "krw", "inr", "thb", "ils", "usdt"];
+// The daily brief has the same rule in Python (`market_name` in home/tables.py; a test compares the two), and
+// the board builder fills the list of currencies from there.
+const ALPHA_CURRENCIES = __ALPHA_CURRENCIES__;
 const ALPHA_GROUPS = {
   panel_stock: "All stocks", panel_etf: "All ETFs", panel_crypto: "All coins",
   panel_crypto_wide: "All coins, with those that left", panel_small: "All small stocks", panel_all: "All markets",
@@ -159,6 +163,12 @@ function alphaMarket(name) {
   const last = name.slice(cut + 1);
   const mark = cut < 1 ? "" : ALPHA_CURRENCIES.includes(last) ? "/" : /^[a-z]$/.test(last) ? "." : "";
   return (mark ? name.slice(0, cut) + mark + last : name).toUpperCase();
+}
+
+// A text that a table carries in the name of a column: the hex of its UTF-8 bytes. The library keeps only
+// a to z, 0 to 9 and _ of a name, so this is the way to get a text back letter for letter.
+function alphaFromHex(hex) {
+  return new TextDecoder().decode(Uint8Array.from(hex.match(/../g), (byte) => parseInt(byte, 16)));
 }
 
 // The owner's markets as stored column names. Empty until the first scan writes the table.

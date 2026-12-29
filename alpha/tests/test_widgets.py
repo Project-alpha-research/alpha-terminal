@@ -16,9 +16,20 @@ from pathlib import Path
 import pytest
 from alpha_terminal.home import board as board_module
 from alpha_terminal.home.board import build_board
-from alpha_terminal.home.tables import column_name
+from alpha_terminal.home.tables import column_name, market_name
 
 COLUMN_SYMBOLS = ["AAPL", "BTC/USD", "BRK.B", " spy ", "///", "EUR/USD"]
+MARKET_NAMES = [
+    "btc_usd",
+    "eth_usdt",
+    "brk_b",
+    "spy",
+    "a_b_usd",
+    "spy_gld",
+    "usd",
+    "eur_usd",
+    "m_1",
+]
 ROOT = Path(__file__).resolve().parents[2]
 WIDGET_TESTS = Path(__file__).resolve().parent / "widgets"
 
@@ -48,6 +59,8 @@ def test_widget_suite(tmp_path: Path) -> None:
     (tmp_path / "limits.json").write_text(json.dumps(limits), encoding="utf-8")
     columns = {symbol: column_name(symbol) for symbol in COLUMN_SYMBOLS}
     (tmp_path / "columns.json").write_text(json.dumps(columns), encoding="utf-8")
+    markets = {name: market_name(name) for name in MARKET_NAMES}
+    (tmp_path / "markets.json").write_text(json.dumps(markets), encoding="utf-8")
     # A directory is not enough: Node's default pattern does not match `test_*.mjs`.
     files = sorted(str(path) for path in WIDGET_TESTS.glob("test_*.mjs"))
     assert files, "no widget test files were found"
@@ -58,6 +71,7 @@ def test_widget_suite(tmp_path: Path) -> None:
             **os.environ,
             "ALPHA_BOARD_JSON": str(board_file),
             "ALPHA_COLUMN_CASES": str(tmp_path / "columns.json"),
+            "ALPHA_MARKET_CASES": str(tmp_path / "markets.json"),
         },
         capture_output=True,
         text=True,

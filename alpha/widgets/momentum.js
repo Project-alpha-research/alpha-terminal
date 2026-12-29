@@ -3,7 +3,7 @@
 // The maths is done by the scan; this widget only draws the tables it wrote.
 const momRank = await alphaTable(lse, "alpha_mom_rank");
 if (!momRank) {
-  ui.text("No momentum table yet. Run: alpha-terminal scan", { dim: true });
+  ui.text("No momentum table yet. " + ALPHA_START_SCAN, { dim: true });
   return;
 }
 alphaAge(ui, momRank.rows.at(-1)?.time);

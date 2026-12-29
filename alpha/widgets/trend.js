@@ -3,7 +3,7 @@
 // The maths is done by the scan; this widget only draws the tables it wrote.
 const trend = await alphaTable(lse, "alpha_trend");
 if (!trend) {
-  ui.text("No trend table yet. Run: alpha-terminal scan", { dim: true });
+  ui.text("No trend table yet. " + ALPHA_START_SCAN, { dim: true });
   return;
 }
 alphaAge(ui, trend.rows.at(-1)?.time);
@@ -48,7 +48,8 @@ ui.line(
   breadth.rows.slice(-120).filter((r) => r.all != null).map((r) => ({ t: r.time, v: r.all })),
   { decimals: 0 },
 );
-ui.text("pysystemtrade defaults, not a named trader's system. Forecasts run from -20 to +20.", {
-  dim: true,
-  small: true,
-});
+ui.text(
+  "Forecasts run from -20 (strong fall) to +20 (strong rise). They come from the standard settings of an " +
+    "open-source trend program, not from tests on your markets.",
+  { dim: true, small: true },
+);

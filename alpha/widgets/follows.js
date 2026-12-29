@@ -16,7 +16,7 @@ const marked = (r, prefix) => Object.keys(r).find((k) => k.startsWith(prefix) &&
 // of a name there, and one with none of these still has its number.
 const nameOf = (r) => {
   const hex = marked(r, "x_").replace(/^x_\d+_?/, "");
-  if (hex) return new TextDecoder().decode(Uint8Array.from(hex.match(/../g), (byte) => parseInt(byte, 16)));
+  if (hex) return alphaFromHex(hex);
   const [, number, name] = /^n_(\d+)_?(.*)$/.exec(marked(r, "n_"));
   return name ? name.replace(/_+/g, " ") : "idea " + number;
 };

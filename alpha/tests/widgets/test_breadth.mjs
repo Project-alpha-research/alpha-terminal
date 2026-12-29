@@ -45,7 +45,7 @@ test('without the table it says how to make one; with too few stocks it says tha
   const none = { __error: 'no dataset named alpha_breadth' };
   const missing = await runWidget(loadDash({ ...answers, '/api/data/alpha_breadth/rows': none }), code);
   assert.equal(missing.error, null);
-  assert.deepEqual(texts(missing), ['No breadth table yet. Run: alpha-terminal scan']);
+  assert.deepEqual(texts(missing), ['No breadth table yet. The daily scan makes it. To start one now: ALPHA, System, Scan now.']);
   assert.equal(missing.draws.length, 1);
   const few = tableOf([{ time: '2026-12-04', counted_50: 12, counted_200: 12, counted_252: 12 }]);
   const short = await runWidget(loadDash({ ...answers, '/api/data/alpha_breadth/rows': few }), code);

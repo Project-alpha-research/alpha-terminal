@@ -42,7 +42,7 @@ test('without the table it says how to make one', async () => {
   const gone = { ...answers, [PATH]: { __error: 'no dataset named alpha_small_charts' } };
   const r = await runWidget(loadDash(gone), widget.code);
   assert.equal(r.error, null);
-  assert.deepEqual(texts(r), ['No small charts yet. Run: alpha-terminal scan']);
+  assert.deepEqual(texts(r), ['No small charts yet. The daily scan makes it. To start one now: ALPHA, System, Scan now.']);
   assert.equal(r.draws.length, 1);
   const broken = await runWidget(loadDash({ ...answers, [PATH]: { __error: 'the disk is gone' } }), widget.code);
   assert.equal(broken.error, 'the disk is gone');

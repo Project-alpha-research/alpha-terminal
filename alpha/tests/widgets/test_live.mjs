@@ -18,6 +18,7 @@ const common = fs
   .replace('__ALPHA_VOL_WORDS__', '{}')
   .replace('__ALPHA_THINGS__', '{}')
   .replace('__ALPHA_FINDINGS__', '{}')
+  .replace('__ALPHA_CURRENCIES__', '[]')
   .replace('__ALPHA_NO_EDGE__', '""')
   .replace('__ALPHA_FOOTER__', '""');
 const plain = (v) => JSON.parse(JSON.stringify(v));
@@ -100,7 +101,7 @@ test('6: news lists stories for the owner\'s markets only, as a headline and its
 test('7: news with no alpha_universe says how to make it and reads no rows', async () => {
   const r = await run('alpha-home-news', { '/api/data': [] });
   assert.equal(r.error, null);
-  assert.ok(texts(r).includes('Your markets show here after the first scan: alpha-terminal scan'));
+  assert.ok(texts(r).includes('Your markets show here after the first scan. The daily scan makes it. To start one now: ALPHA, System, Scan now.'));
   assert.ok(!r.calls.includes('mydata.rows'));
 });
 
