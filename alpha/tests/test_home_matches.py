@@ -64,7 +64,8 @@ class Bars(TerminalApi):
 
 @pytest.fixture(autouse=True)
 def classes_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    classes = lambda _api, symbol: "crypto" if "/" in symbol else "etf"  # noqa: E731
+    known = {"BTC/USD": "crypto", "EUR/USD": "forex"}
+    classes = lambda _api, symbol: known.get(symbol, "etf")  # noqa: E731
     monkeypatch.setattr(market, "classify", classes)
     monkeypatch.setattr(load, "classify", classes)
 
@@ -169,6 +170,54 @@ def test_a_friday_bar_is_old_only_when_its_market_traded_since(
     save(("Up", symbol, UP))
     (one,) = read(Bars({symbol: bars_until(FRIDAY)}), day)
     assert (one.match, one.stale, one.bar_day) == (True, stale, "2026-12-04")
+
+
+@pytest.mark.parametrize(
+    ("symbol", "newest", "day", "stale"),
+    [
+        ("SPY", "2026-11-12", "2026-11-28", True),
+        ("SPY", "2026-11-12", "2026-11-29", True),
+        ("SPY", "2026-11-27", "2026-11-28", False),
+        ("SPY", "2026-11-27", "2026-11-29", False),
+        ("SPY", "2026-11-27", "2026-11-30", True),
+        ("SPY", "2026-11-25", "2026-11-26", False),  # Thanksgiving
+        ("SPY", "2026-11-25", "2026-11-27", True),  # a short day is a session
+        ("SPY", "2026-12-24", "2026-12-25", False),
+        ("SPY", "2026-12-24", "2026-12-26", False),
+        ("SPY", "2026-12-24", "2026-12-27", False),
+        ("SPY", "2035-12-31", "2036-01-01", True),  # after the calendar, each weekday counts
+        ("EUR/USD", "2026-11-26", "2026-11-28", True),
+        ("EUR/USD", "2026-11-27", "2026-11-29", False),
+        ("BTC/USD", "2026-11-27", "2026-11-28", True),
+    ],
+)
+def test_a_bar_is_old_when_it_is_from_before_the_last_day_its_market_traded(
+    save, symbol: str, newest: str, day: str, stale: bool
+) -> None:
+    save(("Up", symbol, UP))
+    bars = bars_until(pd.Timestamp(newest), weekend=symbol != "SPY")
+    (one,) = read(Bars({symbol: bars}), pd.Timestamp(day))
+    assert (one.match, one.stale, one.bar_day, one.error) == (True, stale, newest, "")
+
+
+@pytest.mark.parametrize(
+    ("symbol", "newest", "enter"),
+    [
+        ("SPY", "2026-11-25", "2026-11-27"),
+        ("SPY", "2026-11-27", "2026-11-30"),
+        ("SPY", "2026-12-24", "2026-12-28"),
+        ("SPY", "2025-01-08", "2025-01-09"),  # closed at short notice: not known the day before
+        ("SPY", "2035-12-31", "2036-01-01"),  # after the calendar, only the weekend is known
+        ("BTC/USD", "2026-11-25", "2026-11-26"),
+    ],
+)
+def test_the_rule_enters_on_the_next_day_its_market_is_planned_to_trade(
+    save, symbol: str, newest: str, enter: str
+) -> None:
+    save(("Up", symbol, UP))
+    day = pd.Timestamp(newest)
+    (one,) = read(Bars({symbol: bars_until(day, 5, weekend=symbol != "SPY")}), day)
+    assert (one.bar_day, one.enter_day, one.error) == (newest, enter, "")
 
 
 def test_the_library_is_read_before_the_terminal_is_asked(
