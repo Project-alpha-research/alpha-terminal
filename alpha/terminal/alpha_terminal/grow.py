@@ -17,6 +17,7 @@ from scipy.optimize import brentq
 
 from alpha_terminal.context import known_on
 from alpha_terminal.engine.costs import cost_pct
+from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.state import call
 from alpha_terminal.grow_text import text_of
 from alpha_terminal.local_data import LocalDataError
@@ -255,7 +256,7 @@ def _worked_out(
         "after_inflation": options["after_inflation"],
         "commission_pct": pct,
         "commission_from": source,
-        "notes": [*state.notes, *_unknown_rates(rate)],
+        "notes": [*state.notes, *_unknown_rates(rate), *data_flags(bars, ())[1]],
         "cash_problem": cash_problem,
         "inflation_problem": inflation_problem,
         "reading": reading(0),

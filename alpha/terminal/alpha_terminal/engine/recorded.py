@@ -25,6 +25,8 @@ from lse_terminal.backtest.contract import Trade
 from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_terminal.engine.accounting import account
+from alpha_terminal.engine.clean import row_contracts
+from alpha_terminal.engine.data_flags import kept_faults
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
 from alpha_terminal.engine.looks import write_look
@@ -98,18 +100,20 @@ class Recorded:
         return float(self.result.get("bars_per_year") or self.row.get("bars_per_year") or 0.0)
 
     def headline(self) -> str:
+        return " ".join([self.first_line(), *said_of(self.row)])
+
+    def first_line(self) -> str:
         symbol, frame = self.market
         ts = self.bars["ts"]
         cost = f"commission {self.cost_pct:.2f}% a side"
-        line = (
+        return (
             f"Run {self.run}: {symbol} {frame}, {day(ts.iloc[0])} to {day(ts.iloc[-1])} "
             f"({len(ts):,} bars), {cost if self.cost_pct > 0 else 'not after costs'}."
         )
-        return " ".join([line, *warnings_of(self.row)])
 
 
-def warnings_of(row: Mapping) -> list[str]:
-    """What a look must repeat: a doubt about the run is a doubt about everything read from it.
+def script_doubts(row: Mapping) -> list[str]:
+    """What is wrong with how the script made its trades; the bars are another matter.
 
     A doubt that was found says more than a check that was not made, so it stands alone.
     """
@@ -117,6 +121,24 @@ def warnings_of(row: Mapping) -> list[str]:
     found = [sentence for label, sentence in _DOUBTS.items() if label in labels]
     unchecked = suspected_cuts(row.get("readings") or {}) == UNCHECKED
     return found or ([_NOT_CHECKED] if unchecked else [])
+
+
+def warnings_of(row: Mapping) -> list[str]:
+    """What a look must repeat: a doubt about the run is a doubt about everything read from it."""
+    faults = kept_faults(row.get("readings") or {})
+    return [*script_doubts(row), *([faults] if faults else [])]
+
+
+def said_of(row: Mapping) -> list[str]:
+    """What stands after the first line of a look at one run, for a look that builds its own."""
+    return [*warnings_of(row), *filter(None, [row_contracts(row)])]
+
+
+def headlines(*recs: Recorded) -> list[str]:
+    """The headline of each run, and the sentence on contracts once for all of them."""
+    contracts = next(filter(None, (row_contracts(rec.row) for rec in recs)), "")
+    lines = [" ".join([rec.first_line(), *warnings_of(rec.row)]) for rec in recs]
+    return [*lines, contracts] if contracts else lines
 
 
 def run_number(run: object) -> int:

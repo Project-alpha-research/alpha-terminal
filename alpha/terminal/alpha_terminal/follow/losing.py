@@ -23,7 +23,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 from alpha_terminal.engine.loss_parts import DAY, Stretch, deepest_fall, midnight
-from alpha_terminal.engine.recorded import Recorded, RecordedError, find_row, warnings_of
+from alpha_terminal.engine.recorded import Recorded, RecordedError, find_row, said_of
 from alpha_terminal.engine.run_series import equity_by_bar
 from alpha_terminal.follow.book import (
     GONE,
@@ -113,7 +113,7 @@ class OnPaper:
             f"Followed since {plan['start']}, {self.days_words} up to {day(self.last_real)}. "
             f"The figures come from a rerun of run {plan['run']} on the newest bars."
         )
-        return " ".join([line, *warnings_of(self.rec.row)])
+        return " ".join([line, *said_of(self.rec.row)])
 
     def beside_journal(self, stretch: Stretch) -> tuple[list[str], dict]:
         """What to say about the journal beside the rerun, and the figures behind it."""

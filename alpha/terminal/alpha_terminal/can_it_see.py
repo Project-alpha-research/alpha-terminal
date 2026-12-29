@@ -37,7 +37,7 @@ from alpha_terminal.engine.recorded import (
     RecordedError,
     find_row,
     record_look,
-    warnings_of,
+    said_of,
 )
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.stats import sharpe_per_bar
@@ -169,7 +169,7 @@ def _head(row: Mapping, held: str, years: float) -> list[str]:
     if pct is None:  # a run that ended with an error stores no rate, which is not a rate of 0
         cost = "its commission was not recorded"
     line = f"Run {row['run_index']}: {symbol} {frame}, {years:.1f} years ({held}), "
-    lines = [f"{line}{cost}.", *warnings_of(row)]
+    lines = [f"{line}{cost}.", *said_of(row)]
     if row["kind"] == "walkforward":
         lines.append("These are the returns of its best settings, chosen on the same bars.")
     return lines

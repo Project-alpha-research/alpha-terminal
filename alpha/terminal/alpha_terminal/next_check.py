@@ -27,7 +27,8 @@ from alpha_terminal.engine.recorded import (
     RecordedError,
     find_row,
     load_run,
-    warnings_of,
+    said_of,
+    script_doubts,
 )
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.reports.words import KIND_WORDS, market_parts
@@ -75,7 +76,7 @@ class _Run:
 
 
 def _doubted(run: _Run) -> str:
-    return " ".join(warnings_of(run.row))
+    return " ".join(script_doubts(run.row))
 
 
 def _few_trades(run: _Run) -> str:
@@ -237,7 +238,9 @@ def _head(row: Mapping) -> str:
     if pct is None:
         cost = "its commission was not recorded"
     dates = f"{day(row.get('bars_from'))} to {day(row.get('bars_to'))}"
-    return f"Run {row['run_index']}: {kind}, {cut(symbol, 40)} {frame}, {dates}, {cost}."
+    line = f"Run {row['run_index']}: {kind}, {cut(symbol, 40)} {frame}, {dates}, {cost}."
+    # A doubt about the script stands beside the check it leads to.
+    return " ".join([line, *(said for said in said_of(row) if said not in script_doubts(row))])
 
 
 def _of_backtest(row: Mapping) -> Reading:

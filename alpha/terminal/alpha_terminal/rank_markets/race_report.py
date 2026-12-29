@@ -109,6 +109,7 @@ def render_race(data: dict) -> str:
         *_missing(data["missing"]),
         *_models_part(data),
         *fault_lines(data["faults"], len(data["symbols"])),
+        *([data["contracts"]] if data["contracts"] else []),
     ]
     if days_out:
         head.append(f"{days_out} days are left out for every line, because one line had no scores.")

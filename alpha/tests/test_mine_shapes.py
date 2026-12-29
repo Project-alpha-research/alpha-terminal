@@ -236,6 +236,7 @@ def made_up(groups: int) -> dict:
             "bars_from": 1_400_000_000,
             "bars_to": 1_790_000_000,
             "wide": False,
+            "faults": {"jump": [], "gap": []},
             "notes": [],
             "recorded": "Recorded as run 1000, counted as 20 tries.",
             "page": "",

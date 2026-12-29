@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import pandas as pd
 
+from alpha_terminal.engine.clean import contract_note
 from alpha_terminal.home.trend import FORECAST_CAP, WARMUP_BARS
 from alpha_terminal.home.trend_parts import Parts, parts
 from alpha_terminal.setup_lab.load import SetupLabError, call_text, load_bars
@@ -79,7 +80,7 @@ def _signal_lines(data: dict) -> list[str]:
     return lines
 
 
-def _text(data: dict, note: str) -> str:
+def _text(data: dict, note: str, contracts: str) -> str:
     total = f"{data['forecast']:+z.2f}"
     cap = f"{FORECAST_CAP:.0f}"
     lines = [
@@ -91,7 +92,7 @@ def _text(data: dict, note: str) -> str:
         *_signal_lines(data),
         "This is a reading of one day, not a test. No cost is in it.",
         "Our version of the trend rule in Carver's Systematic Trading, with its fixed scales.",
-        " ".join(s for s in (DAYS_AND_SURVIVORS, note) if s),
+        " ".join(s for s in (DAYS_AND_SURVIVORS, note, contracts) if s),
     ]
     return "\n".join(lines)
 
@@ -113,4 +114,4 @@ def signal_parts(symbol: str, *, my_data: bool = False) -> Reading:
         note = bars.attrs["note"]
         return Reading(f"{symbol} has {len(close)} daily bars; {need} {note}".rstrip(), {})
     data = _figures(symbol, found, len(close) - WARMUP_BARS + 1)
-    return Reading(_text(data, bars.attrs["note"]), data)
+    return Reading(_text(data, bars.attrs["note"], contract_note(symbol, bars)), data)
