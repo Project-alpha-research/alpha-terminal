@@ -20,6 +20,9 @@ ROWS = ("market", "dates", "signal", "costs")
 PLURAL = {"dates", "costs"}
 NOT_STATED = "not stated"
 UNKNOWN, REPORTED, REPEATED, CHANGED = "unknown", "reported", "repeated here", "changed"
+# The whole text of a row that gives no answer. "none" is not here: costs can be none.
+NO_ANSWER = {NOT_STATED, UNKNOWN, "not known", "not given", "none stated", "none given", "not said"}
+NO_ANSWER |= {"not mentioned", "unclear", "unsure", "n/a", "na", "tbd"}
 RESULTS = (REPORTED, REPEATED, CHANGED, UNKNOWN)
 NEEDS_RUN = (REPEATED, CHANGED)
 TEXTS = ("name", "source", "link", "passage", "asked", "result", "reason", "facts")
@@ -96,7 +99,10 @@ class Source:
         elif missing:
             said = f"This cannot be called a copy: {unstated}"
         else:
-            return ["This is a copy: all four rows are stated and the same."]
+            said = "this is a copy."
+            if not self.passage:
+                said = "this would be a copy, but no passage is kept to check it."
+            return [f"By the four rows as they were written, {said} ALPHA did not read the source."]
         if self.adapted.casefold().rstrip(".") != "copy":
             return [said]
         why = "differ" if differing else "are not all stated"
@@ -163,7 +169,8 @@ def bare_link(link: str) -> str:
 
 def is_stated(side: Mapping[str, str], row: str) -> bool:
     # "unknown" on both sides would otherwise read as the same text, and so as a copy.
-    return side.get(row, "").casefold().rstrip(".") not in ("", NOT_STATED, UNKNOWN)
+    text = side.get(row, "").casefold().rstrip(".")
+    return any(sign.isalnum() for sign in text) and text not in NO_ANSWER
 
 
 def listed(rows: list[str]) -> str:

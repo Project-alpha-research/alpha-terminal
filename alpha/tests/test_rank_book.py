@@ -6,11 +6,11 @@ import numpy as np
 import pytest
 from alpha_terminal.research.rank_book import (
     GONE_BARS,
-    random_chooser,
     rank_order,
     run_book,
     schedule,
     seats,
+    swap_names,
 )
 
 NAN = float("nan")
@@ -148,20 +148,10 @@ def test_later_bars_change_nothing_earlier():
         assert np.array_equal(again.equity[:cut], whole.equity[:cut])
 
 
-def test_chance_makes_as_many_changes_as_the_rule():
-    opened, close, slow = walk()
-    dates = schedule(10, len(close), 20, 1)
-    rule = book(opened, close, slow, dates, count=5, band=12)
-    chance = run_book(
-        opened,
-        close,
-        [random_chooser(rule.changes[0], 5, np.random.default_rng(1))],
-        lambda day: rank_order(slow[day], np.isfinite(close[day])),
-        dates,
-        count=5,
-        capital=1000.0,
-        rate=0.0,
-    )
-    assert chance.bought == rule.bought
-    assert [c[1:] for c in chance.changes[0]] == [c[1:] for c in rule.changes[0]]
-    assert not np.allclose(chance.equity, rule.equity)
+@pytest.mark.parametrize(
+    ("ranked", "swapped"),
+    [([2, 0, 4], [4, 2, 0]), ([0, 1, 2, 3, 4], [1, 2, 3, 4, 0]), ([], [])],
+)
+def test_a_swap_passes_over_a_partner_that_is_not_ranked(ranked, swapped):
+    partners = np.array([1, 2, 3, 4, 0])
+    assert swap_names(np.array(ranked, dtype=int), partners).tolist() == swapped

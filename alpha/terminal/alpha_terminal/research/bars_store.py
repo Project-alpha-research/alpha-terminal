@@ -59,6 +59,7 @@ from alpha_terminal.research.market_lists import (
     write_list,
 )
 from alpha_terminal.research.market_lists import list_on as list_on  # read from here by callers
+from alpha_terminal.research.refresh_summary import RefreshSummary
 from alpha_terminal.research.small_stocks import end_together
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
@@ -66,7 +67,6 @@ FOLDER = "bars"
 INDEX_NAME = "index.json"
 INDEX_COPY = "index-copy.json"
 MIN_DAYS = 250
-NOTE_LIMIT = 10
 NEWEST_BARS = 40
 # A market whose newest bar is older than this many days has ended; a long holiday is shorter.
 ENDED_AFTER_DAYS = 10
@@ -81,39 +81,6 @@ _FIELDS = ("open", "high", "low", "close", "volume")
 
 class BarsStoreError(RuntimeError):
     """The library cannot be read."""
-
-
-@dataclass(frozen=True)
-class RefreshSummary:
-    written: tuple[str, ...]
-    skipped: tuple[str, ...]
-    failed: Mapping[str, str]
-    extended: tuple[str, ...] = ()  # the written markets that needed their newest bars only
-    index_damaged: bool = False
-    small: tuple[int, int] = (0, 0)  # small stocks held, and on the list
-
-    def reads(self) -> str:
-        whole = len(self.written) - len(self.extended)
-        return f"Bars library: {whole} markets read whole, {len(self.extended)} extended."
-
-    def notes(self) -> list[str]:
-        lines = [
-            f"Bars library: wrote {len(self.written)} markets, "
-            f"{len(self.skipped)} already current, {len(self.failed)} failed."
-        ]
-        if self.index_damaged:
-            lines.append("The bars index was damaged and was written again.")
-        named = list(self.failed.items())[:NOTE_LIMIT]
-        lines += [f"{symbol}: not stored ({reason})." for symbol, reason in named]
-        if len(self.failed) > NOTE_LIMIT:
-            lines.append(f"{len(self.failed) - NOTE_LIMIT} more markets failed.")
-        held, on_list = self.small
-        if on_list:
-            lines.append(
-                f"Small stocks: {held} of the {on_list} on the list are held; "
-                "each is read once a week."
-            )
-        return lines
 
 
 @dataclass(frozen=True)
@@ -218,6 +185,10 @@ def refresh(
                 except TerminalApiError as error:
                     slow = count_slow(error, slow)
                     failed[symbol] = str(error)
+                    # Only a 404 says that LSE no longer knows it; another error can pass by itself.
+                    unknown = error.status == 404 and held is not None and symbol in rows
+                    if unknown and (last := _ended(held.index, today)):
+                        rows[symbol]["ended"] = last
                     continue
             if grown is not None:
                 cleaned = grown
@@ -301,20 +272,26 @@ def _write_bars(symbol: str, frame: pd.DataFrame) -> None:
     write_whole(_file(symbol), gzip.compress(frame_bytes(_with_ts(frame)), mtime=0))
 
 
+def _ended(days: pd.DatetimeIndex, today: date) -> str:
+    """The last of the days a market has bars on, when it is too long ago; empty when it is not."""
+    if days.empty or (today - days[-1].date()).days <= ENDED_AFTER_DAYS:
+        return ""
+    return f"{days[-1]:%Y-%m-%d}"
+
+
 def _index_row(market: Market, cleaned: CleanBars, today: date, before: Mapping | None) -> dict:
     days = cleaned.frame.index
-    last = f"{days[-1]:%Y-%m-%d}"
     return {
         "symbol": market.symbol,
         "asset_class": market.asset_class,
         "rows": len(days),
         "first": f"{days[0]:%Y-%m-%d}",
-        "last": last,
+        "last": f"{days[-1]:%Y-%m-%d}",
         "refreshed_at": today.isoformat(),
         "findings": cleaned.findings,
         # A market without a row is new, and only the list of today brings one.
         "listed": before["listed"] if before else today.isoformat(),
-        "ended": last if (today - days[-1].date()).days > ENDED_AFTER_DAYS else "",
+        "ended": _ended(days, today),
         **group_field(market),
     }
 
