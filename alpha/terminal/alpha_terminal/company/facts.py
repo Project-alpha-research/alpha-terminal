@@ -103,9 +103,12 @@ def known_days(filed: pd.Series) -> pd.Series:
 
 
 def load_facts(
-    symbol: str, client: SecClient | None = None, now: datetime | None = None
+    symbol: str,
+    client: SecClient | None = None,
+    now: datetime | None = None,
+    fresh: timedelta = FRESH,
 ) -> pd.DataFrame:
-    """All versions of the figures of `symbol`; asked again when the copy is older than a week.
+    """All versions of the figures of `symbol`; asked again when the copy is older than `fresh`.
 
     An empty answer is never kept: the older copy is used, and the next question asks again.
     `attrs` holds the company's `name` and the day the copy was read.
@@ -115,15 +118,15 @@ def load_facts(
         cik, company = cik_of(symbol, client)
         body, folder = {}, state_dir() / FOLDER / cik
         table, read_at = _held(folder)
-        if table is None or now - read_at > FRESH:
+        if table is None or now - read_at > fresh:
             body = _asked(symbol, cik, client, has_copy=table is not None)
     except CompanyError as error:
         raise unknown(error, f"the numbers of {symbol}") from None
     if body:
-        fresh = rows_of(body)
+        told = rows_of(body)
         # The copy on disk comes first, so a figure once read is never replaced.
-        parts = [part for part in (table, fresh) if part is not None and len(part)]
-        table = pd.concat(parts, ignore_index=True) if parts else fresh
+        parts = [part for part in (table, told) if part is not None and len(part)]
+        table = pd.concat(parts, ignore_index=True) if parts else told
         table = table.drop_duplicates(_KEY, keep="first").sort_values(_KEY, ignore_index=True)
         buffer = io.BytesIO()
         table.to_parquet(buffer, index=False)
@@ -131,11 +134,31 @@ def load_facts(
         about = json.dumps({"read_at": now.isoformat()}).encode()
         write_whole(folder / "facts.json", about)
         read_at = now
-    if table is None or table["name"].eq(COVER).all():
+    if not _has_figures(table):
         raise CompanyError(
             f"{symbol} files no figures in US dollars under US accounting rules, "
             "so its numbers are unknown here."
         )
+    return _named(table, company, read_at)
+
+
+def facts_on_disk(symbol: str, fresh: timedelta, now: datetime) -> pd.DataFrame | None:
+    """The same from a copy not older than `fresh`, without asking the SEC; else None."""
+    try:
+        cik, company = cik_of(symbol, None)
+    except CompanyError:
+        return None
+    table, read_at = _held(state_dir() / FOLDER / cik)
+    if now - read_at > fresh or not _has_figures(table):
+        return None
+    return _named(table, company, read_at)
+
+
+def _has_figures(table: pd.DataFrame | None) -> bool:
+    return table is not None and not table["name"].eq(COVER).all()
+
+
+def _named(table: pd.DataFrame, company: str, read_at: datetime) -> pd.DataFrame:
     table.attrs.update(company=company, read_on=read_at.date().isoformat())
     return table
 

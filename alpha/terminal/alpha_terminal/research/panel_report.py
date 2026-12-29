@@ -24,6 +24,7 @@ NO_FILLS = "A panel reading: no order fills were simulated."
 NO_READING = "No day had enough markets, so no reading was made."
 _SURVIVORS = "{} lists hold survivors only: delisted names are absent."
 _NO_DIVIDENDS = "Prices leave dividends out."
+FED_DAYS = 60  # more days than this before the first entry are worth a sentence
 WIDE = "crypto-wide"  # the coins with those that left
 # What the owner must know about the markets of one class. A class that is not here has no sentence.
 # A name in braces is a fact of the call.
@@ -115,6 +116,7 @@ def readings_of(
     parts: dict,
     per_year: float,
     skipped: int,
+    first_entry: pd.Timestamp | None,
     split: pd.Timestamp | None,
     looked: dict,
 ) -> dict:
@@ -143,6 +145,7 @@ def readings_of(
         "AllPerYearPct": whole["all_year"],
         "Sharpe": whole["sharpe"],
         "SpreadSharpe": whole["spread_sharpe_year"],
+        "FirstEntry": "" if first_entry is None else f"{first_entry:%Y-%m-%d}",
         "SplitDate": "" if split is None else f"{split:%Y-%m-%d}",
         "LookaheadChecked": looked["checked"],
         "LookaheadFlags": looked["flags"],
@@ -189,10 +192,18 @@ def _second_cost(readings: dict) -> list[str]:
     ]
 
 
+def _fed_only(first: str, entry: str) -> str:
+    """That the first days were not tested, when a long look-back leaves many of them."""
+    if not entry or (pd.Timestamp(entry) - pd.Timestamp(first)).days <= FED_DAYS:
+        return ""
+    return f" The first ranking could be made for {entry}; the days before it only feed the rule."
+
+
 def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = ()) -> str:
     """The whole text; `more` are the lines of a class that has readings of its own."""
     r = {key.removeprefix("alphaPanel"): value for key, value in readings.items()}
-    first, last, split, h = call["first"], call["last"], r["SplitDate"], call["horizon"]
+    first, last, h = call["first"], call["last"], call["horizon"]
+    entry, split = r["FirstEntry"], r["SplitDate"]
     skipped = f" {r['DaysSkipped']} days skipped." if r["DaysSkipped"] else ""
     every = "bar" if h == 1 else f"{h} bars"
     head = [
@@ -200,7 +211,7 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         f"{call['days']} UTC days " + " ".join([f"({first} to {last}).", *class_sentences(call)]),
         f"Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
         f"{h} {'day' if h == 1 else 'days'} later. Every {every}, so periods do not overlap. "
-        f"Commission {COMMISSION_PCT:.2f}% a side.",
+        f"Commission {COMMISSION_PCT:.2f}% a side.{_fed_only(first, entry)}",
     ]
     counted = counted_line(call, readings["alphaRunId"], readings["alphaTrialCount"])
     end = f"{NO_FILLS} {counted}"
@@ -208,11 +219,11 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         return "\n".join([*head, NO_READING, end])  # its readings are 0, and 0 is not a result
     if split:
         parts = (
-            f"Earlier part ({first} to {split}): {_side(readings, 'Earlier')}. "
+            f"Earlier part ({entry} to {split}): {_side(readings, 'Earlier')}. "
             f"Recent part ({split} to {last}): {_side(readings, 'Recent')}."
         )
     else:
-        parts = f"Earlier part only: {_side(readings, 'Earlier')}."
+        parts = f"Earlier part only: from {entry}, {_side(readings, 'Earlier')}."
     fixed = _fixed_notes(call)
     lines = [
         *head,

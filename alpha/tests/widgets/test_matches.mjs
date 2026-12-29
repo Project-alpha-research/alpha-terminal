@@ -38,7 +38,7 @@ test('a match on an old bar says so', async () => {
     { time: '2000-01-02', ideas: 2, matches: 1, bar_day: at('2026-12-27'), stale: 0, n_1_dip: 1, m_eth_usd: 1, n_2_pullback: null, m_spy: null },
     { time: '2000-01-03', ideas: 2, matches: 1, bar_day: at('2026-12-21'), stale: 1, n_1_dip: null, m_eth_usd: null, n_2_pullback: 1, m_spy: 1 },
   ]));
-  assert.deepEqual(texts(r), ['Dip on ETH_USD, bar of 2026-12-27', 'Pullback on SPY, bar of 2026-12-21, old bar',
+  assert.deepEqual(texts(r), ['Dip on ETH/USD, bar of 2026-12-27', 'Pullback on SPY, bar of 2026-12-21, old bar',
     '2 looked at.', ALWAYS]);
 });
 
