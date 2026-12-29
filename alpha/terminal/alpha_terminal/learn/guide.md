@@ -12,7 +12,7 @@ Write to the assistant in plain words, as you would ask a person. The button **A
 > Show me three ideas from alpha-library that I can test on daily bars. Give the source of each.
 > What happened in SPY after three down days in a row? Use the Setup Lab on daily bars.
 > Backtest this on SPY, daily bars: buy when the close is above its 200-day average, sell when it is below.
-> Teach me what the deflated Sharpe means on my last run. Print explain(text) from alpha_terminal.learn.
+> Teach me what the deflated Sharpe means on my last run. Print explain(text) from alpha_terminal.learn. For a line of a page give the number of the run that the page names: explain(text, run=N).
 
 ## Where results stand
 

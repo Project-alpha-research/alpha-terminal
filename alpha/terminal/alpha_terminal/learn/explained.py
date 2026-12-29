@@ -5,14 +5,14 @@ Prompt that leads here: "Teach me what the deflated Sharpe means on my last run.
 Why it is built this way: a definition alone stays empty, so the card is followed by the figures of
 a recorded run, in the labels and formats of its report page, and by one call that looks further.
 The figures are read from the ledger or from the page itself, so they cannot differ from the page.
-A text that stands on the page of the run, or on that of a saved idea with the run, never goes to
-the word search, because a wrong card is worse than none.
+A text that stands on a page of the run (its report, that of a saved idea with the run, or its
+pictures) never goes to the word search, because a wrong card is worse than none.
 Explaining tests nothing: no ledger row and no try.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 
 from alpha_terminal.checks import Check, shown
 from alpha_terminal.engine.ledger import LedgerError, read_rows
@@ -21,9 +21,12 @@ from alpha_terminal.ideas.records import RecordsError
 from alpha_terminal.ideas.saved import SavedIdeaError
 from alpha_terminal.learn.cards import Card, card_for, cards, named
 from alpha_terminal.learn.page_lines import (
+    PageLine,
     look_up,
+    newest_setup,
     newest_with_parts,
     page_lines,
+    picture_lines,
     saved_lines,
     why_missing,
 )
@@ -38,6 +41,7 @@ from alpha_terminal.reports.words import (
 )
 from alpha_terminal.text import Reading, cut
 
+SETUP_CARDS = ("setup-matches", "setup-returns")  # their lines stand on the pages of a setup only
 # The notes of a run have no length limit, and a text over 2,000 characters is not read.
 LONGEST_VALUE = 240
 BASICS = (
@@ -82,7 +86,7 @@ def _meant(text: str, run: int | None) -> Card | None:
     try:
         row = newest_with_parts() if run is None else find_row(run)
         on_page, card = look_up(text, page_lines(row) if row else [])
-        for lines in saved_lines(row) if row and not on_page else []:
+        for lines in _other_pages(row) if row and not on_page else []:
             on_page, card = look_up(text, lines)
             if on_page:
                 break
@@ -91,6 +95,12 @@ def _meant(text: str, run: int | None) -> Card | None:
     except (SavedIdeaError, RecordsError):  # without the owner's files there is no saved page
         on_page = False
     return card if on_page else card_for(text)
+
+
+def _other_pages(row: dict) -> Iterator[list[PageLine]]:
+    """The pages of the run beside its own one; the pictures last, since they are drawn for it."""
+    yield from saved_lines(row)
+    yield picture_lines(row)
 
 
 def _nothing(card: Card, row: dict) -> str:
@@ -102,6 +112,8 @@ def _nothing(card: Card, row: dict) -> str:
 
 def _newest(card: Card) -> dict | None:
     """The newest run with a figure for this card; None when no run has one."""
+    if card.id in SETUP_CARDS:
+        return newest_setup()
     if not card.readings:
         return newest_with_parts()
     return next((row for row in reversed(read_rows()) if _has_one(card, row)), None)
@@ -196,7 +208,7 @@ def _next(card: Card, row: Mapping) -> list[str]:
     lines = ["", "Next:", check.code(row["run_index"]), f"It tells {check.reason}."]
     if _has_example(check):
         lines.append("The settings in this code are examples: put in your own.")
-    if row.get("kind") not in RERUN_KINDS:
+    if row.get("kind") not in RERUN_KINDS and check.fits != "setup":
         lines.append(
             "This call needs a plain backtest. Run one with the settings you want, and use its "
             "number."
