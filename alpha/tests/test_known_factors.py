@@ -23,6 +23,11 @@ from alpha_terminal.research import bars_store
 
 HOLD = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
 SURVIVORS_ONLY = "The momentum basket holds survivors only, so it looks better than life."
+BEFORE_COSTS = "The published months are before costs and need short selling."
+OTHER_MOMENTUM = (
+    "This table has the published momentum effect in place of our basket, so what is left can "
+    "differ from the daily table."
+)
 SIZE = 960  # to 2023-09-05: 43 whole months
 NAMES = ["SPY", "Mom12m", "BM", "Size", "STreversal"]
 SCREENER = [
@@ -370,6 +375,48 @@ def test_thirty_shared_months_are_a_sentence(data: Path) -> None:
     put_published(data, days().to_period("M").unique()[1:31])
     text = known_factors(backtest(held("AAA"))).text
     assert "The run and the published file share 30 months; this part needs at least 36." in text
+
+
+LONG_ENOUGH = pd.period_range("2015-01", "2024-12", freq="M")
+
+
+def test_each_sentence_on_a_part_stands_only_where_the_part_is(data: Path) -> None:
+    put_published(data, LONG_ENOUGH)
+    number = backtest(held("AAA"))
+    both = known_factors(number)
+    assert "month" in both.data
+    table, _, after = monthly_text(both).partition(OTHER_MOMENTUM)
+    assert table.splitlines()[-1].startswith("the run")
+    assert SURVIVORS_ONLY in after and BEFORE_COSTS in after
+    assert len(both.text) < 3000
+
+    put_published(data, days().to_period("M").unique()[1:36])
+    few = known_factors(number)
+    assert "share 35 months" in few.text
+    assert OTHER_MOMENTUM not in few.text and BEFORE_COSTS not in few.text
+    assert SURVIVORS_ONLY in few.text
+    assert few.data["day"] == both.data["day"]
+
+
+def test_the_long_files_have_no_sentence_on_the_basket(data: Path) -> None:
+    put_published(data, LONG_ENOUGH)
+    found = known_factors(backtest(frame(noise(50), days()), "SPY_LONG"))
+    assert "month" in found.data and BEFORE_COSTS in found.text
+    assert "Momentum basket: left out" in found.text
+    assert SURVIVORS_ONLY not in found.text and OTHER_MOMENTUM not in found.text
+
+
+def test_a_file_without_the_momentum_effect_is_not_said_to_have_it(data: Path) -> None:
+    put_published(data, LONG_ENOUGH, ("BM", "Size"))
+    found = known_factors(backtest(held("AAA")))
+    assert "month" in found.data and "Not in the file: Mom12m" in found.text
+    assert OTHER_MOMENTUM not in found.text
+
+
+def test_a_slope_that_rounds_to_zero_has_no_minus() -> None:
+    part = {"name": "SPY", "slope": -0.004, "range": (-0.004, 0.004), "earned": 0.0}
+    text = report._table({"parts": [part], "left": 0.1, "range": (0.0, 0.2), "total": 0.1})
+    assert "0.00 (0.00 to 0.00)" in text and "-0.00" not in text
 
 
 def test_all_five_parts_need_sixty_months(data: Path) -> None:

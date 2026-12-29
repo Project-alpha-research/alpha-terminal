@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -81,9 +82,16 @@ def latest_job() -> Path | None:
     return jobs[-1] if jobs else None
 
 
-def new_job(request: dict) -> Path:
+def new_job(request: dict, texts: Mapping[str, str] | None = None) -> Path:
+    """The folder of a new job, with the texts the worker reads.
+
+    `job.json` comes last: a folder without it is no job yet, so a kill in between leaves none that
+    would run without its texts.
+    """
     now = datetime.now(UTC)
     folder = root() / "jobs" / f"{now:%Y%m%d-%H%M%S-%f}"
+    for name, text in (texts or {}).items():
+        write_text(folder / name, text)
     write_json(folder / "job.json", {**request, "created": now.isoformat(timespec="seconds")})
     return folder
 

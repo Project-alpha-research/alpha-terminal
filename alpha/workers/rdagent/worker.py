@@ -33,8 +33,14 @@ def main() -> None:
 
     import sandbox
     from instruction import instruction
-    from loop import AlphaLoop
     from plugins import JOB, job_facts
+
+    job = job_facts()
+    # Before the checkpoint is loaded, because the checkpoint names the class.
+    if job.get("paper"):
+        from paper import PaperLoop as Loop
+    else:
+        from loop import AlphaLoop as Loop
 
     class SafePandas:
         """pandas, except that a factor's result file is read from the sandbox's parquet copy."""
@@ -45,12 +51,11 @@ def main() -> None:
             return getattr(pandas, name)
 
     factor.pd = SafePandas()
-    job = job_facts()
     session = Path(LOG_SETTINGS.trace_path) / "__session__"
     if any(session.glob("*/*_*")):
-        loop = AlphaLoop.load(session, checkout=True)
+        loop = Loop.load(session, checkout=True)
     else:
-        loop = AlphaLoop(FACTOR_PROP_SETTING)
+        loop = Loop(FACTOR_PROP_SETTING)
         loop.plan["user_instruction"] = instruction(JOB, job["theme"])
     asyncio.run(loop.run(loop_n=job["rounds"]))
 

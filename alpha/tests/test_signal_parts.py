@@ -12,6 +12,7 @@ import pytest
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.home.signal_parts import signal_parts
 from alpha_terminal.home.trend import combined_forecast
+from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import load
 from alpha_terminal.terminal_api import TerminalApi
 
@@ -20,7 +21,9 @@ SPEEDS = ["2/8", "4/16", "8/32", "16/64", "32/128", "64/256"]
 
 def made_up(bars: int, seed: int = 3) -> pd.Series:
     moves = np.random.default_rng(seed).normal(0.0005, 0.01, bars)
-    return pd.Series(100 * np.exp(np.cumsum(moves)), pd.bdate_range(end="2026-06-30", periods=bars))
+    return pd.Series(
+        100 * np.exp(np.cumsum(moves)), sessions("2020-01-01", "2026-06-30")[::-1][:bars][::-1]
+    )
 
 
 @pytest.fixture

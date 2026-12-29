@@ -13,7 +13,6 @@ import shutil
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-import pandas as pd
 import pytest
 from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import append_row, read_rows
@@ -23,6 +22,7 @@ from alpha_terminal.notes import my_call, my_score, notes, skip, took, what_happ
 from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.research.bars_store import index, refresh
+from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 MONDAY = datetime(2026, 12, 28, 15, tzinfo=UTC)
@@ -44,8 +44,8 @@ class Terminal(TerminalApi):
     """Serves the hand-made bars that have begun by the test's clock."""
 
     def __init__(self) -> None:
-        old = pd.bdate_range(end="2026-12-25", periods=200)
-        days = [*old, *pd.bdate_range("2026-12-28", "2027-02-26")]
+        old = sessions("2026-01-01", "2026-12-24")[-200:]
+        days = [*old, *sessions("2026-12-28", "2027-02-26")]
         self.bars = {
             symbol: {f"{day:%Y-%m-%d}": (100.0, 99.0 if i % 4 == 0 else 101.0)
                      for i, day in enumerate(days)}
@@ -133,6 +133,19 @@ def test_a_friday_evening_call_starts_at_mondays_open(
     assert (row["open"], row["close"]) == (200, 210 if one_day else 190)
     assert row["move"] == pytest.approx(5 if one_day else -5)
     assert row["right"] is one_day
+
+
+def test_a_bar_on_a_closed_day_does_not_count_when_the_class_is_not_known(
+    state: Path, api: Terminal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    at(monkeypatch, datetime(2027, 1, 15, 21, tzinfo=UTC))  # the Friday before Martin Luther King
+    my_call("SPY higher in 1 day", chance=60)
+    api.bars["SPY"]["2027-01-18"] = (1.0, 1.0)
+    at(monkeypatch, LATER)
+    api.knows_classes = False
+    assert scan_notes(api) == []
+    (row,) = lines(state)
+    assert (row["start"], row["end"]) == ("2027-01-19", "2027-01-19")
 
 
 def test_a_sunday_bar_of_a_currency_counts(
@@ -249,14 +262,14 @@ def test_no_bar_after_the_last_known_one_enters_the_usual_chance(
     state: Path, api: Terminal, monkeypatch: pytest.MonkeyPatch, direction: str, usual: float
 ) -> None:
     my_call(f"SPY {direction} in 1 day", chance=60)
-    assert lines(state, "call")[0]["last_bar"] == "2026-12-25"
+    assert lines(state, "call")[0]["last_bar"] == "2026-12-24"
     at(monkeypatch, LATER)
     scan_notes(api)
     call_line = (state / "notes" / "journal.jsonl").read_bytes().splitlines(keepends=True)[0]
     (before,) = lines(state)
     (state / "notes" / "journal.jsonl").write_bytes(call_line)
     api.bars["SPY"] = {
-        day: (first, last) if day <= "2026-12-25" else (last, first)
+        day: (first, last) if day <= "2026-12-24" else (last, first)
         for day, (first, last) in api.bars["SPY"].items()
     }
     scan_notes(api)
@@ -271,7 +284,7 @@ def test_fewer_than_100_starts_give_no_usual_chance(
 ) -> None:
     # 200 bars before the call: 100 stretches of 101 bars end in them, and 99 of 102 bars.
     my_call(f"SPY higher in {bars} days", chance=60)
-    for day in pd.bdate_range("2027-03-01", periods=80):
+    for day in sessions("2027-03-01", "2027-12-31")[:80]:
         api.bars["SPY"][f"{day:%Y-%m-%d}"] = (100.0, 101.0)
     at(monkeypatch, datetime(2027, 6, 26, tzinfo=UTC))
     scan_notes(api)
@@ -358,9 +371,9 @@ def test_calls_that_share_their_days_do_not_stand_alone(
     for _ in range(20):
         my_call("SPY higher in 20 days", chance=60)
     my_call("NVDA higher in 20 days", chance=60)  # a span that holds the two after it
-    my_call("NVDA higher in 5 days", chance=60)  # 29 December to 4 January
-    at(monkeypatch, datetime(2027, 1, 4, 12, tzinfo=UTC))
-    my_call("NVDA higher in 5 days", chance=60)  # 5 to 11 January
+    my_call("NVDA higher in 5 days", chance=60)  # 29 December to 5 January
+    at(monkeypatch, datetime(2027, 1, 5, 12, tzinfo=UTC))
+    my_call("NVDA higher in 5 days", chance=60)  # 6 to 12 January
     at(monkeypatch, LATER)
     scan_notes(api)
     assert my_score("SPY").data["alone"] == 1

@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Buy the cheap one, sell the other"
+what = "Tests buying the cheap one of two markets and selling the other short, after four commissions and the borrow cost of each trade."
+prompt = "Would buying the cheap one of gold and silver and selling the other have worked after costs? Print pair_trade('GLD', 'SLV') from alpha_terminal.research.pair_trade."
+call = "alpha_terminal.research.pair_trade:pair_trade"
+place = 589

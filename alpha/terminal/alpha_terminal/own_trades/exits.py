@@ -19,7 +19,12 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.home.bars import CALLS_PER_MINUTE, Pacer
-from alpha_terminal.own_trades.exit_moves import comparable, other_exits, shares_taken
+from alpha_terminal.own_trades.exit_moves import (
+    comparable,
+    opened_on_one_day,
+    other_exits,
+    shares_taken,
+)
 from alpha_terminal.own_trades.read import OpenTrade, OwnTrade, OwnTradesError
 from alpha_terminal.own_trades.review import NAME_CHARS, PAPER, PRIVATE, own_trades_from
 from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
@@ -38,8 +43,8 @@ SHARES_NOTE = (
     "held several stocks at once."
 )
 ONE_AT_A_TIME = (
-    "On no day you sold did you keep a second position. Both shares are then 100%, so there is "
-    "nothing to compare."
+    "On no day you closed a position did you keep a second one. Both shares are then 100%, so "
+    "there is nothing to compare."
 )
 NO_BARS_BESIDE = (
     "You did keep a second position on a day you sold, but no bars fit to show if it was a gain or "
@@ -132,7 +137,7 @@ def _trades(number: int) -> str:
     return f"{number:,} trade" if number == 1 else f"{number:,} trades"
 
 
-def _share_lines(found: dict, still_open: int) -> list[str]:
+def _share_lines(found: dict, still_open: int, part_sold: bool) -> list[str]:
     def share(value: float | None, word: str) -> str:
         return f"had no {word} to take" if value is None else f"took {value:.0%} of your {word}"
 
@@ -140,12 +145,14 @@ def _share_lines(found: dict, still_open: int) -> list[str]:
     if found["share_losses"] is not None and found["share_gains"] is not None:
         losses = losses.removeprefix("took ")
     lines = [
-        f"On days you sold something, you {gains} and {losses}.",
+        f"On days you closed a position, you {gains} and {losses}.",
         f"Gains taken {found['gains_taken']}, held {found['gains_held']}. "
         f"Losses taken {found['losses_taken']}, held {found['losses_held']}. "
-        "Each day you sold counts every position you held on it.",
+        "Each day you closed a position counts every position you held on it.",
         SHARES_NOTE,
     ]
+    if part_sold:
+        lines.insert(2, "A sale of a part counts on the day the position is closed.")
     if still_open:
         text = (
             "1 position that is still open is counted as held"
@@ -159,20 +166,27 @@ def _share_lines(found: dict, still_open: int) -> list[str]:
     return lines
 
 
-def _dealt_lines(found: dict, trades: int) -> list[str]:
+def _dealt_lines(found: dict, trades: int, built: int) -> list[str]:
+    """`built`: how many of the `trades` were opened on more than one day, so were not dealt."""
+    told = []
+    if built:
+        was, does = ("was", "it does") if built == 1 else ("were", "they do")
+        told = [f"{_trades(built)} {was} opened on more than one day, so {does} not count here."]
     if found["trades"] < 2:
         return [
-            "Fewer than 2 trades have bars for every holding time, so your holding times cannot be "
-            "dealt out again."
+            f"Fewer than 2 trades {'opened on one day ' if built else ''}have bars for every "
+            "holding time, so your holding times cannot be dealt out again.",
+            *told,
         ]
     counted = f"{found['trades']} of {_trades(trades)} count here"
-    if found["trades"] < trades:
-        counted += ": for the others a dealt time ends after the newest bar"
+    if late := trades - built - found["trades"]:
+        counted += f": for {late if built else 'the others'} a dealt time ends after the newest bar"
     return [
         f"Your exits gave {_signed(found['own_pct'])} a trade. The same entries with your holding "
         f"times mixed gave {_signed(found['dealt_pct'])} (95% of the deals from "
         f"{_signed(found['low_pct'])} to {_signed(found['high_pct'])}).",
         f"Both leave at the close of a day and before costs, so the two are alike. {counted}.",
+        *told,
     ]
 
 
@@ -207,10 +221,10 @@ def _left_out_lines(
         whose = "its" if len(missing) == 1 else "their"
         lines.append(f"No bars for {names}, so {whose} trades are left out. {silent}".strip())
     if outside:
-        does, has, its = ("does", "has", "its") if outside == 1 else ("do", "have", "their")
+        does, has, it = ("does", "has", "it") if outside == 1 else ("do", "have", "them")
         lines.append(
             f"{_trades(outside)} {does} not fit the range of the day in the bars, as after a "
-            f"split, or {has} no bar on {its} first day: left out."
+            f"split, or {has} no bar on a day you opened {it} or added to {it}: left out."
         )
     if still_open:
         text = "1 open position is" if still_open == 1 else f"{still_open:,} open positions are"
@@ -250,7 +264,8 @@ def exit_habits(source: str, symbol: str = "", *, api: TerminalApi | None = None
         lines.append("No trade can be set beside bars, so there is nothing to show.")
         return Reading("\n".join(lines), data)
     data["shares"] = shares_taken(trades, bars, still_open)
-    data["dealt"] = other_exits(trades, bars, SEED)
+    one_day = [t for t in trades if opened_on_one_day(t)]
+    data["dealt"] = other_exits(one_day, bars, SEED)
     data["after"] = _after(trades, bars)
     # Asked of every position read: one that was left out for want of bars was held all the same.
     if not _times_held(newest, found.still_open):
@@ -258,8 +273,9 @@ def exit_habits(source: str, symbol: str = "", *, api: TerminalApi | None = None
     elif _times_held(trades, still_open) == data["shares"]["no_bar"]:
         lines.append(NO_BARS_BESIDE)
     else:
-        lines += _share_lines(data["shares"], len(still_open))
-    lines += _dealt_lines(data["dealt"], len(trades))
+        part_sold = any(t.part_sold for t in (*found.trades, *found.still_open))
+        lines += _share_lines(data["shares"], len(still_open), part_sold)
+    lines += _dealt_lines(data["dealt"], len(trades), len(trades) - len(one_day))
     lines += _after_lines(data["after"])
     lines.append(
         "Days are UTC days, and a day's bar also holds the hours before and after trading."

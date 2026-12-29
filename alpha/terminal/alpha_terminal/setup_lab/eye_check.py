@@ -13,9 +13,9 @@ from collections.abc import Callable, Iterable, Mapping
 
 import numpy as np
 
+from alpha_terminal.setup_lab.ahead import Rule, check_lookahead
 from alpha_terminal.setup_lab.many import CHECKED_MARKETS
 from alpha_terminal.setup_lab.scan import MarketRead, read_library
-from alpha_terminal.setup_lab.study import Rule, check_lookahead
 
 Charts = Iterable[tuple[str, int]]  # the market and the time of the match bar of each chart
 
@@ -85,7 +85,7 @@ def lookahead_line(key: Mapping) -> list[str]:
         return []
     checked = counts["checked"] - counts["errors"]  # an error is no answer
     return [
-        "Look-ahead suspected: with later bars removed, the rule gave another answer on "
-        f"{counts['flagged']} of {checked} checked matches. The charts may have been "
+        "Look-ahead suspected: when later bars were removed or changed, the rule gave another "
+        f"answer on {counts['flagged']} of {checked} checked matches. The charts may have been "
         "picked with days that you cannot see."
     ]

@@ -23,12 +23,13 @@ from alpha_terminal.engine.held import empty_line, held_trades
 from alpha_terminal.engine.recorded import Reading, RecordedError, load_run, record_look
 from alpha_terminal.engine.state import call
 from alpha_terminal.lab import LabError, run_lab
+from alpha_terminal.setup_lab.ahead import check_lookahead
 from alpha_terminal.setup_lab.blocks import DAY_SECONDS, block_days, paired_range
 from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.many import CHECKED_MARKETS, markets_of
 from alpha_terminal.setup_lab.scan import EMPTY, MarketRead, library_look_key, read_library
-from alpha_terminal.setup_lab.study import Rule, check_lookahead, record
+from alpha_terminal.setup_lab.study import Rule, record
 from alpha_terminal.setup_lab.trade import ATR_BARS, exit_settings, setup_trades
 from alpha_terminal.trade_filter.report import render, rule_line, too_few
 from alpha_terminal.trade_filter.table import FEATURES, features, past_folds, uniqueness

@@ -38,7 +38,8 @@ THEIR_TOOLS = {
 }
 _LEFT_OUT = (
     "{count} more calls are left out here. In run_python, tool_lines() from "
-    "alpha_terminal.alpha_panel names the groups, and tool_lines(group) prints the calls of one."
+    "alpha_terminal.alpha_panel names the groups, tool_lines(group) prints the calls of one, and "
+    'tool_lines("System") those that look after the terminal.'
 )
 
 

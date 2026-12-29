@@ -81,6 +81,7 @@ def test_no_closure_at_short_notice_is_known_before() -> None:
 
 def test_the_terminal_starts_without_the_package() -> None:
     code = "import sys, alpha_terminal.launcher, alpha_terminal.intraday.hours; "
+    code += "import alpha_terminal.home.bars; "
     code += "sys.exit('exchange_calendars' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], timeout=60).returncode == 0
 
@@ -90,6 +91,19 @@ def test_a_closure_at_short_notice_is_in_no_plan() -> None:
     df = frame("2012-10-25", "2012-10-31")
     # On Friday the 26th the plan still had Monday, Tuesday and Wednesday.
     assert cal.sessions_left(df).tolist() == [4, 3, 0]
+
+
+def test_only_a_weekday_inside_the_years_of_the_calendar_is_a_closed_one() -> None:
+    told = {
+        "1989-12-25": False,  # before the first year
+        "1990-01-01": True,
+        "2024-03-29": True,
+        "2024-03-30": False,  # a Saturday
+        "2024-04-01": False,
+        "2025-01-09": True,  # at short notice
+        "2036-01-01": False,  # after the last year
+    }
+    assert cal.closed_weekdays(pd.DatetimeIndex(list(told))).tolist() == list(told.values())
 
 
 def test_sessions_left_over_good_friday() -> None:

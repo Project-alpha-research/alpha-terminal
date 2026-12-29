@@ -17,13 +17,9 @@ from datetime import date, datetime
 import pandas as pd
 
 from alpha_terminal.hunt import outside, summary
-from alpha_terminal.hunt.makers import GROUNDS, MORE, TOSS, Ground, make_ideas
+from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground, left_out, make_ideas
 from alpha_terminal.hunt.paper import followed_keys
-from alpha_terminal.hunt.published import FAMILY as PUBLISHED_FAMILY
-from alpha_terminal.hunt.published import WRITTEN_FAMILY
 from alpha_terminal.hunt.reading import CUT, MIN_MARKETS, half
-from alpha_terminal.hunt.signals import COIN_FAMILY
-from alpha_terminal.hunt.signals import FAMILIES as SIGNAL_FAMILIES
 from alpha_terminal.hunt.store import (
     DONE,
     SEARCHING,
@@ -38,13 +34,7 @@ from alpha_terminal.research.bars_store import BarsStoreError
 
 AT_ONCE_MINUTES = 30
 SHOWN = 10
-FAMILIES = (
-    *SIGNAL_FAMILIES,
-    COIN_FAMILY,
-    *outside.FAMILIES,
-    PUBLISHED_FAMILY,
-    WRITTEN_FAMILY,
-)
+ASK = 'Ask: "How is the edge hunt going?"'
 PAGE_LINE = "The page: ALPHA panel, Edge hunt."
 # Seconds for one idea on one market and day, with its share of the second looks; and to begin.
 _SECONDS_A_CELL, _SECONDS_TO_BEGIN = 3e-7, 20.0
@@ -89,9 +79,12 @@ def _start(
         more = "" if place.coins else " Run a scan first (ALPHA panel, System)."
         held = place.held(len(symbols))
         return f"{held}, too few to rank them: each part needs {MIN_MARKETS}.{more}"
-    hunt, new = _hunt_for(store, place, chosen, until, cut)
+    try:
+        hunt, new = _hunt_for(store, place, chosen, until, cut)
+    except BarsStoreError as error:  # the shapes are made from the bars themselves
+        return str(error)
     if hunt is None:
-        return _all_searched(store, place)
+        return _all_searched(store, place, left_out(place, chosen))
     waiting = len(store.waiting(hunt, 1_000_000))
     minutes = (waiting * parts[0] * days * _SECONDS_A_CELL + _SECONDS_TO_BEGIN) / 60
     at_once = now or minutes < AT_ONCE_MINUTES
@@ -99,7 +92,8 @@ def _start(
     if at_once:
         _start_program()
     said = _start_words(store, place, hunt, parts, cut, minutes, at_once, new)
-    return summary.whole([store.told, *said], (), PAGE_LINE, grounds=[place.name])
+    lines = [store.told, *said, left_out(place, chosen), ASK]
+    return summary.whole(lines, (), PAGE_LINE, grounds=[place.name])
 
 
 def _families(asked: Sequence[str] | None) -> tuple[str, ...] | str | None:
@@ -234,17 +228,17 @@ def _start_words(
         "This is no reserved period: a normal test goes on using all years up to today.",
         usable()[1],
         outside.usable(ground.coins)[1],
-        'Ask: "How is the edge hunt going?"',
     ]
     return lines
 
 
-def _all_searched(store: Store, ground: Ground) -> str:
+def _all_searched(store: Store, ground: Ground, missing: str) -> str:
     return summary.whole(
         [
             store.told,
             f"All ideas I can make for {ground.words} are searched. More would come from: {MORE}.",
-            'Ask: "How is the edge hunt going?"',
+            missing,
+            ASK,
         ],
         (),
         PAGE_LINE,
@@ -271,6 +265,7 @@ def status() -> str:
     lines = [
         *top,
         f"All hunts: {', '.join(steps)}.",
+        summary.compared_words(hunts[-1], ideas),
         trouble,
         *summary.newest_can_find(hunts),
         summary.tosses(ideas),

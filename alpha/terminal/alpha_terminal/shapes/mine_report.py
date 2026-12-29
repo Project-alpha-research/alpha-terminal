@@ -98,8 +98,8 @@ def _facts(rows: Sequence[Mapping]) -> list[str]:
     lines = [
         f"The unseen range leaves out zero in {_named(unseen)}."
         if unseen
-        else "No group's unseen range leaves out zero: what followed a shape cannot be told apart "
-        "from other days."
+        else "No group's unseen range leaves out zero: what followed that first day cannot be told "
+        "apart from other days."
     ]
     if training:
         lines.append(f"{_named(training).capitalize()} held in training only.")
@@ -168,6 +168,9 @@ def render(data: Mapping) -> str:
         f"{day(data['bars_from'])} to {day(data['bars_to'])}, cut down to 5 turning points.",
         f"Each part: matches, difference (95% range), blocks of days. Difference: the return over "
         f"{data['horizon']} bars from the next open, less that of all days of the same market.",
+        f"A match counts from the first day on which the last {data['window']} bars fall into the "
+        "group. The shape can need some more days to be whole, so its last part can lie in the "
+        "figure.",
         "Group | training | unseen",
     ]
     lines = [_group_line(row) for row in data["rows"]]

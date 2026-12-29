@@ -56,6 +56,15 @@ test('10: it draws the latest runs newest first, with the readings and no verdic
   assert.ok(last.includes('lower bound'));
 });
 
+test('10a: a run not checked for look-ahead does not look like a clean one', async () => {
+  const runs = tableOf([-1, 0, 3].map((lookahead, i) => (
+    { time: `2000-01-0${i + 2}`, run: i + 1, kind: 1, sharpe: 0.3, lookahead, m_aapl: 1 })));
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': runs }), code);
+  assert.equal(error, null);
+  const rows = plain(draws.find((d) => d.kind === 'table').args[0]);
+  assert.deepEqual(rows.map((r) => r.lookahead), ['suspected', 'none', 'not checked']);
+});
+
 test('10b: only the last 20 runs are drawn', async () => {
   const many = tableOf(Array.from({ length: 25 }, (_, i) => ({
     time: '2000-01-02', run: i + 1, kind: 1, sharpe: 0.1, m_aapl: 1 })));
@@ -196,6 +205,13 @@ test('20b: a rank account row is named', async () => {
   const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
   assert.equal(error, null);
   assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Rank account');
+});
+
+test('20c: a pair trade row is named', async () => {
+  const one = tableOf([{ time: '2000-01-02', run: 1, kind: null, k_pair_trade: 1, m_gld_slv: 1 }]);
+  const { draws, error } = await runWidget(loadDash({ ...answers, '/api/data/alpha_runs/rows': one }), code);
+  assert.equal(error, null);
+  assert.equal(draws.find((d) => d.kind === 'table').args[0][0].kind, 'Pair trade');
 });
 
 test('21: a harder look is named', async () => {
