@@ -196,6 +196,24 @@ RULE = "def rule(df):\n    return df.close > df.close.rolling(3).mean()"
 CHEAT = "def rule(df):\n    return df.close.shift(-1) > df.close"
 
 
+# How a page names a horizon, for each way the printed note does.
+BARS_IN_WORDS = {
+    "h=1: ": "After 1 bar: ",
+    "h=3: ": "After 3 bars: ",
+    "h=5: ": "After 5 bars: ",
+    "h=10: ": "After 10 bars: ",
+    "h=20: ": "After 20 bars: ",
+}
+
+
+def on_the_page(note: str) -> str:
+    """A printed note in the words that a page must show for it."""
+    for printed, words in BARS_IN_WORDS.items():
+        if note.startswith(printed):
+            return words + note.removeprefix(printed)
+    return note
+
+
 def not_compared(run: int) -> str:
     return (
         "The rule text was sent when the idea was saved. "
@@ -256,11 +274,11 @@ def test_a_setup_lab_run_gets_a_page_from_its_ledger_row(api: TerminalApi, state
     )
     assert "Entry: next bar's open. Costs: 0.10% a side (default)." in shown
     assert f"{len(result.data['match_bars'])} separate matches" in block_starting(page, "Matches:")
-    assert "Dropped 1 unfinished bar." in shown
-    facts = [note.removeprefix("h=5: ") for note in result.data["notes"] if "h=5: " in note]
-    assert facts
-    assert all(f"After 5 bars: {fact}" in shown for fact in facts)
-    assert all(note in shown for note in result.data["notes"] if "h=" not in note)
+    notes = result.data["notes"]
+    for horizon in ("h=3: ", "h=5: ", "h=10: ", "h=20: "):
+        assert [note for note in notes if note.startswith(horizon)]
+    for note in ("Dropped 1 unfinished bar.", *notes):
+        assert on_the_page(note) in shown
     assert not [text for text in shown if re.search(r"\b[hn]=\d", text)]
     table = block_starting(page, "Bars held").split("\n")
     assert [line.split()[0] for line in table[1:]] == ["1", "3", "5", "10", "20"]
@@ -283,11 +301,9 @@ def test_a_rule_that_reads_the_next_bar_shows_the_look_ahead_sentences_first(
     assert others
     first = shown.index(found[0])
     assert shown[first : first + len(found)] == found
-    # The page says "After 5 bars: " where the printed note says "h=5: ".
-    ends = [note.partition(": ")[2] if note.startswith("h=") else note for note in others]
-    places = [[at for at, text in enumerate(shown) if text.endswith(end)] for end in ends]
-    assert all(places)
-    assert all(at > first for found_at in places for at in found_at)
+    for horizon in BARS_IN_WORDS:
+        assert [note for note in others if note.startswith(horizon)]
+    assert all(shown.index(on_the_page(note)) > first for note in others)
     assert read_rows()[0]["labels"] == []
 
 
