@@ -84,9 +84,9 @@ def test_the_family_and_the_versions_stand_on_the_page(load) -> None:
     code = "def rule(df, version):\n    return df.close > version"
     more = 'family = "setups"\nversions = [10, 5]\n'
     page = library_page(load(with_run("setup_lab", code, more)))
-    assert "\n\nFamily: setups\n\nVersions: 10, 5\n\n" in page
+    assert "\n\nKind of idea: setups\n\nVersions: 10, 5\n\n" in page
     page = library_page(load(with_run("setup_lab", code)))
-    assert "Family" not in page
+    assert "Kind of idea" not in page
     assert "Versions" not in page
 
 

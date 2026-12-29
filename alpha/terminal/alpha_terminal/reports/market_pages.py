@@ -57,7 +57,7 @@ class MarketPages:
     notes: tuple[str, ...]
 
     def __str__(self) -> str:
-        where = f"Open Workspace, Notebook, {RESEARCH_FOLDER}: {', '.join(self.names)}."
+        where = f"Open Workspace, Notebook, {', '.join(self.names)}."
         none = "" if self.notes else "No market has a run yet, so there is no research page."
         return "\n".join(line for line in (where if self.names else none, *self.notes) if line)
 

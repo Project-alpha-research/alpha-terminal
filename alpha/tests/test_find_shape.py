@@ -437,7 +437,7 @@ def test_the_page_shows_every_find_in_the_order_of_its_days(top: int) -> None:
     client = TestClient(build_app(), base_url="http://127.0.0.1")
     found = find_shape("M00", FROM, TO, top=top, as_page=True, api=TerminalApi(client=client))
     [page] = client.get("/api/notebooks").json()
-    assert f"Open Workspace, Notebook, ALPHA reports, {page['name']}." in str(found)
+    assert f"Open Workspace, Notebook, {page['name']}." in str(found)
     blocks = client.get(f"/api/notebooks/{page['id']}").json()["blocks"]
     names = [block["name"] for block in blocks if block["type"] == "image"]
     drawn = found.data["finds"][-24:]

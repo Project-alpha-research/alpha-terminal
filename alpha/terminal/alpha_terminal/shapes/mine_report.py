@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 import httpx
 import numpy as np
 
-from alpha_terminal.notebook import REPORT_FOLDER, Line, ink_line, layout
+from alpha_terminal.notebook import Line, ink_line, layout
 from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.research.reading import pct
 from alpha_terminal.setup_lab.many_report import GROUP_WORDS, WIDE, library_fault_lines
@@ -150,7 +150,7 @@ def _cost_line(data: Mapping) -> str:
     )
 
 
-def _tail(data: Mapping, all_shown: bool) -> list[str]:
+def _tail(data: Mapping, all_shown: bool, with_names: bool) -> list[str]:
     rows = data["rows"]
     ranges = sum(row["unseen"]["range"] is not None for row in rows)
     clear = sum(_clear(row["unseen"]) for row in rows)
@@ -163,7 +163,7 @@ def _tail(data: Mapping, all_shown: bool) -> list[str]:
         "run into each other, the groups are cuts in a cloud).",
         _markets_line(data),
         _cost_line(data),
-        *library_fault_lines(data, with_names=not data["wide"]),
+        *library_fault_lines(data, with_names),
         *data["notes"],
         *_facts(rows),
         *([data["page"]] if data["page"] else []),
@@ -171,9 +171,8 @@ def _tail(data: Mapping, all_shown: bool) -> list[str]:
     ]
 
 
-def render(data: Mapping) -> str:
-    """The text; groups that do not fit are counted, those with the fewest unseen matches first."""
-    head = [
+def _head(data: Mapping) -> list[str]:
+    return [
         f"Shapes that repeat in {_group_word(data)}: windows of {data['window']} daily bars, "
         f"{day(data['bars_from'])} to {day(data['bars_to'])}, cut down to 5 turning points.",
         f"Each part: matches, difference (95% range), blocks of days. Difference: the return over "
@@ -183,19 +182,34 @@ def render(data: Mapping) -> str:
         "figure.",
         "Group | training | unseen",
     ]
-    lines = [_group_line(row) for row in data["rows"]]
-    full = "\n".join([*head, *lines, *_tail(data, True)])
-    if len(full) < MAX_TEXT:
+
+
+def _whole(data: Mapping, with_names: bool) -> str:
+    """The text with every group."""
+    tail = _tail(data, True, with_names)
+    return "\n".join([*_head(data), *map(_group_line, data["rows"]), *tail])
+
+
+def render(data: Mapping) -> str:
+    """The text; groups that do not fit are counted, those with the fewest unseen matches first."""
+    with_names = not data["wide"]
+    if len(full := _whole(data, with_names)) < MAX_TEXT:
         return full
-    return fit(head, lines, _tail(data, False), left_out=lambda n: f"and {n} more in .data")
+    lines = [_group_line(row) for row in data["rows"]]
+    tail = _tail(data, False, with_names)
+    return fit(_head(data), lines, tail, left_out=lambda n: f"and {n} more in .data")
 
 
 # --- the page ---
 
 
 def page_blocks(data: Mapping, title: str) -> list[dict]:
-    """The text of the answer, then each group's centre as a line with its two rows of figures."""
-    answer = "\n".join(textwrap.fill(line, WRAP) for line in render(data).split("\n"))
+    """The text with every group, then each group's centre as a line with its two rows of figures.
+
+    A page has room for all, so it never sends the owner to `.data`.
+    """
+    whole = _whole(data, with_names=True)
+    answer = "\n".join(textwrap.fill(line, WRAP) for line in whole.split("\n"))
     blocks, y = layout([Line(title, 28, bold=True), Line(answer, 13)])
     for row in data["rows"]:
         heading, y = layout(
@@ -223,4 +237,4 @@ def write_page(api: TerminalApi | None, data: Mapping) -> str:
         page = write_named_page(key, title, page_blocks(data, title), api).name
     except (ReportError, TerminalApiError, httpx.HTTPError, OSError) as error:
         return f"The page was not written. {error}"
-    return f"Open Workspace, Notebook, {REPORT_FOLDER}, {page}."
+    return f"Open Workspace, Notebook, {page}."

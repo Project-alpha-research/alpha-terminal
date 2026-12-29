@@ -24,10 +24,11 @@ SEED = 31  # of 40 seeds the one with the most usual figures
 DAYS = 1500
 SHARES = {"follow": 0.15, "none": 0.0}
 LABELS = {"follow": "Each day takes 0.15 of the day before", "none": "Each day stands alone"}
-PUBLISHED = (
-    "Momentum before and after it was published: "
+GO_ON = (
+    "\nMomentum before and after it was published: "
     "from alpha_terminal.ideas.published_returns import published; print(published('momentum'))"
 )
+ASK = 'Momentum before and after it was published: ask "Does momentum still work since then?"'
 RULE = hold_while("df.close > df.close.rolling(10).mean()", 10)
 
 
@@ -44,7 +45,7 @@ def run(seed: int = SEED) -> str:
     rows += [
         [LABELS[name], str(got["trades"]), f"{got['sharpe']:.2f}"] for name, got in found.items()
     ]
-    said = paragraphs(
+    return paragraphs(
         "Three reasons people give: news is taken in slowly; people buy what others buy; large "
         "holders trade in pieces over many days. One reason against: once a trend is known, "
         "others take it, and it fades.",
@@ -55,4 +56,3 @@ def run(seed: int = SEED) -> str:
         "trend rule can earn. In real prices that tie is small, it comes and goes, and costs are "
         "taken from it.",
     )
-    return f"{said}\n\n{PUBLISHED}"

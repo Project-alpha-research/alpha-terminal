@@ -17,7 +17,7 @@ Write to the assistant in plain words, as you would ask a person. The button **A
 ## Where results stand
 
 - **Home** shows your markets after the last completed day, and your tests under **Research runs**.
-- **NOTEBOOK** holds the pages: each tested idea in **ALPHA reports**, each day in **ALPHA briefs**, this guide in **Learn**.
+- **NOTEBOOK** holds all pages in one list. A tested idea has its own name, or begins with its market. The others: "Home brief" and the day, "Lesson 1" to "Lesson 6", "Reading a result".
 
 ## How to read a report in five steps
 
@@ -27,7 +27,7 @@ Write to the assistant in plain words, as you would ask a person. The button **A
 4. Read the earlier part beside the recent part, and the rule beside simply holding.
 5. Read the number of tries. The best of many looks good by luck.
 
-**Reading a result** in the folder **Learn** explains every line.
+The page **Reading a result** explains every line.
 
 ## Save and follow an idea
 

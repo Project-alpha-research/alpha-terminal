@@ -47,7 +47,7 @@ CARDS = {
     r"\d+  +\d+  +([+-]|none)": RETURNS,
     r"Bars held  Matches  ": RETURNS,
     r"After \d+ bars?: \d+ matches are too few for a range": RETURNS,
-    r"\d+ bars  +([+-]\d|none)\S* +\(": "earlier-recent",
+    r"\d+ bars?  +([+-]\d|none)\S* +\(": "earlier-recent",
     r"After \d+ bars?: cannot be told apart from random dates": "random-dates",
     r"After \d+ bars?: one match says nothing about random dates": "random-dates",
     r"Share of the days in the market: ": "random-dates",

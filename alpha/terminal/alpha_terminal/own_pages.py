@@ -21,11 +21,11 @@ from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 Action = Literal["written", "updated", "unchanged", "left"]
 
 
-def where(action: Action, name: str, folder: str) -> str:
+def where(action: Action, name: str) -> str:
     """The sentence for the owner on a page that was just looked at."""
     if action == "left":
         return f"You changed or deleted the page {name}, so it stays as you left it."
-    return f"It stands in your Notebook, in the folder {folder}, as {name}."
+    return f"Open Workspace, Notebook, {name}."
 
 
 def keep_page(

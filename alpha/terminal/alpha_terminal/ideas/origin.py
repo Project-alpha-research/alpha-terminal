@@ -5,7 +5,7 @@ the source had, so both versions stand side by side and each difference is a sen
 may rest on one paper, so an origin is known by its link, or by its name when there is no link, and
 counts once. Each change is a new line in the notes of the cards (`ideas/source.py` reads them).
 Nothing is tested here, so there is no ledger row. The passage is another person's text and stays in
-the state folder.
+the state folder; the card, the page of a saved idea and its story show only its beginning.
 
 For the assistant: read the source with `fetch_url`. Fill `original` from its text only and write
 "not stated" for what it does not say. Ask the owner at most two questions. A missing field blocks
