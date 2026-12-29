@@ -208,7 +208,7 @@ def test_3_an_error_row_has_its_flag_and_no_readings() -> None:
 
 def test_4_real_engine_calls_arrive_whole_through_the_terminal(api: TerminalApi, f10) -> None:
     engine = AlphaEngine()
-    engine.run(S, f10(), "T", "1d")
+    engine.run(S, f10(), "AAPL", "1d")
     engine.montecarlo(S, f10(), runs=20, seed=1)
     engine.walkforward(WALK, f10(), {"k": "1,2"}, folds=2, train=0.6)
     receipt = write_runs_table(api)
@@ -268,7 +268,7 @@ def test_the_command_says_how_many_runs_it_wrote_or_that_there_are_none(
     )
     assert main(["runs-table"]) == 0
     assert capsys.readouterr().out == "No research runs in the ledger yet.\n"
-    AlphaEngine().run(S, f10(), "T", "1d")
+    AlphaEngine().run(S, f10(), "AAPL", "1d")
     assert main(["runs-table"]) == 0
     assert capsys.readouterr().out == "Research runs table: 1 runs written.\n"
 
@@ -298,7 +298,7 @@ def test_8_each_outside_call_starts_one_write_and_an_inner_run_none(
     monkeypatch.setattr(runs_table, "write_runs_table", lambda api: calls.append("write"))
     before = set(threading.enumerate())
     engine = AlphaEngine()
-    engine.run(S, f10(), "T", "1d")
+    engine.run(S, f10(), "AAPL", "1d")
     engine.walkforward(WALK, f10(), {"k": "1,2"}, folds=2, train=0.6)
     join_new(before)
     assert calls == ["write", "write"]
@@ -310,7 +310,7 @@ def test_a_failed_background_write_is_logged_and_never_raised(
     monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
     before = set(threading.enumerate())
     with caplog.at_level("WARNING", logger="alpha_terminal"):
-        result = AlphaEngine().run(S, f10(), "T", "1d")
+        result = AlphaEngine().run(S, f10(), "AAPL", "1d")
         join_new(before)
     assert result.stats["totalTrades"] == 1
     assert "does not answer" in caplog.text

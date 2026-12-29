@@ -16,6 +16,8 @@ test('it lists our tables with the last UTC day each holds', async () => {
   const tables = draws.filter((d) => d.kind === 'table');
   assert.equal(tables.length, 1);
   assert.deepEqual(plain(tables[0].args[0]), [{ table: 'alpha_universe', rows: 1, last: '2026-12-07' }]);
+  // The long text under it would else shrink the table to nothing.
+  assert.equal(tables[0].el.style.minHeight, '140px');
 });
 
 test('with no Home table it says how to make one', async () => {

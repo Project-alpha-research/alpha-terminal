@@ -1,8 +1,11 @@
-"""The part "Tomorrow" of the daily brief: setups that match now, releases, noted news, what came.
+"""The part "Next trading day" of the daily brief: matches, releases, noted news, what came.
 
 Why it is built this way: the rest of the brief looks back, and the evening question is what to
 watch next. `home/matches.py` runs the saved rules and gives plain data; this module only words it.
 The scan has that answer already, for Home, and hands it over, so the rules run once.
+
+The day it describes is the first weekday whose New York close is still to come, so an evening
+question is answered for the day after. Holidays are not known here.
 
 The calendar is corrected after a release, also its consensus. The scan therefore stores each
 release it shows as a line of the chained notes file, and the day after reads what people expected
@@ -18,6 +21,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -32,6 +36,7 @@ from alpha_terminal.journal import JournalError
 from alpha_terminal.notes.write import RELEASE, journal
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import cut, fit
+from alpha_terminal.text import day as day_text
 
 # The releases the week widget shows; `KEY_EVENTS` in alpha/widgets/week.js is the same filter.
 KEY_EVENTS = re.compile(
@@ -39,6 +44,8 @@ KEY_EVENTS = re.compile(
     re.IGNORECASE,
 )
 FIGURE = re.compile(r"([+-]?\d[\d,]*(?:\.\d+)?)\s*([%KMB]?)")
+NEW_YORK = ZoneInfo("America/New_York")
+CLOSE_HOUR = 16
 MAX_RELEASES = 12
 MAX_DAMAGED = 5  # sentences on damaged lines; `notes()` names all of them
 HORIZON = "5"
@@ -91,7 +98,10 @@ def _setup_lines(setups: Setups, last_day: pd.Timestamp) -> list[str]:
         if one.stale:
             old[one.symbol] = one.bar_day
         if one.match:
-            said = f"{name} matches on {one.symbol}. The rule would enter at the next open."
+            said = (
+                f"{name} matches on {one.symbol} on the bar of {one.bar_day}. "
+                f"The rule enters at the open of {one.enter_day}."
+            )
             if runs is not None:
                 said += f" {_figures(one.run, runs.get(one.run))}"
             matched.append(said)
@@ -238,8 +248,15 @@ def _came_lines(expected: Sequence[Mapping], calendar: Sequence[Release]) -> lis
 # --- the part -------------------------------------------------------------------------------------
 
 
-def _next_weekday(last_day: pd.Timestamp) -> pd.Timestamp:
-    return last_day + pd.offsets.BDay(1)
+def _next_trading_day(now: datetime) -> pd.Timestamp:
+    """The first weekday whose New York close is still to come, as a naive midnight."""
+    there = now.astimezone(NEW_YORK)
+    over = pd.Timedelta(days=1 if there.hour >= CLOSE_HOUR else 0)
+    return pd.offsets.BDay().rollforward(pd.Timestamp(there.date()) + over)
+
+
+def _heading(day: pd.Timestamp) -> str:
+    return f"Next trading day ({day:%A %Y-%m-%d}, UTC)"
 
 
 def _notes_rows() -> tuple[list[dict], list[str]]:
@@ -260,17 +277,20 @@ def tomorrow_lines(
 
     `setups` is what `read_matches` gave for the same day; without it the rules run here.
     """
-    return _lines_and_news(api, now, store=store, setups=setups)[0]
+    return _part(api, now, store=store, setups=setups)[0]
 
 
-def _lines_and_news(
+def _part(
     api: TerminalApi, now: datetime, *, store: bool, setups: Setups | None = None
-) -> tuple[list[str], list[str]]:
-    """The lines of the part, and those among them that a short text leaves out first."""
+) -> tuple[list[str], list[str], pd.Timestamp | None]:
+    """The lines, those among them that a short text leaves out first, and the newest bar read."""
     last_day = last_completed_day(now)
-    after = _next_weekday(last_day)
+    after = _next_trading_day(now)
+    seen: set[str] = set()  # the newest bar of each market that was read
     try:
-        ahead = _setup_lines(setups or read_matches(api, last_day, now), last_day)
+        setups = setups or read_matches(api, last_day, now)
+        seen.update(one.bar_day for one in setups[0] if one.bar_day)
+        ahead = _setup_lines(setups, last_day)
     except SavedIdeaError as error:
         ahead = [f"Saved setups: {error}"]
     rows, problems = _notes_rows()
@@ -290,34 +310,36 @@ def _lines_and_news(
                 problems = list(dict.fromkeys([*problems, str(error)]))
 
     def read(symbol: str) -> pd.DataFrame:
-        return bars_of(api, symbol, now)
+        bars = bars_of(api, symbol, now)
+        # Later bars are cut off before use (`tomorrow_notes`), so they were not read.
+        seen.update(day_text(ts) for ts in bars["ts"][bars["ts"] <= last_day.timestamp()].tail(1))
+        return bars
 
     news, more_news = open_news(rows, now, last_day, after)
     ahead += [*ending_calls(rows, last_day, read), *news, *more_news]
     asked = asked_news(rows, last_day, read)
     if ahead:
-        ahead = [f"Tomorrow ({after:%A %Y-%m-%d}, UTC).", *ahead]
+        ahead = [f"{_heading(after)}.", *ahead]
     if came:
         came = [f"What came on {last_day:%A %Y-%m-%d} (UTC).", *came]
     if asked:
         asked = ["News you noted whose day has come (UTC).", *asked]
-    return [*ahead, *asked, *came, *problems], news
+    newest = pd.Timestamp(max(seen)) if seen else None
+    return [*ahead, *asked, *came, *problems], news, newest
 
 
 def tomorrow(*, api: TerminalApi | None = None) -> str:
     """The same part as a text to print; it stores nothing."""
     now = clean.clock()
-    last_day = last_completed_day(now)
     client = api or TerminalApi()
     try:
-        lines, news = _lines_and_news(client, now, store=False)
+        lines, news, newest = _part(client, now, store=False)
     finally:
         if api is None:
             client.close()
     if not lines:
-        after = _next_weekday(last_day)
         lines = [
-            f"Tomorrow ({after:%A %Y-%m-%d}, UTC): no saved setup and no key US release, no noted "
+            f"{_heading(_next_trading_day(now))}: no saved setup and no key US release, no noted "
             "news for these days and no call that ends with the next bar."
         ]
 
@@ -330,7 +352,7 @@ def tomorrow(*, api: TerminalApi | None = None) -> str:
     return fit(
         [],
         ordered,
-        [footer_line(last_day)],
+        [footer_line(newest)],
         left_out=left_out,
         draw=lambda shown: [line for _, line in sorted(shown)],
     )

@@ -254,9 +254,13 @@ def test_the_row_counts_what_a_person_can_keep() -> None:
     assert "(run 2; 3 tries so far)" in str(again)
     assert again.data["beyond"] == found.data["beyond"]
     ask(known(new), known(old), opened, horizon=10)
-    ask(known(new), known(old), opened, new_source="other code")
-    ask(known(new), known(old), opened, old_source="other code")
+    ask(known(-new), known(old), opened)
+    ask(known(new), known(-old), opened)
     assert len({each["look_key"] for each in read_rows()}) == 4
+    # The code is not the ranking: the same values from other code are the same look.
+    ask(known(new), known(old), opened, new_source="other code", old_source="more code")
+    assert read_rows()[-1]["look_key"] == keys[0]
+    assert read_rows()[-1]["script_hash"] != read_rows()[0]["script_hash"]
 
 
 @pytest.mark.parametrize(("horizon", "variants"), [(5, 2), (10, 3)])
@@ -269,6 +273,22 @@ def test_a_ranking_with_its_own_panel_test_counts_once(horizon: int, variants: i
     row = read_rows()[-1]
     assert (row["variants"], len(row["variant_sharpes"])) == (variants, variants)
     assert found.data["tries"] == 1 + variants
+
+
+def change(days: int):
+    """One function that makes many rankings: its code is the same for each number of days."""
+    return lambda panel: panel.close.pct_change(days)
+
+
+@pytest.mark.parametrize(("tested", "variants", "tries"), [(10, 3, 4), (30, 2, 3)])
+def test_the_rankings_of_one_function_are_a_try_each(
+    tested: int, variants: int, tries: int
+) -> None:
+    panel = panel_of(made(1, own=0.002)[2])
+    panel_test(change(tested), name=f"{tested} days", panel=panel)
+    found = adds_anything(change(30), change(60), name="30 days", old_name="60 days", panel=panel)
+    assert (found.data["variants"], found.data["tries"]) == (variants, tries)
+    assert read_rows()[-1]["variants"] == variants
 
 
 def test_the_sharpe_of_each_ranking_is_the_one_of_its_own_panel_test() -> None:

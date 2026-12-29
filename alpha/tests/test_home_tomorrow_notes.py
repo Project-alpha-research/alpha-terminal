@@ -1,4 +1,4 @@
-"""The owner's notes in the part "Tomorrow": open news, calls that end, and what became of news.
+"""The owner's notes in the part "Next trading day": open news, ending calls, and past news.
 
 Every case writes notes through the real calls at a set clock, reads bars the test made by hand, and
 reads the lines of the brief. 2026-12-18 is a Friday; a brief of a day is written just after it.
@@ -193,7 +193,7 @@ def test_open_news_is_shown_when_its_day_is_in_the_window(api: Terminal) -> None
     catalyst("GLD", "rates talk", "view", "", "2026-12-19")
     catalyst("GLD", "too late", "view", "", "2026-12-22")
     assert brief(api, "2026-12-18").splitlines() == [
-        "Tomorrow (Monday 2026-12-21, UTC).",
+        "Next trading day (Monday 2026-12-21, UTC).",
         "News 2, GLD (view): rates talk. Until 2026-12-19.",
         "News 1, NVDA (rumour): new chip shown. Expected up. Until 2026-12-21. "
         "Wrong if: no word by then.",
@@ -239,7 +239,7 @@ def test_a_call_that_ends_with_the_next_bar_is_named_and_a_later_one_is_not(api:
     my_call("GLD higher in 5 days", chance=65)
     my_call("GLD higher in 6 days", chance=60)
     assert brief(api, "2026-12-18").splitlines() == [
-        "Tomorrow (Monday 2026-12-21, UTC).",
+        "Next trading day (Monday 2026-12-21, UTC).",
         "Call 2 (GLD higher in 5 days, 65%) ends with the next bar.",
     ]
 
@@ -277,6 +277,17 @@ def test_a_call_on_bars_that_are_old_says_their_day(api: Terminal) -> None:
         "Call 2 (GLD higher in 4 days, 60%) ends with the next bar. Its newest bar is of "
         "2026-12-17."
     ) in brief(api, "2026-12-22")
+
+
+def test_the_last_line_names_a_bar_that_only_a_note_read(
+    api: Terminal, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    my_call("GLD higher in 5 days", chance=65)
+    at(monkeypatch, datetime(2026, 12, 20, 15, tzinfo=UTC))
+    text = tomorrow(api=api)
+    assert "Call 1 (GLD higher in 5 days, 65%) ends with the next bar." in text
+    # The terminal has bars to 2027-01-24 here; none after the day before is read.
+    assert text.endswith("UTC daily bars; last bar 2026-12-18; survivors only.")
 
 
 # --- trouble, and what stays as it was -----------------------------------------------------------

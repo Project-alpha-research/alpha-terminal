@@ -44,6 +44,7 @@ from alpha_terminal.research.panel_test import (
     check_lookahead,
     first_run,
     read_panel,
+    values_key,
 )
 from alpha_terminal.text import Reading, cut, table
 from alpha_validation.bootstrap import stationary_bootstrap_indices
@@ -95,6 +96,10 @@ def adds_anything(
     runs = [first_run(factor, panel, blank_row(call), said) for factor, said in factors]
     values = [made for made, _ in runs]
     found = _read(*values, panel, call)
+    # After the reading: its redraws keep the key of the code, so equal figures get equal ranges.
+    call["look_key"] = values_key(call["look_key"], *values)
+    for fact, made in zip(facts, values, strict=True):
+        fact["look_key"] = values_key(fact["look_key"], made)
 
     notes, flags = [], 0
     for (factor, said), (made, seconds) in zip(factors, runs, strict=True):
@@ -102,7 +107,7 @@ def adds_anything(
         flags += looked["flags"]
         notes += [said + sentence for sentence in sentences]
 
-    same = facts[0]["look_key"] == facts[1]["look_key"] and values[0].equals(values[1])
+    same = facts[0]["look_key"] == facts[1]["look_key"]
     run_id, so_far, lost = _record(call, facts, found["tables"], flags, same)
     if lost:
         notes.insert(0, cut(lost, _MOST_ERROR))
@@ -187,7 +192,7 @@ def _record(
     """Write the one row: its number, the tries so far, and a sentence when it was not written.
 
     A ranking whose own panel test is in the ledger was counted there; an error row counted
-    nothing. One ranking given twice, with the same code and values (`same`), is one try.
+    nothing. One ranking given twice (`same`: the two look keys are equal) is one try.
     """
     rows, market = ledger_rows(), call["market"]
     held = {

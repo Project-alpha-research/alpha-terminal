@@ -3,8 +3,8 @@
 Why it is built this way: the board shows today only, and an owner who wants to look back needs a
 record. So a scan writes the same fixed sentences as "Things to know" and a few plain readings
 (trend, breadth, volatility, crash flags) as text blocks, with no calculation of its own: every
-number is read from the tables the scan just made. The part "Tomorrow" looks ahead and comes ready
-made from `home/tomorrow.py`, and so does the line on a finished research job, from
+number is read from the tables the scan just made. The part "Next trading day" looks ahead and comes
+ready made from `home/tomorrow.py`, and so does the line on a finished research job, from
 `research/agent_best.py`. The page goes through the report index under its
 day, so a second scan on the same day rewrites it only while it is as we wrote it. When the owner
 wrote on it, or it is not in the index, it stays and the brief goes to a new page.
@@ -38,7 +38,12 @@ from alpha_terminal.terminal_api import TerminalApi
 BRIEF_FOLDER = "ALPHA briefs"
 # The part of the day a line is about, said where the line is made. The file for a phone
 # (`home/brief_page.py`) shows them as headings in this order; the Notebook page has none.
-THINGS, MARKETS, TOMORROW, ABOUT = GROUPS = ("Things to know", "Markets", "Tomorrow", "About")
+THINGS, MARKETS, TOMORROW, ABOUT = GROUPS = (
+    "Things to know",
+    "Markets",
+    "Next trading day",
+    "About",
+)
 TOP = 5
 _HIGH_VOLATILITY = (3, 4)
 
@@ -131,8 +136,9 @@ def brief_pairs(
     """The lines with the group of each, in the order the Notebook page shows them.
 
     A table that is missing drops its line. Two parts come ready made and stand before the
-    last line: `ahead` is the part "Tomorrow" (`home/tomorrow.py`) and `jobs` names a finished
-    research job (`research/agent_best.py`), which is a thing to know and not about the next day.
+    last line: `ahead` is the part "Next trading day" (`home/tomorrow.py`) and `jobs` names a
+    finished research job (`research/agent_best.py`), which is a thing to know and not about the
+    next day.
     `short` gives the number of bars of each market that has too few.
     """
     parts = [

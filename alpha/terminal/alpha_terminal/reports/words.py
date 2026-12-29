@@ -56,8 +56,8 @@ KIND_WORDS = {
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"
 CONFIRMATION_LINE = (
-    "Confirmation: the forward test on new data. followed() from alpha_terminal.follow shows it "
-    "for the ideas you follow."
+    "Confirmation: the forward test on new data. "
+    "Ask the assistant how the ideas you follow are doing."
 )
 NOT_DEFINED = "not defined"
 SPLIT_NOT_COMPUTED = (

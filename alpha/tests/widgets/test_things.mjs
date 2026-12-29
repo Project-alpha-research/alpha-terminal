@@ -148,3 +148,37 @@ test('a failure that is not a missing table is not hidden', async () => {
   const broken = { ...quiet, '/api/data/alpha_things/rows': { __error: 'the disk is gone' } };
   assert.equal((await runWidget(loadDash(broken), code)).error, 'the disk is gone');
 });
+
+// A week with a finding, an event and a report, so a case can take one source away.
+const FINDING = 'BTC_USD: the combined trend forecast turned up.';
+const EVENTS = ['Thursday 13:30 UTC: CPI YoY.', 'Saturday 19:00 UTC: FOMC Minutes.'];
+const EARNINGS = 'AAPL reports earnings on 2026-12-10.';
+const NO_EVENTS = "This week's events could not be read: Enter your key for the calendar.";
+const NO_EARNINGS = 'Earnings dates could not be read: Enter your key for the screener.';
+const full = { ...shared, '/api/data/alpha_things/rows': tableOf([{ time: '2026-12-07', btc_usd: 64 }]) };
+const noCalendar = { '/api/economic-calendar': { __error: 'Enter your key for the calendar.' } };
+const noScreener = { '/api/screener': { __error: 'Enter your key for the screener.' } };
+
+test('19: a source that fails leaves one dim line in its place, and the rest is drawn', async () => {
+  const cases = [
+    [{}, [FINDING, ...EVENTS, EARNINGS]],
+    [noCalendar, [FINDING, NO_EVENTS, EARNINGS]],
+    [noScreener, [FINDING, ...EVENTS, NO_EARNINGS]],
+    [{ ...noCalendar, ...noScreener }, [FINDING, NO_EVENTS, NO_EARNINGS]],
+  ];
+  for (const [over, expected] of cases) {
+    const r = await runWidget(loadDash({ ...full, ...over }), code);
+    assert.equal(r.error, null);
+    assert.deepEqual(texts(r), expected);
+    for (const d of r.draws.filter((x) => String(x.args[0]).includes('could not be read'))) {
+      assert.deepEqual({ ...d.args[1] }, { dim: true, small: true });
+    }
+  }
+});
+
+test('19b: with nothing found, a source that failed is never called "nothing new"', async () => {
+  const calm = { ...quiet, '/api/data/alpha_things/rows': tableOf([{ time: '2026-12-07', aapl: 0 }]) };
+  assert.deepEqual(texts(await runWidget(loadDash(calm), code)), ['Nothing new at the last bar.']);
+  assert.deepEqual(texts(await runWidget(loadDash({ ...calm, ...noCalendar }), code)), [NO_EVENTS]);
+  assert.deepEqual(texts(await runWidget(loadDash({ ...calm, ...noScreener }), code)), [NO_EARNINGS]);
+});

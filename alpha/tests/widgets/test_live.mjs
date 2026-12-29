@@ -361,3 +361,21 @@ test('31: news lists at most 12 stories', async () => {
   const t = texts(r);
   assert.equal(t.slice(t.indexOf('Your markets') + 1, t.indexOf('Wire')).filter((x) => x.includes(': ')).length, 12);
 });
+
+test('32: news without the screener says why, and the wire follows', async () => {
+  const events = [{ seendate: '20261207T114500Z', source: 'Wire B', headline: 'One' },
+    { seendate: '20261207T114500Z', source: 'Wire D', headline: 'Two' }];
+  const r = await run('alpha-home-news', {
+    '/api/screener': { __error: 'Enter your key.' }, '/api/news/feed': { events } }, { now: NOW });
+  assert.equal(r.error, null);
+  assert.deepEqual(texts(r).slice(0, -1), ['Your markets',
+    'The stories of your markets could not be read: Enter your key.',
+    'Wire', 'Seen 7 Dec 11:45 UTC', 'One (Wire B)', 'Two (Wire D)']);
+});
+
+test('33: news without the wire keeps the stories of the owner\'s markets', async () => {
+  const r = await run('alpha-home-news', { '/api/news/feed': { __error: 'The wire is down.' } }, { now: NOW });
+  assert.equal(r.error, null);
+  assert.deepEqual(texts(r).slice(0, -1), ['Your markets', 'AAPL: H1', '8 Dec 09:30 UTC',
+    'Wire', 'The wire could not be read: The wire is down.']);
+});

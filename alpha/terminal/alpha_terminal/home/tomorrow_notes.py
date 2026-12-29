@@ -1,4 +1,4 @@
-"""The owner's own notes in the part "Tomorrow": open news, calls that end, and what became of news.
+"""The owner's own notes in the part "Next trading day": open news, ending calls, past news.
 
 Why it is built this way: a note on expected news helps only when somebody asks about it afterwards.
 The days alone decide when the question comes, so nothing about it is stored, and it goes away by

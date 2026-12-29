@@ -86,8 +86,8 @@ def words(text: str) -> set[str]:
         ("Break-even cost: above about 0.08% a side, this run's profit would be gone", "costs"),
         ("Cannot be told apart from no edge.", "sharpe"),
         (
-            "Confirmation: the forward test on new data. followed() from alpha_terminal.follow "
-            "shows it for the ideas you follow.",
+            "Confirmation: the forward test on new data. Ask the assistant how the ideas you "
+            "follow are doing.",
             "unseen-part",
         ),
         ("Your own tests in that count, without the edge hunt: 3", "deflated-sharpe"),

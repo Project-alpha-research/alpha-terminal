@@ -10,9 +10,9 @@ import lse_terminal
 import pytest
 from alpha_terminal import __file__ as package
 from alpha_terminal.alpha_panel import load_tools
+from alpha_terminal.daily_scan import _write_learn
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.home.brief import BRIEF_FOLDER
-from alpha_terminal.home.scan import _write_learn
 from alpha_terminal.launcher import build_app
 from alpha_terminal.learn import guide, guides, lesson, lessons, pages, write_cards, write_pages
 from alpha_terminal.notebook import REPORT_FOLDER
