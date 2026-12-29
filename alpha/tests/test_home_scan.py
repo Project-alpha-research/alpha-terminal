@@ -7,6 +7,7 @@ rows answers are the real ones.
 
 from __future__ import annotations
 
+import html
 import math
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -337,6 +338,8 @@ def test_a_scan_counts_the_bars_of_a_market_that_has_too_few(
     assert (row["time"][:10], row["ant"], row["needed"]) == ("2026-12-07", 120.0, 300.0)
     assert set(row) == {"time", "ant", "needed"}
     assert "ANT: needs 300 bars, has 120." in lines(report.brief_id)
+    phone = (state / "briefs" / "brief-2026-12-07.html").read_text(encoding="utf-8")
+    assert "<p>ANT: needs 300 bars, has 120.</p>" in phone
 
     bars["ANT"] = weekday_rows(300)
     report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
@@ -594,6 +597,37 @@ def test_a_scan_can_leave_the_brief_out(
     assert not [p for p in paths if p.startswith("/api/notebooks")]
 
 
+def test_a_scan_writes_the_brief_as_a_file_for_the_phone_too(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    long_line = "A saved setup with a long sentence " * 5 + "ends here."
+    monkeypatch.setattr(scan_module, "tomorrow_lines", lambda *_a, **_k: [long_line])
+    api, _ = terminal(http, lambda _s: weekday_rows(320))
+    scan(api, now=NOW, state=state, pacer=Quiet().pacer(), brief=False)
+    assert not (state / "briefs").exists()
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    page = (state / "briefs" / "brief-2026-12-07.html").read_text(encoding="utf-8")
+    texts = brief_texts(api, report.brief_id)
+    assert len(texts) > 5
+    assert long_line in texts
+    for text in texts:
+        assert f">{html.escape(text)}<" in page
+    assert not ledger_path().exists()
+
+
+def test_a_brief_file_that_cannot_be_written_is_a_note(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    state.mkdir()
+    (state / "briefs").write_text("a file where the folder should be")
+    api, _ = terminal(http, lambda _s: weekday_rows(320))
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert report.brief_id
+    assert [n for n in report.unwritten if n.startswith("Brief for the phone: ")]
+
+
 def test_no_brief_asks_the_terminal_nothing_about_notebooks(
     http: TestClient,
     state: Path,
@@ -630,6 +664,7 @@ def test_a_damaged_report_index_leaves_the_brief_out_with_one_note(
     said = [note for note in report.unwritten if note.startswith("Daily brief: not written. ")]
     assert len(said) == 1
     assert "index.json cannot be used" in said[0]
+    assert (state / "briefs" / "brief-2026-12-07.html").is_file()  # it does not need the index
 
 
 def test_the_command_names_the_second_page_when_the_owner_wrote_on_the_first(
@@ -734,6 +769,8 @@ def test_the_brief_names_a_finished_research_job_on_one_day_only(
     told = "Research agent: 0 factors on 'calm stocks'. Ask: what did the research agent find?"
     assert lines()[0] == [*before[:-1], told, before[-1]]
     assert lines()[0] == [*before[:-1], told, before[-1]]
+    phone = (state / "briefs" / "brief-2026-12-07.html").read_text(encoding="utf-8")
+    assert phone.count(html.escape(told)) == 1
     assert told not in lines(NOW + timedelta(days=1))[0]
     (agent_files.root() / "told.json").write_text("not json")
     said, notes = lines()

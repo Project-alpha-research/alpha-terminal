@@ -274,7 +274,8 @@ def main(argv: list[str] | None = None) -> int:
     scan_cmd.add_argument(
         "--no-brief",
         action="store_true",
-        help="write neither the day's page nor the page that explains a report",
+        help="write neither the day's page, nor its file for the phone, "
+        "nor the page that explains a report",
     )
     runs = commands.add_parser("runs-table", help="write the Research runs table for Home")
     runs.add_argument("--url", default=default_url(), help="where the terminal answers")
