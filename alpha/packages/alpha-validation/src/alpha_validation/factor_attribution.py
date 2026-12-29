@@ -1,5 +1,8 @@
 """Factor attribution: ordinary least squares of a return series on K factors, with HAC errors.
 
+``statsmodels`` does the regression and its errors, as in ``attribution``; no estimator is written
+here. What is ours is the refusal of data that cannot be read, and the answer for an exact fit.
+
 Model: ``y_t = alpha + sum_j beta_j * x_jt + e_t``, estimated by ordinary least squares with a
 constant (any standard regression text, for example Greene, *Econometric Analysis*). Standard
 errors are heteroskedasticity- and autocorrelation-consistent: Newey and West (1987), "A Simple,
@@ -25,6 +28,7 @@ from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
+import statsmodels.api as sm
 from scipy import stats
 
 from alpha_core import DataError
@@ -103,17 +107,6 @@ def _condition(design: FloatArray, names: Sequence[str]) -> float:
     return cond
 
 
-def _newey_west(design: FloatArray, resid: FloatArray, lags: int) -> FloatArray:
-    n, p = design.shape
-    scores = design * resid[:, None]
-    meat = scores.T @ scores
-    for lag in range(1, lags + 1):
-        cross = scores[lag:].T @ scores[:-lag]
-        meat += (1.0 - lag / (lags + 1.0)) * (cross + cross.T)
-    bread = np.linalg.inv(design.T @ design)
-    return np.asarray(bread @ meat @ bread * n / (n - p), dtype=np.float64)
-
-
 def _row(estimate: float, se: float) -> dict[str, Any]:
     """Estimate, standard error, t, two-sided normal p and 95% interval.
 
@@ -160,12 +153,9 @@ def factor_attribution(
     n, k = int(x.shape[0]), int(x.shape[1])
     design = np.column_stack([np.ones(n), x])
     cond = _condition(design, names)
-    coef = np.linalg.lstsq(design, y, rcond=None)[0]
-    resid = y - design @ coef
     lags = hac_lags(n)
-    se = np.sqrt(np.diag(_newey_west(design, resid, lags)))
-    ssr = float(resid @ resid)
-    r_squared = 1.0 - ssr / float(np.sum((y - y.mean()) ** 2))
+    fit = sm.OLS(y, design).fit(cov_type="HAC", cov_kwds={"maxlags": lags, "use_correction": True})
+    coef, se = fit.params, fit.bse
     alpha = float(coef[0])
     alpha_row = _row(alpha, float(se[0]))
     factor_rows = [
@@ -182,12 +172,12 @@ def factor_attribution(
         "alpha_ci95_per_period": alpha_row["ci95"],
         "alpha_ci95_annual": [bound * periods_per_year for bound in alpha_row["ci95"]],
         "factors": factor_rows,
-        "r_squared": r_squared,
-        "adj_r_squared": 1.0 - (1.0 - r_squared) * (n - 1) / (n - k - 1),
+        "r_squared": float(fit.rsquared),
+        "adj_r_squared": float(fit.rsquared_adj),
         "n": n,
         "k": k,
         "hac_lags": lags,
-        "residual_std": math.sqrt(ssr / (n - k - 1)),
+        "residual_std": math.sqrt(fit.mse_resid),
         "condition_number": cond,
         "basis": BASIS,
     }
