@@ -31,7 +31,7 @@ alphaRows(ui, listed, {
     { key: "rows", label: "Rows" },
     { key: "last", label: "Last UTC day" },
   ]),
-}, "No Home tables yet. Run: alpha-terminal scan");
+}, "No Home tables yet. " + ALPHA_START_SCAN);
 if (!listed.length) return;
 // The page's two lines live here, the last widget on the board. The date is the last completed UTC
 // day the scan stamped on alpha_universe: alpha_engine is stamped with today, whose bar is still forming.
@@ -62,7 +62,9 @@ if (check) {
       : "The engine changed from version " + check.stored_version + " to " + check.version + ".";
     warn(said + " gave other figures" + figures(check) + " " + reason);
   } else {
-    ui.text(said + " could not be repeated. The scan prints the reason.", { small: true });
+    // The name of the `x_` column that holds 1 is the reason; an older table has no such column.
+    const reason = Object.keys(check).find((k) => k.startsWith("x_") && check[k] === 1);
+    ui.text(said + " could not be repeated." + (reason ? " " + alphaFromHex(reason.slice(2)) : ""), { small: true });
   }
   // The rows before the newest: runs that gave other figures at their own last repeat.
   for (const row of repeated.rows.slice(0, -1)) warn("Still different: run " + row.run + figures(row));

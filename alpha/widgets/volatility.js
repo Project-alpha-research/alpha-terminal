@@ -3,7 +3,7 @@
 // The maths is done by the scan; this widget only draws the tables it wrote.
 const volPct = await alphaTable(lse, "alpha_vol_pct");
 if (!volPct) {
-  ui.text("No volatility table yet. Run: alpha-terminal scan", { dim: true });
+  ui.text("No volatility table yet. " + ALPHA_START_SCAN, { dim: true });
   return;
 }
 alphaAge(ui, volPct.rows.at(-1)?.time);

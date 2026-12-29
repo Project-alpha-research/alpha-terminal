@@ -52,5 +52,5 @@ test('with no table it says what is needed and draws no error', async () => {
     { ...answers, [PCT]: none('alpha_unusual_pct'), [LIKE]: none('alpha_unusual_like') }), code);
   assert.equal(error, null);
   assert.deepEqual(texts({ draws }),
-    ['No table of unusual shapes yet. It needs the lab. Run: alpha-terminal scan']);
+    ['No table of unusual shapes yet. It needs the lab, a separate set of packages. The daily scan makes it. To start one now: ALPHA, System, Scan now.']);
 });

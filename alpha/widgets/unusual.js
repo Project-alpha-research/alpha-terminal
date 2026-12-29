@@ -3,7 +3,7 @@
 // The scan works the numbers out in the lab; this widget only sorts and draws the tables it wrote.
 const percentile = await alphaTable(lse, "alpha_unusual_pct");
 if (!percentile) {
-  ui.text("No table of unusual shapes yet. It needs the lab. Run: alpha-terminal scan", { dim: true });
+  ui.text("No table of unusual shapes yet. It needs the lab, a separate set of packages. " + ALPHA_START_SCAN, { dim: true });
   return;
 }
 const SHOWN = 10;

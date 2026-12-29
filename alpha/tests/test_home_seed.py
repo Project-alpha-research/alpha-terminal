@@ -152,6 +152,29 @@ def test_a_board_the_owner_changed_is_left_and_said_so(
     assert record_hash(state) == before
 
 
+def breadth_height(http: TestClient) -> int:
+    (home,) = [board for board in stored(http)["boards"] if board["id"] == "alpha-home"]
+    (breadth,) = [widget for widget in home["widgets"] if widget["id"] == "alpha-home-breadth"]
+    return breadth["h"]
+
+
+@pytest.mark.parametrize(("changed", "height"), [(False, 7), (True, 6)])
+def test_market_breadth_grows_only_on_a_home_the_owner_left_as_it_was(
+    api: TerminalApi, http: TestClient, state: Path, changed: bool, height: int
+) -> None:
+    old = build_board()
+    next(w for w in old["widgets"] if w["id"] == "alpha-home-breadth")["h"] = 6
+    with pytest.MonkeyPatch.context() as before:  # the board as it was shipped
+        before.setattr("alpha_terminal.home.seed.build_board", lambda: old)
+        seed_home(api, state)
+    if changed:
+        value = stored(http)
+        value["boards"][0]["name"] = "My home"
+        store(http, value)
+    seed_home(api, state)
+    assert breadth_height(http) == height
+
+
 def test_force_replaces_a_board_the_owner_changed(
     api: TerminalApi, http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

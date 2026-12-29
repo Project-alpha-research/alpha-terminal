@@ -24,7 +24,7 @@ for (const r of found) {
 const failed = rows.filter((r) => r.matches === -1).length;
 const count = looked + " looked at" + (failed ? ", " + failed + " could not be read" : "");
 if (!table) {
-  ui.text("No matches table yet. Run: alpha-terminal scan", { dim: true });
+  ui.text("No matches table yet. " + ALPHA_START_SCAN, { dim: true });
 } else if (!looked) {
   ui.text("No saved setups yet. Ask the assistant: save this setup as <name>.", { dim: true });
 } else if (!found.length) {

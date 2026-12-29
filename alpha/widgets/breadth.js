@@ -3,7 +3,7 @@
 // in its own past. The maths is done by the scan; this widget only draws the table it wrote.
 const breadth = await alphaTable(lse, "alpha_breadth");
 if (!breadth) {
-  ui.text("No breadth table yet. Run: alpha-terminal scan", { dim: true });
+  ui.text("No breadth table yet. " + ALPHA_START_SCAN, { dim: true });
   return;
 }
 alphaAge(ui, breadth.rows.at(-1)?.time);

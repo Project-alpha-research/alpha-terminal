@@ -62,7 +62,7 @@ test('no saved setup, and no table, each say what to do', async () => {
   assert.deepEqual(texts(empty), ['No saved setups yet. Ask the assistant: save this setup as <name>.', ALWAYS]);
   const missing = await run({ __error: 'no dataset named alpha_matches' });
   assert.equal(missing.error, null);
-  assert.deepEqual(texts(missing), ['No matches table yet. Run: alpha-terminal scan', ALWAYS]);
+  assert.deepEqual(texts(missing), ['No matches table yet. The daily scan makes it. To start one now: ALPHA, System, Scan now.', ALWAYS]);
   assert.equal((await run({ __error: 'the disk is gone' })).error, 'the disk is gone');
 });
 

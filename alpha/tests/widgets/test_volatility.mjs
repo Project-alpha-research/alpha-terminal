@@ -62,7 +62,7 @@ test('11: with no volatility table it says how to make one and draws no error', 
   const missing = { ...answers, '/api/data/alpha_vol_pct/rows': { __error: 'no dataset named alpha_vol_pct' } };
   const { draws, error } = await runWidget(loadDash(missing), code);
   assert.equal(error, null);
-  assert.deepEqual(texts({ draws }), ['No volatility table yet. Run: alpha-terminal scan']);
+  assert.deepEqual(texts({ draws }), ['No volatility table yet. The daily scan makes it. To start one now: ALPHA, System, Scan now.']);
   assert.equal(draws.filter((d) => d.kind !== 'text').length, 0);
 });
 

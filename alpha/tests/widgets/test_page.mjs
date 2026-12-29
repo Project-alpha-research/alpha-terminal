@@ -63,14 +63,15 @@ test('5: with no date for alpha_universe the footer says the last bar is not kno
 test('6: with no Home table the status widget says how to make one and draws no page line', async () => {
   const r = await run('alpha-home-status', { '/api/data': [] });
   assert.equal(r.error, null);
-  assert.deepEqual(texts(r), ['No Home tables yet. Run: alpha-terminal scan']);
+  assert.deepEqual(texts(r), ['No Home tables yet. The daily scan makes it. To start one now: ALPHA, System, Scan now.']);
   assert.equal(r.draws.filter((d) => d.kind === 'table').length, 0);
 });
 
 test('7: each widget footer holds only what is true of that widget', async () => {
   const last = async (id) => texts(await run(id)).at(-1);
   assert.equal(await last('alpha-home-trend'),
-    "pysystemtrade defaults, not a named trader's system. Forecasts run from -20 to +20.");
+    'Forecasts run from -20 (strong fall) to +20 (strong rise). They come from the standard settings of an ' +
+    'open-source trend program, not from tests on your markets.');
   assert.equal(await last('alpha-home-earnings'),
     "Earnings dates are the screener's current values; past dates are not kept.");
   assert.equal(await last('alpha-home-news'),
@@ -160,6 +161,13 @@ test('13c: a stored market name is shown as the owner knows it', () => {
   }
 });
 
+test('13d: the daily brief names a market as the widgets do', () => {
+  const { alphaMarket } = loadCommon();
+  const cases = JSON.parse(fs.readFileSync(process.env.ALPHA_MARKET_CASES, 'utf8'));
+  assert.ok(Object.keys(cases).length > 5);
+  for (const [stored, shown] of Object.entries(cases)) assert.equal(alphaMarket(stored), shown, stored);
+});
+
 test('14: their table keeps the alignment rule that alphaColumns copies', () => {
   const src = fs.readFileSync(new URL('../../../lse_terminal/ui/static/dash/widget.js', import.meta.url), 'utf8');
   assert.ok(src.includes('(c.align || (numeric[i] ? "right" : "left")) === "right"'),
@@ -209,7 +217,7 @@ test('17: with no key release, week says so; with no earnings due, earnings say 
 test('17b: earnings with no universe says how to make one and draws no table', async () => {
   const r = await run('alpha-home-earnings', { '/api/data': [] });
   assert.equal(r.error, null);
-  assert.deepEqual(texts(r), ['Your markets show here after the first scan: alpha-terminal scan',
+  assert.deepEqual(texts(r), ['Your markets show here after the first scan. The daily scan makes it. To start one now: ALPHA, System, Scan now.',
     "Earnings dates are the screener's current values; past dates are not kept."]);
   assert.equal(r.draws.filter((d) => d.kind === 'table').length, 0);
 });
@@ -230,4 +238,17 @@ test('18b: volatility with only null percentiles, or no universe, draws no table
     assert.ok(texts(r).includes('No market has a volatility reading yet.'), JSON.stringify(texts(r)));
     assert.equal(r.draws.filter((d) => d.kind === 'table').length, 0);
   }
+});
+
+test('19: a widget without its table says where to start a scan, and none names a command', async () => {
+  const START = 'The daily scan makes it. To start one now: ALPHA, System, Scan now.';
+  const none = Object.fromEntries(Object.keys(answers).filter((path) => path.endsWith('/rows'))
+    .map((path) => [path, { __error: 'no dataset named ' + path.split('/').at(-2) }]));
+  for (const name of ['breadth', 'trend', 'matches', 'earnings', 'things', 'small-charts', 'news', 'status', 'momentum',
+    'vol', 'unusual']) {
+    const r = await run('alpha-home-' + name, { ...none, '/api/data': [] });
+    assert.equal(r.error, null, name);
+    assert.equal(texts(r).filter((t) => t.endsWith('. ' + START)).length, 1, name);
+  }
+  for (const w of board.widgets) assert.ok(!w.code.includes('alpha-terminal scan'), w.id);
 });

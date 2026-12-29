@@ -112,7 +112,7 @@ test('17: with no tables and an empty week it says how to start and that nothing
   const r = await runWidget(loadDash(answers), code);
   assert.equal(r.error, null);
   const t = texts(r);
-  assert.equal(t[0], 'Nothing to know yet. Run: alpha-terminal scan');
+  assert.equal(t[0], 'Nothing to know yet. The daily scan makes it. To start one now: ALPHA, System, Scan now.');
   assert.ok(t.includes('Nothing new at the last bar.'));
 });
 
