@@ -94,5 +94,5 @@ test('13d: two stocks, two ETFs and a crypto make one table of five rows, by cla
   assert.equal(tables.length, 1);
   const rows = plain(tables[0].args[0]);
   assert.deepEqual(rows.map((r) => [r.market, r.cls]), [
-    ['MSFT', 'Stock'], ['AAPL', 'Stock'], ['QQQ', 'ETF'], ['SPY', 'ETF'], ['BTC_USD', 'Crypto']]);
+    ['MSFT', 'Stock'], ['AAPL', 'Stock'], ['QQQ', 'ETF'], ['SPY', 'ETF'], ['BTC/USD', 'Crypto']]);
 });

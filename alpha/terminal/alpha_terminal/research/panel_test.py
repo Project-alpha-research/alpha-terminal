@@ -75,6 +75,7 @@ def panel_test(
     per_year = call["bars_per_year"] / horizon
     whole = panel_stats.summarise(net, per_year)
     earlier, recent, split = panel_stats.split_tables(net)
+    first_entry = net.index[0] if len(net) else None
     parts = {
         "Earlier": panel_stats.summarise(earlier, per_year),
         "Recent": panel_stats.summarise(recent, per_year),
@@ -84,7 +85,7 @@ def panel_test(
     faults = panel_faults(panel.close)
     notes = notes_of(call, whole, skipped, look_note)
     notes += fault_lines(faults, call["markets"], with_names=not wide)
-    readings = readings_of(call, whole, parts, per_year, skipped, split, looked)
+    readings = readings_of(call, whole, parts, per_year, skipped, first_entry, split, looked)
     if asset_class == SMALL:
         readings.update(second_cost_readings(table, per_year))
     # Less all markets: the rise of every market is in the top third's own return, and is no skill.

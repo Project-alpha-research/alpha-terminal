@@ -60,9 +60,9 @@ class Event {
 
 function load({ tools = TOOLS, status = STATUS, run = [200, { started: 'scan' }],
   contact = [200, { sec_contact: false }], viewOpen = () => true } = {}) {
-  const page = { focused: null, watched: [], changed(node) { for (const w of this.watched) if (w.node === node) w.fn(); } };
+  const page = { focused: null, head: null, watched: [], changed(node) { for (const w of this.watched) if (w.node === node) w.fn(); } };
   const make = (tag, id = '', className = '') => Object.assign(new Node(tag, page), { id, className });
-  const body = make('body'), head = make('head'), bar = make('div', 'topline');
+  const body = make('body'), head = page.head = make('head'), bar = make('div', 'topline');
   bar.append(make('div', 'terminal-theme'));
   const rail = make('aside', 'ai-rail'), chat = make('div', 'air-chat'), msgs = make('div', 'air-msgs');
   const composer = make('div', 'air-composer'), input = make('textarea', 'air-input');
@@ -161,6 +161,33 @@ test('a click on a tool fills the message box, closes the panel and sends nothin
   assert.equal(it.requests.length, before);
 });
 
+test('a draft stays above the prompt of a tool or of a start button', async () => {
+  const it = await opened();
+  type(it.input, 'My own words');
+  it.buttons('Tests a rule.')[0].click();
+  assert.equal(it.input.value, 'My own words\n\nBacktest SPY.');
+  const start = it.find('alpha-starts').children[0];
+  type(it.input, 'My own words');
+  start.click();
+  assert.match(it.input.value, /^My own words\n\nHelp me find a swing idea/);
+  assert.deepEqual(it.sent, []);
+});
+
+test('a prompt nobody changed, or a box of spaces, is replaced; a changed prompt is a draft', async () => {
+  const it = await opened();
+  type(it.input, ' \n ');
+  it.buttons('Tests a rule.')[0].click();
+  assert.equal(it.input.value, 'Backtest SPY.');
+  it.buttons('Looks odd.')[0].click();
+  assert.equal(it.input.value, 'Try <b>this</b>.');
+  it.find('alpha-starts').children[0].click();
+  assert.match(it.input.value, /^Help me find a swing idea/);
+  it.buttons('Tests a rule.')[0].click();
+  type(it.input, 'Backtest SPY. Since 2015.');
+  it.buttons('Looks odd.')[0].click();
+  assert.equal(it.input.value, 'Backtest SPY. Since 2015.\n\nTry <b>this</b>.');
+});
+
 test('a folded assistant or its terminal view gives way to the message box', async () => {
   const it = await opened();
   const clicked = [];
@@ -201,6 +228,21 @@ test('the filter keeps the tools that hold every word and hides empty groups', a
   type(box, '');
   assert.deepEqual(heads(), ['Test it', 'Follow it', 'System']);
   assert.equal(it.find('alpha-note').textContent, '');
+});
+
+test('the filter finds a word written with or without its space or hyphen', async () => {
+  const it = await opened();
+  const heads = () => it.panel().all().filter((n) => n.tag === 'h3' && it.shown(n)).map((n) => n.textContent);
+  for (const text of ['backup', 'back-up', 'scannow']) {
+    type(it.find('alpha-filter'), text);
+    assert.deepEqual(heads(), ['System'], text);
+    assert.equal(it.find('alpha-note').textContent, '');
+  }
+  for (const text of ['xyz', '-']) {
+    type(it.find('alpha-filter'), text);
+    assert.deepEqual(heads(), [], text);
+    assert.equal(it.find('alpha-note').textContent, 'No tool holds these words.');
+  }
 });
 
 test('Escape closes the panel and goes no further; another key does not', async () => {
@@ -374,4 +416,25 @@ test('the start buttons stand above the message box while the chat is empty', ()
   assert.equal(row.hidden, true);
   it.welcome(true);
   assert.equal(row.hidden, false);
+});
+
+test('our style holds the rules for their page, and what it names is in their page', () => {
+  const it = load();
+  const style = it.page.head.children.map((n) => n.textContent).join('\n').replace(/\s+/g, ' ');
+  for (const rule of [
+    '@media (min-width: 1400px) { #topline { gap: 10px; } #rail-guide, #rail-data { white-space: nowrap; letter-spacing: .04em; } }',
+    '#alpha-panel button:not(.alpha-tool) { padding: 6px 12px; background: var(--bg2); border-color: var(--line-strong); }',
+    '#md-form { max-width: 100%; box-sizing: border-box; }',
+    '#md-location { overflow-wrap: anywhere; }',
+    '.ml-hist-name { flex: 0 1 220px; min-width: 60px; }',
+    '#news-articles-body { flex-shrink: 0; }',
+  ]) assert.ok(style.includes(rule), rule);
+  const theirs = ['index.html', 'style.css', 'app.js'].map((name) =>
+    fs.readFileSync(new URL('../../../lse_terminal/ui/static/' + name, import.meta.url), 'utf8')).join('\n');
+  const selectors = [...style.matchAll(/([^{}]+)\{/g)].map((found) => found[1]).join(' ');
+  const named = new Set([...selectors.matchAll(/[#.]([a-z][\w-]*)/g)].map((found) => found[1]));
+  const outside = [...named].filter((name) => !name.startsWith('alpha-'));
+  assert.deepEqual(outside.sort(),
+    ['md-form', 'md-location', 'ml-hist-name', 'news-articles-body', 'rail-data', 'rail-guide', 'topline']);
+  for (const name of outside) assert.match(theirs, new RegExp(`(?<![\\w-])${name}(?![\\w-])`), name);
 });

@@ -19,7 +19,7 @@ for (const name of names) {
   const state = volState && alphaLatest(volState, name);
   const ann = volAnn && alphaLatest(volAnn, name);
   markets.push({
-    market: name.toUpperCase(),
+    market: alphaMarket(name),
     cls: ALPHA_CLASSES[alphaLatest(universe, name).value] || "",
     vol: ann ? ann.value : null,
     pct: pct.value,
@@ -39,10 +39,10 @@ ui.bars(markets.map((m) => {
 alphaRows(ui, markets, {
   columns: alphaColumns(markets, [
     { key: "market", label: "Market" },
+    { key: "state", label: "State" },
     { key: "cls", label: "Class" },
     { key: "vol", label: "Volatility % a year", align: "right", decimals: 1 },
     { key: "pct", label: "Percentile", align: "right", decimals: 0 },
-    { key: "state", label: "State" },
     { key: "last", label: "Last bar" },
   ]),
 }, "No market has a volatility reading yet.");

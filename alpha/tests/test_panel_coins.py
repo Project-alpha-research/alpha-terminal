@@ -339,7 +339,7 @@ STOCK_TEXT = (
     "Top third replaces 3% of its names each period. After costs: top third -1.1% a year; "
     "top third minus all markets -1.1% a year; the same markets held equally +0.0% a year, "
     "without costs.\n"
-    "Earlier part (2021-01-01 to 2021-03-03): rank correlation 0.000, top third -1.8% a "
+    "Earlier part (2021-01-02 to 2021-03-03): rank correlation 0.000, top third -1.8% a "
     "year, top minus all -1.8% a year (12 periods). Recent part (2021-03-03 to 2021-04-10): "
     "rank correlation 0.000, top third +0.0% a year, top minus all +0.0% a year (7 periods).\n"
     "The rank correlation is not defined on any day because the factor does not vary across "

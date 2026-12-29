@@ -40,6 +40,7 @@ def _record_lines(data: dict) -> list[str]:
         f"A plain range from the same bars, no model: {_share(rows, 'plain_inside')}. Average "
         f"width on the last day: {_width(rows, 'width')} against {_width(rows, 'plain_width')} "
         "for the plain one.",
+        "An honest 80% range holds near 80% of the days.",
     ]
     cut = len(rows) * 2 // 3
     if cut:

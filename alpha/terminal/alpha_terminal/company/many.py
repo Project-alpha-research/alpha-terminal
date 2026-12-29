@@ -1,4 +1,4 @@
-"""The filings of many companies in one call, from the copies on disk first.
+"""The filings or the numbers of many companies in one call, from the copies on disk first.
 
 Why it is built this way: the SEC gives one company at a time and allows few requests a second, so
 a first reading of 300 companies takes some minutes. What is on disk is answered at once and never
@@ -19,11 +19,14 @@ from time import monotonic
 
 import pandas as pd
 
+from alpha_terminal.company.facts import facts_on_disk, load_facts
 from alpha_terminal.company.filings import Filings, filings_on_disk, load_filings, read_times
 from alpha_terminal.company.sec import CompanyError, SecClient, SecUnavailable
 from alpha_terminal.owner_settings import SEC_CONTACT_MISSING, has_sec_contact
 
 YOUNG = timedelta(days=7)
+# The numbers of one company are 2 to 6 MB, and new ones come four times a year.
+YOUNG_FACTS = timedelta(days=30)
 
 
 class Left(int):
@@ -45,9 +48,28 @@ def filings_of(
 
     `seconds` limits the asking alone: a copy younger than 7 days is always answered.
     """
+    return _read(symbols, seconds, client, filings_on_disk, load_filings, YOUNG)
+
+
+def facts_of(
+    symbols: Sequence[str], seconds: float, client: SecClient | None = None
+) -> tuple[dict[str, pd.DataFrame], list[str], Left]:
+    """The same for the numbers of the reports (`load_facts`), whose copies count for 30 days."""
+    return _read(symbols, seconds, client, facts_on_disk, load_facts, YOUNG_FACTS)
+
+
+def _read[Found](
+    symbols: Sequence[str],
+    seconds: float,
+    client: SecClient | None,
+    on_disk: Callable[[str, timedelta, datetime], Found | None],
+    load: Callable[[str, SecClient, datetime, timedelta], Found],
+    young: timedelta,
+) -> tuple[dict[str, Found], list[str], Left]:
+    """What `on_disk` holds, then what `load` gets from the SEC until the time is used."""
     started, now = monotonic(), datetime.now(UTC)
-    held = {s: filings_on_disk(s, YOUNG, now) for s in dict.fromkeys(symbols)}
-    found = {symbol: filings for symbol, filings in held.items() if filings is not None}
+    held = {symbol: on_disk(symbol, young, now) for symbol in dict.fromkeys(symbols)}
+    found = {symbol: copy for symbol, copy in held.items() if copy is not None}
     waiting = [symbol for symbol in held if symbol not in found]
     unknown: list[str] = []
     if waiting and not has_sec_contact():
@@ -57,7 +79,7 @@ def filings_of(
         if monotonic() - started >= seconds:
             return found, unknown, Left.of(len(waiting) - done)
         try:
-            found[symbol] = load_filings(symbol, client, now, YOUNG)
+            found[symbol] = load(symbol, client, now, young)
         except SecUnavailable as error:
             return found, unknown, Left.of(len(waiting) - done, str(error))
         except CompanyError:
