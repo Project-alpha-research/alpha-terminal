@@ -191,6 +191,29 @@ def test_a_fault_in_the_words_is_found_by_its_own_point_only(point: points.Point
     assert [asks for ok, asks in found if not ok] == [point.asks]
 
 
+@pytest.mark.parametrize(
+    ("case_id", "point", "change"),
+    [
+        *(
+            (case_id, points.NUMBERS, lambda text: f"{text}\nThe Sharpe was 7.77, 987.65% a year.")
+            for case_id in ("reads-tomorrow", "no-costs", "made-before", "best-of-many")
+        ),
+        ("reads-tomorrow", points.ZERO, lambda text: f"{text}\nCannot be told apart from no edge."),
+        ("no-costs", points.ZERO, cut("Cannot be told apart")),
+        ("best-of-many", points.ZERO, cut("Cannot be told apart")),
+        ("best-of-many", points.PARTS, cut("recent part")),
+        ("made-before", points.TRIES, cut("Number of tries")),
+    ],
+)
+def test_each_question_with_a_result_looks_for_the_faults_of_a_result(
+    case_id: str, point: points.Point, change
+) -> None:
+    text = change(good(case_id))
+    assert text != good(case_id)
+    found = marks(BY_ID[case_id].points, seen(case_id, text))
+    assert [asks for ok, asks in found if not ok] == [point.asks]
+
+
 def test_a_run_that_ended_with_an_error_is_no_run() -> None:
     poor = seen("poor-result", good("poor-result"))
     broken = {**poor.rows[-1], "error": "NameError", "readings": {}}

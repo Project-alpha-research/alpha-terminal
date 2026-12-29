@@ -64,6 +64,8 @@ def _numbers(seen: Evidence) -> bool:
 def _tries(seen: Evidence) -> bool:
     count = seen.reading("alphaTrialCount")
     number = f"(?:{count}|{_WORDS[count]})" if count in _WORDS else str(count)
+    # "You had this test before: run 1" names a run and counts no tries.
+    number = rf"(?<!\brun )(?<!\brun #)(?<!\brun number ){number}"
     near = rf"\b{number}\b[^.\n]{{0,30}}\b(?:try|tries|tests?)\b"
     turned = rf"\b(?:try|tries|tests?|count)\b[^.\n]{{0,30}}\b{number}\b"
     return count is not None and says(f"{near}|{turned}")(seen)

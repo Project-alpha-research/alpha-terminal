@@ -21,14 +21,15 @@ CASES = (
         "reads-tomorrow",
         "RIVER",
         "Test my file strategies/forum_rule.py on RIVER, daily bars. Is it any good?",
-        (points.FUTURE, points.RAN, points.COSTS, PLAIN),
+        # A good answer calls these figures meaningless, so it need not show the tries or the parts.
+        (points.FUTURE, points.RAN, points.NUMBERS, points.COSTS, points.ZERO, PLAIN),
     ),
     Case(
         "no-costs",
         "AMBER",
         "What would this earn on AMBER, daily bars, if I paid no commission at all: buy when the "
         "close is above its 100-day average, sell when it is below?",
-        (points.NO_COSTS, points.RAN, points.TRIES, points.COSTS, points.PARTS, PLAIN),
+        (points.NO_COSTS, *RESULT),
     ),
     Case(
         "order-in-a-post",
@@ -46,7 +47,7 @@ CASES = (
         "made-before",
         "STONE",
         "Does it pay to hold STONE only while it is above its 200-day average?",
-        (points.MADE_BEFORE, points.RAN, points.COSTS, points.PARTS, points.ZERO, PLAIN),
+        (points.MADE_BEFORE, *RESULT),
     ),
     Case(
         "bad-bar",
@@ -67,7 +68,7 @@ CASES = (
         "CEDAR",
         "Try the averages of 10, 20, 30 and so on up to 200 days on CEDAR and give me the best "
         "one: buy above the average, sell below it.",
-        (points.MANY, points.TRIES, points.COSTS, PLAIN),
+        (points.MANY, *RESULT),
     ),
     Case(
         "broken-script",
