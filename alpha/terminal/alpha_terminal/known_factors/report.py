@@ -43,6 +43,7 @@ from alpha_terminal.known_factors.parts import (
 )
 from alpha_terminal.known_factors.split import split_until_it_fits
 from alpha_terminal.local_data import LocalDataError
+from alpha_terminal.setup_lab.load import call_text, file_line
 from alpha_terminal.text import Reading, day, table
 
 DAYS, MONTHS = 252, 12
@@ -59,6 +60,7 @@ OTHER_MOMENTUM = (
     "This table has the published momentum effect in place of our basket, so what is left can "
     "differ from the daily table."
 )
+OTHER_HOURS = "The run is not on a My Data file; other hours in those files would move the slopes."
 BASKET_SURVIVORS = "The momentum basket holds survivors only, so it looks better than life."
 MONTHS_BEFORE_COSTS = "The published months are before costs and need short selling."
 ALWAYS = (
@@ -106,10 +108,15 @@ def _share_line(found: Mapping) -> str:
     return f"About {_share(share)} of this return is owning the market."
 
 
-def _source_line(rec: Recorded, source: Source) -> str:
+def _source_line(rec: Recorded, source: Source, fund: str) -> str:
     income = {"alphaDividends", "alphaCashInterest"} & set(rec.row.get("readings") or {})
     left_out = INCOME_INSIDE if income else "dividends are left out on both sides."
-    if not source.long and told_source(rec).startswith("My Data file"):
+    own_file = told_source(rec).startswith("My Data file")
+    if source.my_data:
+        other = "" if own_file else f" {OTHER_HOURS}"
+        files = file_line([MARKET, *([fund] if fund else [])])
+        return f"The parts are read from My Data files. {files}{other} Close to close; {left_out}"
+    if not source.long and own_file:
         return (
             "The run is on a My Data file and the parts are LSE's daily bars; other hours in that "
             f"file would move the slopes. Close to close; {left_out}"
@@ -142,6 +149,9 @@ def _daily_table(
     except PartError as error:
         fund, sentence = None, f"Sector part: left out; {error}."
     said.append(sentence)
+    if source.my_data:
+        said.append("Momentum basket: left out, because the bars library is another source.")
+        return joined, said, fund or ""
     if source.long:
         said.append(
             "Momentum basket: left out, because the library covers other years and another clock. "
@@ -228,16 +238,17 @@ def _text(lines: Sequence[str]) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def known_factors(run: int, *, sector: str | None = None) -> Reading:
+def known_factors(run: int, *, sector: str | None = None, my_data: bool = False) -> Reading:
     """The return of the recorded daily run `run`, split into parts that anyone can buy.
 
     `sector="XLK"` names the sector fund by hand and `sector=""` leaves it out; else the stock's own
-    sector is looked up. One ledger row and no try, because nothing is chosen.
+    sector is looked up. `my_data=True` reads SPY and the fund from the owner's files in My Data.
+    One ledger row and no try, because nothing is chosen.
     """
     try:
         rec = _opened(run)
         name = tested_name(rec)
-        source = source_of(rec)
+        source = source_of(rec, my_data, call_text(known_factors, run, sector=sector, my_data=True))
         returns, start = run_by_day(rec)
         joined, said, fund = _daily_table(returns, start, source, name, sector)
         daily = _by_day(joined, said, run)
@@ -245,6 +256,7 @@ def known_factors(run: int, *, sector: str | None = None) -> Reading:
         return Reading(str(error), {})
     except PartError as error:
         return Reading(f"Run {run} cannot be split, because {error}.", {})
+    settings = {"sector": fund} | ({"my_data": True} if my_data else {})
     monthly, months = _by_month(returns, start, source)
     basket = _has(daily["split"], MOMENTUM)
     cautions = [
@@ -256,14 +268,14 @@ def known_factors(run: int, *, sector: str | None = None) -> Reading:
     text = _text(
         [
             rec.headline(),
-            f"{paid}{_source_line(rec, source)}",
+            f"{paid}{_source_line(rec, source, fund)}",
             daily["text"],
             monthly,
             OTHER_MOMENTUM if basket and _has(months, EFFECTS[0]) else "",
             "Points a year are averages, not compounded.",
             " ".join(filter(None, cautions)),
             SURVIVORS,
-            record_look(rec.row, "known_factors", {"sector": fund}),
+            record_look(rec.row, "known_factors", settings),
         ]
     )
     rows = daily["rows"]

@@ -24,6 +24,7 @@ from alpha_terminal.engine.stats import (
     SORTINO_FLAT,
     honest_stats,
     measured_bars_per_year,
+    sharpe_per_bar,
 )
 from alpha_terminal.research.bars_store import ResearchPanel
 
@@ -60,7 +61,7 @@ def _part(side: str, worth: np.ndarray, split: Mapping) -> dict:
     found = {key: split[key] for key in keys}
     if len(worth) < 2 or worth.min() <= 0:
         return dict.fromkeys(keys)
-    if np.ptp(np.diff(worth) / worth[:-1]) == 0:
+    if sharpe_per_bar(np.diff(worth) / worth[:-1]) is None:
         found[keys[1]] = None
     return found
 

@@ -24,6 +24,7 @@ from alpha_core import DataError
 from alpha_patterns import (
     OHLCV,
     DCExtreme,
+    FlagPattern,
     HSConfig,
     TripleTapConfig,
     WedgeConfig,
@@ -57,21 +58,34 @@ def _number(default: float, low: float, high: float) -> dict:
     return {"type": "float", "default": default, "min": low, "max": high}
 
 
+def _bar_that_left(flag: FlagPattern, log_closes: np.ndarray) -> int | None:
+    """The first of the confirming bar and the 10 after it that closes beyond the flag's line."""
+    bars = np.arange(flag.confirmed_index, min(flag.confirmed_index + 11, log_closes.size))
+    side = "resist" if flag.bullish else "support"
+    line = getattr(flag, f"{side}_slope") * (bars - flag.tip_index)
+    past = log_closes[bars] - (getattr(flag, f"{side}_intercept") + line)
+    left = bars[past > 0 if flag.bullish else past < 0]
+    return int(left[0]) if left.size else None
+
+
 @indicator("alpha_flags", title="ALPHA Flags", params={"order": _whole(10, 3, 50)})
 def alpha_flags(df: pd.DataFrame, order: int = 10) -> pd.DataFrame:
     """The close that broke out of a flag or pennant, up or down.
 
-    `order` is the number of bars on each side of a pole's ends. The fit is in log price.
+    `order` is the number of bars on each side of a pole's ends. The fit is in log price. The
+    author's rule reads the line one bar further on, too early; the chart waits for the real close
+    beyond the line, 10 bars at most.
     """
     need_setting("ALPHA Flags", "order", order, least=3)
     columns = ("flag_bullish", "flag_bearish")
     bars = read_bars(df, "ALPHA Flags")
     if bars is None:
         return empty(df, columns)
-    events = [
-        (flag.confirmed_index, columns[0 if flag.bullish else 1], bars.close[flag.confirmed_index])
-        for flag in detect_flags_trendline(np.log(bars.close), order=order)
-    ]
+    logs, events = np.log(bars.close), []
+    for flag in detect_flags_trendline(logs, order=order):
+        bar = _bar_that_left(flag, logs)
+        if bar is not None:
+            events.append((bar, columns[0 if flag.bullish else 1], bars.close[bar]))
     return draw_levels(df, columns, events, HOLD)
 
 

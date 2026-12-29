@@ -29,7 +29,7 @@ BARS = 2500
 
 @pytest.fixture(autouse=True)
 def no_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
-    def missing(symbol: str) -> pd.DataFrame:
+    def missing(symbol: str, **_: object) -> pd.DataFrame:
         raise SetupLabError(f"LSE sent no daily bars for {symbol}.")
 
     monkeypatch.setattr("alpha_terminal.research.character.load_bars", missing)
@@ -204,7 +204,7 @@ def test_a_market_the_library_lacks_is_read_from_the_terminal(monkeypatch) -> No
     close = 100 * np.exp(np.cumsum(trending(1)))
     bars = pd.DataFrame({"ts": 86_400 * np.arange(1, BARS + 1), "close": close})
     bars.attrs["note"] = UNKNOWN_CLASS
-    monkeypatch.setattr("alpha_terminal.research.character.load_bars", lambda symbol: bars)
+    monkeypatch.setattr("alpha_terminal.research.character.load_bars", lambda symbol, **_: bars)
     text = str(character("NEW"))
     assert text.startswith("NEW: 2,500 daily bars, 1970-01-02 to 1976-11-05. It tended to trend.")
     assert UNKNOWN_CLASS in text

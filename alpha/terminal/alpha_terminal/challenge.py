@@ -7,11 +7,12 @@ question and never the goal of ALPHA.
 
 Why it is built this way: the chance to reach the target says little, because a person who loses
 buys the next attempt. So the money of the whole cycle is counted, on many paths drawn in blocks
-from the run's own days, for one attempt and for several on the same paths. The same paths with the
-run's mean day taken out show what the offer pays to someone without any edge. The rules are the
-owner's own words from the firm's page: none is guessed, because a wrong one changes everything.
-The walk is in `challenge_walk.py`. The paths only reorder days of a finished run, so nothing here
-can look ahead, and nothing is chosen, so the one ledger row adds no try.
+from the run's own days, for one attempt and for several on the same paths. Such blocks mix long
+good and long bad times away, so several attempts are also shown in the true order of the days. The
+same paths with the run's mean day taken out show what the offer pays without any edge. The rules
+are the owner's own words from the firm's page: none is guessed, because a wrong one changes
+everything. The walk is in `challenge_walk.py`. The paths only hold days of a finished run, so
+nothing here can look ahead, and nothing is chosen, so the one ledger row adds no try.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from dataclasses import dataclass
 from numbers import Real
 
 import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
 
 from alpha_terminal.challenge_walk import at_least_one, walk
 from alpha_terminal.engine.recorded import SURVIVORS, RecordedError, load_run, record_look
@@ -31,6 +33,7 @@ from alpha_validation.propfirm import PropFirmRules
 
 PATHS, SEED, MEAN_BLOCK = 5000, 7, 5.0
 MOST_DAYS = 2520  # ten years; 5,000 paths of more days would fill the memory of a small computer
+FEWEST_IN_ORDER = 20  # days of a run; half of fewer days is no time for an attempt
 NEEDED = ("account", "target", "max_loss", "trailing", "fee")
 # What stands when the owner types nothing for it.
 OPTIONAL = {
@@ -226,16 +229,50 @@ def _table(columns: list[tuple[str, dict]]) -> str:
     )
 
 
-def _follow_each_other(found: dict, attempts: int) -> tuple[float, list[str]]:
-    """The formula for attempts that do not depend on each other, beside the walked figure."""
+def in_true_order(returns: np.ndarray, rules: Rules, attempts: int, days: int) -> dict | None:
+    """How often 1 and `attempts` attempts work from each start day; None when the run is too short.
+
+    Each window of days that follow each other is one path. The windows are a view of the returns,
+    because a copy of all of them would fill the memory.
+    """
+    if len(returns) < FEWEST_IN_ORDER:
+        return None
+    length = days if len(returns) > days else len(returns) // 2
+    windows = sliding_window_view(returns, length)
+    worked = {
+        str(n): float(walk(windows, rules.firm, attempts=n).reached.mean()) for n in (1, attempts)
+    }
+    return {"days": length, "start days": len(windows), **worked}
+
+
+def _order_line(order: dict | None, attempts: int, days: int, held: int) -> str:
+    if order is None:
+        return (
+            f"The run has only {held} days, too short to show this in the true order of its days."
+        )
+    line = (
+        f"In the true order of the run's days, from each of {order['start days']} start days, one "
+        f"attempt worked in {order['1'] * 100:.1f}% and {attempts} in a row in "
+        f"{order[str(attempts)] * 100:.1f}%. These start days share most of their days, so they "
+        "are few separate cases."
+    )
+    if order["days"] != days:
+        line += (
+            f" The run has only {held} days, so each start day has {order['days']} days here, half "
+            f"of the run, and not {days}."
+        )
+    return line
+
+
+def _several(found: dict, attempts: int) -> tuple[float, str]:
+    """The formula for attempts that do not depend on each other, beside the drawn paths."""
     one, walked = found["1"]["reached"], found[str(attempts)]["reached"]
     formula = at_least_one(one, attempts)
-    return formula, [
+    return formula, (
         f"If one attempt works in {one * 100:.1f}% of cases, {attempts} would give "
-        f"{formula * 100:.1f}%, but only when they do not depend on each other. Yours follow each "
-        "other in the same market, with the same rule. Walked day by day, "
-        f"{attempts} attempts gave {walked * 100:.1f}%."
-    ]
+        f"{formula * 100:.1f}%, but only when they do not depend on each other. On paths that keep "
+        f"only about {MEAN_BLOCK:.0f} days together, {attempts} attempts gave {walked * 100:.1f}%."
+    )
 
 
 def _even_line(own: dict, none: dict, fee: float) -> str:
@@ -284,8 +321,9 @@ def _answer(run: int, rules: Mapping | None, size: float, attempts: int, days: i
         _even_line(data["run"]["1"], data["no edge"]["1"], typed.firm.eval_fee),
     ]
     if attempts > 1:
-        data["formula"], sentences = _follow_each_other(data["run"], attempts)
-        lines += sentences
+        data["formula"], several = _several(data["run"], attempts)
+        data["true order"] = in_true_order(returns, typed, attempts, days)
+        lines.append(f"{several} {_order_line(data['true order'], attempts, days, len(returns))}")
     if data["no edge"]["1"]["mean"] < 0:
         lines.append(NO_EDGE_COSTS)
     settings = {**typed.all, "size": size, "attempts": attempts, "days": days}

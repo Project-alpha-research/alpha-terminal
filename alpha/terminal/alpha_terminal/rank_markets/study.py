@@ -24,6 +24,7 @@ from alpha_terminal.rank_markets.reading import MIN_MARKETS, Series, figures, re
 from alpha_terminal.rank_markets.report import render
 from alpha_terminal.research.bars_store import ResearchPanel, load_panel
 from alpha_terminal.research.reading import ResearchError, whole
+from alpha_terminal.setup_lab.load import not_in_a_ranking
 from alpha_terminal.text import Reading, day
 
 FIELDS = ("open", "high", "low", "close", "volume")
@@ -51,17 +52,22 @@ def _trading_days(close: pd.DataFrame) -> pd.Series:
     return close.notna().sum(axis=1) * 2 >= begun
 
 
-def _bars(panel: ResearchPanel, horizon: int) -> tuple[dict[str, pd.DataFrame], list[str]]:
+def _bars(
+    panel: ResearchPanel, horizon: int, named: bool
+) -> tuple[dict[str, pd.DataFrame], list[str]]:
+    """The bars to rank and what was left out; `named` when the caller chose the markets."""
     notes = []
+    files = not_in_a_ranking(panel.missing) if named else ""
     if panel.missing:
-        notes.append(f"Not in the bars library: {_named(panel.missing)}.")
+        notes.append(f"Not in the bars library: {_named(panel.missing)}. {files}".rstrip())
     if panel.short:
         notes.append(f"{len(panel.short)} markets with fewer than 250 days are left out.")
     if len(panel.markets) < MIN_MARKETS:
-        raise ResearchError(
+        few = (
             f"Ranking needs at least {MIN_MARKETS} markets in the bars library; it holds "
-            f"{len(panel.markets)} of those asked for. Run alpha-terminal scan to fill it."
+            f"{len(panel.markets)} of those asked for. Run alpha-terminal scan to fill it. {files}"
         )
+        raise ResearchError(few.rstrip())
     classes = {m.asset_class for m in panel.markets}
     traded = panel.close
     if "crypto" in classes and len(classes) > 1:
@@ -197,7 +203,7 @@ def rank_markets(
     with call("rank_markets") as state:
         pct, source = cost_pct({"commission_pct": commission_pct})
     panel = load_panel(None if symbols is not None else asset_class, symbols)
-    frames, notes = _bars(panel, horizon)
+    frames, notes = _bars(panel, horizon, symbols is not None)
     days, names = frames["close"].index, [m.symbol for m in panel.markets]
     data = {
         # The name of a group in the ledger, so this try counts beside a panel test of the group.

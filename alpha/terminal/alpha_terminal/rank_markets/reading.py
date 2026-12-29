@@ -16,6 +16,8 @@ import pandas as pd
 from scipy.fft import dct
 from scipy.stats import t as student
 
+from alpha_terminal.engine.split import last_third
+
 MIN_MARKETS = 3  # fewer cannot make a third
 
 
@@ -134,8 +136,7 @@ def read_scores(
     index_used = index[used]
     if not len(index_used):
         return index_used, {}
-    span = index_used[-1] - index_used[0]
-    recent = np.asarray(index_used >= index_used[0] + span * 2 / 3)
+    recent = np.asarray(index_used >= last_third(index_used[0], index_used[-1]))
     after = {}
     for name, held in weights.items():
         gross = (held * np.nan_to_num(returns)).sum(axis=1)

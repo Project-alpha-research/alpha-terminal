@@ -29,10 +29,14 @@ from alpha_terminal.engine import state, trials
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.paired import sharpe_difference
-from alpha_terminal.engine.stats import YEAR_SECONDS, curve_figures, measured_bars_per_year
-from alpha_terminal.engine.walkforward import sharpe
+from alpha_terminal.engine.stats import (
+    YEAR_SECONDS,
+    curve_figures,
+    measured_bars_per_year,
+    sharpe_per_bar,
+)
 from alpha_terminal.ideas.added import left_over
-from alpha_terminal.ideas.bets import STILL, separate_bets
+from alpha_terminal.ideas.bets import separate_bets
 from alpha_terminal.ideas.mix_add import nothing_left, text_with
 from alpha_terminal.ideas.mix_book import MIN_DAYS, PAST_DAYS, WAYS, Mix, mix
 from alpha_terminal.ideas.mix_report import text_of
@@ -120,7 +124,7 @@ def add_to_mix(
     data |= _read_added(days, {"without it": without, "with it": with_it}, data["look_key"])
     data["notes"] = [*made.notes, *data["notes"]]
     data |= _tries(data["look_key"], 1)
-    returns = with_it.returns
+    per_bar = sharpe_per_bar(with_it.returns)
     record(
         KIND,
         data,
@@ -128,7 +132,7 @@ def add_to_mix(
         {"added": new, "to": old, "way": way},
         data["look_key"],
         readings={"sharpeRatio": data["rows"]["with it"]["sharpe"]},
-        variant_sharpes=[sharpe(returns.to_numpy())] if returns.std() > STILL else [],
+        variant_sharpes=[] if per_bar is None else [per_bar],
     )
     return Reading(text_with(data), data)
 
@@ -244,7 +248,7 @@ def _read(days: pd.DataFrame, rate: float, look_key: str) -> dict:
     return {
         **data,
         "singles": {i: _figures(data["start"], one) for i, one in singles.items()},
-        "per_bar": [sharpe(one.to_numpy()) for one in accounts.values() if one.std() > STILL],
+        "per_bar": [s for s in map(sharpe_per_bar, accounts.values()) if s is not None],
         "beside_equal": {
             way: sharpe_difference(
                 accounts["equal"], accounts[way], per_year, f"mix:{look_key}:{way}"
@@ -304,7 +308,8 @@ def _figures(start: int, returns: pd.Series) -> dict:
     curve = [[float(t), float(w)] for t, w in zip(stamps, worth, strict=True)]
     with state.call(KIND):
         growth, found, fall = curve_figures(curve, 1.0, float(worth[-1]))
-    return {"return": growth, "sharpe": found if returns.std() > STILL else None, "fall": fall}
+    known = sharpe_per_bar(returns) is not None
+    return {"return": growth, "sharpe": found if known else None, "fall": fall}
 
 
 def _by_weather(series: dict, per_year: float) -> dict:
