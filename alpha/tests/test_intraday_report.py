@@ -13,6 +13,7 @@ from alpha_terminal.intraday.report import day_sessions
 from alpha_terminal.launcher import build_app
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
+from half_hours import AFTER, FAULTS, check_faults
 from lse_terminal.providers import userdata
 
 pytestmark = pytest.mark.usefixtures("state")
@@ -203,3 +204,9 @@ def test_a_daily_file_cannot_serve_half_hours() -> None:
     api = TerminalApi(client=TestClient(build_app(), base_url="http://127.0.0.1"))
     text = day_sessions("RIVER", my_data=True, api=api, now=NOW).text
     assert "RIVER was imported as 1d; cannot serve 30m" in text
+
+
+@pytest.mark.parametrize("case", FAULTS)
+def test_a_price_jump_or_a_hole_between_sessions_is_named(case: str) -> None:
+    bars, wanted = FAULTS[case]
+    check_faults(day_sessions("SPY", api=Api(bars), now=AFTER).text, wanted)

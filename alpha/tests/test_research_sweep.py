@@ -22,6 +22,7 @@ from alpha_terminal.launcher import build_app
 from alpha_terminal.sweep import row_from_answer, summarise, sweep
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
+from half_hours import step_bars
 
 ONE_TRADE = 'trades = [{"entry_i": 2, "exit_i": 5}]'
 SUMMARY_KEYS = {
@@ -466,6 +467,22 @@ def test_two_markets_through_the_app_are_two_rows_in_the_ledger(
     assert ledger[0]["script_hash"] == ledger[1]["script_hash"]
     assert [r["runId"] for r in result["rows"]] == [row["run_index"] for row in ledger]
     json.dumps(result)
+
+
+def test_bars_that_are_not_daily_say_once_that_they_were_not_checked(
+    state: Path, walk400: pd.DataFrame
+) -> None:
+    said = "These bars are not daily, so they were not checked for price jumps and gaps."
+    app = build_app()
+    api = TerminalApi(client=TestClient(app, base_url="http://127.0.0.1"))
+    app.state.registry.register(Bars(step_bars(55)))
+    found = sweep(ONE_TRADE, ["AAA", "BBB"], timeframe="30m", api=api, pacer=Counter([]))
+    assert found["text"].splitlines().count(said) == 1
+    # A fact about the bars of every market here, and no doubt about one of them.
+    assert found["summary"]["flagged"] == 0
+    app.state.registry.register(Bars(walk400))
+    daily = sweep(ONE_TRADE, ["AAA", "BBB"], timeframe="1d", api=api, pacer=Counter([]))
+    assert said not in daily["text"]
 
 
 def test_a_market_that_was_swept_before_names_its_run_and_is_no_doubt(
