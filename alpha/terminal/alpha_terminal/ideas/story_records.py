@@ -20,7 +20,6 @@ from alpha_terminal.engine.run_store import RunStoreError, load_script
 from alpha_terminal.ideas.card import card_names, page_card, runs_of
 from alpha_terminal.ideas.records import key_of
 from alpha_terminal.ideas.saved import load_ideas, with_name
-from alpha_terminal.ideas.source import source_of
 from alpha_terminal.reports.words import kind_words, market_parts
 from alpha_terminal.setup_lab.controls import TRADES
 from alpha_terminal.setup_lab.report import percent, trades_words
@@ -30,7 +29,6 @@ LOOKS = ("look", "stress")
 FIRST_SHOWN, NEWEST_SHOWN = 5, 35
 CODE_LINES = 8
 NAME_CHARS = 80
-SOURCE_CHARS = 300
 NO_REASON = "no reason recorded"
 
 
@@ -96,8 +94,7 @@ class Records:
     title: str
     idea: Mapping | None  # the saved idea
     has_card: bool
-    stated: Sequence[str]  # the lines of its card
-    source: Sequence[str]  # where the card says the idea comes from
+    stated: Sequence[str]  # the lines of its card and of its source
     reasons: Mapping[int, str]
     rows: Sequence[Mapping]  # the runs of the idea
     ledger: Sequence[Mapping]
@@ -151,10 +148,9 @@ def records_of(name: str) -> Records:
             known = list(dict.fromkeys([*(one["name"] for one in ideas), *card_names()]))
             raise StoryError(_unknown(str(name), known, len(ledger)))
         title, named = f"run {int(key)}", [int(key)]
-    stated, source = page_card(name)[0], source_of(name)
-    origin = source.short_lines(SOURCE_CHARS) if source else []
+    stated = page_card(name)[0]
     return Records(
-        title, idea, carded is not None, stated, origin, added, runs_of_idea(ledger, named), ledger
+        title, idea, carded is not None, stated, added, runs_of_idea(ledger, named), ledger
     )
 
 

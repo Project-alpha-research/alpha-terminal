@@ -106,6 +106,23 @@ def test_a_part_of_the_names_and_a_band_below_the_seats() -> None:
     assert "On some days hold (10%) was below buy (5)" in str(mixed)
 
 
+@pytest.mark.parametrize(
+    ("buy", "hold", "said"),
+    [
+        ("25%", 2, "below 4 (hold 2 is read as buy); "),
+        (3, 5, "below 5; "),
+        ("25%", "30%", "below 30% of the ranked names (5 at the last ranking); "),
+    ],
+)
+def test_the_first_line_names_the_band_that_was_used(buy, hold, said: str) -> None:
+    panel, factor = made_up(days=200, markets=16)
+    own = list(panel.close.columns)
+    text = str(held(panel, factor, buy=buy, hold=hold, symbols=own))
+    first = text.split("\n")[0]
+    assert f"a name leaves when its place is {said}" in first
+    assert ("is read as buy" in first) == ("On some days hold (2) was below buy (25%)" in text)
+
+
 def test_every_row_begins_on_the_day_of_the_first_ranking() -> None:
     panel, factor = made_up()
 
@@ -250,12 +267,14 @@ def test_the_one_row_and_the_stored_account() -> None:
     assert run_line(row, "Last run") == "Last run: run 1, Rank account, PANEL:stock 1d."
 
 
-def test_the_same_call_twice_is_one_look_beside_the_panel_tests() -> None:
+def test_the_same_call_twice_is_one_look_beside_the_panel_tests(without_repeat) -> None:
     panel, factor = made_up(days=200)
     panel_test(factor, name="made up", panel=panel)
     texts = [str(held(panel, factor)) for _ in range(2)]
     assert "(run 2; 3 tries so far)" in texts[0]
-    assert texts[0].replace("(run 2;", "(run 3;") == texts[1]
+    fresh = "Counted as 2 tries at PANEL:stock|1d (run 2;"
+    no_new = "The same look as run 2, so no new try (run 3;"
+    assert texts[0].replace(fresh, no_new) == without_repeat(texts[1]) != texts[0]
     keys = [row["look_key"] for row in read_rows()[1:]]
     assert keys[0] == keys[1]
     held(panel, factor, sleeves=2)

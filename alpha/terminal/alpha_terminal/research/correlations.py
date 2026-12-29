@@ -284,7 +284,11 @@ def _text(data: Mapping) -> str:
         *_full_table(data),
     ]
     recorded = (
-        [f"Recorded as run {data['run_id']}; no rule is tested, so it is not a try."]
+        [
+            data["repeat"].before(
+                f"Recorded as run {data['run_id']}; no rule is tested, so it is not a try."
+            )
+        ]
         if data["run_id"]
         else []
     )

@@ -7,8 +7,8 @@ keeps no rule text and the one here may be the only copy. The call is one line f
 `run_python`, and it answers in one sentence for the owner, also when nothing could be saved. The
 idea is stored before its page is written: a terminal that does not answer must not lose the name.
 The page is keyed by the id of the saved idea, so a second save of the name finds the same page and
-two ideas never share one. The page also shows the idea's card (`ideas/card.py`), which asks for the
-page again when the card changes.
+two ideas never share one. The page also shows the idea's card and its source
+(`ideas/card.py`), and it is written again when one of them changes.
 """
 
 from __future__ import annotations
@@ -230,16 +230,18 @@ def _about(idea: Mapping, row: Mapping | None) -> list[str]:
 
 
 def report_pages(run: int) -> list[list[dict]]:
-    """The page of each saved backtest that lists `run` or gives a reason for it, as written now.
+    """The page of each saved backtest or setup that lists `run` or gives a reason for it, as
+    written now.
 
-    The page of an untested idea or of another kind is left out: it holds no report of a backtest.
+    The page of an untested idea or of another kind is left out: it holds no figures.
     """
     rows, pages = read_rows(), []
     for idea in load_ideas():
         row = next((row for row in rows if row["run_index"] == idea["run"]), None)
-        if row is None or row["kind"] not in KINDS:
+        if row is None or row["kind"] not in WITH_FIGURES:
             continue
-        listed = {other["run_index"] for other in _same_script(row, rows)}
+        # The page of a setup lists no other run.
+        listed = {row["run_index"], *(other["run_index"] for other in _same_script(row, rows))}
         if run in listed or run in page_card(idea["name"])[1]:
             pages.append(_page(idea, row, rows, _about(idea, row)))
     return pages

@@ -50,6 +50,7 @@ SURVIVORS_LINE = (
     "a market that looks good among many is more likely luck."
 )
 
+SAME_TEST = "same test as run"  # a fact about the ledger, and no doubt about the figures
 JUMP = "price jump"
 JUMP_LINE = (
     f"A price jump is a one-day move {JUMP_WORDS}. "
@@ -91,6 +92,8 @@ def _flags(stats: Mapping) -> list[str]:
         found.append(f"{jumps} {JUMP}{'' if jumps == 1 else 's'}")
     if gaps := stats.get("alphaDataGaps", 0):
         found.append(f"{gaps} gap{'' if gaps == 1 else 's'} over {GAP_DAYS} days")
+    if repeated := stats.get("alphaRepeatOfRun"):
+        found.append(f"{SAME_TEST} {repeated}")
     return found
 
 
@@ -138,7 +141,7 @@ def summarise(rows: Sequence[Mapping], markets: int | None = None) -> dict:
             for r in tested
             if r["earlier"]["returnPerYearPct"] > 0 and r["recent"]["returnPerYearPct"] > 0
         ),
-        "flagged": sum(1 for r in tested if r["flags"]),
+        "flagged": sum(any(SAME_TEST not in flag for flag in r["flags"]) for r in tested),
         "median_return_per_year_pct": median("returnPerYearPct"),
         "median_hold_return_per_year_pct": median("holdReturnPerYearPct"),
         "median_sharpe": median("sharpe"),

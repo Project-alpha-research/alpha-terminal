@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from alpha_terminal.engine.benchmarks import hold
+from alpha_terminal.engine.benchmarks import PUTS_BACK, hold
 from alpha_terminal.engine.recorded import RecordedError, load_run
 from alpha_terminal.engine.run_series import equity_by_bar
 from alpha_terminal.notebook import Line, layout
@@ -61,7 +61,8 @@ def _open(run: int) -> Drawn:
 def _account_lines(run: Drawn) -> list[str]:
     return [
         f"Holding buys at the open of {day(run.rec.bars['ts'].iloc[0])} and sells at the last "
-        f"close, with the same start of {money(run.rec.capital)} and the same commission."
+        f"close, with the same start of {money(run.rec.capital)} and the same commission.",
+        *([PUTS_BACK] if "dividend" in run.rec.bars else []),
     ]
 
 
@@ -83,8 +84,17 @@ PICTURES = (
 )
 
 
-def _document(run: Drawn, name: str) -> list[dict]:
-    head = [Line(name, 28, bold=True), *map(Line, (run.rec.headline(), BARS, HINDSIGHT))]
+def _name(run: Drawn) -> str:
+    return f"Pictures of run {run.rec.run} ({run.market})"
+
+
+def picture_page(run: int) -> list[dict]:
+    """The page of the pictures of a run, not written; raises `RecordedError` without one."""
+    return _document(_open(run))
+
+
+def _document(run: Drawn) -> list[dict]:
+    head = [Line(_name(run), 28, bold=True), *map(Line, (run.rec.headline(), BARS, HINDSIGHT))]
     blocks, y = layout(head)
     for one in (*PICTURES, *trade_pictures(run)):
         heading = one.heading
@@ -146,11 +156,10 @@ def show_result(run: int, *, api: TerminalApi | None = None) -> Reading:
     except RecordedError as problem:
         return Reading(str(problem), {})
     run = drawn.rec.run  # it may be typed as 1.0, and one run has one page
-    name = f"Pictures of run {run} ({drawn.market})"
     facts, figures = _facts(drawn)
-    blocks = _document(drawn, name)
+    blocks = _document(drawn)
     try:
-        page = write_named_page(f"pictures-{run}", name, blocks, api)
+        page = write_named_page(f"pictures-{run}", _name(drawn), blocks, api)
     except (ReportError, TerminalApiError, OSError) as error:
         said = [f"The page was not written. {error}"]
     else:

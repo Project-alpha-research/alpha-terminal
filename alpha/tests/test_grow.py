@@ -173,7 +173,7 @@ def test_the_worst_fall_is_of_one_share_with_its_dividends(store: Store) -> None
     assert now["without_dividends"]["worst_fall_pct"] == pytest.approx(21.0)
 
 
-def test_bars_after_the_end_change_nothing(store: Store) -> None:
+def test_bars_after_the_end_change_nothing(store: Store, without_repeat) -> None:
     store(paid={"2020-02-05": 1.0, "2021-08-02": 1.0}, prices={"2019-12-01": 200.0})
     first = grow("AAA", monthly=100, end="2020-12-31")
     store(
@@ -183,7 +183,7 @@ def test_bars_after_the_end_change_nothing(store: Store) -> None:
     )
     second = grow("AAA", monthly=100, end="2020-12-31")
     assert first.data["reading"] == second.data["reading"]
-    assert first.text.replace("run 1,", "") == second.text.replace("run 2,", "")
+    assert first.text.replace("run 1,", "") == without_repeat(second.text).replace("run 2,", "")
     assert first.data["reading"]["to"] == "2020-12-31"
 
 

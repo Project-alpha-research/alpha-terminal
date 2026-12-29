@@ -16,7 +16,7 @@ from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, EVENTS, RANDOM_D
 from alpha_terminal.text import MAX_TEXT
 from alpha_terminal.text import day as day_text
 
-RECORD_LINE_CHARS = 100  # room for the ledger line that `when_trades` adds
+RECORD_LINE_CHARS = 180  # room for the ledger line that `when_trades` adds
 DAYS_AND_SURVIVORS = "UTC days with extended hours; survivors only."
 SINCE_LEFT_OUT = "Bars since the last match is left out: the days of the rule lie close together."
 DRAWN_OVERLAP = "The trades never overlap and the drawn bars can, so the p values can be too large."
@@ -127,16 +127,20 @@ def _head(title: str, data: dict) -> list[str]:
     return [market_line(data, title), *([data["bars_note"]] if data["bars_note"] else [])]
 
 
-def _recorded(counted: str, data: dict, again: bool) -> str:
+def _recorded(counted: str, data: Mapping) -> str:
     if not data["run_id"]:
         return "Not recorded; not in the try count."
-    if again:
-        return f"The same look was made before, so it adds no try (run {data['run_id']})."
-    return f"{counted} counted as one try (run {data['run_id']})."
+    run = data["run_id"]
+    return data["repeat"].counted(run, f"{counted} counted as one try (run {run}).")
 
 
-def render(data: dict, again: bool) -> str:
-    """`again` is the answer of `record`: the same look was recorded before."""
+def recorded_line(data: Mapping) -> str:
+    """The last line of a look: whether it is recorded, and its random dates."""
+    dates = random_dates_line(data["seed"], way=data["counted"])
+    return f"{_recorded('Each horizon', data)} {dates}"
+
+
+def render(data: dict) -> str:
     lines = _head("Setup Lab", data)
     lines.append(
         f"{matches_of(data)} {costs_line(data['commission_pct'], data['commission_from'])}"
@@ -144,8 +148,7 @@ def render(data: dict, again: bool) -> str:
     for horizon, row in data["horizons"].items():
         lines += row_lines(horizon, row)
     lines += data["notes"]
-    dates = random_dates_line(data["seed"], way=data["counted"])
-    lines.append(f"{_recorded('Each horizon', data, again)} {dates}")
+    lines.append(recorded_line(data))
     return "\n".join(lines)
 
 
@@ -184,7 +187,7 @@ def _trade_lines(row: dict, after: str) -> list[str]:
     ]
 
 
-def render_trade(data: dict, again: bool) -> str:
+def render_trade(data: dict) -> str:
     lines = _head("Setup trade", data)
     lines.append(
         f"{exit_words(data['exits'])} "
@@ -201,7 +204,7 @@ def render_trade(data: dict, again: bool) -> str:
     lines += data["notes"]
     alike = "same market, same count, same exits"
     dates = random_dates_line(data["seed"], alike, data["counted"])
-    lines.append(f"{_recorded('This call', data, again)} {dates}")
+    lines.append(f"{_recorded('This call', data)} {dates}")
     return "\n".join(lines)
 
 
@@ -294,7 +297,8 @@ def render_when(data: dict) -> str:
         f"Costs: {costs_words(data['commission_pct'], data['commission_from'])}."
     )
     if data["run_id"]:
-        lines.append("Recorded; each slice counts as one try.")
+        said = "Recorded; each slice counts as one try."
+        lines.append(data["repeat"].counted(data["run_id"], said))
     return "\n".join(lines)
 
 

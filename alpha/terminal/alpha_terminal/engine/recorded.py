@@ -26,7 +26,8 @@ from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_terminal.engine.accounting import account
 from alpha_terminal.engine.ledger import LedgerError, read_rows
-from alpha_terminal.engine.looks import made_before, write_look
+from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
+from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.run_store import (
     RunStoreError,
     data_path,
@@ -47,6 +48,7 @@ _DOUBTS = {
     "lookahead-suspected": "Look-ahead suspected in this run: the figures may use future prices.",
     "fills-outside-bar": "Some fills of this run lie outside their bar: nobody could trade them.",
 }
+_NOT_CHECKED = "This run was not checked for look-ahead."
 
 
 class RecordedError(ValueError):
@@ -107,9 +109,14 @@ class Recorded:
 
 
 def warnings_of(row: Mapping) -> list[str]:
-    """What a look must repeat: a doubt about the run is a doubt about everything read from it."""
+    """What a look must repeat: a doubt about the run is a doubt about everything read from it.
+
+    A doubt that was found says more than a check that was not made, so it stands alone.
+    """
     labels = row.get("labels") or []
-    return [sentence for label, sentence in _DOUBTS.items() if label in labels]
+    found = [sentence for label, sentence in _DOUBTS.items() if label in labels]
+    unchecked = suspected_cuts(row.get("readings") or {}) == UNCHECKED
+    return found or ([_NOT_CHECKED] if unchecked else [])
 
 
 def run_number(run: object) -> int:
@@ -341,8 +348,7 @@ def record_look(
     key = json.dumps([name, row.get("look_key"), dict(settings)], sort_keys=True, default=str)
     kept = ("script_hash", "symbol", "timeframe", "market", "bars_from", "bars_to", "bar_count")
     look_key = sha256(key.encode()).hexdigest()
-    again = made_before(row.get("market") or "", look_key)
-    index, problem = write_look(
+    index, problem, repeat = write_look(
         {
             **{k: row.get(k) for k in (*kept, "bars_per_year", "data", "costs")},
             "source": "look",
@@ -361,8 +367,8 @@ def record_look(
     if problem:
         return problem
     if not variants:
-        return f"Recorded as run {index}; it adds no try, because it chooses nothing."
-    if again:
-        return f"Recorded as run {index}; the same look was made before, so it adds no try."
+        return repeat.before(
+            f"Recorded as run {index}; it adds no try, because it chooses nothing."
+        )
     tries = "1 try" if variants == 1 else f"{variants} tries"
-    return f"Recorded as run {index}; it adds {tries} on this market."
+    return repeat.counted(index, f"Recorded as run {index}; it adds {tries} on this market.")

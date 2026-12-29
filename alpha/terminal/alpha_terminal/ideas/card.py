@@ -25,7 +25,7 @@ from alpha_terminal.ideas.records import (
     key_of,
     read_notes,
 )
-from alpha_terminal.ideas.source import Source, is_source_note, source_of
+from alpha_terminal.ideas.source import NO_SOURCE, Source, is_source_note, source_of
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import MAX_TEXT, fit, table
 
@@ -136,6 +136,13 @@ def _stated(card: _Card, limit: int) -> list[str]:
     ]
 
 
+def _source_lines(card: _Card, source: Source | None, limit: int) -> list[str]:
+    """Where the idea comes from; a card that calls it a copy of nothing named says so."""
+    if source:
+        return source.short_lines(limit)
+    return [NO_SOURCE] if "adapted" in card.fields else []
+
+
 def reason_lines(runs: dict[int, str]) -> list[str]:
     return [f"Run {run}: {reason or 'no reason given'}" for run, reason in runs.items()]
 
@@ -156,7 +163,7 @@ def _text(
             *(source.withdrawn_lines(limit) if source else []),
             _cut(card.name, limit),
             *_stated(card, limit),
-            *(source.short_lines(limit) if source else []),
+            *_source_lines(card, source, limit),
             *reason_lines(runs),
             *([f"Runs added earlier and not shown here: {older}."] if older else []),
             *damage_lines(damaged),
@@ -286,12 +293,17 @@ def runs_of(name: str) -> list[tuple[int, str]]:
 def page_card(name: str) -> tuple[list[str], dict[int, str]]:
     """What the page of the saved idea `name` shows: the stated lines, and the reason of each run.
 
-    Both are empty when the idea has no card, so that its page stays as it was. A source that was
-    withdrawn is said first, also without a card.
+    The lines about the source are those of the card, and they stand there without a card too. An
+    idea with neither has no lines, so that its page stays as it was.
     """
     card, source = read_cards()[0].get(key_of(name), _Card()), source_of(name)
-    marked = source.withdrawn_lines(FIELD_LIMITS[0]) if source else []
-    return (marked + _stated(card, FIELD_LIMITS[0]), card.runs) if card.name else (marked, {})
+    limit = FIELD_LIMITS[0]
+    lines = [
+        *(source.withdrawn_lines(limit) if source else []),
+        *_stated(card, limit),
+        *_source_lines(card, source, limit),
+    ]
+    return lines, card.runs if card.name else {}
 
 
 def card_names() -> list[str]:

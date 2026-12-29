@@ -196,6 +196,7 @@ def test_refresh_stores_the_cleaned_bars_and_their_index(state: Path) -> None:
         "findings": 0,
         "listed": "2026-12-08",
         "ended": "",
+        "refused": "",
     }
     assert listed[2]["rows"] == 330
 
@@ -341,7 +342,7 @@ def test_old_rows_stay_and_damage_is_said_plainly(state: Path) -> None:
 
     assert list(summary.failed) == ["A"]
     assert (state / "bars" / "A.csv.gz").read_bytes() == old_file
-    assert index() == [{**old_row, "listed": "2026-12-09"}]
+    assert index() == [{**old_row, "listed": "2026-12-09", "refused": "2026-12-09"}]
     (state / "bars" / "A.csv.gz").write_bytes(b"not gzip")
     with pytest.raises(BarsStoreError, match="bars file for A cannot be read"):
         load_panel()

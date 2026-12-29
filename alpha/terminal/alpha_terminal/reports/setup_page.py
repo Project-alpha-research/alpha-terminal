@@ -22,6 +22,7 @@ from alpha_terminal.setup_lab.report import (
     random_dates_line,
 )
 
+RULE_HEAD = "Rule"  # the lines under it are the owner's own code
 NO_TABLE = "This run was recorded without its table and its notes. Run it again to see its table."
 
 
@@ -42,21 +43,28 @@ def results_lines(row: Mapping) -> list[Line]:
     ]
 
 
+def figure_lines(row: Mapping) -> list[Line]:
+    """All that the page takes from the row: the market, the costs and the results."""
+    costs, failure = row["costs"], error_line(row)
+    return [
+        Line(market_line(row)),
+        Line(costs_line(costs["pct"], costs["from"])),
+        *(results_lines(row) if failure is None else [Line(failure)]),
+    ]
+
+
 def setup_document(
     name: str, row: Mapping, code: str, remarks: Sequence[str], stated: Sequence[str]
 ) -> list[dict]:
     """`code` is the rule text the owner's idea was saved with; `remarks` are about the saving, and
     `stated` are the lines of the idea's card."""
-    costs, failure = row["costs"], error_line(row)
     lines = [
         Line(name, 28, bold=True),
         *idea_lines(stated),
         Line(run_line(row, SAVED_RUN)),
-        Line(market_line(row)),
-        Line(costs_line(costs["pct"], costs["from"])),
-        *(results_lines(row) if failure is None else [Line(failure)]),
+        *figure_lines(row),
         *(Line(text) for text in remarks),
-        Line("Rule", 18, bold=True),
+        Line(RULE_HEAD, 18, bold=True),
         Line(code.strip("\n"), mono=True),
     ]
     return layout(lines)[0]

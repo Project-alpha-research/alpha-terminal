@@ -271,7 +271,7 @@ def _record(row: dict, accounts: _Accounts, rule: Book, data: dict, notes: list[
         stored = None
         notes.append(f"The daily account could not be stored ({error}).")
     labels = [] if row["costs"]["on"] else ["costs-off"]
-    data["run_id"] = record_result(
+    data["run_id"], data["repeat"] = record_result(
         {
             **row,
             "bars_from": facts["bars_from"],

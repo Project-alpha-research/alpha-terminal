@@ -399,9 +399,12 @@ def test_eight_threads_agree_and_leave_no_state(lookup_gives) -> None:
         notes, said, repeated = stats["alphaNotes"].partition(
             "; The same script, settings and market were tested before: run "
         )
-        assert not said or 1 <= int(repeated.split(" on ")[0]) < stats["alphaRunId"]
+        named = int(repeated.split(" on ")[0]) if said else None
+        assert named is None or 1 <= named < stats["alphaRunId"]
+        assert stats.get("alphaRepeatOfRun") == named  # the field and the sentence agree
         assert repeated.count(";") == 0  # it is one sentence, and the last one
-        return {k: v for k, v in stats.items() if k != "alphaRunId"} | {"alphaNotes": notes}
+        own = ("alphaRunId", "alphaRepeatOfRun")  # they depend on which call was recorded first
+        return {k: v for k, v in stats.items() if k not in own} | {"alphaNotes": notes}
 
     with ThreadPoolExecutor(8) as pool:
         results = list(pool.map(one, range(8)))
@@ -421,7 +424,7 @@ def test_the_drop_counts_are_plain_ints_in_valid_json(lookup_gives) -> None:
 def test_the_engine_version_moved_up_one() -> None:
     from alpha_terminal.engine import ENGINE_VERSION
 
-    assert ENGINE_VERSION == 29  # 28 before prove-p-leaks, 27 before prove-n-hidden-bar-shape
+    assert ENGINE_VERSION == 30  # 29 before prove-p-leaks, 28 before prove-q-holding-put-back
 
 
 def test_a_sweep_with_no_pin_cleans_by_the_carried_symbol(lookup_gives) -> None:  # 21

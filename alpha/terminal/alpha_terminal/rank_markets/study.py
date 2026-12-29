@@ -22,7 +22,7 @@ from alpha_terminal.rank_markets.folds import days_needed, today_fold, yearly_fo
 from alpha_terminal.rank_markets.ledger import record_call
 from alpha_terminal.rank_markets.race import race, race_names
 from alpha_terminal.rank_markets.reading import MIN_MARKETS, Series, figures, read_scores
-from alpha_terminal.rank_markets.report import render
+from alpha_terminal.rank_markets.report import OWN_LIST, render
 from alpha_terminal.research.bars_store import ResearchPanel, load_panel
 from alpha_terminal.research.reading import ResearchError, whole
 from alpha_terminal.setup_lab.load import not_in_a_ranking
@@ -208,7 +208,7 @@ def rank_markets(
     days, names = frames["close"].index, [m.symbol for m in panel.markets]
     data = {
         # The name of a group in the ledger, so this try counts beside a panel test of the group.
-        "market": f"PANEL:{'list' if symbols is not None else asset_class or 'all'}",
+        "market": OWN_LIST if symbols is not None else f"PANEL:{asset_class or 'all'}",
         "symbols": names,
         "horizon": horizon,
         "seed": seed,

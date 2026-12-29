@@ -26,12 +26,14 @@ import pytest
 from alpha_terminal import setup_lab
 from alpha_terminal.alpha_panel import Tool, ToolsError, load_tools, tool_lines, write_guards
 from alpha_terminal.cli import main
+from alpha_terminal.daily_scan import READINGS
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.ideas import card, find, origin, saved, together
 from alpha_terminal.launcher import build_app
 from alpha_terminal.paths import state_dir
 from alpha_terminal.text import Reading
 from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
 from fastapi.testclient import TestClient
 
 STATIC = Path(lse_terminal.__file__).parent / "ui" / "static"
@@ -124,11 +126,62 @@ HELPERS = {
         "why_losing",
     )
 }
+# Calls of the list whose entry could go without a word from `missing`. One reason for all: the two
+# searches cannot reach these. So the list must hold each of them, and a new one is added here.
+ONLY_LISTED = {
+    "alpha_terminal.ai_rules:seed_rules",
+    "alpha_terminal.alpha_panel:tool_lines",
+    "alpha_terminal.answers.check:check_answer",
+    "alpha_terminal.cli:main",
+    "alpha_terminal.company.report:company_numbers",
+    "alpha_terminal.context.in_script:known",
+    "alpha_terminal.context.overview:outside",
+    "alpha_terminal.daily_scan:scan",
+    "alpha_terminal.engine.benchmarks:compare",
+    "alpha_terminal.engine.checks:sharpe_interval",
+    "alpha_terminal.engine.lookahead:check",
+    "alpha_terminal.engine.runner:AlphaEngine.montecarlo",
+    "alpha_terminal.engine.runner:AlphaEngine.run",
+    "alpha_terminal.engine.runner:AlphaEngine.walkforward",
+    "alpha_terminal.engine.runs_table:write_runs_table",
+    "alpha_terminal.engine.split:split_reading",
+    "alpha_terminal.engine.trials:trial_readings",
+    "alpha_terminal.home.bars:last_completed_day",
+    "alpha_terminal.home.seed:seed_home",
+    "alpha_terminal.home.template:seed_layout",
+    "alpha_terminal.home.tomorrow:tomorrow",
+    "alpha_terminal.hunt.work:step",
+    "alpha_terminal.ideas.find:run_idea",
+    "alpha_terminal.ideas.know:what_do_we_know",
+    "alpha_terminal.ideas.library:find_record",
+    "alpha_terminal.ideas.library:load_records",
+    "alpha_terminal.ideas.shelf:shelf",
+    "alpha_terminal.ideas.story:idea_story",
+    "alpha_terminal.owner_settings:has_sec_contact",
+    "alpha_terminal.reports.market_pages:write_market_pages",
+    "alpha_terminal.reports.write:write_reports",
+    "alpha_terminal.research.agent:best",
+    "alpha_terminal.research.agent:parts",
+    "alpha_terminal.research.bars_store:list_on",
+    "alpha_terminal.research.bars_store:load_panel",
+    "alpha_terminal.research.coins:load_coin",
+    "alpha_terminal.research.market_state:state_on",
+    "alpha_terminal.research.panel_test:panel_test",
+    "alpha_terminal.research.universe:research_markets",
+    "alpha_terminal.research.us_calendar:sessions",
+    "alpha_terminal.sweep:sweep",
+    "page:/api/alpha/hunt",
+    "page:backtest/sub-bt-py",
+    "page:guide",
+    "page:workspace/sub-ws-dash",
+    "page:workspace/sub-ws-notebooks",
+}
 # A call as a prompt writes it: its name and its arguments, which may hold a call themselves.
 WRITTEN = re.compile(r"([\w.]+)\(((?:[^()]|\([^()]*\))*)\)")
 FROM = re.compile(
     r"(?:([\w.]+) (and|with|without an?) )?([\w.]+=?) from (alpha_terminal(?:\.\w+)*)"
 )
+OF_SYSTEM = "In the group System, which the owner uses from the ALPHA panel:"
 ENTRY = """group = "{group}"
 name = "Name"
 what = "One sentence."
@@ -287,6 +340,7 @@ def our_modules() -> tuple[ModuleType, ...]:
     return tuple(importlib.import_module(one.name) for one in found if "._" not in one.name)
 
 
+@cache
 def returns(function: Callable) -> object:
     """The return type alone: another annotation may name a type that only a type checker sees."""
     written = inspect.unwrap(function)
@@ -355,20 +409,62 @@ def without_an_entry(calls: set[tuple[str, str]], tools: list[Tool]) -> set[tupl
     }
 
 
-def missing(tools: list[Tool], *more: ModuleType) -> set[str]:
-    """The names of the finished calls of ours, and of `more`, with no entry and no reason."""
-    calls = finished_calls([*our_modules(), *more], tools)
-    calls |= unused_functions(Path(alpha_terminal.__file__).parent)
-    return {name for _, name in without_an_entry(calls, tools) - set(NO_ENTRY)}
+def searched(
+    tools: list[Tool], modules: Iterable[ModuleType], readings: Iterable[Callable]
+) -> set[tuple[str, str]]:
+    """What the searches find: finished calls, functions nothing uses, readings of the scan."""
+    found = finished_calls(modules, tools) | unused_functions(Path(alpha_terminal.__file__).parent)
+    return found | {(reading.__module__, reading.__name__) for reading in readings}
+
+
+def lacking(
+    tools: list[Tool], *more: ModuleType, readings: Iterable[Callable] = READINGS
+) -> set[tuple[str, str]]:
+    """The finished calls of ours, and of `more`, with no entry and no reason."""
+    calls = searched(tools, [*our_modules(), *more], readings)
+    return without_an_entry(calls, tools) - set(NO_ENTRY)
+
+
+def missing(
+    tools: list[Tool], *more: ModuleType, readings: Iterable[Callable] = READINGS
+) -> set[str]:
+    """The names alone of what is `lacking`."""
+    return {name for _, name in lacking(tools, *more, readings=readings)}
+
+
+def gone_from(tools: list[Tool], only_listed: set[str] = ONLY_LISTED) -> list[str]:
+    """Each call that has lost its entry, seen by a search or known from the fixed set."""
+    found = {f"{module}:{name}" for module, name in lacking(tools)}
+    return sorted(found | (only_listed - {tool.call for tool in tools}))
+
+
+def unwatched(tools: list[Tool], only_listed: set[str] = ONLY_LISTED) -> list[str]:
+    """Each call whose entries could all go unnoticed: no search sees it, nor does the set."""
+    now = lacking(tools)
+    return sorted(
+        call
+        for call in {tool.call for tool in tools} - only_listed
+        if lacking([tool for tool in tools if tool.call != call]) <= now
+    )
+
+
+def pages_without_an_entry(app: FastAPI, tools: list[Tool]) -> list[str]:
+    """The path of each HTML page of ours that no entry opens."""
+    pages = {
+        route.path
+        for route in app.routes
+        if getattr(route, "response_class", None) is HTMLResponse
+        and "GET" in route.methods
+        and route.path.startswith("/api/alpha/")
+    }
+    return sorted(pages - {tool.call.removeprefix("page:") for tool in tools})
 
 
 def test_every_finished_call_has_an_entry_or_a_reason() -> None:
     tools = load_tools()
     assert missing(tools) == set()
     # A reason that nothing needs any more goes.
-    calls = finished_calls(our_modules(), tools)
-    calls |= unused_functions(Path(alpha_terminal.__file__).parent)
-    assert set(NO_ENTRY) <= without_an_entry(calls, tools)
+    assert set(NO_ENTRY) <= without_an_entry(searched(tools, our_modules(), READINGS), tools)
     assert {tool.call.partition(":")[0] for tool in tools} >= HELPERS
 
 
@@ -389,6 +485,57 @@ def test_a_tool_that_left_the_list_is_noticed(gone: set[str], said: set[str]) ->
     tools = load_tools()
     assert gone <= {tool.id for tool in tools}
     assert missing([tool for tool in tools if tool.id not in gone]) == said
+
+
+def test_no_entry_can_leave_the_list_unnoticed() -> None:
+    tools = load_tools()
+    assert gone_from(tools) == []
+    assert unwatched(tools) == [], "no search reaches these: add them to ONLY_LISTED"
+
+
+@pytest.mark.parametrize(
+    ("gone", "said"),
+    [
+        ({"trend"}, ["alpha_terminal.home.trend:trend_tables"]),
+        ({"hunt-page"}, ["page:/api/alpha/hunt"]),
+        ({"newest-list", "list-of-a-day"}, ["alpha_terminal.research.bars_store:list_on"]),
+        ({"stress"}, ["alpha_terminal.stress:stress"]),
+        ({"newest-list"}, []),  # list-of-a-day leads to the same call
+    ],
+    ids=lambda value: "+".join(sorted(value)) or "nothing",
+)
+def test_the_call_of_an_entry_that_left_is_named(gone: set[str], said: list[str]) -> None:
+    tools = load_tools()
+    assert gone <= {tool.id for tool in tools}
+    assert gone_from([tool for tool in tools if tool.id not in gone]) == said
+
+
+def test_a_new_entry_that_no_search_reaches_must_stand_in_the_set() -> None:
+    # One entry beside it, which a search does reach: the whole list would take seconds more.
+    (trend,) = [tool for tool in load_tools() if tool.id == "trend"]
+    call = "alpha_terminal.home.universe:build_universe"
+    tools = [trend, trend.model_copy(update={"id": "made-up", "call": call})]
+    assert unwatched(tools, set()) == [call]
+    assert unwatched(tools, {call}) == []
+    # And a call of the set must have its entry.
+    assert gone_from(load_tools(), {*ONLY_LISTED, call}) == [call]
+
+
+def test_a_new_reading_of_the_scan_without_an_entry_is_noticed() -> None:
+    def skew_tables(panel: object, done: object) -> dict[str, pd.DataFrame]: ...
+
+    assert missing(load_tools(), readings=[*READINGS, skew_tables]) == {"skew_tables"}
+
+
+def test_every_page_of_ours_has_an_entry() -> None:
+    app, tools = build_app(), load_tools()
+    assert pages_without_an_entry(app, tools) == []
+    app.add_api_route("/api/alpha/skew", lambda: {}, methods=["GET"])
+    assert pages_without_an_entry(app, tools) == []
+    app.add_api_route(
+        "/api/alpha/skew-page", lambda: "", methods=["GET"], response_class=HTMLResponse
+    )
+    assert pages_without_an_entry(app, tools) == ["/api/alpha/skew-page"]
 
 
 @pytest.mark.parametrize(("name", "said"), [("brand_new", {"brand_new"}), ("_brand_new", set())])
@@ -549,7 +696,7 @@ def test_a_group_is_found_in_any_case_and_an_unknown_one_shows_the_names() -> No
 
 
 def test_a_word_that_names_no_group_finds_the_tools_that_hold_it() -> None:
-    first, *lines = tool_lines("Hunt").splitlines()
+    first, *lines, system = tool_lines("Hunt").splitlines()
     assert first == "There is no group named Hunt. These tools have the word in their id or name:"
     hunts = [t for t in load_tools() if "hunt" in t.id and not t.call.startswith("page:")]
     hunts = [t for t in hunts if t.group != "System"]
@@ -557,13 +704,41 @@ def test_a_word_that_names_no_group_finds_the_tools_that_hold_it() -> None:
     for tool in hunts:
         assert any(line.startswith(f"{tool.group} | {tool.name} | ") for line in lines)
     assert set(lines) <= {line for t in hunts for line in tool_lines(t.group).splitlines()}
+    assert system == f"{OF_SYSTEM} One step of the hunt."
     for nothing in ("zebra", "-"):
         assert tool_lines(nothing) == f"There is no group named {nothing}.\n{tool_lines()}"
     # A word that nearly every tool holds must not push the first of them off the answer.
     many = tool_lines("a")
     assert many.startswith("There is no group named a. These tools have")
     assert len(json.dumps(many)) < 20_000
-    assert "more tools have it; use a longer word." in many.splitlines()[-1]
+    *_, cut, system = many.splitlines()
+    assert "more tools have it; use a longer word." in cut
+    assert system.startswith(OF_SYSTEM)
+
+
+def test_a_word_finds_the_tools_of_the_group_system_too() -> None:
+    head = "There is no group named {}. These tools have the word in their id or name:"
+    assert tool_lines("weights").splitlines() == [
+        head.format("weights"),
+        f"{OF_SYSTEM} Allow the Kronos download.",
+    ]
+    first, *lines, system = tool_lines("SEC").splitlines()
+    assert first == head.format("SEC")
+    assert [line.split(" | ")[1] for line in lines] == [
+        "A second look",
+        "Strongest names, few of one sector",
+    ]
+    assert system == f"{OF_SYSTEM} SEC contact."
+    # Two names, and a word that only an id holds.
+    assert tool_lines("home").splitlines()[-1] == (
+        f"{OF_SYSTEM} Age of the Home data; Put the Home board back."
+    )
+    for word in ("weights", "SEC", "Hunt", "home", "a"):
+        system = tool_lines(word).splitlines()[-1]
+        assert "import" not in system
+        assert "alpha_terminal" not in system
+    for nothing in ("backup", "zebra"):
+        assert tool_lines(nothing) == f"There is no group named {nothing}.\n{tool_lines()}"
 
 
 def test_the_group_system_is_printed_when_it_is_asked_for_and_named_nowhere_else() -> None:

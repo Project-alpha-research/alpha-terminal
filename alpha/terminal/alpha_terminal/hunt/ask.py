@@ -8,22 +8,21 @@ can ask for the second look of any idea, and every normal test goes on using all
 
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date
 
 import pandas as pd
 
 from alpha_terminal.hunt import bred, going, outside, summary, work
 from alpha_terminal.hunt.grounds import ground_of
-from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground, left_out, make_ideas
+from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground, left_out
+from alpha_terminal.hunt.open_hunts import at_their_looks, hunt_for, without_search
 from alpha_terminal.hunt.page import refresh_page
 from alpha_terminal.hunt.paper import followed_keys
 from alpha_terminal.hunt.reading import CUT, HOLDS, MIN_MARKETS, half
 from alpha_terminal.hunt.store import (
-    DONE,
     SEARCHING,
     STOPPED,
     WAITING,
@@ -57,6 +56,7 @@ def start(
     `now` is True. "Go on with the edge hunt on stocks now, only the kinds calm, until 2027-01-05."
     is `start("stocks", ["calm"], until="2027-01-05", now=True)`: give all that the sentence names,
     because a start without the kinds adds all other ideas and one without the day removes it.
+    Every open hunt of the ground goes on, and ideas whose data was missing are searched once more.
     """
     return _start(ground, families, until, now, CUT)
 
@@ -86,7 +86,7 @@ def _start(
         held = place.held(len(symbols))
         return f"{held}, too few to rank them: each part needs {MIN_MARKETS}.{more}"
     try:
-        hunt, new = _hunt_for(store, place, chosen, until, cut)
+        hunt, new = hunt_for(store, place, chosen, until, cut)
     except BarsStoreError as error:  # the shapes are made from the bars themselves
         return str(error)
     if hunt is None:
@@ -103,20 +103,33 @@ def _start(
         ideas = (bred.KEPT + bred.KEPT_RANDOM) * len(HOLDS)
         minutes += ideas * parts[0] * days * _SECONDS_A_CELL / 60 + bred.minutes(parts[0], days)
     elif enough:  # nothing is left to breed, and the text must not promise it
-        chosen = _without_search(chosen)
+        chosen = without_search(chosen)
     at_once = now or minutes < AT_ONCE_MINUTES
-    # An old note would stand beside a program that has just begun. Tries that are not in the
-    # ledger stay said until a step has written them.
-    note = mine["note"] or ""
-    note = note if NOT_RECORDED in note else None
-    store.set_hunt(hunt, state=SEARCHING, night=int(not at_once), until=until, note=note)
+    store.set_hunt(hunt, night=int(not at_once), until=until, **_begun(mine))
+    beside = at_their_looks(store, place, but=hunt)
+    for other in beside:  # their looks are short work, so they never wait for the night
+        store.set_hunt(other["hunt"], night=0, **_begun(other))
     said = _start_words(store, place, hunt, parts, cut, _when(store, hunt, minutes), new)
     trouble = refresh_page()  # before the program starts, which writes the page too
-    if at_once:
+    if at_once or beside:
         _start_program()
-    lines = [store.told, *said, left_out(place, chosen), ASK]
+    goes_on = [
+        f"Hunt {other['hunt']} on {place.words} goes on with its second looks first."
+        for other in beside
+    ]
+    lines = [store.told, *goes_on, *said, left_out(place, chosen), ASK]
     last = filter(None, [PAGE_LINE, trouble])
     return summary.whole(lines, (), *last, grounds=[place.name])
+
+
+def _begun(hunt: dict) -> dict:
+    """What `start` writes to every hunt it sets to work.
+
+    An old note would stand beside a program that has just begun. Tries that are not in the ledger
+    stay said until a step has written them.
+    """
+    note = hunt["note"] or ""
+    return {"state": SEARCHING, "note": note if NOT_RECORDED in note else None}
 
 
 def _families(asked: Sequence[str] | None) -> tuple[str, ...] | str | None:
@@ -132,10 +145,6 @@ def _families(asked: Sequence[str] | None) -> tuple[str, ...] | str | None:
     return asked
 
 
-def _without_search(families: tuple[str, ...] | None) -> tuple[str, ...] | None:
-    return families and tuple(name for name in families if name != bred.FAMILY)
-
-
 def _is_day(text: str) -> bool:
     try:
         return date.fromisoformat(text).isoformat() == text
@@ -148,90 +157,6 @@ def _parts(ground: Ground, symbols: Sequence[str]) -> tuple[int, int]:
         return len(symbols), len(symbols)
     second = sum(half(symbol) for symbol in symbols)
     return len(symbols) - second, second
-
-
-def _hunt_for(
-    store: Store,
-    ground: Ground,
-    families: tuple[str, ...] | None,
-    until: str | None,
-    cut: pd.Timestamp,
-) -> tuple[int | None, int]:
-    """The open hunt on this ground or a new one, and how many ideas came new into it."""
-    ideas = make_ideas(ground, store.search_view(), families)
-    held = set(store.ideas()["key"])
-    fresh = [idea for idea in ideas if idea.key not in held]
-    open_ones = [h for h in store.hunts() if h["ground"] == ground.name and h["state"] != DONE]
-    # Once the second looks are given out, new ideas are a hunt of their own.
-    going = next((h["hunt"] for h in open_ones if h["chosen"] is None), None)
-    # So are ideas that a hunt with a last day left behind.
-    left = [
-        h["hunt"]
-        for h in store.hunts()
-        if h["ground"] == ground.name and h["chosen"] is not None and store.waiting(h["hunt"], 1)
-    ]
-    breeds = bred.asked(families) and len(ground.symbols()) >= bred.MIN_MARKETS
-    if breeds and (half := _search_at_its_looks(open_ones, until)):
-        if not fresh:
-            return half["hunt"], 0
-        # The other kinds are a hunt of their own, and this one goes on: its looks are short work.
-        store.set_hunt(half["hunt"], state=SEARCHING, night=0)
-        families, breeds = _without_search(families), False
-    if going is None and (fresh or left or breeds):
-        going = _new_hunt(store, ground, families, until, cut, SEARCHING)
-    elif breeds:  # an open hunt takes the search in
-        asked = json.loads(store.hunt(going)["families"] or "null") or FAMILIES
-        store.set_hunt(going, families=json.dumps(list(dict.fromkeys([*asked, *families]))))
-    for old in left:
-        store.hand_over(old, going)
-    if fresh or left or breeds:
-        return going, store.put(fresh, going)
-    return (open_ones[0]["hunt"] if open_ones else None), 0
-
-
-def _search_at_its_looks(open_ones: Sequence[dict], until: str | None) -> dict | None:
-    """The open hunt whose formulas are bred and whose second looks are chosen but not all made.
-
-    To go on with it must not breed and count thousands of formulas again. When its last day came
-    before the breeding, only the same day goes on with it: a later one asks for the search itself.
-    """
-    for hunt in open_ones:
-        same_day = until is not None and until == hunt["until"]
-        at_its_looks = hunt["chosen"] is not None and bred.asked_in(hunt)
-        if at_its_looks and (bred.made_in(hunt) or same_day):
-            return hunt
-    return None
-
-
-def _new_hunt(
-    store: Store,
-    ground: Ground,
-    families: tuple[str, ...] | None,
-    until: str | None,
-    cut: pd.Timestamp,
-    state: str,
-) -> int:
-    return store.new_hunt(
-        ground=ground.name,
-        families=json.dumps(families),
-        until=until,
-        cut=f"{cut:%Y-%m-%d}",
-        split_markets=int(ground.split_markets),
-        night=0,
-        made=datetime.now().isoformat(timespec="minutes"),
-        state=state,
-    )
-
-
-def hunt_for_more(store: Store, ground: Ground, cut: pd.Timestamp) -> int:
-    """The hunt that one more idea goes into; a new one waits until `start` lets it work.
-
-    Else each of 15 ideas added one by one would be a hunt, and its best would get a second look.
-    """
-    for hunt in store.hunts():
-        if hunt["ground"] == ground.name and hunt["state"] != DONE and hunt["chosen"] is None:
-            return hunt["hunt"]
-    return _new_hunt(store, ground, None, None, cut, STOPPED)
 
 
 def _start_program() -> None:
@@ -274,7 +199,7 @@ def _start_words(
     real, waiting = ideas[ideas["maker"] != TOSS], ideas[ideas["state"] == WAITING]
     tosses = len(ideas) - len(real)
     lines = [
-        f"I have {len(real)} ideas for {ground.words}, "
+        f"I have {len(real)} {'idea' if len(real) == 1 else 'ideas'} for {ground.words}, "
         f"and {tosses} coin tosses to check the machine."
     ]
     if store.hunt(hunt)["chosen"] is not None:
@@ -342,7 +267,7 @@ def status() -> str:
         summary.still_changing(hunts, ideas),
     ]
     listed = summary.ranked(ideas, hunts)
-    lines += [summary.error_words(listed), *_look_lines(summary.second_looks(listed))]
+    lines += [*summary.error_words(listed), *_look_lines(summary.second_looks(listed))]
     best = summary.best_of_the_rest(listed).head(SHOWN)
     rest = [_row_line(row) for row in best.to_dict("records")]
     if rest:  # one item, so that the heading never stands alone and is not counted

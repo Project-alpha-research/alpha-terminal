@@ -79,7 +79,8 @@ def test_a_day_that_reads_differently_later_gives_the_newest_position(api: Termi
     first, second = rows_of(api)
     assert first["n_1_turn_of_the_month"] == 1
     assert second["position"] is None
-    assert second["paper_pct"] == pytest.approx(1.0)  # the paper account keeps what it made
+    assert first["paper_pct"] == pytest.approx(1.0)
+    assert second["paper_pct"] == 0  # its bar went away: the day after it will hold the move
 
 
 def test_a_script_that_hides_its_open_trade_has_no_position_on_home(api: TerminalApi) -> None:

@@ -158,7 +158,6 @@ def _table(data: dict, word: str, with_parts: bool) -> list[str]:
 
 def _tail(data: dict, about: Sequence[str], entry: str, with_names: bool) -> list[str]:
     skipped = skipped_text(data)
-    recorded = f"Recorded as run {data['run_id']}, {data['tries']} tries."
     costs = costs_line(data["commission_pct"], data["commission_from"])
     return [
         *([] if skipped == "none" else [f"Skipped: {skipped}."]),
@@ -167,7 +166,15 @@ def _tail(data: dict, about: Sequence[str], entry: str, with_names: bool) -> lis
         f"{costs} {entry}".rstrip(),
         f"Library's last day: {data['last_day']}. UTC days; stock lists hold survivors only.",
         *data["notes"],
-        *([recorded] if data["run_id"] else []),
+        *(
+            [
+                data["repeat"].counted(
+                    data["run_id"], f"Recorded as run {data['run_id']}, {data['tries']} tries."
+                )
+            ]
+            if data["run_id"]
+            else []
+        ),
     ]
 
 

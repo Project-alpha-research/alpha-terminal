@@ -125,6 +125,10 @@ def render_compare(data: dict) -> str:
     tail = [
         "In brackets: 95% range of the difference, the matches drawn again 2,000 times. "
         + random_dates_line(data["seed"], way=data["counted"]),
-        *(["Recorded as one try."] if data["run_id"] else []),
+        *(
+            [data["repeat"].counted(data["run_id"], "Recorded as one try.")]
+            if data["run_id"]
+            else []
+        ),
     ]
     return fit(head, checks[1:], tail, left_out=_lookahead_left_out)

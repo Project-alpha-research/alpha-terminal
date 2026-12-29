@@ -111,7 +111,7 @@ PLANTED = [
     (
         "From 2015 on it made 8.4% a year." + TRIES,
         [1],
-        "2015: outside the period of these runs (2020-01-02 to 2026-12-01).",
+        "2015: outside the period of these runs (2020-01-02 to 2023-12-29).",
     ),
     ("Run 9 has a Sharpe of 0.84." + TRIES, [1], "There is no run 9. The newest run is run 4."),
     (

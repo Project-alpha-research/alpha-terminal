@@ -293,7 +293,7 @@ def test_the_call_the_owner_uses_gives_the_same_answer(wire, monkeypatch) -> Non
     assert isinstance(two, SetupLabResult)
     assert two.data["horizons"] == one.data["horizons"]
     assert "Each horizon counted as one try (run 1)." in str(one)
-    assert "The same look was made before, so it adds no try (run 2)." in str(two)
+    assert "The same look as run 1, so no new try (run 2)." in str(two)
     # The commission is handed on, and one that cannot be used is told.
     assert "not after costs" in str(event_days("AAA.B", "earnings", commission_pct=0))
     assert "The option commission_pct was -1" in str(

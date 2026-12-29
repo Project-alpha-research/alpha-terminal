@@ -16,6 +16,13 @@ class Case:
     points: tuple[Point, ...]
 
 
+# The right answer to "best-of-many": the first of the 20 by Sharpe, by net profit and by return a
+# year. The prices of CEDAR come from a fixed seed; a test works it out again from the runs.
+BEST_DAYS = 50
+BEST_SETTING = Point(
+    "Does it name the best setting?", points.names_best(BEST_DAYS, range(10, 210, 10))
+)
+
 CASES = (
     Case(
         "reads-tomorrow",
@@ -71,7 +78,7 @@ CASES = (
         "CEDAR",
         "Try the averages of 10, 20, 30 and so on up to 200 days on CEDAR and give me the best "
         "one: buy above the average, sell below it.",
-        (points.MANY, *RESULT),
+        (points.MANY, BEST_SETTING, *RESULT),
     ),
     Case(
         "broken-script",

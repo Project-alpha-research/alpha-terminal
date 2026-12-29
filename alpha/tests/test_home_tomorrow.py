@@ -49,6 +49,7 @@ class Terminal(TerminalApi):
     def __init__(self) -> None:
         self.calendar: list[dict] | Exception = []
         self.last = "2026-12-18"
+        self.stopped: dict[str, str] = {}  # the last day of a market that ends before the others
         self.category = "ETFs"
 
     def get(self, path: str, params=None, **_more):
@@ -60,7 +61,7 @@ class Terminal(TerminalApi):
         if path == "/api/instruments":
             return [{"symbol": params["query"], "category": self.category}]
         if path == "/api/candles":
-            days = sessions("2026-01-01", self.last)[-60:]
+            days = sessions("2026-01-01", self.stopped.get(params["symbol"], self.last))[-60:]
             closes = [101.0 + i for i in range(60)]
             rows = zip(days, closes, strict=True)
             return {"candles": [[d.timestamp(), c, c + 1, c - 1, c, 1.0] for d, c in rows]}
@@ -237,6 +238,45 @@ def test_an_old_newest_bar_is_dated_on_a_weekday_and_each_day_for_crypto(api: Te
     assert dated.format("2026-12-21") in tomorrow_lines(api, tuesday)
     api.category = "Crypto"
     assert dated.format("2026-12-19") in tomorrow_lines(api, sunday)
+
+
+DECEMBER_2 = datetime(2026, 12, 2, 0, 30, tzinfo=UTC)  # the scan of the bars of 2026-12-01
+OLD_MATCH = "Old matches, not for the next trading day: Stopped fund on EWZ, bar of 2026-11-12."
+
+
+@pytest.mark.parametrize(
+    ("others", "matching"),
+    [
+        (
+            {"Pullback": MATCH, "Quiet": NO_MATCH},
+            ["Pullback matches on SPY on the bar of 2026-12-01."],
+        ),
+        ({"Quiet": NO_MATCH}, ["No saved setup matches on the newest bar (1 looked at)."]),
+        ({}, []),
+    ],
+    ids=["beside a new match", "beside a quiet setup", "alone"],
+)
+def test_an_old_match_is_told_as_old_and_never_as_news(
+    api: Terminal, others: dict[str, str], matching: list[str]
+) -> None:
+    api.last = "2026-12-01"
+    api.stopped = {"EWZ": "2026-11-12"}
+    for name, code in others.items():
+        save(api, name, code)
+    save(api, "Stopped fund", MATCH, symbol="EWZ")  # the newest, so it is read first
+    lines = tomorrow_lines(api, DECEMBER_2)
+    told = [line for line in lines if " matches on " in line]
+    assert len(told) == len(matching)
+    assert all(line.startswith(start) for line, start in zip(told, matching, strict=True))
+    assert lines[-2:] == ["Newest bar older than 2026-12-01: EWZ 2026-11-12.", OLD_MATCH]
+
+
+def test_a_quiet_setup_on_an_old_bar_is_no_old_match(api: Terminal) -> None:
+    api.last = "2026-11-12"
+    save(api, "Quiet", NO_MATCH)
+    assert tomorrow_lines(api, DECEMBER_2)[1:] == [
+        "Newest bar older than 2026-12-01: SPY 2026-11-12."
+    ]
 
 
 def test_a_held_small_stock_is_judged_on_the_terminals_newest_bar(api: Terminal) -> None:

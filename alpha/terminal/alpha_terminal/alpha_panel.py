@@ -119,7 +119,8 @@ def tools_by_group() -> dict[str, list[Tool]]:
 def tool_lines(group: str = "") -> str:
     """The names by group; with a `group`, one line for each of its tools.
 
-    A word that is no group gives the tools that hold it in their id or name.
+    A word that is no group gives the tools that hold it in their id or name; of the group System
+    only the names, so that nobody says that ALPHA cannot do what the owner finds in the panel.
 
     A line says what the tool does and how to reach it: its `way`, or else the import.
 
@@ -156,17 +157,21 @@ def _line(tool: Tool) -> str:
 def _holding(asked: str) -> str:
     """The lines of the tools that hold the word `asked`, or nothing when there are none."""
     word = alike(asked)
-    lines = [
-        _line(tool)
-        for tool in assistant_tools()
-        if word and (word in alike(tool.id) or word in alike(tool.name))
-    ]
-    if not lines:
+    if not word:
         return ""
+
+    def holds(tool: Tool) -> bool:
+        return word in alike(tool.id) or word in alike(tool.name)
+
+    lines = [_line(tool) for tool in assistant_tools() if holds(tool)]
+    owners = "; ".join(t.name for t in load_tools() if t.group == "System" and holds(t))
+    if not lines and not owners:
+        return ""
+    system = f"In the group System, which the owner uses from the ALPHA panel: {owners}."
     return fit(
         [f"There is no group named {asked}. These tools have the word in their id or name:"],
         lines,
-        [],
+        [system] if owners else [],
         left_out=lambda n: f"{n} more tools have it; use a longer word." if n else "",
         limit=_LINES_LIMIT,
     )

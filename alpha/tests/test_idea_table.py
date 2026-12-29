@@ -200,10 +200,12 @@ def test_always_in_beside_holding_by_hand(idea: Write, store: Write, tmp_path: P
     (trade,) = run.result.trades
     assert (trade._entry_i, trade._exit_i) == (1, 260)
     assert run.result.final_equity == pytest.approx(end, rel=1e-9)
-    assert run.held.final_equity == pytest.approx(end, rel=1e-9)
+    # Holding buys 10 more shares with its dividend and pays the commission when it sells them.
+    assert run.held.final_equity == pytest.approx(end - 1, rel=1e-9)
     # 4 January 2010 to 3 January 2011 are 364 days, and one bar more than the steps between them.
     yearly = ((end / 100_000) ** (365.25 / 364) - 1) * 100
-    assert row["return"] == row["hold_return"] == pytest.approx(yearly, abs=0.01)
+    assert row["return"] == pytest.approx(yearly, abs=0.01)
+    assert row["hold_return"] == pytest.approx(yearly, abs=0.01)
     assert row["trades"] == 1
 
 
@@ -290,6 +292,15 @@ def test_an_unknown_market_that_was_named_is_all_that_is_said(idea: Write, store
     both = idea_table("trend", ["AAA", "NOPE"]).text
     assert both.count("Not in the long files: NOPE.") == 1
     assert "use run_idea" not in both
+
+
+def test_a_test_that_was_made_before_is_named(idea: Write, store: Write) -> None:
+    store("AAA", walk(1))
+    store("BBB", walk(2))
+    idea("one", markets=("AAA",))
+    assert "Made before" not in str(idea_table("trend"))
+    text = str(idea_table("trend", ["AAA", "BBB"]))
+    assert "Made before with the same settings: one AAA (run 1)." in text
 
 
 def test_one_test_is_not_the_best_of_several(idea: Write, store: Write) -> None:

@@ -308,6 +308,10 @@ def _text(data: dict, reading: Sequence[str], with_names: bool) -> str:
         SOURCE,
         f"Library's last day: {data['last_day']}. A daily bar is a UTC day with extended hours.",
         *data["notes"],
-        *([f"Recorded as run {data['run_id']}, 1 try."] if data["run_id"] else []),
+        *(
+            [data["repeat"].counted(data["run_id"], f"Recorded as run {data['run_id']}, 1 try.")]
+            if data["run_id"]
+            else []
+        ),
     ]
     return "\n".join(lines)

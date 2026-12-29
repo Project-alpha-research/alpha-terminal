@@ -98,6 +98,7 @@ READING_LABELS: dict[str, str] = {
     "alphaEngine": "Engine",
     "alphaEngineVersion": "Engine version",
     "alphaRunId": "Run number in the ledger",
+    "alphaRepeatOfRun": "Newest earlier run of the same test",
     "alphaDetail": "Details of the run",
     "alphaNotes": "Notes",
 }

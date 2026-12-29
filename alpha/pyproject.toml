@@ -53,7 +53,8 @@ packages = ["terminal/alpha_terminal"]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib -p no:cacheprovider"
 # The carried oracle tests import their reference helpers as alpha_oracle_ref.
-pythonpath = ["tests/oracles"]
+# What two test files of ours share stands in tests/helpers.
+pythonpath = ["tests/oracles", "tests/helpers"]
 markers = [
     "oracle: carried oracle tests of the statistics (fast)",
     "slow_oracle: carried calibration tests of the statistics (slow)",

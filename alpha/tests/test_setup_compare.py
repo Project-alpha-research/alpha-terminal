@@ -443,10 +443,11 @@ def test_the_text_states_what_it_rests_on() -> None:
     assert "overlap" not in asked(walk(1), at(300, 330), seconds=0).text
 
 
-def test_the_same_question_twice_is_the_same_text_and_the_same_look() -> None:
+def test_the_same_question_twice_is_the_same_text_and_the_same_look(without_repeat) -> None:
     first, second = asked(walk(1, 900)), asked(walk(1, 900))
-    assert first.text == second.text
     assert "Recorded as one try." in first.text
+    again = "The same look as run 1, so no new try (run 2)."
+    assert first.text.replace("Recorded as one try.", again) == without_repeat(second.text)
     one, two = read_rows()
     assert (one["source"], one["kind"]) == ("setup_compare", "setup_compare")
     assert one["variants"] == 1

@@ -94,11 +94,16 @@ def _fixed_notes(call: dict) -> list[str]:
 
 
 def counted_line(call: dict, run_id: int, so_far: int) -> str:
-    """How many tries the call added, and how many there are at its group of markets now."""
+    """How many tries the call added, and how many there are at its group of markets now.
+
+    `call["repeat"]` is the earlier run of the same test.
+    """
     if not run_id:
         return "Not recorded; not counted as a try."
     tries = "one try" if call["variants"] == 1 else f"{call['variants']} tries"
-    return f"Counted as {tries} at {call['market']} (run {run_id}; {so_far} tries so far)."
+    more = f"; {so_far} tries so far"
+    said = f"Counted as {tries} at {call['market']} (run {run_id}{more})."
+    return call["repeat"].counted(run_id, said, more)
 
 
 def notes_of(call: dict, whole: dict, skipped: int, look_notes: list[str]) -> list[str]:

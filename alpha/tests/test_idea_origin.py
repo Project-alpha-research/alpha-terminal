@@ -338,7 +338,7 @@ def test_links_that_differ_only_in_form_are_one_origin() -> None:
     idea_source("One", SOURCE, "https://www.example.org/p/?utm_source=a", result="reported")
     assert sources().split("\n")[-1] == ("1 idea rests on 1 origin, so it is one piece of support.")
     idea_source("Two", "Another name", "http://example.org/p")
-    idea_source("Three", SOURCE, "HTTPS://Example.org/P#part")
+    idea_source("Three", SOURCE, "HTTPS://Example.org/p#part")
     lines = sources().split("\n")
     assert len(lines) == 3
     assert "One, Two, Three" in lines[1]
@@ -366,7 +366,8 @@ def test_two_papers_on_one_site_are_two_origins() -> None:
         ("/p?utm_source=a&id=1", "/p?id=1", 1),
         ("/p?fbclid=a&gclid=b&mc_cid=c&mc_eid=d&UTM_Medium=e", "/p", 1),
         ("/p?a=1&b=2", "/p?b=2&a=1", 1),
-        ("/p/?ID=1#part", "/p?id=1", 1),
+        ("/p/?id=1#part", "/p?id=1", 1),
+        ("/p?id=Ab", "/p?id=aB", 2),  # capitals tell two videos apart
         ("/p?1111", "/p?2222", 2),  # some sites give the paper without a name for the number
         ("/p?id=1", "/p", 2),
     ],
@@ -536,6 +537,7 @@ def test_a_card_without_a_source_prints_what_it_printed() -> None:
     idea_source("Other", SOURCE, LINK)
     assert idea_card(NAME, claim="Gold rises", adapted="copy") == (
         f"{NAME}\nClaim: Gold rises\nCopy or adaptation: copy\n"
+        "No source and no passage are kept, so nobody can check this.\n"
         "What would show it wrong?\nHow long is it held?\n"
         "The card is optional. Any test runs without it.\n"
         "This card has no page yet. To make one, save the idea under this name."

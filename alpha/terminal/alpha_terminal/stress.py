@@ -27,7 +27,7 @@ from lse_terminal.backtest.contract import BacktestError, Trade
 
 from alpha_terminal.engine import ENGINE_VERSION
 from alpha_terminal.engine.ledger import LedgerError, read_rows
-from alpha_terminal.engine.looks import made_before, write_look
+from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.recorded import (
     Recorded,
     RecordedError,
@@ -300,13 +300,11 @@ def _record(row: Mapping, run: int, moves: Sequence[_Move]) -> str:
         "readings": {},
         "result_sha256": None,
     }
-    again = made_before(row["market"], key)
-    index, problem = write_look(values)
+    index, problem, repeat = write_look(values)
     if problem:
         return problem
-    if again:
-        return f"Recorded as run {index}; the same look was made before, so it adds no try."
-    return f"Recorded as run {index}; nearby settings counted as tries: {len(ran)}."
+    said = f"Recorded as run {index}; nearby settings counted as tries: {len(ran)}."
+    return repeat.counted(index, said)
 
 
 def _head(row: Mapping, run: int) -> list[str]:
