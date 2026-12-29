@@ -6,13 +6,13 @@ market, and reads its Sharpe against the best Sharpe that many no-skill tries wo
 López de Prado, from the carried `alpha_validation.dsr`). The count has no grouping of scripts into
 idea families, and each identical script, data and options combination counts once: running the same
 look again is not a new try, and neither is sending an option's default in words. A script that was
-written anew is known by its stored result: the same result at the same commission is no new try,
-when it holds at least `LEAST_MATCHES` trades. A stored walk-forward result is that of its best
-variant alone, so there the Sharpes of all its variants must be the same too; another grid with the
-same best is new tries. A ranking of many markets is known by its values in place of its script
-(`panel_test.values_key`). Every counted try is in the deflated Sharpe, also one that has no Sharpe
-of its own (a Setup Lab look, a failed variant): the spread comes from the Sharpes there are, and
-the number of tries is the number shown.
+written anew is known by its stored result: the same result at the same commission on the same bars
+is no new try, when it holds at least `LEAST_MATCHES` trades. A stored walk-forward result is that
+of its best variant alone, so there the Sharpes of all its variants must be the same too; another
+grid with the same best is new tries. A ranking of many markets is known by its values in place of
+its script (`panel_test.values_key`). Every counted try is in the deflated Sharpe, also one that has
+no Sharpe of its own (a Setup Lab look, a failed variant): the spread comes from the Sharpes there
+are, and the number of tries is the number shown.
 
 A look the engine labelled look-ahead suspected still counts as a try, but its Sharpe does not
 set the spread of tries: a Sharpe that reads future bars is not a no-skill try.
@@ -117,10 +117,15 @@ def _enough_trades(row: Mapping) -> bool:
 
 
 def _result_key(row: Mapping) -> tuple:
-    """What two looks with the same outcome share, whatever the text of their scripts."""
+    """What two looks with the same outcome share, whatever the text of their scripts.
+
+    The bars are part of it, because new bars are a new look: a stored result ends where the account
+    is gone, so more bars after that day leave it the same.
+    """
     pct = (row.get("costs") or {}).get("pct")
     sharpes = tuple(row.get("variant_sharpes") or ())
-    return row.get("result_sha256"), pct, row.get("variants"), sharpes
+    bars = row.get("bars_from"), row.get("bars_to")
+    return row.get("result_sha256"), pct, bars, row.get("variants"), sharpes
 
 
 def earlier_looks(
@@ -130,7 +135,7 @@ def earlier_looks(
     tries of the looks labelled look-ahead suspected (counted in the first, left out of the second).
 
     `own` is the ledger row of the look itself, as far as it is known: an earlier look with the same
-    result is the same try.
+    result on the same bars is the same try.
     """
     seen: set[str | None] = set()
     results = {_result_key(own)} if own else set()

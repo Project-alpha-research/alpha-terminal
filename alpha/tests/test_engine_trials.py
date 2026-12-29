@@ -554,3 +554,17 @@ def test_an_error_run_is_never_named(walk400, state: Path) -> None:
     with pytest.raises(BacktestError):
         engine.run(PIN + GRID + "\n1 / 0", walk400, "AAPL", "1d")
     assert "alphaRepeatOfRun" not in engine.run(PIN + GRID, walk400, "AAPL", "1d").stats
+
+
+def test_new_bars_after_the_account_is_gone_add_a_try(walk400, state: Path) -> None:
+    """The stored result ends where the account is gone, so both runs have the same one."""
+    at = 100.0 + np.arange(len(walk400))
+    rising = walk400.assign(open=at, high=at + 2, low=at - 2, close=at + 1)
+    held = ((2, 4), (5, 7), (8, 130))
+    lost = f'trades = [{{"entry_i": a, "exit_i": b, "dir": "short"}} for a, b in {held}]'
+    engine = AlphaEngine()
+    engine.run(PIN + lost, rising[:140], "AAPL", "1d")
+    stats = engine.run(PIN + "# again\n" + lost, rising[:150], "AAPL", "1d").stats
+    first, second = read_rows()
+    assert first["result_sha256"] == second["result_sha256"]
+    assert (stats["alphaRepeatOfRun"], stats["alphaTrialCount"]) == (1, 2)
