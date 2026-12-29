@@ -27,8 +27,14 @@ DAYS = pd.bdate_range("2020-01-01", periods=300)
 SCRIPT = """trades = [{"entry_i": i, "exit_i": i + 5} for i in range(70, len(df) - 6, 20)]"""
 
 
-def fill_library(starts: dict[str, int], days: pd.DatetimeIndex = DAYS, heavy: int = 0) -> None:
-    """`heavy`: each so many days, one has three times the volume."""
+def fill_library(
+    starts: dict[str, int],
+    days: pd.DatetimeIndex = DAYS,
+    heavy: int = 0,
+    classes: dict[str, str] | None = None,
+) -> None:
+    """`heavy`: each so many days, one has three times the volume. A market is a stock unless
+    `classes` names another class."""
     rows = {}
     for number, (symbol, start) in enumerate(starts.items()):
         rng = np.random.default_rng(number)
@@ -43,7 +49,8 @@ def fill_library(starts: dict[str, int], days: pd.DatetimeIndex = DAYS, heavy: i
             frame.iloc[::heavy, frame.columns.get_loc("volume")] *= 3
         bars_store._write_bars(symbol, frame)
         rows[symbol] = {
-            "symbol": symbol, "asset_class": "stock", "rows": len(frame),
+            "symbol": symbol, "rows": len(frame),
+            "asset_class": (classes or {}).get(symbol, "stock"),
             "first": f"{days[start]:%Y-%m-%d}", "last": f"{days[-1]:%Y-%m-%d}",
             "refreshed_at": "2026-12-08", "findings": 0,
         }  # fmt: skip
@@ -326,7 +333,8 @@ def test_the_account_stands_left_and_holding_right(monkeypatch: pytest.MonkeyPat
     assert own == pytest.approx(30) and abs(held - own) > 1
     assert line(got, "total return") == f"total return | {own:+.1f}% | {held:+.1f}%"
     assert line(got, "Share of the account").endswith(
-        f"Commission paid: {0.1 * len(got.trades):,.0f}."
+        f"Commission paid: {0.1 * len(got.trades):,.0f}. "
+        "The rest, 50% on average, was cash and earned nothing."
     )
 
 
@@ -532,6 +540,82 @@ def test_notes_that_do_not_fit_are_counted_and_kept(monkeypatch: pytest.MonkeyPa
     assert len(got.text) < MAX_TEXT and got.data["notes"][-1] == notes[-1]
     assert "more notes are in .data['notes']." in got.text
     assert got.text.endswith("Recorded as run 1, counted as 1 try.")
+
+
+CHOSEN = "You chose these markets knowing how they did."
+NO_DIVIDENDS = "Prices leave dividends out."
+SURVIVORS = tuple(f"{kind} lists hold survivors only" for kind in ("Stock", "Fund", "Coin"))
+CONTRACTS = (
+    "How LSE joins one contract to the next is not known; a jump at a change of contract can be in "
+    "these returns."
+)
+LIMITS = (*SURVIVORS, NO_DIVIDENDS, CONTRACTS, CHOSEN)
+
+
+def of_classes(classes: dict[str, str], script: str = SCRIPT) -> study.PortfolioReading:
+    fill_library(dict.fromkeys(classes, 0), classes=classes)
+    return portfolio_test(script, list(classes))
+
+
+@pytest.mark.parametrize(
+    ("classes", "said"),
+    [
+        ({"F": "etf", "G": "etf"}, (SURVIVORS[1], NO_DIVIDENDS, CHOSEN)),
+        ({"S": "stock", "F": "etf", "C": "crypto"}, (*SURVIVORS, NO_DIVIDENDS, CHOSEN)),
+        ({"C": "crypto"}, (SURVIVORS[2], CHOSEN)),
+        ({"W05.F": "futures"}, (CONTRACTS, CHOSEN)),
+        ({"W05.F": "futures", "W06.F": "futures", "S": "stock"},
+         (CONTRACTS, SURVIVORS[0], NO_DIVIDENDS, CHOSEN)),
+    ],
+)  # fmt: skip
+def test_the_text_states_the_limits_of_each_class_once(
+    classes: dict[str, str], said: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    text = of_classes(classes).text
+    assert {limit: text.count(limit) for limit in LIMITS} == {
+        limit: int(limit in said) for limit in LIMITS
+    }
+    assert ("dividend" in text) == (NO_DIVIDENDS in said)
+    assert len(text) < MAX_TEXT
+
+
+@pytest.mark.parametrize(
+    ("exposure", "said"),
+    [
+        (0.5, "The rest, 50% on average, was cash and earned nothing."),
+        (0.65, "The rest, 35% on average, was cash and earned nothing."),
+        (0.996, ""),
+        (1.0, ""),
+        (1.02, ""),  # a short trade that went wrong
+    ],
+)
+def test_the_text_says_that_idle_cash_earned_nothing(
+    exposure: float, said: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fill_library({"A": 0})
+    # The account is marked on each day, so its mean share is this one.
+    monkeypatch.setattr(study, "run_lab", stand_in({"exposure": np.full(len(DAYS), exposure)}))
+    share = line(portfolio_test(SCRIPT, ["A"]), "Share of the account")
+    assert share.endswith(said or "Commission paid: 1.")
+    assert ("earned nothing" in share) == bool(said)
+
+
+def test_an_account_without_a_trade_was_all_cash_that_earned_nothing() -> None:
+    share = line(of_classes({"A": "stock"}, "trades = []"), "Share of the account")
+    assert share.endswith("The rest, 100% on average, was cash and earned nothing.")
+
+
+def test_the_limits_stay_when_notes_are_left_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    notes = [f"Note {n} " + "x" * 100 + "." for n in range(30)]
+    monkeypatch.setattr(study, "facts", lambda found, data: notes)
+    kinds = {"S": "stock", "F": "etf", "C": "crypto", "EUR/USD": "forex", "W05.F": "futures"}
+    text = of_classes(kinds).text
+    assert "more notes are in .data['notes']." in text
+    assert [text.count(limit) for limit in LIMITS] == [1] * len(LIMITS)
+    assert "The rest, 50% on average, was cash and earned nothing." in text
+    assert len(text) < MAX_TEXT
 
 
 def test_the_terminal_lists_the_call() -> None:

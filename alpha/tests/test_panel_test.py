@@ -22,6 +22,7 @@ from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
 from alpha_terminal.home.bars import DAY_DEFINITION
+from alpha_terminal.reports.labels import READING_LABELS
 from alpha_terminal.research import panel_stats
 
 pytestmark = pytest.mark.usefixtures("state")
@@ -605,7 +606,11 @@ def test_a_year_too_large_for_a_number_is_said_and_not_an_error(six: None) -> No
     result = hand(panel, factor=lambda p: fix(p).iloc[:4], horizon=2)
     json.dumps(result, allow_nan=False)
     assert result["readings"]["alphaPanelTopReturnPerYearPct"] is None
-    assert "top third not defined; top third minus all markets not defined;" in result["text"]
+    assert result["readings"]["alphaPanelTopBeforeCostsPerYearPct"] is None
+    assert (
+        "top third not defined (not defined before costs); top third minus all markets not defined;"
+        in result["text"]
+    )
     assert "the same markets held equally not defined, without costs." in result["text"]
 
 
@@ -641,3 +646,51 @@ def test_25_a_factor_table_in_place_of_a_function(six: None) -> None:
 @pytest.mark.parametrize(("horizon", "said"), [(1, "1 day later"), (2, "2 days later")])
 def test_the_rule_counts_its_days_in_plain_words(six: None, horizon: int, said: str) -> None:
     assert f"sell at the open {said}. " in hand(horizon=horizon)["text"]
+
+
+WINNERS = (
+    "The markets are today's list. This flatters a rule that buys past winners, because many names "
+    "are on the list because they rose."
+)
+
+
+@pytest.mark.parametrize(
+    ("asset_class", "times"),
+    [("stock", 1), ("crypto", 1), ("etf", 0), ("small", 0), ("forex", 0), ("futures", 0)],
+)
+def test_the_text_says_that_the_list_of_today_flatters_past_winners(
+    asset_class: str, times: int
+) -> None:
+    panel = rw(25, 200, 1)
+    result = entry.panel_test(momentum, name="m", panel=panel, asset_class=asset_class)
+    assert result["text"].count(WINNERS) == times
+    assert result["text"].count("past winners") == times
+    assert len(result["text"]) < 3000
+
+
+def two_years(commission_pct: float) -> dict:
+    """Two periods of a year: the top third made 21% and 0%, and replaced all and half its names."""
+    table = pd.DataFrame({"top": [0.21, 0.0], "all": 0.0, "turnover": [1.0, 0.5]})
+    table = table.assign(ic=0.0, mid=0.0, bottom=0.0)
+    return panel_stats.summarise(panel_stats.with_costs(table, commission_pct), 1)
+
+
+def test_the_top_third_a_year_before_and_after_costs_by_hand() -> None:
+    found = two_years(0.1)
+    # The root of 1.21, and the root of 1.208 x 0.999.
+    assert found["top_year_before_costs"] == pytest.approx(10.0)
+    assert found["top_year"] == pytest.approx(9.854, abs=1e-3)
+    free = two_years(0)
+    assert (free["top_year_before_costs"], free["top_year"]) == pytest.approx((10.0, 10.0))
+
+
+def test_the_text_shows_the_top_third_a_year_before_costs(
+    six: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    found = two_years(0.1)
+    monkeypatch.setattr(panel_stats, "summarise", lambda net, per_year: found)
+    result = hand()
+    assert "After costs: top third +9.9% a year (+10.0% before costs); " in result["text"]
+    (row,) = read_rows()
+    assert row["readings"]["alphaPanelTopBeforeCostsPerYearPct"] == pytest.approx(10.0)
+    assert READING_LABELS["alphaPanelTopBeforeCostsPerYearPct"]

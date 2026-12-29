@@ -207,7 +207,7 @@ def _asked(
     return {
         "symbols": [m.symbol for m in panel.markets],
         "missing": [*panel.missing, *panel.short],
-        "stocks": any(m.asset_class == "stock" for m in panel.markets),
+        "classes": sorted({m.asset_class for m in panel.markets}),
         "size": size,
         "capital": capital,
         "params": dict(params),

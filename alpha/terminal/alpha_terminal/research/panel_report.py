@@ -7,7 +7,7 @@ return and nothing decides anything.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 import pandas as pd
 
@@ -27,6 +27,11 @@ _LEFT_EARLIER = "Names that left before the library began are absent."
 _NO_DIVIDENDS = "Prices leave dividends out."
 FED_DAYS = 60  # more days than this before the first entry are worth a sentence
 WIDE = "crypto-wide"  # the coins with those that left
+CHOSEN = "You chose these markets knowing how they did."
+_WINNERS = (
+    "The markets are today's list. This flatters a rule that buys past winners, because many names "
+    "are on the list because they rose."
+)
 # What the owner must know about the markets of one class. A class that is not here has no sentence.
 # A name in braces is a fact of the call.
 _CLASS_SENTENCES = {
@@ -67,6 +72,17 @@ def class_sentences(call: dict) -> tuple[str, ...]:
     if call.get("stopped") and call["asset_class"] in _LISTED:
         return _stopped_sentence(call["stopped"], call["markets"]), *said[1:]
     return said
+
+
+def sentences_of(classes: Iterable[str], first_list_day: str | None = None) -> list[str]:
+    """The sentences on the markets of several classes, each once."""
+    calls = ({"asset_class": name, "first_list_day": first_list_day} for name in classes)
+    return list(dict.fromkeys(said for call in calls for said in class_sentences(call)))
+
+
+def winners_sentence(asset_class: str) -> str:
+    """That today's list flatters a rule that buys past winners; "" for a class without it."""
+    return _WINNERS if asset_class in ("stock", "crypto") else ""
 
 
 def _stopped_sentence(stopped: int, markets: int) -> str:
@@ -160,6 +176,7 @@ def readings_of(
         "Turnover": whole["turnover"],
         "TopReturnPerYearPct": whole["top_year"],
         "TopMinusAllPerYearPct": whole["spread_year"],
+        "TopBeforeCostsPerYearPct": whole["top_year_before_costs"],
         "AllPerYearPct": whole["all_year"],
         "Sharpe": whole["sharpe"],
         "SpreadSharpe": whole["spread_sharpe_year"],
@@ -182,6 +199,10 @@ def readings_of(
         "alphaDataHash": call["data_hash"],
         "alphaScriptHash": call["script_hash"],
     }
+
+
+def _before_costs(value: float | None) -> str:
+    return f"({NOT_DEFINED if value is None else f'{value:+.1f}%'} before costs)"
 
 
 def _a_year(value: float | None) -> str:
@@ -242,9 +263,10 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
     entry, split = r["FirstEntry"], r["SplitDate"]
     skipped = f" {r['DaysSkipped']} days skipped." if r["DaysSkipped"] else ""
     every = "bar" if h == 1 else f"{h} bars"
+    about = [*class_sentences(call), *filter(None, [winners_sentence(call["asset_class"])])]
     head = [
         f"Panel test: {call['name']}. {call['markets']} {call['asset_class']} markets, "
-        f"{call['days']} UTC days " + " ".join([f"({first} to {last}).", *class_sentences(call)]),
+        f"{call['days']} UTC days " + " ".join([f"({first} to {last}).", *about]),
         f"Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
         f"{h} {'day' if h == 1 else 'days'} later. Every {every}, so periods do not overlap. "
         f"Commission {COMMISSION_PCT:.2f}% a side.{_fed_only(first, entry)}",
@@ -270,7 +292,8 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         f"middle third {r['MidMeanPct']:+.2f}%, bottom third {r['BottomMeanPct']:+.2f}%, "
         f"all markets {r['AllMeanPct']:+.2f}%.",
         f"Top third replaces {r['Turnover']:.0%} of its names each period. After costs: "
-        f"top third {_a_year(r['TopReturnPerYearPct'])}; "
+        f"top third {_a_year(r['TopReturnPerYearPct'])} "
+        f"{_before_costs(r['TopBeforeCostsPerYearPct'])}; "
         f"top third minus all markets {_a_year(r['TopMinusAllPerYearPct'])}; "
         f"the same markets held equally {_a_year(r['AllPerYearPct'])}, without costs.",
         _luck(readings),
