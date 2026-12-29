@@ -7,7 +7,6 @@ engine's own look-ahead check, the money in the market, and the setting that nam
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -20,6 +19,8 @@ from alpha_terminal.home.trend import combined_forecast
 from alpha_terminal.ideas import steps
 from alpha_terminal.ideas.find import find_ideas, run_idea
 from alpha_terminal.ideas.library import find_record
+
+pytestmark = pytest.mark.usefixtures("state")
 
 BARS = 2600
 WITH_CODE = {
@@ -37,11 +38,6 @@ WITH_CODE = {
     "trend-three-speeds",
     "volatility-timing",
 }
-
-
-@pytest.fixture(autouse=True)
-def _state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def made_up(seed: int, freq: str = "B") -> pd.DataFrame:
@@ -113,6 +109,16 @@ def test_the_rival_of_dual_momentum_reaches_the_script(
     assert set(read) == {"SPY"}
     (row,) = read_rows()
     assert (row["market"], row["variants"]) == ("EFA|1d", 1)
+
+
+def test_a_coin_idea_shows_holding_the_same_coin(terminal: list[dict]) -> None:
+    text = run_idea("bitcoin-averages")
+    kept = {row["market"]: row["readings"] for row in read_rows()}
+    for symbol in ("BTC/USD", "ETH/USD"):
+        (line,) = [line for line in text.splitlines() if line.startswith(f"{symbol} | ")]
+        cells, readings = line.split(" | "), kept[f"{symbol}|1d"]
+        assert cells[2] == f"{readings['alphaHoldReturnPerYearPct']:.1f}"
+        assert cells[6] == f"{readings['alphaHoldMaxDrawdownPct']:.1f}"
 
 
 # --- rules with a stop, and the ladder with its change, worked out by hand ---------------------

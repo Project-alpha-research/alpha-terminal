@@ -111,7 +111,7 @@ def _scan(args: argparse.Namespace) -> int:
     _enable_user_packages(sys)
     api = TerminalApi(args.url)
     try:
-        report = scan(api, brief=not args.no_brief, library=True)
+        report = scan(api, brief=not args.no_brief, library=True, notify=args.notify)
         # Read back, because the brief has a second page when the owner wrote on the first.
         page = api.get(f"/api/notebooks/{report.brief_id}") if report.brief_id else None
     except (TerminalApiError, TableError, SeedError, BoardError, ScanError, BarsStoreError) as err:
@@ -290,6 +290,9 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="write neither the day's page, nor its file for the phone, "
         "nor the page that explains a report",
+    )
+    scan_cmd.add_argument(
+        "--notify", action="store_true", help="show one Mac notification for what is new"
     )
     runs = commands.add_parser("runs-table", help="write the Research runs table for Home")
     runs.add_argument("--url", default=default_url(), help="where the terminal answers")

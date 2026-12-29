@@ -1,0 +1,5 @@
+group = "Test it"
+name = "After a report, all stocks"
+what = "Shows whether the stocks of the library kept moving after their earnings reports, by the first move, beside random dates; survivors only."
+prompt = "Do stocks keep moving after a good report? Use after_report from alpha_terminal.company.after_report, with a run_python timeout of 600."
+call = "alpha_terminal.company.after_report:after_report"

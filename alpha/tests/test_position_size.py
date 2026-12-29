@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import httpx
 import pytest
 from alpha_terminal.alpha_panel import load_tools
@@ -13,15 +11,12 @@ from alpha_terminal.sizing import position_size
 from alpha_terminal.sizing.fees import order_fee
 from alpha_terminal.terminal_api import TerminalApi
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAY = 86400
 MON = 1578268800  # 2020-01-06 00:00 UTC
 LONG = {"entry": 100, "stop": 96}
 SHORT = {"entry": 100, "stop": 104}
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 @pytest.fixture

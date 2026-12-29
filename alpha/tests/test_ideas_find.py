@@ -30,6 +30,8 @@ from alpha_terminal.ideas.library import Record, find_record, load_records
 from alpha_terminal.research import bars_store
 from alpha_terminal.terminal_api import TerminalApi
 
+pytestmark = pytest.mark.usefixtures("state")
+
 FIELDS = ("open", "high", "low", "close", "volume")
 BARS = 600
 WITH_CODE = [r for r in load_records("all") if r.run is not None]
@@ -48,13 +50,6 @@ PRICE_ONLY = [
     "turn-of-the-month",
 ]
 LAST_LINE = "'Not tested' means not run with run_idea. A test written by hand is not seen here."
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def ids(text: str) -> list[str]:

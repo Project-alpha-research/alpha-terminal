@@ -73,7 +73,8 @@ def test_a_market_without_skill(hunted, monkeypatch: pytest.MonkeyPatch) -> None
     assert better and int(better[1]) <= 12
     assert re.search(r"Of 100 hunts of this size, about \d+ would name an edge of Sharpe 1.2", said)
     assert "144 ideas made, 144 searched" in said
-    assert "The first 10 of 144 ideas:" in said
+    looks = int(ideas["look_p"].notna().sum())
+    assert f"All {looks} second looks, the smallest corrected number first:" in said
 
 
 def test_the_planted_edge_stands_first(hunted, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -156,7 +157,7 @@ def test_the_start_says_both_parts_the_costs_and_the_time(
     monkeypatch.setattr("alpha_terminal.hunt.ask._SECONDS_TO_BEGIN", 29 * 60)
     assert "takes about 29 minutes and starts now" in hunt.start("stocks")
     monkeypatch.setattr("alpha_terminal.hunt.ask._SECONDS_TO_BEGIN", 31 * 60)
-    assert "takes about 31 minutes and starts from 22:00" in hunt.start("stocks")
+    assert "takes about 31 minutes and may start from 22:00" in hunt.start("stocks")
     assert begun == [1, 1]
     assert "starts now" in hunt.start("stocks", now=True)
     assert begun == [1, 1, 1]

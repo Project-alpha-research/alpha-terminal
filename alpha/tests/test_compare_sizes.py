@@ -6,8 +6,6 @@ our engine. The expected figures are worked by hand or read from the run itself.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -20,15 +18,10 @@ from alpha_terminal.sizing import compare_sizes
 from alpha_terminal.sizing.compare import RULES, book, size_rules
 from lse_terminal.backtest.contract import Trade
 
+pytestmark = pytest.mark.usefixtures("state")
+
 SAME, STOP, STEADY, FALL, GAIN = RULES
 EVERY_20 = "trades = [{'entry_i': i, 'exit_i': i + 7} for i in range(30, len(df) - 7, 20)]"
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def bars(returns: np.ndarray) -> pd.DataFrame:

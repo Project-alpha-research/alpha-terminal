@@ -42,6 +42,7 @@ from alpha_terminal.home.brief_page import write_page
 from alpha_terminal.home.matches import read_matches
 from alpha_terminal.home.matches_table import write_matches_table
 from alpha_terminal.home.momentum import momentum_tables
+from alpha_terminal.home.notify import tell
 from alpha_terminal.home.repeat import repeat_oldest
 from alpha_terminal.home.seed import SeedResult, seed_home
 from alpha_terminal.home.small_charts import small_chart_tables
@@ -301,6 +302,7 @@ def scan(
     pacer: Pacer | None = None,
     brief: bool = True,
     library: bool = False,
+    notify: bool = False,
 ) -> ScanReport:
     seed = seed_home(api, state)
     notes = seed_layout(api, state)
@@ -349,6 +351,8 @@ def scan(
     if brief and done:
         brief_id, more = _write_brief(api, done, findings, now, setups, short)
         notes += more
+    if notify:
+        notes += tell(setups[0] if setups else [], day)
     return ScanReport(
         seed=seed,
         markets=len(universe.markets),

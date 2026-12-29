@@ -6,8 +6,6 @@ as every run does; the call books the same trades for a small account.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
@@ -18,15 +16,10 @@ from alpha_terminal.engine.small_account import Terms, section, tax_due
 from alpha_terminal.real_costs import real_costs
 from alpha_terminal.sizing.fees import order_fee
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAY = 86400
 TABLE = {"fee_per_share": 0.005, "min_fee": 1.0}
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def steps(*levels: tuple[int, float], start: str = "2020-01-01") -> pd.DataFrame:

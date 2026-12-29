@@ -30,15 +30,11 @@ from alpha_terminal.reports.write import ReportError
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 SCRIPT = """hold = int(params.get("hold", 5))
 trades = [{"entry_i": i, "exit_i": i + hold} for i in range(20, len(df) - hold, 25)]"""
 NOW = datetime(2026, 12, 8, 0, 30, tzinfo=UTC)
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
-    return tmp_path / "state"
 
 
 @pytest.fixture

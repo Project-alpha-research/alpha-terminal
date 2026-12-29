@@ -25,15 +25,15 @@ from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi
 from lse_terminal.backtest.contract import BacktestError
 
+pytestmark = pytest.mark.usefixtures("state")
+
 # Each first day of a spike of the VIX: a rise of five points that stays.
 SPIKES = ("2020-02-24", "2020-06-11", "2020-10-28", "2022-01-24")
 
 
 @pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
+def data_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ALPHA_DATA_DIR", str(tmp_path / "data"))
-    return tmp_path / "state"
 
 
 def flat(first: str = "2019-01-02", last: str = "2022-12-30") -> pd.DataFrame:

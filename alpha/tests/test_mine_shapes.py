@@ -35,16 +35,11 @@ from alpha_terminal.shapes.mined import Mined
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAYS = pd.date_range("2021-01-01", periods=900)
 UNSEEN = "2022-09-01"
 MODULE = sys.modules["alpha_terminal.shapes.mine_shapes"]  # the function hides its name
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def walk(number: int, days: pd.DatetimeIndex = DAYS) -> pd.DataFrame:

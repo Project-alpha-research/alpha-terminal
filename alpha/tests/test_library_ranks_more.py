@@ -16,12 +16,9 @@ from alpha_terminal.ideas.library import find_record
 from alpha_terminal.research import bars_store
 from alpha_terminal.research.panel_test import panel_test
 
+pytestmark = pytest.mark.usefixtures("state")
+
 FLATTERS = "flatters a rule that buys losers"
-
-
-@pytest.fixture(autouse=True)
-def _state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def factor(name: str, panel: object) -> pd.DataFrame:

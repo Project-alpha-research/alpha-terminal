@@ -20,12 +20,12 @@ import subprocess
 import time
 from collections.abc import Iterator
 from datetime import datetime
-from datetime import time as clock
 
 import filelock
 import pandas as pd
 
 from alpha_terminal.hunt import formulas
+from alpha_terminal.hunt.going import BY_NIGHT, can_work, is_night, step_lock
 from alpha_terminal.hunt.makers import GROUNDS, TOSS
 from alpha_terminal.hunt.page import write_page
 from alpha_terminal.hunt.reading import part
@@ -42,7 +42,6 @@ from alpha_terminal.text import cut
 BATCH = 200
 NICE = 10
 START_ABOVE, STOP_BELOW = 40, 25  # percent of the memory that is free
-NIGHT = (clock(22, 0), clock(6, 30))
 BUSY = "Another step of the edge hunt is working."
 GOES_ON = "The rest comes in the next step."
 AT_ITS_END = "The hunt is at its end."
@@ -59,17 +58,23 @@ def free_memory() -> int | None:
     return int(found[1]) if found else None
 
 
-def is_night(now: datetime | None = None) -> bool:
-    at = (now or datetime.now()).time()
-    return at >= NIGHT[0] or at < NIGHT[1]
+def waits_for_memory() -> str:
+    """Why no step can start now, or nothing when there is enough memory."""
+    free = free_memory()
+    if free is None or free > START_ABOVE:
+        return ""
+    return (
+        f"The edge hunt waits: {free}% of the memory is free and it starts above "
+        f"{START_ABOVE}%. Close some programs, or ask for the hunt again later."
+    )
 
 
 def step(seconds: float = 600) -> str:
     """Work on the oldest open hunt for at most `seconds` and say in a sentence what was done."""
-    folder = hunt_folder()
-    folder.mkdir(parents=True, exist_ok=True)
+    hunt_folder().mkdir(parents=True, exist_ok=True)
     try:
-        with filelock.FileLock(str(folder / "step.lock"), timeout=0):
+        # A text that looks at the lock holds it for a moment, and that must not end this step.
+        with step_lock(1):
             return _step(time.monotonic() + seconds)
     except filelock.Timeout:
         return BUSY
@@ -87,19 +92,15 @@ def steps() -> Iterator[str]:
 def _step(deadline: float) -> str:
     store = Store()
     told = f"{store.told} {count_again(store)}".strip()  # what a step before a kill had read
-    open_ones = [hunt for hunt in store.hunts() if hunt["state"] == SEARCHING]
-    ready = [hunt for hunt in open_ones if not hunt["night"] or is_night()]
+    hunts = store.hunts()
+    ready = can_work(hunts, is_night())
     if not ready:
-        said = "The edge hunt goes on from 22:00." if open_ones else NOTHING
+        is_open = any(hunt["state"] == SEARCHING for hunt in hunts)
+        said = f"The edge hunt {BY_NIGHT}" if is_open else NOTHING
         return f"{told} {said}".strip()
-    free = free_memory()
-    if free is not None and free <= START_ABOVE:
-        said = (
-            f"The edge hunt waits: {free}% of the memory is free and it starts above "
-            f"{START_ABOVE}%. Close some programs, or ask for the hunt again later."
-        )
-        said = f"{told} {said}".strip()
-        store.set_hunt(ready[0]["hunt"], note=said)
+    if waits := waits_for_memory():
+        said = f"{told} {waits}".strip()
+        store.set_hunt(ready[0]["hunt"], last_step=_minute(), note=said)
         return said
     # The owner's own programs come first. A system that refuses this must not stop the hunt.
     with contextlib.suppress(PermissionError):
@@ -110,10 +111,13 @@ def _step(deadline: float) -> str:
     except (BarsStoreError, JournalError, LabError) as error:  # the looks read what is followed
         said = str(error)
     said = f"{store.told} {said}".strip()
-    now = datetime.now().isoformat(timespec="minutes")
-    store.set_hunt(ready[0]["hunt"], last_step=now, note=said)
+    store.set_hunt(ready[0]["hunt"], last_step=_minute(), note=said)
     store.safe_copy()
     return f"{said} {write_page(store)}".strip()
+
+
+def _minute() -> str:
+    return datetime.now().isoformat(timespec="minutes")
 
 
 class _Work:

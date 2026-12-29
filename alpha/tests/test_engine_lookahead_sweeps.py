@@ -19,26 +19,23 @@ from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from lse_terminal.backtest.contract import BacktestError
 
+pytestmark = pytest.mark.usefixtures("state")
+
 SAME_BAR = (
     'hold = int(params.get("hold", 1))\n'
     'trades = [{"entry_i": i, "exit_i": i + hold} '
     "for i in range(1, len(df) - hold) if df.close[i] > df.open[i]]"
 )
 KEYS = ("Checked", "Reruns", "Flags", "FirstBar", "Errors")
-FOUND = {"Checked": 8, "Reruns": 16, "Flags": 8, "FirstBar": "2010-01-02 00:00", "Errors": 0}
+# Six cut points are entries, and each reads its own close. The two at exits find nothing: this
+# script sells after a fixed number of bars.
+FOUND = {"Checked": 8, "Reruns": 16, "Flags": 6, "FirstBar": "2010-01-02 00:00", "Errors": 0}
 NOT_MADE = {"Checked": 0, "Reruns": 0, "Flags": 0, "FirstBar": "", "Errors": 0}
 LOOKAHEAD = "alpha_terminal.engine.lookahead"
 ONE_VARIANT = (
     "Look-ahead was checked on one variant, the best over all bars (fast=5). "
     "The other variants were not checked."
 )
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture
@@ -91,7 +88,7 @@ def test_a_script_that_fills_at_the_open_of_the_bar_it_read_is_flagged(
     assert len(executions) == script_runs
     (row,) = read_rows()
     assert "lookahead-suspected" in row["labels"]
-    assert row["readings"]["alphaLookaheadFlags"] == 8
+    assert row["readings"]["alphaLookaheadFlags"] == 6
 
 
 @BOTH

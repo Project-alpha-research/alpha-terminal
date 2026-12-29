@@ -20,17 +20,12 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 TEXT = guides.FILE.read_text(encoding="utf-8").strip()
 HOME = Path(package).parents[2] / "widgets" / "home.json"
 APP = Path(lse_terminal.__file__).parent / "ui" / "static" / "app.js"
 IDS = [one.id for one in lessons.LESSONS]
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture

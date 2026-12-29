@@ -25,6 +25,8 @@ from lse_terminal.engine import server
 from lse_terminal.providers import userdata
 from starlette.requests import ClientDisconnect
 
+pytestmark = pytest.mark.usefixtures("state")
+
 KEPT_NOTE = (
     "My Data file 'SPY', a local file and not LSE market data "
     "(ask for LSE market data to test on newer bars)"
@@ -51,12 +53,6 @@ class Recorder:
     def candles(self, symbol: str, timeframe: str, **kwargs) -> pd.DataFrame:
         self.asked.append((symbol, timeframe))
         return self.bars
-
-
-@pytest.fixture(autouse=True)
-def _own_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LSE_TERMINAL_CONFIG_DIR", str(tmp_path / "config"))
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 @pytest.fixture()

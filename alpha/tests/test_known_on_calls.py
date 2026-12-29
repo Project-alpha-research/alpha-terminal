@@ -119,7 +119,7 @@ def test_a_script_that_uses_outside_data_says_so_once(f10, folder: Path) -> None
     result = AlphaEngine().run(SCRIPT, f10(), "BTC/USD", "1d")
     # The number of the 2nd (15) is known on the bar of the 3rd (row 2): a trade at the next open.
     assert [t._entry_i for t in result.trades] == [3, 5, 7]
-    assert result.stats["alphaLookaheadReruns"] == 6
+    assert result.stats["alphaLookaheadReruns"] == 10  # two at each of 3 entries and 2 exits
     assert result.stats["alphaLookaheadErrors"] == result.stats["alphaLookaheadFlags"] == 0
     assert result.stats["alphaNotes"].count("VIXCLS: ") == 1
     assert VIX_SENTENCE in result.stats["alphaNotes"]
