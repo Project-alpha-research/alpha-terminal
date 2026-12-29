@@ -4,7 +4,9 @@ Prompt that leads here: "Teach me what the deflated Sharpe means on my last run.
 
 Why it is built this way: a definition alone stays empty, so the card is followed by the figures of
 a recorded run, in the labels and formats of its report page, and by one call that looks further.
-The figures are read from the ledger and not worked out again, so they cannot differ from the page.
+The figures are read from the ledger or from the page itself, so they cannot differ from the page.
+A text that stands on the page of the run never goes to the word search, because a wrong card is
+worse than none.
 Explaining tests nothing: no ledger row and no try.
 """
 
@@ -15,8 +17,9 @@ from collections.abc import Mapping, Sequence
 from alpha_terminal.checks import Check, shown
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.recorded import RERUN_KINDS, RecordedError, find_row, warnings_of
-from alpha_terminal.learn.cards import Card, card_for, cards
-from alpha_terminal.reports.more_numbers import table_of
+from alpha_terminal.learn.cards import Card, card_for, cards, named
+from alpha_terminal.learn.page_lines import look_up, newest_with_parts, page_lines, why_missing
+from alpha_terminal.reports.more_numbers import BEST_SETTINGS, table_of
 from alpha_terminal.reports.words import (
     NOT_DEFINED,
     READING_LABELS,
@@ -42,7 +45,7 @@ def explain(text: str = "", run: int | None = None) -> Reading:
     """What `text` means, with the figures of run `run`, or of the newest run that has one."""
     if not str(text).strip():
         return Reading("\n".join(BASICS), {})
-    card = card_for(text)
+    card = _meant(text, run)
     if card is None:
         titles = [f"- {card.title}" for card in cards()]
         return Reading("\n".join(["No card fits these words. There is one for:", *titles]), {})
@@ -59,17 +62,34 @@ def explain(text: str = "", run: int | None = None) -> Reading:
     if row is None:
         return Reading("\n".join(lines), {"card": card.id})
     figures = _figures(card, row)
-    lines += ["", *(_own(card, row, figures) if figures else [_nothing(row)])]
+    lines += ["", *(_own(card, row, figures) if figures else [_nothing(card, row)])]
     lines += _next(card, row) if figures else []
     return Reading("\n".join(lines), {"card": card.id, "run": row["run_index"]})
 
 
-def _nothing(row: Mapping) -> str:
-    return error_line(row) or f"Run {row['run_index']} has no figure for this."
+def _meant(text: str, run: int | None) -> Card | None:
+    """The card of a name, else that of the line on the page of the run, else of the words."""
+    if (card := named(text)) is not None:
+        return card
+    try:
+        row = newest_with_parts() if run is None else find_row(run)
+        on_page, card = look_up(text, page_lines(row) if row else [])
+    except (LedgerError, RecordedError):  # `explain` says it under the card
+        on_page = False
+    return card if on_page else card_for(text)
+
+
+def _nothing(card: Card, row: dict) -> str:
+    said = error_line(row)
+    if said is None and not card.readings:
+        said = why_missing(page_lines(row))
+    return said or f"Run {row['run_index']} has no figure for this."
 
 
 def _newest(card: Card) -> dict | None:
     """The newest run with a figure for this card; None when no run has one."""
+    if not card.readings:
+        return newest_with_parts()
     return next((row for row in reversed(read_rows()) if _has_one(card, row)), None)
 
 
@@ -100,10 +120,19 @@ def _table_lines(card: Card, row: Mapping) -> list[str]:
     return [head, *kept] if kept else []
 
 
-def _figures(card: Card, row: Mapping) -> list[str]:
+def _page_figures(card: Card, row: dict) -> list[str]:
+    """The lines of the page under a card that has no reading in the row."""
+    lines = [line.text for line in page_lines(row) if line.card == card and not line.heading]
+    # The page says so in its heading, which is not shown here.
+    return [*lines, BEST_SETTINGS] if lines and row.get("kind") == "walkforward" else lines
+
+
+def _figures(card: Card, row: dict) -> list[str]:
     """The card's readings of this run, each with its name and value as on its report page."""
     if error_line(row):
         return []
+    if not card.readings:
+        return _page_figures(card, row)
     readings = row.get("readings") or {}
     found = [
         f"{READING_LABELS[name]}: {_value(name, readings[name])}"

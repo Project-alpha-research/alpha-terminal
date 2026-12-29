@@ -42,7 +42,9 @@ from alpha_terminal.research.calm import (
     CALM,
     FIRST_FIT,
     MIN_EACH,
+    ONE_STATE,
     REFIT,
+    STORMY,
     Switch,
     calm_less_stormy,
     fit_switch,
@@ -56,7 +58,7 @@ from alpha_validation.metrics import cagr, max_drawdown
 
 DAY_SECONDS = 86_400
 KEEP_FITS = 256
-FILTERS = ("Calm only", "Above the 200-bar average", "Not in the wild third")
+FILTERS = ("Not in a storm", "Above the 200-bar average", "Not in the wild third")
 CHANCE = "This cannot be told apart from chance."
 _FITS: dict[str, Switch | None] = {}
 
@@ -78,13 +80,16 @@ def _kept_fit(past: np.ndarray) -> Switch | None:
 def state_on(df: pd.DataFrame) -> pd.DataFrame:
     """Three states of each daily bar, all known at its close; the index is that of `df`.
 
-    `state`: "calm", "stormy" or None in the first 500 bars. `average`: "above" or "below" the
-    200-bar average. `volatility`: "calm third", "middle third" or "wild third" of the bars before.
+    `state`: "calm", "stormy", "one state" where the market moved the same all the time, or None in
+    the first 500 bars. `average`: "above" or "below" the 200-bar average. `volatility`: "calm
+    third", "middle third" or "wild third" of the bars before.
     `attrs["unsettled"]` is the number of yearly fits that did not settle; last year's numbers then
     go on. 2,500 bars take about a second, and the look-ahead check of Setup Lab about 15 times as
     long. As a filter in a Setup Lab rule, with `warmup=500`:
 
-        lambda df: my_rule(df) & (state_on(df)["state"] == "calm").to_numpy()
+        lambda df: my_rule(df) & (state_on(df)["state"] != "stormy").to_numpy()
+
+    A market with one state keeps its days that way.
     """
     found, unsettled = states(df["close"].to_numpy(dtype="float64"), _kept_fit)
     table = setup_states.states(df)
@@ -104,7 +109,7 @@ def state_on(df: pd.DataFrame) -> pd.DataFrame:
 def _allowed(table: pd.DataFrame) -> list[np.ndarray]:
     """For each filter True, False or None (not known yet) on each bar."""
     answers = (
-        ("state", table["state"] == CALM),
+        ("state", table["state"] != STORMY),
         ("average", table["average"] == "above"),
         ("volatility", table["volatility"] != "wild third"),
     )
@@ -190,23 +195,38 @@ def _newest_fit(close: np.ndarray) -> Switch | None:
     return next((fit for s in starts if (fit := _kept_fit(moves[: s - 1])) is not None), None)
 
 
-def _now(table: pd.DataFrame, frame: pd.DataFrame) -> tuple[str, tuple[float, float]]:
-    """The state on the newest bar, and the usual daily move in each state."""
+def _now(table: pd.DataFrame, frame: pd.DataFrame) -> tuple[str, tuple[float, float] | None]:
+    """The state on the newest bar, and the usual daily move in each state when it has two."""
     seen = table["state"].tolist()
     changes = [i for i, (one, two) in enumerate(pairwise(seen), start=1) if one != two]
     lasted = len(seen) - (changes[-1] if changes else 0)
+    text = (
+        f"Now ({day(int(frame['ts'].iloc[-1]))}): {seen[-1]}, for {lasted} "
+        f"{'bar' if lasted == 1 else 'bars'}."
+    )
+    if seen[-1] == ONE_STATE:
+        return f"{text} The newest yearly fit found no calm and stormy days to tell apart.", None
     known = [state for state in seen if state is not None]
     numbers = _newest_fit(frame["close"].to_numpy(dtype="float64"))
     assert numbers is not None  # a state is known, so one fit has settled
     calm, stormy = (math.sqrt(value) for value in numbers.variances)
-    text = (
-        f"Now ({day(int(frame['ts'].iloc[-1]))}): {seen[-1]}, for {lasted} "
-        f"{'bar' if lasted == 1 else 'bars'}. {known.count(CALM) / len(known):.0%} of the bars "
-        f"were calm. Calm days move about {calm:.1%}, stormy ones about {stormy:.1%}. The model "
-        "always finds two states, also in a market with only one. When the two moves are close to "
-        "each other, its states mean little."
+    text += (
+        f" {known.count(CALM) / len(known):.0%} of the bars were calm. Calm days move about "
+        f"{calm:.1%}, stormy ones about {stormy:.1%}. When the two moves are close to each other, "
+        "the states mean little."
     )
     return text, (calm, stormy)
+
+
+def _one_state(table: pd.DataFrame) -> list[str]:
+    """How many bars have one state only; nothing when there is none."""
+    count, known = int((table["state"] == ONE_STATE).sum()), int(table["state"].notna().sum())
+    if not count:
+        return []
+    return [
+        f"On {count:,} of {known:,} bars the model found no two states: this market moved the same "
+        "all the time, so there was nothing to filter."
+    ]
 
 
 def _read(run: int) -> tuple[Recorded, list[Trade], pd.DataFrame, pd.DataFrame, int]:
@@ -256,12 +276,11 @@ def only_calm(run: int) -> Reading:
         figures, held, _ = _booked(rec, chosen, frame, start)
         gap = sharpe_difference(returns, held, rec.per_year, f"only-calm:{run}:{number}")
         rows.append({**figures, "gap": gap})
-    calm = np.zeros(len(used), dtype=bool)
-    calm[kept(used, allowed[0])] = True
+    before = table["state"].to_numpy()[[t._entry_i - 1 for t in used]]  # type: ignore[attr-defined]
     # A trade that found no free cash was never made: its result of 0 would pull a mean to 0.
-    made = np.array([trade.qty > 0 for trade in booked])
+    made = np.array([trade.qty > 0 for trade in booked]) & (before != ONE_STATE)
     results = np.array([trade.pnl_pct for trade in booked])
-    matters = calm_less_stormy(results[made], calm[made], f"only-calm:{run}")
+    matters = calm_less_stormy(results[made], before[made] == CALM, f"only-calm:{run}")
     now, moves = _now(table, frame)
     unsettled, left_out = table.attrs["unsettled"], len(trades) - len(used)
     more = f"; {left_out} earlier trades are left out" if left_out else ""
@@ -271,6 +290,7 @@ def only_calm(run: int) -> Reading:
         f"three filters are known{more}. Each filter is read on the bar before the entry.",
         _table(rows),
         f"Does the state matter at all? {_matters(matters)}",
+        *_one_state(table),
         now,
         *([f"{unsettled} yearly fits did not settle; the year before went on."] * bool(unsettled)),
         "Trades were left out; none was added. A script that waits for its own exit might have "
