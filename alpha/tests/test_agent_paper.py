@@ -163,6 +163,7 @@ def test_with_the_code_the_job_starts_and_holds_the_text_but_not_the_path(launch
     assert facts["paper"] == hashlib.sha256(paper.read_bytes()).hexdigest()
     size = len(LINE) * 15 + 14
     about = {"name": "paper.pdf", "pages": 1, "characters": size, "left_out": 0}
+    about["code"] = code_of(paper)
     assert facts["paper_file"] == about
     assert str(paper.parent) not in (job / "job.json").read_text()
     assert read_rows() == []
@@ -180,9 +181,87 @@ def test_a_yes_counts_for_this_content_only_and_for_one_job(launched, paper, tmp
 
     end(begin(paper), "finished")
     again = agent.start(THEME, paper=str(paper))
-    assert "Ask the owner about this file." in again and code_of(paper) in again
+    assert "Ask the owner about this file." in again and code_of(paper) not in again
     assert "has not been sent anywhere" not in again  # an earlier job has sent it
     assert len(launched) == 1
+
+
+def asked_code(path: Path) -> str:
+    """The code that the question for this file prints now."""
+    return agent.start(THEME, paper=str(path)).split('paper_yes="')[1].split('"')[0]
+
+
+def test_only_the_whole_code_is_a_yes(launched, paper, tmp_path) -> None:
+    other = tmp_path / "other.pdf"
+    other.write_bytes(pdf_bytes(16))
+    for wrong in (None, code_of(other), code_of(paper)[:7], True, "yes"):
+        said = agent.start(THEME, paper=str(paper), paper_yes=wrong)
+        assert f'paper_yes="{code_of(paper)}"' in said
+    assert files.latest_job() is None and launched == []
+
+
+def test_a_used_code_starts_no_second_job(launched, paper) -> None:
+    old = code_of(paper)
+    first = begin(paper)
+    end(first, "finished")
+    said = agent.start("another theme", paper=str(paper), paper_yes=old)
+    new = asked_code(paper)
+    assert new != old and f'paper_yes="{new}"' in said and old not in said
+    assert "was given to an earlier job, and a yes counts for one start only" in said
+    assert asked_code(paper) == new  # the same until a job starts
+    assert launched == [first]
+
+    agent.start("another theme", paper=str(paper), paper_yes=new)
+    second = files.latest_job()
+    assert launched == [first, second] and first != second
+    assert files.read_json(second / "job.json")["paper_file"]["code"] == new
+    end(second, "finished")
+    for used in (old, new):
+        for theme in (THEME, "another theme", "a third theme"):
+            assert "Ask the owner" in agent.start(theme, paper=str(paper), paper_yes=used)
+    assert len(launched) == 2 and asked_code(paper) not in (old, new)
+
+
+def test_a_stopped_job_goes_on_with_its_own_code_only_for_the_same_request(launched, paper) -> None:
+    end(begin(paper), "finished")
+    code = asked_code(paper)
+    agent.start(THEME, paper=str(paper), paper_yes=code)
+    job = files.latest_job()
+    end(job)
+    for wrong in (code_of(paper), None):  # the finished job's code is not this job's
+        assert "Ask the owner" in agent.start(THEME, paper=str(paper), paper_yes=wrong)
+    assert "Ask the owner" in agent.start("another theme", paper=str(paper), paper_yes=code)
+    assert "Going on with the last job" in agent.start(THEME, paper=str(paper), paper_yes=code)
+    assert files.latest_job() == job and launched[1:] == [job, job]
+
+
+def test_a_job_from_before_the_kept_code_goes_on_with_the_first_digits(launched, paper) -> None:
+    job = begin(paper)
+    facts = files.read_json(job / "job.json")
+    del facts["paper_file"]["code"]
+    files.write_json(job / "job.json", facts)
+    end(job)
+    assert begin(paper) == job and launched == [job, job]
+
+
+def test_two_calls_at_one_moment_use_a_code_once(launched, paper, monkeypatch) -> None:
+    class Lock:
+        """While this call waits, another one starts a job with the same code and ends it."""
+
+        def __init__(self, path: Path) -> None:
+            pass
+
+        def __enter__(self) -> None:
+            asked = {"theme": "another theme", "paper": read_paper(paper).sha256}
+            end(files.new_job(asked), "finished")
+
+        def __exit__(self, *problem: object) -> None:
+            pass
+
+    with monkeypatch.context() as patched:
+        patched.setattr(agent.filelock, "FileLock", Lock)
+        said = agent.start(THEME, paper=str(paper), paper_yes=code_of(paper))
+    assert "a yes counts for one start only" in said and launched == []
 
 
 def test_a_yes_without_its_paper_starts_nothing(launched) -> None:

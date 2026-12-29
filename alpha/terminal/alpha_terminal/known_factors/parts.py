@@ -2,7 +2,8 @@
 
 Why it is built this way: a slope is only right when both sides are read on one clock. LSE's daily
 bars hold the hours before and after the session and the long files do not, so one `Source` serves
-all parts of one split and the two are never mixed. All returns are close to close on UTC days. A
+all parts of one split and the two are never mixed. With `my_data` that source is My Data, for a
+person whose own files hold the parts. All returns are close to close on UTC days. A
 day that only one side traded is joined to the next day both traded, so two moves of different
 length never stand beside each other; that also puts a coin's weekend into its Monday.
 
@@ -26,7 +27,7 @@ from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_history import load_long
 from alpha_terminal.research.bars_store import BarsStoreError, load_panel, stored_bars
 from alpha_terminal.research.universe import US_EXCHANGES
-from alpha_terminal.setup_lab import SetupLabError, load_bars
+from alpha_terminal.setup_lab.load import SetupLabError, load_bars, with_hint
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 MARKET = "SPY"
@@ -60,25 +61,33 @@ class Source:
     """Where every price of one split comes from."""
 
     long: bool
+    my_data: bool = False  # it goes before `long`: the caller asked for the files
+    call: str = ""  # reads the parts from My Data, for the reason of a part that is missing
 
     def closes(self, symbol: str) -> pd.Series:
         """The market's closes by UTC day."""
         try:
-            bars = load_long(symbol) if self.long else _stored_or_loaded(symbol)
+            bars = self._bars(symbol)
         except LocalDataError:
             raise PartError(f"no long file for {symbol}") from None
-        except (TerminalApiError, SetupLabError):
-            raise PartError(f"the daily bars of {symbol} could not be read") from None
+        except (TerminalApiError, SetupLabError) as error:
+            said = with_hint(error, symbol, self.my_data, self.call)
+            raise PartError(
+                f"the daily bars of {symbol} could not be read: {said.rstrip('.')}"
+            ) from None
         days = pd.DatetimeIndex(pd.to_datetime(bars["ts"], unit="s")).normalize()
         closes = pd.Series(bars["close"].to_numpy(dtype="float64"), index=days)
         return closes[~closes.index.duplicated(keep="last")]
 
-
-def _stored_or_loaded(symbol: str) -> pd.DataFrame:
-    try:
-        return stored_bars(symbol)
-    except BarsStoreError:
-        return load_bars(symbol)
+    def _bars(self, symbol: str) -> pd.DataFrame:
+        if self.my_data:
+            return load_bars(symbol, my_data=True)
+        if self.long:
+            return load_long(symbol)
+        try:
+            return stored_bars(symbol)
+        except BarsStoreError:
+            return load_bars(symbol, call="")
 
 
 def tested_name(rec: Recorded) -> str:
@@ -91,9 +100,10 @@ def told_source(rec: Recorded) -> str:
     return str((rec.row.get("readings") or {}).get("alphaDataSource") or "")
 
 
-def source_of(rec: Recorded) -> Source:
-    """The source of the run's own bars, which every part of its split must share."""
-    return Source(long=tested_name(rec).endswith("_LONG") or LONG_FILES in told_source(rec))
+def source_of(rec: Recorded, my_data: bool = False, call: str = "") -> Source:
+    """The source of the run's own bars, which every part of its split must share, or My Data."""
+    long = tested_name(rec).endswith("_LONG") or LONG_FILES in told_source(rec)
+    return Source(long, my_data, call)
 
 
 def run_by_day(rec: Recorded) -> tuple[pd.Series, pd.Timestamp]:

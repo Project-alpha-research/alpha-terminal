@@ -70,6 +70,9 @@ NO_ENTRY = {
     ("alpha_terminal.ideas.saved", "load_ideas"): (
         "the saved ideas as data; ideas_together and tomorrow read them"
     ),
+    ("alpha_terminal.ideas.saved", "report_pages"): (
+        "the pages of the saved ideas as data; explain looks a line up on them"
+    ),
     ("alpha_terminal.ideas.saved", "saved_idea"): "one saved idea as data; follow reads it",
     ("alpha_terminal.ideas.saved", "with_name"): (
         "finds an idea by its name; saved_idea, unfollow and idea_story use it"

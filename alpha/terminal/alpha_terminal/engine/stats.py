@@ -19,12 +19,14 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pandas as pd
 from lse_terminal.backtest.contract import Trade
 
 from alpha_terminal.engine.state import current, note
 from alpha_terminal.text import day
 
 YEAR_SECONDS = 365.25 * 86400  # their year, so the two engines agree on data with no gaps
+DUST = 1e-12  # equal returns leave rounding dust, not a spread: a Sharpe on it would be nonsense
 
 PROFIT_FACTOR_CAP = 999.0
 NO_LOSS = "No losing trade: the profit factor has no finite value; it is shown as 999."
@@ -60,15 +62,20 @@ def bars_readings(equity_curve: list[list[float]]) -> dict:
     }
 
 
+def until_gone(eq: np.ndarray) -> np.ndarray:
+    """The equity up to and with the first bar at or below zero; no later return is defined."""
+    gone = np.flatnonzero(eq <= 0)
+    return eq[: gone[0] + 1] if len(gone) else eq
+
+
 def _returns(eq: np.ndarray, ts: np.ndarray) -> np.ndarray:
     """Per-bar returns, stopping at the first bar whose equity is at or below zero."""
-    gone = np.flatnonzero(eq <= 0)
-    if len(gone):
+    eq = until_gone(eq)
+    if len(eq) and eq[-1] <= 0:
         note(
-            f"Equity reached zero or below on {day(ts[gone[0]])}. "
+            f"Equity reached zero or below on {day(ts[len(eq) - 1])}. "
             "Returns after that bar are not defined, so the readings stop there."
         )
-        eq = eq[: gone[0] + 1]
     rets = np.diff(eq) / eq[:-1] if len(eq) > 1 else np.array([])
     return rets[np.isfinite(rets)]
 
@@ -127,12 +134,19 @@ def _trade_stats(trades: list[Trade], dd_abs: float, dd_pct: float, sharpe: floa
     }
 
 
-def _per_bar_sharpe(rets: np.ndarray) -> float | None:
-    """Mean over sample standard deviation of the per-bar returns; None when not defined."""
-    if len(rets) < 2:
+def sharpe_per_bar(returns: np.ndarray | pd.Series) -> float | None:
+    """Mean over sample deviation; None with fewer than two returns or when they do not vary."""
+    if len(returns) < 2:
         return None
-    spread = rets.std(ddof=1)
-    return float(rets.mean() / spread) if spread > 0 else None
+    spread = float(np.std(returns, ddof=1))
+    return float(np.mean(returns)) / spread if spread > DUST else None
+
+
+def sharpe_of_rows(rows: np.ndarray) -> np.ndarray:
+    """`sharpe_per_bar` of each row at once, for thousands of them; nan where it is not defined."""
+    spread = rows.std(axis=-1, ddof=1)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return np.where(spread > DUST, rows.mean(axis=-1) / spread, np.nan)
 
 
 def _sharpe(rets: np.ndarray, per_year: float | None, per_bar: float | None) -> float:
@@ -221,7 +235,7 @@ def honest_stats(
     rets = _returns(eq, _times(equity_curve))
     dd_abs, dd_pct = _drawdown(capital, eq)
     # The ledger records this per-bar figure for the trial count, so it is kept beside the Sharpe.
-    per_bar = _per_bar_sharpe(rets)
+    per_bar = sharpe_per_bar(rets)
     current().per_bar_sharpe = per_bar
     current().returns = rets
     stats = _trade_stats(trades, dd_abs, dd_pct, _sharpe(rets, per_year, per_bar))
@@ -243,7 +257,7 @@ def curve_figures(
     eq = np.array([e for _, e in equity_curve], dtype="float64")
     per_year = measured_bars_per_year(ts)
     rets = _returns(eq, ts)
-    per_bar = _per_bar_sharpe(rets)
+    per_bar = sharpe_per_bar(rets)
     sharpe = 0.0 if per_bar is None or per_year is None else per_bar * math.sqrt(per_year)
     return (
         annual_return(capital, final_equity, len(eq), per_year),

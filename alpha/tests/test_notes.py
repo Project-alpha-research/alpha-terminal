@@ -17,6 +17,7 @@ import pytest
 from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.notes import catalyst, my_call, notes, skip, took, what_happened, write
+from alpha_terminal.own_trades.plan import plans
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 MONDAY = datetime(2026, 12, 28, 15, tzinfo=UTC)
@@ -369,6 +370,26 @@ def test_a_removed_line_is_named(state: Path, number: int) -> None:
     assert notes().startswith(f"Note {number} is missing.")
     skip("NVDA")
     assert lines(state)[-1]["n"] == 6
+
+
+def test_a_note_cut_from_the_end_is_named(state: Path) -> None:
+    for _ in range(5):
+        skip("NVDA")
+    rows = journal(state).read_bytes().splitlines(keepends=True)
+    journal(state).write_bytes(b"".join(rows[:-1]))
+    cut = "1 line was cut from the end of the note journal after line 4."
+    for said in (notes(), notes("SPY"), plans()):
+        assert said.startswith(f"{cut} 4 notes can be used.") and "whole" not in said
+    skip("NVDA")
+    assert notes().startswith(f"{cut} 5 notes can be used.")
+
+
+def test_a_journal_with_every_note_cut_does_not_only_say_there_are_none(state: Path) -> None:
+    skip("NVDA")
+    journal(state).write_bytes(b"")
+    cut = "1 line was cut from the end of the note journal after line 0."
+    assert notes() == f"{cut} There are no notes yet."
+    assert plans() == f"{cut} There are no plans yet."
 
 
 def test_a_line_written_again_with_a_new_hash_is_named(state: Path) -> None:

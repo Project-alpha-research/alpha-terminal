@@ -14,7 +14,7 @@ import pandas as pd
 
 from alpha_terminal.home.trend import FORECAST_CAP, WARMUP_BARS
 from alpha_terminal.home.trend_parts import Parts, parts
-from alpha_terminal.setup_lab import SetupLabError, load_bars
+from alpha_terminal.setup_lab.load import SetupLabError, call_text, load_bars
 from alpha_terminal.setup_lab.report import DAYS_AND_SURVIVORS
 from alpha_terminal.terminal_api import TerminalApiError
 from alpha_terminal.text import Reading
@@ -96,16 +96,21 @@ def _text(data: dict, note: str) -> str:
     return "\n".join(lines)
 
 
-def signal_parts(symbol: str) -> Reading:
-    """The trend number Home shows for `symbol`, one line a speed; print the answer."""
+def signal_parts(symbol: str, *, my_data: bool = False) -> Reading:
+    """The trend number Home shows for `symbol`, one line a speed; print the answer.
+
+    With `my_data=True` the bars are those of the owner's file of that name in My Data.
+    """
     try:
-        bars = load_bars(symbol)
+        call = call_text(signal_parts, symbol, my_data=True)
+        bars = load_bars(symbol, my_data=my_data, call=call)
     except (TerminalApiError, SetupLabError) as error:
         return Reading(str(error), {})
     close = pd.Series(bars["close"].to_numpy(), pd.to_datetime(bars["ts"], unit="s"))
     found = parts(close)
     if found is None:
         need = f"the slowest speed needs {WARMUP_BARS}."
-        return Reading(f"{symbol} has {len(close)} daily bars; {need}", {})
+        note = bars.attrs["note"]
+        return Reading(f"{symbol} has {len(close)} daily bars; {need} {note}".rstrip(), {})
     data = _figures(symbol, found, len(close) - WARMUP_BARS + 1)
     return Reading(_text(data, bars.attrs["note"]), data)

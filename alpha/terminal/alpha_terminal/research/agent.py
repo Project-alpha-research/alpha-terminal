@@ -58,7 +58,7 @@ def start(
     notes, which then go to the model provider: only after his yes. `handover=False` tells nothing.
 
     `paper` is a .pdf or .txt file whose signals make the first round. Without `paper_yes`, the code
-    that the first call prints, nothing starts and nothing is sent.
+    that the first call prints, nothing starts and nothing is sent. A code starts one job only.
     """
     if not isinstance(theme, str) or not theme.strip():
         raise AgentError('Give a theme in words: agent.start("calm stocks after a sharp fall").')
@@ -86,12 +86,20 @@ def start(
     }
     given = None if paper is None else agent_paper.read_paper(paper)
     if given:
-        if not agent_paper.is_yes(given, paper_yes):
-            return agent_paper.ask(given)
         asked["paper"] = given.sha256
+        if not _said_yes(given, paper_yes, asked):
+            return agent_paper.ask(given)
     # Two calls at the same moment would start two jobs, and `stop` would find only one of them.
     with filelock.FileLock(files.root() / "start.lock"):
+        # Asked again, because another call may have used the code while this one waited.
+        if given and not _said_yes(given, paper_yes, asked):
+            return agent_paper.ask(given)
         return _start(asked, lessons, handover, given)
+
+
+def _said_yes(paper: agent_paper.Paper, code: object, asked: dict) -> bool:
+    job = files.latest_job()
+    return agent_paper.is_yes(paper, code, job if job and _can_go_on(job, asked) else None)
 
 
 def _start(asked: dict, lessons: bool, handover: bool, paper: agent_paper.Paper | None) -> str:

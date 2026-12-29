@@ -82,14 +82,19 @@ def choose(store: Store, hunt: int, ground: str, series: pd.DataFrame) -> tuple[
     mine = best.sort_index()
     if mine.empty:
         return 0, []
-    looked = set(real.loc[real["look_p"].notna(), "number"])
+    # The smallest `look_p` first, so the first one of a group is the one to name.
+    looked = real[real["look_p"].notna()].sort_values(["look_p", "number"])["number"].tolist()
     earlier = read_series(_LOOKS)
     earlier = earlier[[n for n in earlier.columns if n in looked and n not in mine.index]]
     earlier = earlier.reindex(series.index).fillna(0.0)
     numbers = [*mine.index, *earlier.columns]
     groups = correct.alike(pd.concat([series[list(mine.index)], earlier], axis=1))
     group_of = dict(zip(numbers, groups, strict=True))
-    store.write_groups({number: group_of[number] for number in mine.index})
+    twins: dict[int, int] = {}
+    for number in looked:
+        if number in earlier.columns:
+            twins.setdefault(group_of[number], int(number))
+    store.write_groups({number: group_of[number] for number in mine.index}, twins)
     used = {group_of[number] for number in numbers if number in looked}
     chosen: list[int] = []
     for number, row in mine.sort_values("search_t", ascending=False, kind="stable").iterrows():

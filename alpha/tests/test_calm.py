@@ -9,6 +9,7 @@ import pytest
 from alpha_terminal.research.calm import (
     CALM,
     FIRST_FIT,
+    ONE_STATE,
     REFIT,
     STORMY,
     Switch,
@@ -123,3 +124,67 @@ def test_the_filter_equals_that_of_statsmodels():
     moves = close[1:] / close[:-1] - 1
     known = np.array(volatility_regimes(moves, k=2)["filtered"])[:, 0]
     assert np.allclose(calm_chance(moves, fit_switch(moves)), known, atol=1e-9)
+
+
+def closes(*parts: tuple[float, float, int]) -> np.ndarray:
+    """Closes from 100 on, with moves of these means, volatilities and lengths."""
+    rng = np.random.default_rng(500)
+    moves = np.concatenate([rng.normal(*part) for part in parts])
+    return 100 * np.cumprod(1 + np.r_[0.0, moves])
+
+
+CALM_THEN_WILD = ((0, 0.005, 250), (0, 0.03, 250))
+STEADY_THEN_BLOCKS = ((0, 0.01, 1000), *CALM_THEN_WILD * 2)
+
+
+def counts(found: np.ndarray) -> tuple[int, int, int]:
+    labels = found.tolist()
+    return labels.count(CALM), labels.count(STORMY), labels.count(ONE_STATE)
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [[(0, 0.01, 2000)], [(-0.002, 0.007, 700), (0.0025, 0.007, 1300)]],
+    ids=["one volatility", "a new mean and one volatility"],
+)
+def test_a_market_with_one_volatility_has_one_state(parts):
+    found, failed = states(closes(*parts))
+    assert found[:FIRST_FIT].tolist() == [None] * FIRST_FIT
+    assert counts(found) == (0, 0, 1501)
+    assert failed == 0
+
+
+def test_two_planted_volatilities_stay_calm_and_stormy():
+    calm, stormy, one = counts(states(closes(*CALM_THEN_WILD * 4))[0])
+    assert (calm, stormy) == pytest.approx((746, 755), abs=5)
+    assert one == 0
+
+
+def test_a_market_that_gets_two_states_is_named_from_the_fit_that_sees_them():
+    found, _ = states(closes(*STEADY_THEN_BLOCKS))
+    assert set(found[500:1256]) == {ONE_STATE}
+    calm, stormy, one = counts(found[1256:])
+    assert (calm, stormy) == pytest.approx((243, 502), abs=5)
+    assert one == 0
+
+
+@pytest.mark.parametrize("cut", [1255, 1256, 1257, 1600])
+def test_later_bars_change_no_earlier_one_state(cut):
+    close = closes(*STEADY_THEN_BLOCKS)
+    later = close.copy()
+    later[cut:] *= np.exp(np.random.default_rng(1).normal(0, 0.05, len(close) - cut))
+    whole = states(close)[0][:cut].tolist()
+    assert ONE_STATE in whole
+    assert states(close[:cut])[0].tolist() == whole
+    assert states(later)[0][:cut].tolist() == whole
+
+
+def test_one_state_is_no_fit_that_failed_and_a_failed_one_keeps_it():
+    one = Switch(TRUE.means, TRUE.variances, TRUE.moves, one_state=True)
+    answers = iter([TRUE, one, None, TRUE])
+    found, failed = states(market(1, 1400)[0], lambda past: next(answers))
+    assert failed == 1
+    second, fourth = FIRST_FIT + REFIT, FIRST_FIT + 3 * REFIT
+    assert set(found[FIRST_FIT:second]) <= {CALM, STORMY}
+    assert set(found[second:fourth]) == {ONE_STATE}
+    assert set(found[fourth:]) <= {CALM, STORMY}

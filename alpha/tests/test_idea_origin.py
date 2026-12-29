@@ -36,7 +36,12 @@ HERE = {
     "costs": "0.10% a side",
 }
 NO_PASSAGE = "No passage is kept, so this rests on memory and not on the text."
-IS_COPY = "This is a copy: all four rows are stated and the same."
+AS_WRITTEN = "By the four rows as they were written, "
+IS_COPY = f"{AS_WRITTEN}this is a copy. ALPHA did not read the source."
+WOULD_BE_COPY = (
+    f"{AS_WRITTEN}this would be a copy, but no passage is kept to check it. "
+    "ALPHA did not read the source."
+)
 
 pytestmark = pytest.mark.usefixtures("state")
 
@@ -97,11 +102,16 @@ def test_the_example_is_an_adaptation_with_four_differences() -> None:
 def test_four_equal_rows_are_a_copy_and_case_and_spaces_do_not_count() -> None:
     ours = {row: f" {text.upper()}  " for row, text in THERE.items()}
     text = idea_source(NAME, SOURCE, original=THERE, ours=ours)
-    assert IS_COPY in text
+    assert WOULD_BE_COPY in text
     assert "Different" not in text
 
 
-@pytest.mark.parametrize("blank", [None, "", "not stated", "Not stated.", "unknown"])
+NO_ANSWER = ["not stated", "Not stated.", "unknown", "not known", "not given", "none stated"]
+NO_ANSWER += ["none given", "not said", "not mentioned", "Unclear.", "unsure", "n/a", "N/A.", "na"]
+NO_ANSWER += ["TBD", "?", "-", "..."]
+
+
+@pytest.mark.parametrize("blank", [None, "", *NO_ANSWER])
 def test_a_row_that_is_not_stated_is_never_a_copy(blank: str | None) -> None:
     for original, ours in (
         (THERE, {**THERE, "costs": blank}),
@@ -110,9 +120,34 @@ def test_a_row_that_is_not_stated_is_never_a_copy(blank: str | None) -> None:
     ):
         text = idea_source(f"{NAME} {len(notes())}", SOURCE, original=original, ours=ours)
         assert "This cannot be called a copy: costs are not stated." in text
-        assert "This is a copy" not in text
+        assert AS_WRITTEN not in text
     nothing = idea_source("Bare", SOURCE)
     assert "a copy: market, dates, signal and costs are not stated." in nothing
+
+
+@pytest.mark.parametrize("phrase", NO_ANSWER)
+def test_a_phrase_without_an_answer_is_shown_as_not_stated(phrase: str) -> None:
+    for row, verb in (("costs", "are"), ("market", "is")):
+        both = {**THERE, row: phrase}
+        text = idea_source(row, SOURCE, passage="Gold went up.", original=both, ours=both)
+        assert f"This cannot be called a copy: {row} {verb} not stated." in text
+        (shown,) = [line for line in text.split("\n") if line.startswith(f"{row} ")]
+        assert shown.split(maxsplit=1)[1].split("  ")[0] == "not stated"
+        assert shown.endswith("  not stated")
+
+
+@pytest.mark.parametrize(
+    "costs", ["none", "0", "0.1% a side", "The author gives n/a for small lots"]
+)
+def test_equal_stated_rows_are_a_copy_only_as_they_were_written(costs: str) -> None:
+    both = {**THERE, "costs": costs}
+    text = idea_source(NAME, SOURCE, original=both, ours=both)
+    assert WOULD_BE_COPY in text and WOULD_BE_COPY in idea_card(NAME)
+    assert IS_COPY not in text
+    text = idea_source(NAME, passage="Gold went up.")
+    assert IS_COPY in text and IS_COPY in idea_card(NAME)
+    text = idea_source(NAME, ours={"signal": "buy in May"})
+    assert "This is an adaptation: signal differs." in text and AS_WRITTEN not in text
 
 
 def test_no_change_of_a_row_leads_to_the_word_copy() -> None:
@@ -166,7 +201,7 @@ def test_the_newest_value_counts_and_the_first_stays_in_the_file() -> None:
     first = notes_path("cards").read_bytes()
     assert b'"costs": "0"' in first
     text = idea_source(NAME.upper(), ours={"costs": "none"})
-    assert IS_COPY in text  # the other rows were kept
+    assert WOULD_BE_COPY in text  # the other rows were kept
     assert SOURCE in text
     after = notes_path("cards").read_bytes()
     assert after.startswith(first)
