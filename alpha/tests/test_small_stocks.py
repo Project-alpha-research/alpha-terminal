@@ -24,6 +24,7 @@ from alpha_terminal.research import panel_stats
 from alpha_terminal.research.bars_store import index, list_on, listed, load_panel, refresh
 from alpha_terminal.research.panel_test import panel_test
 from alpha_terminal.research.universe import research_markets
+from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import SetupLabError, scan_setup, setup_many
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
@@ -47,7 +48,7 @@ SCREENER = [screen_row(rank) for rank in range(1, 1501)]
 
 
 def daily(last: date, count: int = 300, price: float = 10.0) -> list[list[float]]:
-    days = pd.bdate_range(end=last, periods=count)
+    days = sessions("2020-01-01", f"{last}")[-count:]
     return [[d.timestamp(), price, price, price, price, 1.0] for d in days]
 
 
@@ -300,7 +301,7 @@ def growing(terminal: Recorder, group: str) -> None:
     """24 stocks that rise 1% on each bar; an older list of daily stocks came first."""
     terminal.refresh([BIG], date(2026, 12, 1))
     prices = 10 * 1.01 ** np.arange(300)
-    days = pd.bdate_range(end=FRIDAY, periods=300)
+    days = sessions("2020-01-01", f"{FRIDAY}")[-300:]
     bars = [[d.timestamp(), p, p, p, p, 1.0] for d, p in zip(days, prices, strict=True)]
     terminal.candles = lambda _symbol: bars
     terminal.week([Market(f"T{n:02}", "stock", group) for n in range(24)])

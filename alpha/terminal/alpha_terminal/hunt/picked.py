@@ -30,6 +30,7 @@ from alpha_terminal.hunt.tried import FAILURES, idea_of
 from alpha_terminal.ideas.library import Record, Run, Source
 from alpha_terminal.ideas.shelf import load_shelf, shelf_dir
 from alpha_terminal.journal import JournalError
+from alpha_terminal.lab import LabError
 from alpha_terminal.research.bars_store import BarsStoreError
 
 SHOWN = 10
@@ -59,7 +60,7 @@ def pick(number: int, name: str = "") -> str:
         if there:
             return _since(row["number"], there)
         return _pick(store, row, " ".join(name.split()) or row["name"])
-    except (StoreError, BarsStoreError, JournalError, OSError) as error:
+    except (StoreError, BarsStoreError, JournalError, LabError, OSError) as error:
         return f"Nothing is followed. {error}"
     except FAILURES as error:
         return f"Nothing is followed. {type(error).__name__}: {error}."

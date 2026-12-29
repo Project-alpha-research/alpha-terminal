@@ -346,8 +346,9 @@ def test_a_rule_that_looks_ahead_is_said_and_never_on_the_page(state: Path, clie
     fill(library())
     first = eye_test(future, name="future")
     said = (
-        "Look-ahead suspected: with later bars removed, the rule gave another answer on 24 of 24 "
-        "checked matches. The charts may have been picked with days that you cannot see."
+        "Look-ahead suspected: when later bars were removed or changed, the rule gave another "
+        "answer on 24 of 24 checked matches. The charts may have been picked with days "
+        "that you cannot see."
     )
     assert said in str(first)
     assert said in str(eye_test(future, name="future"))

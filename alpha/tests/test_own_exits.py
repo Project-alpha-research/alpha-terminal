@@ -96,3 +96,17 @@ def test_shorts_and_prices_that_are_neither_a_gain_nor_a_loss() -> None:
     assert (found["gains_held"], found["losses_held"]) == (1, 1)
     # SOLD gave 10. On the 9th UP is bought back at 90, a gain, and the others at their entry.
     assert (found["gains_taken"], found["losses_taken"], found["no_bar"]) == (2, 0, 0)
+
+
+def test_a_held_position_is_set_beside_what_was_paid_before_that_day() -> None:
+    fills = [fill(4, "SOLD", "buy", 1, 100), fill(6, "SOLD", "sell", 1, 110)]
+    # Before the 6th: 1 at 100 and 3 at 80, so 85 on average. The part sale does not change it, and
+    # the purchases of the 6th itself and of the 7th are not known yet.
+    fills += [fill(4, "HELD", "buy", 1, 100), fill(5, "HELD", "buy", 3, 80)]
+    fills += [fill(5, "HELD", "sell", 2, 80)]
+    fills += [fill(6, "HELD", "buy", 1, 87.5), fill(7, "HELD", "buy", 1, 120)]
+    bars = {"SOLD": daily([100, 105, 110, 110]), "HELD": daily([100, 80, 87.5, 120])}
+    read = match_fills(fills)
+    assert comparable(read.still_open, bars) == (read.still_open, 0)
+    found = shares_taken(read.trades, bars, read.still_open)
+    assert (found["gains_held"], found["losses_held"]) == (1, 0)

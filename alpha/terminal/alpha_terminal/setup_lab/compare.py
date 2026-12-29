@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_core import DataError
+from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.setup_lab.compare_report import NAMES, render_compare
 from alpha_terminal.setup_lab.controls import RANDOM_DRAWS, separate_matches
 from alpha_terminal.setup_lab.facts import horizon_facts
@@ -25,7 +26,6 @@ from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.many import ROUNDING
 from alpha_terminal.setup_lab.states import states
 from alpha_terminal.setup_lab.study import (
-    RULE_ERRORS,
     OneHorizon,
     Rule,
     SetupLabResult,
