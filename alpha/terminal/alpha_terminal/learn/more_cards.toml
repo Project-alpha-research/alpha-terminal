@@ -2,7 +2,9 @@
 # (`reports/more_numbers.py`): `readings` are the names of its lines as the table prints them, and
 # each line stands on exactly one card. Then those of the checks and of the part "Where the return
 # comes from": they have no `readings`, and `page_lines.py` finds their lines on the page of the
-# run. A part of that page has the title of its card. The other fields are those of `cards.toml`. The text is general: no result of anybody stands here.
+# run. A part of that page has the title of its card. The last two cards are those of the
+# page of a setup, and have no `readings` either.
+# The other fields are those of `cards.toml`. The text is general: no result of anybody stands here.
 
 [[card]]
 id = "trade-worth"
@@ -143,3 +145,23 @@ asks = "How much of the whole return was made on the five best days?"
 read = "Above 100% means that all other days together lost. A high share means that missing a few days would have changed the result."
 fools = "A few large days carry nearly every rule that holds for long, and the market itself. In a short test five days are a large part of the time."
 next = ["lucky-trades", "start-date"]
+
+[[card]]
+id = "setup-matches"
+title = "Matches of a setup"
+words = ["separate matches", "how often the setup came"]
+readings = []
+asks = "How often did the rule find its setup, and how many of those times count on their own?"
+read = "Look at the separate matches first. Days that lie close together are one event, so many days can be few matches. A match that is too recent has no return yet."
+fools = "Matches that overlap share the same days, so they are fewer cases than their number says. A rule can also find something else than you meant."
+next = ["what-i-meant"]
+
+[[card]]
+id = "setup-returns"
+title = "What came after the matches"
+words = ["after the setup", "bars held", "after a match"]
+readings = []
+asks = "What did the market do in the bars after a match, and what did it do after random dates?"
+read = "Each row holds for another number of bars. Difference is the mean less that of the random dates. When its 95% range holds zero, the two cannot be told apart."
+fools = "One of several rows often looks good by luck. With few matches a single one can make the whole mean, so read the median too."
+next = ["just-the-market-setup"]

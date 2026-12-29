@@ -24,6 +24,7 @@ from alpha_terminal.rank_markets.reading import (
 )
 from alpha_terminal.research import bars_store
 from alpha_terminal.research.reading import ResearchError
+from alpha_terminal.research.universe import UNIVERSE_NOTE
 from alpha_terminal.text import MAX_TEXT
 from scipy.stats import spearmanr
 
@@ -219,6 +220,18 @@ def test_the_row_is_a_try_at_the_group_and_names_no_single_market(
     rows = read_rows()
     assert trials.earlier_looks(rows, "PANEL:stock|1d", "another look")[0] == 1
     assert not any(is_market(row["market"].partition("|")[0]) for row in rows)
+
+
+def test_an_own_list_is_not_called_the_research_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    fill_library(DAYS, 12)
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    group, own = rank_markets().text, rank_markets(symbols=["S00", "S01", "S02"]).text
+    assert UNIVERSE_NOTE in group.split("\n")[0] and "your own list" not in group
+    assert own.split("\n")[0].endswith(
+        "The markets are your own list; stocks, funds and coins are survivors only."
+    )
+    assert "Home" not in own and "1,000 stocks" not in own
+    assert len(own) < MAX_TEXT
 
 
 def test_the_earlier_and_the_recent_part_stand_under_their_own_names(
