@@ -38,6 +38,13 @@ const dayOf = (v) => {
   return s.slice(0, 4) + "-" + s.slice(4, 6) + "-" + s.slice(6, 8);
 };
 
+// The table holds numbers only: -1 is a run that was not checked, 0 a check that found nothing.
+const lookaheadOf = (v) => {
+  if (!has(v)) return "";
+  if (v < 0) return "not checked";
+  return v > 0 ? "suspected" : "none";
+};
+
 const rows = runs.rows.slice(-20).reverse().map((r) => {
   // A failed run has no readings; the table cannot dim a row, so each reading says so.
   const failed = r.error === 1;
@@ -55,7 +62,7 @@ const rows = runs.rows.slice(-20).reverse().map((r) => {
     deflated: reading(has(r.dsr) ? fixed(r.dsr * 100, 0) + "%" : "", NONE),
     trials: reading(has(r.trials) ? String(Math.round(r.trials)) : "", NONE),
     costs: reading(costs, NONE),
-    lookahead: reading(has(r.lookahead) ? (r.lookahead > 0 ? "suspected" : "none") : "", NONE),
+    lookahead: reading(lookaheadOf(r.lookahead), NONE),
     earlier: reading(fixed(r.earlier_sharpe, 2), ""),
     recent: reading(fixed(r.recent_sharpe, 2), ""),
   };
