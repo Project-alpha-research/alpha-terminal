@@ -25,7 +25,7 @@ rule = "Hold the mean of the forecasts 2/8, 4/16, 8/32, 16/64, 32/128 and 64/256
 differs = "Our version, not the author's exact system. The forecast is the one of Home's trend table: the gap between two exponential averages (span n and 4n) over the price's usual daily move, scaled so that its usual size is 10, and cut at 20. The author goes short too and sizes by risk. Six speeds of one price are not six independent signals."
 run_with = "sweep"
 data_held = "yes"
-data_note = "Prices leave dividends and the interest on idle cash out, unless the test runs on the long files. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large and random dates cannot be worked out."
+data_note = "Prices leave dividends and the interest on idle cash out, unless the test runs on the long files. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large, and random dates move the steps that overlap as one block."
 markets = ["SPY", "QQQ", "GLD", "TLT"]
 code = '''
 from alpha_terminal.home.trend import combined_forecast

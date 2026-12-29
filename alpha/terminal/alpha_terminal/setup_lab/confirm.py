@@ -24,7 +24,7 @@ from alpha_terminal.notebook import REPORT_FOLDER, Line, layout
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.svg import one_line, svg_text
 from alpha_terminal.reports.write import ReportError, write_named_page
-from alpha_terminal.setup_lab.ahead import check_lookahead
+from alpha_terminal.setup_lab.ahead import check_lookahead, cut_counts
 from alpha_terminal.setup_lab.conditions import Conditions, evaluate, rule_of, sentence
 from alpha_terminal.setup_lab.confirm_answers import (
     MATCH,
@@ -147,20 +147,23 @@ def _choose(found: Found, seed_text: str) -> tuple[list[Mark], int]:
     return marks, skipped
 
 
-def _lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, bars: Sequence[int]) -> list[str]:
-    """What the look-ahead check of Setup Lab says, with the first flagged bar and a count."""
+def _lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, bars: Sequence[int]) -> dict:
+    """What the look-ahead check of Setup Lab saw on all these bars."""
     # A rule can read the next bar and still answer alike on every bar where it is True, so the
     # bars where it is False are checked too.
     halves = [[p for p in bars if mask[p] == answer] for answer in (True, False)]
     checks = [check_lookahead(df, rule, mask, half) for half in halves]
-    flags = sorted(t for check in checks for t in check["flags"])
-    facts = lookahead_facts(
-        {
-            "flags": flags[:1],
-            "errors": sum(check["errors"] for check in checks),
-            "checked": sum(check["checked"] for check in checks),
-        }
-    )
+    return {
+        "flags": sorted(t for check in checks for t in check["flags"]),
+        "errors": sum(check["errors"] for check in checks),
+        "checked": sum(check["checked"] for check in checks),
+    }
+
+
+def _first_flag(check: dict) -> list[str]:
+    """The sentences of a check, with the first flagged bar and a count."""
+    flags = check["flags"]
+    facts = lookahead_facts(check | {"flags": flags[:1]})
     if len(flags) > 1:
         facts[0] += f" Bars flagged in all: {len(flags)}."
     return facts
@@ -168,15 +171,16 @@ def _lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, bars: Sequence[in
 
 def suspicions(
     conditions: Conditions, df: pd.DataFrame, table: pd.DataFrame, warmup: int
-) -> list[tuple[str | None, str]]:
-    """Each look-ahead sentence with its condition, or with None for the whole rule."""
+) -> tuple[list[tuple[str | None, str]], tuple[int, int]]:
+    """Each look-ahead sentence with its condition, or with None for the whole rule; and the counts
+    of all checks together."""
     bars = range(warmup, len(df))
-    whole = _lookahead(df, rule_of(conditions), table.all(axis=1).to_numpy(), bars)
-    return [(None, fact) for fact in whole] + [
-        (name, fact)
-        for name, rule in conditions.items()
-        for fact in _lookahead(df, rule, table[name].to_numpy(), bars)
-    ]
+    checks: dict[str | None, dict] = {
+        None: _lookahead(df, rule_of(conditions), table.all(axis=1).to_numpy(), bars)
+    }
+    checks |= {n: _lookahead(df, r, table[n].to_numpy(), bars) for n, r in conditions.items()}
+    said = [(name, fact) for name, check in checks.items() for fact in _first_flag(check)]
+    return said, cut_counts(*checks.values())
 
 
 def suspicion_line(name: str | None, fact: str) -> str:
@@ -306,7 +310,7 @@ def confirm_setup(
     agreed = agreement(table, df["ts"], symbol=shown, name=name)
     found = _find(table, warmup)
     marks, skipped = _choose(found, f"confirm|{name}|{shown}")
-    suspected = suspicions(conditions, df, table, warmup)
+    suspected, _ = suspicions(conditions, df, table, warmup)
     single = [ONE_CONDITION] if len(conditions) == 1 else []
     groups = [MATCH, NEAR_MISS] if single else [MATCH, NEAR_MISS, ORDINARY_DATE]
     on_page = [stated, *(suspicion_line(*each) for each in suspected), *single]

@@ -18,7 +18,7 @@ const nameOf = (r) => {
 };
 const found = rows.filter((r) => r.matches === 1);
 for (const r of found) {
-  ui.text(nameOf(r) + " on " + marked(r, "m_").slice(2).toUpperCase() + ", bar of " + alphaDay(r.bar_day) +
+  ui.text(nameOf(r) + " on " + alphaMarket(marked(r, "m_").slice(2)) + ", bar of " + alphaDay(r.bar_day) +
     (r.stale === 1 ? ", old bar" : ""));
 }
 const failed = rows.filter((r) => r.matches === -1).length;

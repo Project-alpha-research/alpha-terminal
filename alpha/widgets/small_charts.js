@@ -18,7 +18,7 @@ for (let i = 0; i < names.length; i += PER_ROW) {
   ui.row(() => {
     for (const name of names.slice(i, i + PER_ROW)) {
       const data = changes.rows.filter((r) => r[name] != null).map((r) => ({ t: r.time, v: r[name] }));
-      const title = name.toUpperCase() + " " + percent(alphaLatest(changes, name).value);
+      const title = alphaMarket(name) + " " + percent(alphaLatest(changes, name).value);
       ui.line([{ name: title, data }, { name: "0", data: zero }], { min, max });
     }
   });

@@ -16,12 +16,12 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from alpha_terminal.hunt import going, outside, summary, work
+from alpha_terminal.hunt import bred, going, outside, summary, work
 from alpha_terminal.hunt.grounds import ground_of
 from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground, left_out, make_ideas
 from alpha_terminal.hunt.page import refresh_page
 from alpha_terminal.hunt.paper import followed_keys
-from alpha_terminal.hunt.reading import CUT, MIN_MARKETS, half
+from alpha_terminal.hunt.reading import CUT, HOLDS, MIN_MARKETS, half
 from alpha_terminal.hunt.store import (
     DONE,
     SEARCHING,
@@ -91,12 +91,23 @@ def _start(
         return str(error)
     if hunt is None:
         return _all_searched(store, place, left_out(place, chosen))
-    waiting = len(store.waiting(hunt, 1_000_000))
+    mine = store.hunt(hunt)
+    # The last day limits the search. Ideas read once the looks are chosen could never get one.
+    until = until if mine["chosen"] is None else mine["until"]
+    waiting = len(store.waiting(hunt, 1_000_000)) if mine["chosen"] is None else 0
     minutes = (waiting * parts[0] * days * _SECONDS_A_CELL + _SECONDS_TO_BEGIN) / 60
+    enough = len(symbols) >= bred.MIN_MARKETS
+    # With its looks chosen a hunt breeds no more: the search is made, or the last day came first.
+    to_breed = mine["chosen"] is None and bred.asked_in(mine) and not bred.made_in(mine)
+    if enough and bred.asked(chosen) and to_breed:
+        ideas = (bred.KEPT + bred.KEPT_RANDOM) * len(HOLDS)
+        minutes += ideas * parts[0] * days * _SECONDS_A_CELL / 60 + bred.minutes(parts[0], days)
+    elif enough:  # nothing is left to breed, and the text must not promise it
+        chosen = _without_search(chosen)
     at_once = now or minutes < AT_ONCE_MINUTES
     # An old note would stand beside a program that has just begun. Tries that are not in the
     # ledger stay said until a step has written them.
-    note = store.hunt(hunt)["note"] or ""
+    note = mine["note"] or ""
     note = note if NOT_RECORDED in note else None
     store.set_hunt(hunt, state=SEARCHING, night=int(not at_once), until=until, note=note)
     said = _start_words(store, place, hunt, parts, cut, _when(store, hunt, minutes), new)
@@ -119,6 +130,10 @@ def _families(asked: Sequence[str] | None) -> tuple[str, ...] | str | None:
             f"The hunt knows: {', '.join(FAMILIES)}."
         )
     return asked
+
+
+def _without_search(families: tuple[str, ...] | None) -> tuple[str, ...] | None:
+    return families and tuple(name for name in families if name != bred.FAMILY)
 
 
 def _is_day(text: str) -> bool:
@@ -155,13 +170,37 @@ def _hunt_for(
         for h in store.hunts()
         if h["ground"] == ground.name and h["chosen"] is not None and store.waiting(h["hunt"], 1)
     ]
-    if going is None and (fresh or left):
+    breeds = bred.asked(families) and len(ground.symbols()) >= bred.MIN_MARKETS
+    if breeds and (half := _search_at_its_looks(open_ones, until)):
+        if not fresh:
+            return half["hunt"], 0
+        # The other kinds are a hunt of their own, and this one goes on: its looks are short work.
+        store.set_hunt(half["hunt"], state=SEARCHING, night=0)
+        families, breeds = _without_search(families), False
+    if going is None and (fresh or left or breeds):
         going = _new_hunt(store, ground, families, until, cut, SEARCHING)
+    elif breeds:  # an open hunt takes the search in
+        asked = json.loads(store.hunt(going)["families"] or "null") or FAMILIES
+        store.set_hunt(going, families=json.dumps(list(dict.fromkeys([*asked, *families]))))
     for old in left:
         store.hand_over(old, going)
-    if fresh or left:
+    if fresh or left or breeds:
         return going, store.put(fresh, going)
     return (open_ones[0]["hunt"] if open_ones else None), 0
+
+
+def _search_at_its_looks(open_ones: Sequence[dict], until: str | None) -> dict | None:
+    """The open hunt whose formulas are bred and whose second looks are chosen but not all made.
+
+    To go on with it must not breed and count thousands of formulas again. When its last day came
+    before the breeding, only the same day goes on with it: a later one asks for the search itself.
+    """
+    for hunt in open_ones:
+        same_day = until is not None and until == hunt["until"]
+        at_its_looks = hunt["chosen"] is not None and bred.asked_in(hunt)
+        if at_its_looks and (bred.made_in(hunt) or same_day):
+            return hunt
+    return None
 
 
 def _new_hunt(
@@ -238,7 +277,13 @@ def _start_words(
         f"I have {len(real)} ideas for {ground.words}, "
         f"and {tosses} coin tosses to check the machine."
     ]
-    if new < len(ideas):
+    if store.hunt(hunt)["chosen"] is not None:
+        lines.append("The hunt goes on with its second looks.")
+        if left := len(waiting):
+            many = "ideas that its last day left behind wait"
+            many = many if left > 1 else "idea that its last day left behind waits"
+            lines.append(f"{left} {many}: start again after its end.")
+    elif new < len(ideas):
         lines.append(f"The hunt goes on where it was: {len(waiting)} of them are left to search.")
     lines += [
         when,

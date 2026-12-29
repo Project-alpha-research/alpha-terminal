@@ -28,7 +28,7 @@ test('it draws the most unusual market first, each with its own last bar', async
   assert.deepEqual(plain(tables[0].args[0]).map((r) => [r.market, r.percentile, r.likeness, r.last]), [
     ['SPY', 90, 0.7, '2026-12-04'],
     ['MSFT', 90, 0.8, '2026-12-04'],
-    ['BTC_USD', 55, 0.85, '2026-12-06'],
+    ['BTC/USD', 55, 0.85, '2026-12-06'],
     ['AAPL', 20, 0.9, '2026-12-04'],
   ]);
   assert.deepEqual(plain(tables[0].args[1].columns.map((c) => c.label)),

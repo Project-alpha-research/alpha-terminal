@@ -20,7 +20,7 @@ if (!flagged.length) {
   ui.text("Crash flag: off in every market.", { small: true });
 } else {
   ui.number(flagged.length, { label: "Markets with crash flag on", tone: "down" });
-  ui.text("Crash flag on: " + flagged.map((n) => n.toUpperCase()).join(", "), { small: true });
+  ui.text("Crash flag on: " + flagged.map(alphaMarket).join(", "), { small: true });
 }
 
 // One table for the page's box: a widget draws at most one, or two crowd each other in the box.
@@ -33,7 +33,7 @@ for (const name of fieldNames(universe)) {
   if (!mom) continue;
   const rev = revRank && alphaLatest(revRank, name);
   rows.push({
-    market: name.toUpperCase(),
+    market: alphaMarket(name),
     cls: ALPHA_CLASSES[code] || "Class " + code,
     momentum: mom.value,
     reversal: rev ? rev.value : null,

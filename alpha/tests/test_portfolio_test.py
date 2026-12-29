@@ -17,6 +17,7 @@ from alpha_terminal.lab import LabError
 from alpha_terminal.portfolio_test import portfolio_test, study
 from alpha_terminal.portfolio_test.readings import hold_equally
 from alpha_terminal.portfolio_test.trades import add_shares, find_trades, risk_shares
+from alpha_terminal.reports.words import headline_lines
 from alpha_terminal.research import bars_store
 from alpha_terminal.research.bars_store import load_panel
 from alpha_terminal.research.reading import ResearchError
@@ -79,6 +80,48 @@ def test_a_script_that_reads_later_bars_is_flagged_and_not_refused() -> None:
 trades = [{"entry_i": i, "exit_i": i + 1} for i in range(1, len(df) - 2) if up[i]]"""
     found, _ = find_trades(peek, panel, {})
     assert found.flagged == ["A"] and found.trades
+
+
+# It decides on the close of bar i and buys at the open of bar i, or of bar i + 1.
+SAME_BAR = """trades = [{"entry_i": i, "exit_i": i + 3}
+          for i in range(10, len(df) - 6, 5) if df.close[i] < df.open[i]]"""
+NEXT_BAR = SAME_BAR.replace('"entry_i": i,', '"entry_i": i + 1,')
+
+
+@pytest.mark.parametrize(
+    ("script", "flags", "labels"),
+    [
+        (SAME_BAR, 2, ["lookahead-suspected"]),
+        (NEXT_BAR, 0, []),
+    ],
+)
+def test_the_row_and_home_hold_the_look_ahead_warning_of_the_answer(
+    script: str, flags: int, labels: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fill_library({"A": 0, "B": 0})
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    text = str(portfolio_test(script, ["A", "B"]))
+    assert ("Look-ahead suspected on 2 markets" in text) == bool(flags)
+    (row,) = read_rows()
+    assert row["labels"] == labels
+    assert row["readings"]["alphaLookaheadFlags"] == flags
+    assert row["readings"]["alphaLookaheadChecked"] > 0
+    assert runs_frame([row])["lookahead"].tolist() == [flags]
+    said = [line for line in headline_lines(row) if line.startswith("Look-ahead")]
+    begins = "Look-ahead suspected on 2 markets: " if flags else "Look-ahead: none found at "
+    assert len(said) == 1 and said[0].startswith(begins)
+
+
+def test_a_test_without_time_for_a_check_is_not_checked_on_home(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fill_library({"A": 0})
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    monkeypatch.setattr("alpha_terminal.portfolio_test.trades.CHECK_PART", 0.0)
+    portfolio_test(SAME_BAR, ["A"])
+    (row,) = read_rows()
+    found = [row["readings"][f"alphaLookahead{name}"] for name in ("Checked", "Flags")]
+    assert (found, runs_frame([row])["lookahead"].tolist()) == ([0, 0], [-1])
 
 
 def test_a_script_that_reads_the_volume_of_its_own_bar_is_named_on_each_market(

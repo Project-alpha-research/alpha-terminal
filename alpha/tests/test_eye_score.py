@@ -220,6 +220,24 @@ def test_one_ledger_row_at_the_first_score(client, state: Path) -> None:
     assert headline_lines(row)[0] == "Last run: run 1, Eye test, LIBRARY 1d."
 
 
+@pytest.mark.parametrize("flagged", [0, 2, None])
+def test_the_row_holds_what_the_look_ahead_check_saw(client, state: Path, flagged) -> None:
+    test_id = make()
+    path = key_file(state, test_id)
+    key = json.loads(path.read_text())
+    if flagged is None:
+        del key["lookahead"]  # a key file of before the check
+    else:
+        key["lookahead"] = {"checked": 24, "flagged": flagged, "errors": 0}
+    path.write_text(json.dumps(key))
+    pick(client, state, test_id, [True] * 40)
+    eye_score("pullback")
+    (row,) = read_rows()
+    assert row["labels"] == (["lookahead-suspected"] if flagged else [])
+    kept = [(row.get("readings") or {}).get(f"alphaLookahead{n}") for n in ("Checked", "Flags")]
+    assert kept == ([None, None] if flagged is None else [24, flagged])
+
+
 def test_a_ledger_that_cannot_be_written_withholds_nothing(client, state: Path) -> None:
     pick(client, state, make(), [True] * 40)
     ledger_path().parent.mkdir(parents=True)

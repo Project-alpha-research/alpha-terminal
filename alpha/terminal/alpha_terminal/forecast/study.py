@@ -101,6 +101,7 @@ def forecast(
     data["record"] = _track_record(bars, answer["done"][1:], answer["closes"][1:], days, seed)
     data["trained_until"] = TRAINED_UNTIL if model["kind"] == "kronos" else 0
     options = {"days": days, "earlier": earlier, "seed": seed, "model": name}
+    options["top_p"] = 1.0  # what the lab program uses; earlier rows were made with 0.9
     data["recorded"] = record(
         "forecast",
         symbol,

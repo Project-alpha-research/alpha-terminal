@@ -307,7 +307,7 @@ def test_a_rule_that_reads_the_next_bar_shows_the_look_ahead_sentences_first(
     for horizon in BARS_IN_WORDS:
         assert [note for note in others if note.startswith(horizon)]
     assert all(shown.index(on_the_page(note)) > first for note in others)
-    assert read_rows()[0]["labels"] == []
+    assert read_rows()[0]["labels"] == ["lookahead-suspected"]
 
 
 def test_a_horizon_with_no_match_and_a_free_run_are_said_on_the_page(api: TerminalApi) -> None:
@@ -659,7 +659,7 @@ def other_run(kind: str, market: str = "SPY|1d", **more) -> int:  # type: ignore
 @pytest.mark.parametrize(
     ("kind", "words", "market"),
     [
-        ("panel", "Panel", "PANEL:stock|1d"),
+        ("panel", "Many markets at once", "PANEL:stock|1d"),
         ("rank_account", "Rank account", "PANEL:stock|1d"),
         ("setup_trade", "Setup trade", "SPY|1d"),
         ("event_days", "Event days", "SPY|1d"),

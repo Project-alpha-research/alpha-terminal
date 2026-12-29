@@ -25,7 +25,7 @@ rule = "For each of 5, 10, 20, 30, 60, 90, 150, 250 and 360 bars: in after the h
 differs = "Our version, not the author's exact system. The authors resize every day and borrow up to twice the money. Ours never borrows and moves in tenths. Their fund of 20 coins is not built here. We know the rules from summaries of the paper."
 run_with = "sweep"
 data_held = "yes"
-data_note = "Two coins that exist today, chosen with hindsight. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large and random dates cannot be worked out."
+data_note = "Two coins that exist today, chosen with hindsight. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large, and random dates move the steps that overlap as one block."
 markets = ["BTC/USD", "ETH/USD"]
 code = '''
 import numpy as np
