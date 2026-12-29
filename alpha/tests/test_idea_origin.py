@@ -537,7 +537,8 @@ def test_a_card_without_a_source_prints_what_it_printed() -> None:
     assert idea_card(NAME, claim="Gold rises", adapted="copy") == (
         f"{NAME}\nClaim: Gold rises\nCopy or adaptation: copy\n"
         "What would show it wrong?\nHow long is it held?\n"
-        "The card is optional. Any test runs without it."
+        "The card is optional. Any test runs without it.\n"
+        "This card has no page yet. To make one, save the idea under this name."
     )
 
 

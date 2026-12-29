@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.costs import cost_pct
+from alpha_terminal.engine.data_flags import panel_faults
 from alpha_terminal.engine.state import call
 from alpha_terminal.lab import LabError, run_lab
 from alpha_terminal.rank_markets.folds import days_needed, today_fold, yearly_folds
@@ -216,6 +217,7 @@ def rank_markets(
         "bars_from": int(days[0].timestamp()),
         "bars_to": int(days[-1].timestamp()),
         "bar_count": len(days),
+        "faults": panel_faults(panel.close),
     }
     question = _question(frames, horizon, seed)
     if lines is not None:
