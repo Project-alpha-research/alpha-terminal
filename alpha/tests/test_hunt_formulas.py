@@ -383,5 +383,5 @@ def test_the_ground_of_an_idea_with_a_long_search(monkeypatch: pytest.MonkeyPatc
     small(monkeypatch, no_skill(seed=1, markets=60))
     monkeypatch.setattr(makers.Ground, "days", lambda ground: pd.RangeIndex(900_000))
     said = hunt.start("stocks", families=["formula search"])
-    assert "starts from 22:00, because the work is long" in said
+    assert "may start from 22:00, because the work is long" in said
     assert "starts now" in hunt.start("stocks", families=["formula search"], now=True)

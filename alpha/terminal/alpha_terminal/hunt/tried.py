@@ -8,7 +8,7 @@ the average the group is a column of the line, and what is left of it moves the 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields
 
 import pandas as pd
@@ -43,6 +43,13 @@ def table_of(idea: Idea, scores: Scores) -> pd.DataFrame:
         return _TABLES[idea.maker](idea, scores)
     name, side, *switch = idea.body.split("|")
     return scores.score(name, side, idea.kind, *switch)
+
+
+def ask_for(ideas: Sequence[Idea], scores: Scores) -> None:
+    """The tables of all formulas among these ideas, one question for each program of the lab."""
+    for source in (formulas, bred):
+        wanted = [source.formula_of(idea) for idea in ideas if idea.maker == source.MAKER]
+        source.tables_of(scores).want(wanted)
 
 
 def money_of(idea: Idea, scores: Scores) -> pd.DataFrame:

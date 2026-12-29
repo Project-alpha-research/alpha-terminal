@@ -12,13 +12,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from html import escape
 from pathlib import Path
 
 import pandas as pd
 
 from alpha_terminal.files import write_whole
-from alpha_terminal.hunt import bred, formulas, leaders, outside, summary
+from alpha_terminal.hunt import bred, formulas, going, leaders, outside, summary
 from alpha_terminal.hunt.grounds import SURVIVORS
 from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground
 from alpha_terminal.hunt.paper import followed_keys
@@ -136,13 +137,13 @@ def not_yet() -> str:
     except StoreError as error:
         return str(error)
     done = int((ideas["state"] != WAITING).sum())
-    # A note says why the last step ended, and a hunt for the night has not begun before its first.
-    if hunt["state"] == SEARCHING and not hunt["note"] and (done or not hunt["night"]):
+    now = going.now_words(hunts).get(hunt["hunt"], "")
+    if now == going.WORKS_NOW:
         return (
             f"The first hunt is at work: {done} of {len(ideas)} ideas. "
             "This page comes at the end of its first step."
         )
-    return f"There is no page of the edge hunt yet. {summary.hunt_line(hunt, ideas)}"
+    return f"There is no page of the edge hunt yet. {summary.hunt_line(hunt, ideas, now)}"
 
 
 def _part(title: str, body: str, anchor: str = "") -> str:
@@ -166,7 +167,12 @@ def _numbers(numbers: Mapping[str, int]) -> str:
 def _standing(hunts: Sequence[dict], ideas: pd.DataFrame) -> list[str]:
     if not hunts:
         return [summary.NONE_YET]
-    lines = [summary.hunt_line(hunt, ideas) for hunt in reversed(hunts)]
+    # The page is read long after it was written, so it says nothing about now.
+    then = (
+        f"It was not at its end when this page was written ({datetime.now():%Y-%m-%d %H:%M}). "
+        'To hear how it goes now, ask: "How is the edge hunt going?"'
+    )
+    lines = [summary.hunt_line(hunt, ideas, then) for hunt in reversed(hunts)]
     return [*lines, f"More ideas would come from: {MORE}."]
 
 

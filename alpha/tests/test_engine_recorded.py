@@ -25,18 +25,13 @@ from alpha_terminal.engine.recorded import (
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.trials import earlier_looks
 
+pytestmark = pytest.mark.usefixtures("state")
+
 SCRIPT = """# run: TEST 1d
 hold = int(params.get("hold", 5))
 trades = [{"entry_i": i, "exit_i": i + hold} for i in range(20, len(df) - hold, 25)]
 """
 OPTIONS = {"params": {"hold": 7}, "commission_pct": 0.2, "capital": 5000.0}
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def backtest(frame: pd.DataFrame, script: str = SCRIPT, **kwargs):

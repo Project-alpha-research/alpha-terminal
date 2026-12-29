@@ -51,6 +51,7 @@ _IDEA_COLUMNS = (
     "look_left REAL, look_t REAL, look_p REAL, look_explained REAL, look_by TEXT, "
     "look_known TEXT, look_before REAL, look_low_cost REAL, look_high_cost REAL, look_from REAL, "
     "look_to REAL, look_trips REAL, look_days INTEGER, look_last TEXT, look_asked INTEGER, "
+    "look_held TEXT, "  # which followed ideas the look was compared with, and which not
     "flag TEXT"  # what the look-ahead check of a written idea said
 )
 

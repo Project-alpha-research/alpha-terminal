@@ -196,6 +196,24 @@ def f10() -> Callable[..., pd.DataFrame]:
     return build
 
 
+@pytest.fixture
+def panel_of() -> Callable[..., object]:
+    """Builds the Home panel of `{symbol: (class, closes)}`: all four prices are the close.
+
+    A fixture for the same reason as `f10`: three test files of Home use it.
+    """
+    from alpha_terminal.home.bars import Panel
+
+    def build(markets: dict[str, tuple[str, pd.Series]]) -> Panel:
+        index = pd.DatetimeIndex([])
+        for _, close in markets.values():
+            index = index.union(close.index)
+        close = pd.DataFrame({s: c.reindex(index) for s, (_, c) in markets.items()}, index=index)
+        return Panel(close, close, close, close, {s: k for s, (k, _) in markets.items()})
+
+    return build
+
+
 class GrowingMarket:
     """The `lse` provider for `f10`'s kind of bars, 40 of them; bar `today` is the newest one."""
 

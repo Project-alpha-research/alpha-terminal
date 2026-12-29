@@ -23,15 +23,12 @@ from alpha_terminal.research.adds_anything import adds_anything
 from alpha_terminal.research.panel_test import PanelTestError, panel_test
 from scipy.stats import spearmanr
 
+pytestmark = pytest.mark.usefixtures("state")
+
 # Run by its path: a test file is not a module that another one can import.
 made = runpy.run_path(str(Path(__file__).with_name("test_two_factors.py")))["made"]
 NOTHING_LEFT = "The new ranking orders the markets as the old one does"
 ZERO = "This cannot be told apart from nothing."
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def panel_of(opened: pd.DataFrame) -> SimpleNamespace:

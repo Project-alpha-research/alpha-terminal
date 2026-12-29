@@ -26,6 +26,8 @@ from alpha_terminal.research import agent_files as files
 from alpha_terminal.research.crypto_wide import LEFT, MERGED_WORD, TRADING, Coin, WidePanel
 from alpha_terminal.research.panel_test import panel_test
 
+pytestmark = pytest.mark.usefixtures("state")
+
 WORKER = Path(__file__).resolve().parents[1] / "workers" / "rdagent"
 DAYS = pd.date_range("2020-01-01", periods=400)
 NAMES = [f"C{n:02}" for n in range(30)]
@@ -51,11 +53,6 @@ def table(count: int = len(DAYS), seed: int = 8) -> WidePanel:
     markets = tuple(Market(name, "crypto") for name in NAMES)
     volume = close * 0 + rng.uniform(1, 100, 30)
     return WidePanel(**frames, volume=volume, markets=markets, missing=(), short=(), coins=coins)
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def frozen(monkeypatch: pytest.MonkeyPatch, panel: WidePanel, horizon: int = 7) -> Path:

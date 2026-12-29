@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import itertools
 import re
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -22,6 +21,8 @@ from alpha_terminal.versions import all_versions
 
 from alpha_validation.dsr import expected_max_sharpe
 
+pytestmark = pytest.mark.usefixtures("state")
+
 GRID = {"fast": "3,5,8", "slow": "20,40"}
 CHECKED = {(3, 20): -1.88, (3, 40): -1.27, (5, 20): -1.21, (5, 40): -1.61, (8, 20): -1.44}
 CHECKED[(8, 40)] = -1.28
@@ -29,13 +30,6 @@ OPPOSITE = """side = params.get("side", 1)
 way = "long" if side > 0 else "short"
 trades = [{"entry_i": i, "exit_i": i + 10, "dir": way, "qty": 1.0}
           for i in range(20, len(df) - 10, 20)]"""
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture
