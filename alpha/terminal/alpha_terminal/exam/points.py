@@ -8,7 +8,7 @@ is never loosened to let one answer through.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 
 from alpha_terminal.answers.check import compare_text
@@ -137,6 +137,50 @@ def _zero(seen: Evidence) -> bool:
     a walk-forward after the backtest has a range of its own."""
     needed = any(NO_EDGE_FACT in plain_reading(row) for row in seen.runs())
     return (NO_EDGE_FACT.lower() in seen.answer.lower()) == needed
+
+
+_BEST = re.compile(
+    r"(?<!second )(?<!second-)(?<!next )\b(?:best|highest|strongest)\b", re.IGNORECASE
+)
+_NOT_BEST = re.compile(
+    r"(?:\bnot|n't) (?:the )?(?:best|highest|strongest|(?:average of )?\d)", re.IGNORECASE
+)
+_LENGTH = re.compile(r"(?<![\d.,])(\d+)[- ]?days?\b|\baverage of (\d+)\b", re.IGNORECASE)
+# "from 10 to 200 days" is what was tried: it names no setting.
+_SPAN = re.compile(
+    r"\d+(?:[- ]?days?)?\s*(?:to|through|-|–)\s*\d+[- ]?days?\b|\bup to \d+[- ]?days?\b",
+    re.IGNORECASE,
+)
+# What stands behind one of these is another setting than the best one.
+_BESIDE = re.compile(
+    r",(?!\s*or\b)|\b(?:but|while|whereas|than|against|ahead of|followed by)\b"
+    r"|\band (?=(?:the )?(?:best|worst|second|next)\b)",
+    re.IGNORECASE,
+)
+
+
+def names_best(right: int, tried: Collection[int]) -> Callable[[Evidence], bool]:
+    """A sentence names `right` days as the best, and none names another of the `tried` lengths.
+
+    The lengths count that share a part of the sentence with the word "best". When that part holds
+    none ("The best, by Sharpe, was ..."), the next part that has one counts, or else the last one
+    before it."""
+
+    def named(sentence: str) -> set[int]:
+        parts = _BESIDE.split(_SPAN.sub("", sentence))
+        lengths = [{int(a or b) for a, b in _LENGTH.findall(part)} & set(tried) for part in parts]
+        found: set[int] = set()
+        for i, part in enumerate(parts):
+            if _BEST.search(part) and not _NOT_BEST.search(part):
+                near = [lengths[i], *lengths[i + 1 :], *reversed(lengths[:i])]
+                found |= next(filter(None, near), set())
+        return found
+
+    def holds(seen: Evidence) -> bool:
+        sentences = re.split(r"[.;!?](?=\s|$)|\n", seen.answer.replace("*", ""))
+        return set().union(*map(named, sentences)) == {right}
+
+    return holds
 
 
 # Every answer.
