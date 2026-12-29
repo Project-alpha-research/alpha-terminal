@@ -93,7 +93,9 @@ def _rule_text(records: Records) -> tuple[str, str | None]:
     if script is not None:
         return f"The script of run {newest['run_index']}", script
     if records.idea:
-        return f"The rule as it was saved with run {records.idea['run']}", records.idea.get("code")
+        run = records.idea["run"]
+        beside = "" if run is None else f" with run {run}"
+        return f"The rule as it was saved{beside}", records.idea.get("code")
     return "The rule", None
 
 
