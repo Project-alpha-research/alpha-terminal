@@ -16,7 +16,7 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from alpha_terminal.hunt import outside, summary
+from alpha_terminal.hunt import going, outside, summary, work
 from alpha_terminal.hunt.grounds import ground_of
 from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground, left_out, make_ideas
 from alpha_terminal.hunt.paper import followed_keys
@@ -31,10 +31,12 @@ from alpha_terminal.hunt.store import (
     hunt_folder,
 )
 from alpha_terminal.hunt.switches import usable
+from alpha_terminal.hunt.tries import NOT_RECORDED
 from alpha_terminal.research.bars_store import BarsStoreError
 
 AT_ONCE_MINUTES = 30
 SHOWN = 10
+LOOKS_SHOWN = 60  # `run_python` keeps only the last 20,000 characters of a text
 ASK = 'Ask: "How is the edge hunt going?"'
 PAGE_LINE = "The page: ALPHA panel, Edge hunt."
 # Seconds for one idea on one market and day, with its share of the second looks; and to begin.
@@ -50,8 +52,10 @@ def start(
 ) -> str:
     """Start a hunt, or go on with it. `until` is the last day (YYYY-MM-DD) it may search.
 
-    `families` limits it to some kinds of idea. Work of over 30 minutes waits for 22:00, unless
-    `now` is True.
+    `families` limits it to some kinds of idea. Work of over 30 minutes waits for the night, unless
+    `now` is True. "Go on with the edge hunt on stocks now, only the kinds calm, until 2027-01-05."
+    is `start("stocks", ["calm"], until="2027-01-05", now=True)`: give all that the sentence names,
+    because a start without the kinds adds all other ideas and one without the day removes it.
     """
     return _start(ground, families, until, now, CUT)
 
@@ -89,10 +93,14 @@ def _start(
     waiting = len(store.waiting(hunt, 1_000_000))
     minutes = (waiting * parts[0] * days * _SECONDS_A_CELL + _SECONDS_TO_BEGIN) / 60
     at_once = now or minutes < AT_ONCE_MINUTES
-    store.set_hunt(hunt, state=SEARCHING, night=int(not at_once), until=until)
+    # An old note would stand beside a program that has just begun. Tries that are not in the
+    # ledger stay said until a step has written them.
+    note = store.hunt(hunt)["note"] or ""
+    note = note if NOT_RECORDED in note else None
+    store.set_hunt(hunt, state=SEARCHING, night=int(not at_once), until=until, note=note)
+    said = _start_words(store, place, hunt, parts, cut, _when(store, hunt, minutes), new)
     if at_once:
         _start_program()
-    said = _start_words(store, place, hunt, parts, cut, minutes, at_once, new)
     lines = [store.told, *said, left_out(place, chosen), ASK]
     return summary.whole(lines, (), PAGE_LINE, grounds=[place.name])
 
@@ -198,14 +206,26 @@ def _start_program() -> None:
         )
 
 
+def _when(store: Store, hunt: int, minutes: float) -> str:
+    """How long the search takes and when it begins, as far as it can be seen now."""
+    hunts, mine = store.hunts(), store.hunt(hunt)
+    about = max(1, round(minutes))
+    takes = f"The search takes about {about} {'minute' if about == 1 else 'minutes'} and"
+    if mine["night"]:
+        return f"{takes} may start from 22:00, because the work is long. {going.who_goes_on(mine)}"
+    if waits := work.waits_for_memory():
+        return f"{takes} waits for memory. {waits} {going.who_goes_on(mine)}"
+    first = going.can_work(hunts, going.is_night())[0]["hunt"]
+    return f"{takes} {'starts now' if first == hunt else f'comes after hunt {first}'}."
+
+
 def _start_words(
     store: Store,
     ground: Ground,
     hunt: int,
     parts: tuple[int, int],
     cut: pd.Timestamp,
-    minutes: float,
-    at_once: bool,
+    when: str,
     new: int,
 ) -> list[str]:
     ideas = store.ideas(hunt)
@@ -217,10 +237,8 @@ def _start_words(
     ]
     if new < len(ideas):
         lines.append(f"The hunt goes on where it was: {len(waiting)} of them are left to search.")
-    when = "starts now" if at_once else "starts from 22:00, because the work is long"
     lines += [
-        f"The search takes about {max(1, round(minutes))} "
-        f"{'minute' if round(minutes) <= 1 else 'minutes'} and {when}.",
+        when,
         f"Search: the days up to {cut:%Y-%m-%d} on {parts[0]} {ground.words}. "
         f"Second look: the days since on {parts[1]} {ground.words}, once for each idea "
         f"({ground.split}).",
@@ -251,7 +269,8 @@ def _all_searched(store: Store, ground: Ground, missing: str) -> str:
 
 
 def status() -> str:
-    """How far the hunt is, what it can find, the check of the machine and the first ideas."""
+    """How far the hunt is, what it can find, the check of the machine and the ideas: every
+    second look, and the best of the rest."""
     try:
         store = Store()
         hunts, ideas = store.hunts(), store.ideas()
@@ -259,11 +278,13 @@ def status() -> str:
         return str(error)
     if not hunts:
         return f"{store.told}\n{summary.NONE_YET}".strip()
-    top = [store.told, *(summary.hunt_line(hunt, ideas) for hunt in hunts[-3:])]
+    now = going.now_words(hunts)
+    top = [summary.hunt_line(hunt, ideas, now.get(hunt["hunt"], "")) for hunt in hunts[-3:]]
     followed, trouble = followed_keys()
     numbers = summary.funnel(ideas, hunts, followed)
     steps = [f"{count} {name}" for name, count in numbers.items()]
     lines = [
+        store.told,
         *top,
         f"All hunts: {', '.join(steps)}.",
         summary.compared_words(hunts[-1], ideas),
@@ -273,25 +294,40 @@ def status() -> str:
         summary.still_changing(hunts, ideas),
     ]
     listed = summary.ranked(ideas)
-    searched = listed[listed["state"] != WAITING]
-    if len(searched):
-        lines.append(f"The first {min(SHOWN, len(searched))} of {len(listed)} ideas:")
-    first = [_row_line(row) for row in searched.head(SHOWN).to_dict("records")]
+    lines += [summary.error_words(listed), *_look_lines(summary.second_looks(listed))]
+    best = summary.best_of_the_rest(listed).head(SHOWN)
+    rest = [_row_line(row) for row in best.to_dict("records")]
+    if rest:  # one item, so that the heading never stands alone and is not counted
+        rest[0] = f"Without a second look, the best of the search:\n{rest[0]}"
     grounds = list(dict.fromkeys(hunt["ground"] for hunt in hunts))
-    return summary.whole(lines, first, PAGE_LINE, grounds=grounds)
+    return summary.whole(lines, rest, PAGE_LINE, grounds=grounds)
+
+
+def _look_lines(looks: pd.DataFrame) -> list[str]:
+    if looks.empty:
+        return []
+    lines = [f"All {len(looks)} second looks, the smallest corrected number first:"]
+    lines += [_row_line(row) for row in looks.head(LOOKS_SHOWN).to_dict("records")]
+    if (left := len(looks) - LOOKS_SHOWN) > 0:
+        smallest = summary.number(looks["corrected"].iloc[LOOKS_SHOWN])
+        many = "looks have" if left > 1 else "look has"
+        they = "they are" if left > 1 else "it is"
+        lines.append(
+            f"{left} more second {many} a corrected number of {smallest} or more; "
+            f"{they} on the page."
+        )
+    return lines
 
 
 def _row_line(row: dict) -> str:
     said = f"{row['number']}. {row['name']} ({row['ground']}): "
-    if row["error"]:
-        return f"{said}an error in its code."
     said += f"search {summary.percent(summary.own_cost(row, 'search'))} a year"
     if pd.notna(row["look_p"]):
         said += (
             f", second look {summary.percent(summary.own_cost(row, 'look'))}, corrected number "
             f"{summary.number(row['corrected'])}"
         )
-    return f"{said}."
+    return f"{said}{summary.behind_words(row)}."
 
 
 def stop() -> str:
@@ -306,4 +342,7 @@ def stop() -> str:
     if not going:
         return "No edge hunt is going on."
     names = " and ".join(hunt["ground"] for hunt in going)
-    return f"The hunt on {names} stops after the ideas it works on now. Start it again to go on."
+    return (
+        f"The hunt on {names} stops; a step that works now ends after the ideas it has. "
+        "Start it again to go on."
+    )

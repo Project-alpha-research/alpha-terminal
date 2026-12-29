@@ -9,6 +9,7 @@ import sys
 from html import unescape
 from pathlib import Path
 
+import filelock
 import pandas as pd
 import pytest
 from alpha_terminal import hunt
@@ -337,7 +338,8 @@ def test_while_the_first_hunt_works_the_address_says_how_far_it_is(client: TestC
     at_work = (
         "The first hunt is at work: 2 of 5 ideas. This page comes at the end of its first step."
     )
-    assert at_work in text_of(client.get(ADDRESS).text)
+    with filelock.FileLock(str(hunt_folder() / "step.lock")):
+        assert at_work in text_of(client.get(ADDRESS).text)
     # One that does not work now says why, and not that it is at work.
     store.set_hunt(number, note="The edge hunt waits: <20% of the memory is free.")
     waits = text_of(client.get(ADDRESS).text)
