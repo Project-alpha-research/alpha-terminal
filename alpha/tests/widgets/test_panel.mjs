@@ -405,8 +405,17 @@ test('a scan or a backup older than 2 days, or not known, is marked', async () =
   // A day is as old as its end: the 25th is not yet 2 days old on the 27th, the 24th is.
   assert.deepEqual(await marks({ last_scan_day: '2026-12-25' }), []);
   assert.deepEqual(await marks({ last_scan_day: '2026-12-24' }), ['⚠ Last day scanned: 2026-12-24']);
-  assert.deepEqual(await marks({ last_scan_day: null, last_backup: undefined }),
+  assert.deepEqual(await marks({ last_scan_day: undefined, last_backup: undefined }),
     ['⚠ Last day scanned: not known', '⚠ Last backup: not known']);
+  assert.deepEqual(await marks({ last_scan_day: 'soon' }), ['⚠ Last day scanned: soon']);
+  assert.deepEqual(await marks({ last_backup: null }), ['⚠ Last backup: not known']);
+});
+
+test('no scan since the last update is told without a mark', async () => {
+  const it = await opened({ status: { ...STATUS, last_scan_day: null } });
+  const rows = it.find('alpha-system').children.map((n) => n.textContent);
+  assert.ok(rows.includes('Last day scanned: none since the last update; it runs by itself'), rows.join('\n'));
+  assert.deepEqual(marked(it), []);
 });
 
 test('an empty status does not break the panel, and no status says so', async () => {
@@ -475,6 +484,57 @@ test('a list that cannot be read says so and leaves the system part', async () =
   const it = await opened({ tools: null });
   assert.ok(it.find('alpha-note').textContent.includes('could not be read'));
   assert.ok(it.find('alpha-system').textContent.includes('Terminal: running'));
+});
+
+const LIST = '/api/alpha/tools';
+const noteOf = (it) => it.find('alpha-note').textContent;
+
+test('words typed before the list arrives are judged when it is there', async () => {
+  const rows = (it) => it.panel().all().filter((n) => n.className === 'alpha-tool' && it.shown(n));
+  for (const [words, names, said] of [['backtest', ['Backtest'], ''], ['zebra', [], 'No tool holds these words.']]) {
+    let arrive;
+    const it = await opened({ tools: new Promise((done) => { arrive = done; }) });
+    type(it.find('alpha-filter'), words);
+    assert.equal(noteOf(it), '', words);
+    arrive(TOOLS);
+    await settle();
+    assert.deepEqual(rows(it).map((n) => n.children[0].textContent), names);
+    assert.equal(noteOf(it), said);
+  }
+});
+
+test('the reason for a list that cannot be read stays while the owner types', async () => {
+  const it = load();
+  it.answers[LIST] = [500, { detail: 'The tool x.toml is damaged.' }];
+  it.find('alpha-open').click();
+  await settle();
+  const reason = 'The list of tools could not be read: The tool x.toml is damaged.';
+  assert.equal(noteOf(it), reason);
+  for (const [words, system] of [['trend', false], ['back up', true], ['', true]]) {
+    type(it.find('alpha-filter'), words);
+    assert.equal(noteOf(it), reason, words);
+    assert.equal(it.shown(it.find('alpha-system-part')), system, words);
+  }
+  it.panel().close();
+  it.answers[LIST] = [200, TOOLS];
+  it.find('alpha-open').click();
+  await settle();
+  assert.equal(noteOf(it), '');
+  type(it.find('alpha-filter'), 'zebra');
+  assert.equal(noteOf(it), 'No tool holds these words.');
+});
+
+test('an answer for an opening that is over changes nothing', async () => {
+  let fail;
+  const it = await opened({ tools: new Promise((_, no) => { fail = no; }) });
+  it.panel().close();
+  it.answers[LIST] = [200, TOOLS];
+  it.find('alpha-open').click();
+  await settle();
+  fail(new Error('too late'));
+  await settle();
+  assert.equal(noteOf(it), '');
+  assert.equal(it.buttons('Tests a rule.').length, 1);
 });
 
 test('the start buttons stand above the message box while the chat is empty', () => {
