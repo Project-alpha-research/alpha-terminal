@@ -219,9 +219,14 @@ def _of_rule(
         for fact in lookahead_facts(check)
     ]
     data["headline"] = rule_line(data)
-    record(KIND, data, 1, {"group": group, **exits}, key)
+    again = record(KIND, data, 1, {"group": group, **exits}, key)
     if data["run_id"]:
-        data["recorded"] = f"Recorded as run {data['run_id']}; it adds 1 try on the library."
+        tries = (
+            "the same look was made before, so it adds no try"
+            if again
+            else "it adds 1 try on the library"
+        )
+        data["recorded"] = f"Recorded as run {data['run_id']}; {tries}."
     else:
         data["recorded"] = data["notes"].pop(0)
     return Reading(render(data), data)

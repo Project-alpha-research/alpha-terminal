@@ -380,13 +380,14 @@ def test_one_row_for_a_look_at_a_run(lab: Lab) -> None:
 
 def test_one_row_for_a_rule_and_another_stop_is_another_try(lab: Lab) -> None:
     library()
-    for stop in (2.0, 2.0, 3.0):
-        text = str(trade_filter(rule=rule, group="stock", stop_atr=stop))
+    texts = [str(trade_filter(rule=rule, group="stock", stop_atr=stop)) for stop in (2.0, 2.0, 3.0)]
     first, same, other = read_rows()
     assert (first["kind"], first["market"], first["variants"]) == ("trade_filter", "LIBRARY|1d", 1)
     assert first["look_key"] == same["look_key"] != other["look_key"]
     assert (first["options"]["group"], other["options"]["stop_atr"]) == ("stock", 3.0)
-    assert text.endswith("Recorded as run 3; it adds 1 try on the library.")
+    assert texts[0].endswith("Recorded as run 1; it adds 1 try on the library.")
+    assert texts[1].endswith("Recorded as run 2; the same look was made before, so it adds no try.")
+    assert texts[2].endswith("Recorded as run 3; it adds 1 try on the library.")
     assert runs_frame([first])["k_trade_filter"].tolist() == [1.0]
 
 
