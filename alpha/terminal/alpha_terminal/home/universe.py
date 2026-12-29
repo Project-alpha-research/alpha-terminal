@@ -48,8 +48,9 @@ CLASS_WORDS = {
     7: "Commodity",
     8: "Volatility",
 }
-# The one rule for weekend bars, and the owner's: only these two classes lose them. Theirs are stub
-# bars; a Sunday bar of a currency, a future or a commodity is real trading.
+# The one rule for bars on a weekend or on a day the US exchanges were closed, and the owner's: only
+# these two classes lose them. Theirs are stub bars; a Sunday bar of a currency, a future or a
+# commodity is real trading.
 WEEKEND_DROPPED = frozenset({"stock", "etf"})
 # Classes that rest at the weekend, so their open can gap. It does not say which bars are dropped.
 WEEKDAY_CLASSES = frozenset(CLASS_CODES) - {"crypto"}
