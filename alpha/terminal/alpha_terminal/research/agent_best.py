@@ -21,7 +21,7 @@ import pandas as pd
 from alpha_terminal.notebook import safe_text
 from alpha_terminal.research import agent_files as files
 from alpha_terminal.research.agent_files import AgentError, read_json
-from alpha_terminal.research.agent_report import fixed_words
+from alpha_terminal.research.agent_report import fixed_words, tested
 from alpha_terminal.text import cut, fit
 from alpha_validation.dsr import expected_max_sharpe
 
@@ -39,17 +39,9 @@ APART = "Look-ahead suspected, so not in the list above:"
 
 def _factors(job: Path) -> tuple[list[dict], int]:
     """Every factor with a reading, each once, with its first round; and how many have none."""
-    round_of: dict[str, int] = {}
-    for path in sorted((job / "rounds").glob("*.json")):
-        entry = read_json(path)
-        for key in entry["factors"]:
-            round_of.setdefault(key, entry["round"])
-    readings = [
-        {**read_json(path), "round": round_of.get(path.parent.name)}
-        for path in sorted((job / "factors").glob("*/reading.json"))
-    ]
-    found = [reading for reading in readings if "readings" in reading]
-    return found, len(readings) - len(found)
+    _, factors = tested(job)
+    found = [factor for factor in factors if "readings" in factor]
+    return found, len(factors) - len(found)
 
 
 def _flagged(factor: Mapping) -> bool:

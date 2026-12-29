@@ -213,6 +213,114 @@ def test_the_status_of_a_long_job_that_was_cut_off_stays_short() -> None:
     assert len(text) < 3000
 
 
+# --- the status, the page and the best few speak of the same factors ---
+
+
+def give(job: Path, name: str, mean: float) -> None:
+    """A factor with its reading and its code; the job may be killed right after this."""
+    reading = {"name": name, **factor(mean, alphaPanelIcMean=mean)}
+    files.write_json(job / "factors" / name / "reading.json", reading | {"text": f"all of {name}"})
+    files.write_text(job / "factors" / name / "factor.py", f"code_of_{name} = 1\n")
+
+
+def end_round(job: Path, number: int, *names: str, tried: tuple[str, ...] = ()) -> None:
+    entry = {"round": number, "factors": names, "names": names or tried, "hypothesis": "h"}
+    entry |= {"why": "w", "observations": "no code", "next_idea": "n", "built_on": False}
+    files.write_json(job / "rounds" / f"{number:04d}.json", entry)
+
+
+def factor_lines(text: str) -> list[str]:
+    """The start of each line of the status that is about one factor."""
+    return re.findall(r"^(Round [^:]+):", text, re.MULTILINE)
+
+
+def page_of(job: Path) -> str:
+    agent.write_report(job)
+    return (job / "report.md").read_text()
+
+
+def test_a_factor_whose_round_was_cut_off_is_in_the_status_and_on_the_page() -> None:
+    job = make_job({})
+    give(job, "a", -0.088)
+    end_round(job, 1, "a")
+    give(job, "b", 0.114)
+    text = agent.short_text(job)
+    assert "Rounds done: 1. Factors tried: 2." in text
+    assert factor_lines(text) == ["Round not finished, b", "Round 1, a"]
+    assert "Round not finished, b: rank correlation +0.114" in text
+    page = page_of(job)
+    for name in "ab":
+        assert page.count(f"all of {name}") == page.count(f"code_of_{name} = 1") == 1
+    assert page.index("## Round 1") < page.index("## Round not finished") < page.index("all of b")
+    assert "Best of 2 factors." in agent.best()
+    assert order(agent.best()) == ["b", "a"]
+
+    end_round(job, 2, "b")  # the job went on
+    text = agent.short_text(job)
+    assert "Rounds done: 2. Factors tried: 2." in text
+    assert factor_lines(text) == ["Round 2, b", "Round 1, a"]
+    page = page_of(job)
+    assert "not finished" not in page and page.count("all of b") == 1
+
+
+def test_the_same_code_in_two_rounds_counts_once_everywhere() -> None:
+    job = make_job({})
+    give(job, "a", 0.01)
+    give(job, "b", 0.02)
+    for number, name in enumerate("aba", start=1):
+        end_round(job, number, name)
+    text = agent.short_text(job)
+    assert "Rounds done: 3. Factors tried: 2." in text
+    assert factor_lines(text) == ["Round 2, b", "Round 1, a"]
+    assert "Best of 2 factors." in agent.best()
+    page = page_of(job)
+    assert page.count("all of a") == 1
+    assert "The same code as in round 1: a." in page.split("## Round 3")[1]
+
+
+def test_a_factor_that_was_not_tested_is_not_named() -> None:
+    job = make_job({})
+    give(job, "a", 0.01)
+    end_round(job, 1, "a")
+    before = agent.short_text(job), page_of(job), agent.best()
+    files.write_json(job / "factors" / "c" / "request.json", {"name": "c"})
+    assert (agent.short_text(job), page_of(job), agent.best()) == before
+
+
+def test_a_job_cut_off_in_its_first_round_shows_its_factor() -> None:
+    job = make_job({})
+    give(job, "a", 0.01)
+    text = agent.short_text(job)
+    assert "Rounds done: 0. Factors tried: 1." in text
+    assert factor_lines(text) == ["Round not finished, a"]
+
+
+def test_a_round_without_code_is_named_with_its_reason() -> None:
+    job = make_job({})
+    give(job, "a", 0.01)
+    end_round(job, 1, "a")
+    end_round(job, 2, tried=("gone",))
+    text = agent.short_text(job)
+    assert "Rounds done: 2. Factors tried: 2." in text
+    assert "Round 2, gone: no reading. no code" in text
+    assert "No reading. no code" in page_of(job)
+    assert "Best of 1 factor." in agent.best() and "1 factor gave no values" in agent.best()
+
+
+def test_the_newest_of_many_factors_is_shown_when_its_round_was_cut_off() -> None:
+    job = make_job({})
+    for number in range(1, 61):
+        give(job, f"f{number:02}", number / 1000)
+        if number < 60:
+            end_round(job, number, f"f{number:02}")
+    text = agent.short_text(job)
+    assert len(text) < 3000
+    assert "Rounds done: 59. Factors tried: 60." in text
+    shown = factor_lines(text)
+    assert shown[:2] == ["Round not finished, f60", "Round 59, f59"]
+    assert len(shown) + int(re.search(r"(\d+) older factors are not shown", text)[1]) == 60
+
+
 # --- the line in the daily brief ---
 
 LINE = "Research agent: 2 factors on 'calm stocks'. Ask: what did the research agent find?"
