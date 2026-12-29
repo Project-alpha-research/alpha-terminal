@@ -236,11 +236,34 @@ def test_a_rule_that_is_true_often_is_known_again() -> None:
     assert same_matches(1, 279) in new.text
 
 
-@pytest.mark.parametrize("on", [(50, 100), (), (50, 100, 150)], ids=str)
-def test_few_matches_are_known_on_equal_bars_only(on: tuple[int, ...]) -> None:
+@pytest.mark.parametrize(("on", "first"), [((50, 100), 0), ((), 0), ((50, 100, 150), 20)], ids=str)
+def test_few_matches_are_known_on_equal_bars_only(on: tuple[int, ...], first: int) -> None:
+    """With another first day the first match is left out, so three matches are two."""
     lab(on=on)
     assert same_test(1, 279) in lab(on=on).text
-    assert "made before" not in lab(0, 280, on).text
+    assert "made before" not in lab(first, 280, on).text
+
+
+def test_all_matches_count_when_both_tests_begin_on_the_same_day() -> None:
+    lab(on=(50, 100, 150))
+    assert same_matches(1, 279) in lab(0, 280, (50, 100, 150)).text
+
+
+def test_a_setup_without_its_first_match_is_another_setup() -> None:
+    lab()
+    assert "made before" not in lab(on=SIX[1:]).text
+
+
+@pytest.mark.parametrize(("usable_from", "run"), [("2020-01-08", 0), ("2020-01-20", 1)])
+def test_the_first_match_is_left_out_only_when_the_first_days_differ(
+    usable_from: str, run: int
+) -> None:
+    days = ["2020-01-10", "2020-02-10", "2020-03-10", "2020-04-10", "2020-05-11"]
+    row = {"kind": "setup_lab", "market": "MADE|1d", "bars_to": FIRST}
+    old = row | {"look_key": "a", "run_index": 1, "match_dates": days, "usable_from": "2020-01-08"}
+    new = row | {"look_key": "b", "match_dates": days[1:], "usable_from": usable_from}
+    found = repeats.find_repeat([old], new)
+    assert (found.run, MATCHES in found.sentence) == (run, bool(run))
 
 
 @pytest.mark.parametrize("name", ["trade_setup", "when_it_works", "compare_setup"])
@@ -291,3 +314,84 @@ def test_a_typed_default_capital_is_the_same_test() -> None:
     assert [said in stats["alphaNotes"] for stats in made] == [False, True, False]
     assert [stats.get("alphaRepeatOfRun") for stats in made] == [None, 1, None]
     json.dumps(made[1], allow_nan=False)
+
+
+# --- the same trades from a script that was written anew ------------------------------------------
+
+HELD = ((5, 8), (15, 18), (25, 28), (35, 38))
+PLAIN = """trades = []
+for a, b in SPANS:
+    trades.append({"entry_i": a, "exit_i": b + int(params.get("k", 0)), "dir": "long"})"""
+RENAMED = """found = SPANS
+wait = params.get("k", 0)
+trades = [{"entry_i": one, "exit_i": two + int(wait), "dir": "long"} for one, two in found]"""
+REMARK = "# buy, wait, sell\n" + PLAIN
+SAME_TRADES = "A test with the same trades and settings was made before: run 1 on "
+
+
+def rising(count: int = 60) -> pd.DataFrame:
+    opened = 100.0 + np.arange(count)
+    frame = pd.DataFrame({"ts": FIRST + np.arange(count) * DAY, "open": opened, "volume": 1000.0})
+    return frame.assign(high=opened + 2, low=opened - 2, close=opened + 1)
+
+
+def tested(script: str = PLAIN, held: tuple = HELD, count: int = 60, **other: object) -> dict:
+    text, asked = script.replace("SPANS", repr(held)), {"symbol": "MADE", "timeframe": "1d"} | other
+    return AlphaEngine().run(text, rising(count), **asked).stats
+
+
+def on_made(call: str, script: str) -> dict:
+    """A Monte Carlo or a walk-forward, whose market comes with the options."""
+    own = {"params": {"k": "0,1"}, "folds": 1} if call == "walkforward" else {"runs": 20}
+    carried = {"alpha_symbol": "MADE", "alpha_timeframe": "1d"}
+    text = script.replace("SPANS", repr(HELD))
+    return getattr(AlphaEngine(), call)(text, rising(), options=carried, **own)
+
+
+@pytest.mark.parametrize("script", [RENAMED, REMARK], ids=["renamed", "remark"])
+@pytest.mark.parametrize("call", ["run", "montecarlo", "walkforward"])
+def test_a_script_written_anew_names_the_first_run(call: str, script: str) -> None:
+    make = tested if call == "run" else functools.partial(on_made, call)
+    first, second = make(PLAIN), make(script)
+    assert "alphaRepeatOfRun" not in first and "made before" not in first["alphaNotes"]
+    assert f"{SAME_TRADES}{TODAY}, on bars to {day_of(59)}." in second["alphaNotes"]
+    assert second["alphaRepeatOfRun"] == 1
+    assert first["alphaTrialCount"] == second["alphaTrialCount"] == tries()
+    assert tries() == (2 if call == "walkforward" else 1)
+
+
+@pytest.mark.parametrize(
+    ("other", "count"),
+    [
+        ({"held": (*HELD[:2], (25, 29), HELD[3])}, 2),
+        ({"script": RENAMED.replace("long", "short")}, 2),
+        ({"options": {"commission_pct": 0.2}}, 2),
+        ({"symbol": "OTHER"}, 1),
+        ({"options": {"to": day_of(50)}}, 2),
+    ],
+    ids=str,
+)
+def test_other_trades_or_settings_are_another_test(other: dict, count: int) -> None:
+    tested()
+    stats = tested(**{"script": RENAMED} | other)
+    assert "made before" not in stats["alphaNotes"] and "alphaRepeatOfRun" not in stats
+    assert stats["alphaTrialCount"] == count
+
+
+@pytest.mark.parametrize("held", [(), HELD[:2]], ids=str)
+def test_fewer_than_three_trades_name_no_run(held: tuple) -> None:
+    tested(held=held)
+    stats = tested(RENAMED, held)
+    assert "alphaRepeatOfRun" not in stats and stats["alphaTrialCount"] == 2
+
+
+@pytest.mark.parametrize("stored", [True, False], ids=["stored", "deleted"])
+def test_new_bars_name_a_run_whose_result_is_there_and_add_a_try(state, stored: bool) -> None:
+    tested()
+    if not stored:
+        (state / "results" / f"{read_rows()[0]['result_sha256']}.json.gz").unlink()
+    stats = tested(RENAMED, (*HELD, (62, 65)), 70)
+    said = f"{SAME_TRADES}{TODAY}, on bars to {day_of(59)}."
+    assert (said in stats["alphaNotes"], "alphaRepeatOfRun" in stats) == (stored, stored)
+    assert stats.get("alphaRepeatOfRun", 1) == 1
+    assert (stats["alphaTrialCount"], stats["alphaRunId"]) == (2, 2)

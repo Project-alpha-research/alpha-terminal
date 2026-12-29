@@ -513,3 +513,44 @@ def test_a_default_sent_in_words_is_the_same_try(f10, state: Path) -> None:
     assert json.loads(read_rows()[0]["look_key"])["options"] == {"capital": 100000}
     free = engine.run(PIN + S1, f10(), "AAPL", "1d", {"commission_pct": 0})
     assert free.stats["alphaTrialCount"] == 2
+
+
+# --- the same result from a script that was written anew ------------------------------------------
+
+GRID = """k = int(params.get("k", 1))
+trades = [{"entry_i": i, "exit_i": i + k} for i in (10, 60, 120, 200, 300)]"""
+
+
+def test_a_rewritten_script_is_one_try_for_a_later_look_too(walk400, state: Path) -> None:
+    engine = AlphaEngine()
+    for remark in ("", "# again\n"):
+        engine.run(PIN + remark + GRID, walk400, "AAPL", "1d")
+        engine.montecarlo(PIN + "# paths\n" + remark + GRID, walk400, runs=20, seed=1)
+    stats = engine.run(PIN + S2, walk400, "AAPL", "1d").stats
+    assert (stats["alphaTrialCount"], stats["alphaEarlierLooks"]) == (2, 1)
+
+
+def test_a_sweep_with_the_same_best_and_other_settings_still_counts(walk400, state: Path) -> None:
+    engine = AlphaEngine()
+    grids = ("1,2,3,4", "1,2,3,4,5,6")
+    first, second = (
+        engine.walkforward(PIN + GRID, walk400, {"k": grid}, folds=1, train=0.6) for grid in grids
+    )
+    assert first["alphaBestParams"] == second["alphaBestParams"]
+    assert read_rows()[0]["result_sha256"] == read_rows()[1]["result_sha256"]
+    assert second["alphaTrialCount"] == 10
+
+
+def test_the_same_text_keeps_its_own_sentence(walk400, state: Path) -> None:
+    engine = AlphaEngine()
+    _, second = (engine.run(PIN + GRID, walk400, "AAPL", "1d").stats for _ in range(2))
+    assert "The same script, settings and market were tested before: run 1" in second["alphaNotes"]
+    assert "made before" not in second["alphaNotes"]
+    assert (second["alphaRepeatOfRun"], second["alphaTrialCount"]) == (1, 1)
+
+
+def test_an_error_run_is_never_named(walk400, state: Path) -> None:
+    engine = AlphaEngine()
+    with pytest.raises(BacktestError):
+        engine.run(PIN + GRID + "\n1 / 0", walk400, "AAPL", "1d")
+    assert "alphaRepeatOfRun" not in engine.run(PIN + GRID, walk400, "AAPL", "1d").stats

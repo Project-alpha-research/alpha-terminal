@@ -1,15 +1,18 @@
 """How many tries a result is part of, and its Sharpe read against that many tries.
 
-One good-looking backtest after twenty tries on the same market is luck more often than not, and
-the ledger holds every look. A result therefore counts its own variants plus every earlier look at
-its market, and reads its Sharpe against the best Sharpe that many no-skill tries would show
-(Bailey and López de Prado, from the carried `alpha_validation.dsr`). The count is by script and
-market only, with no grouping of scripts into idea families, and each identical script, data and
-options combination counts once: running the same look again is not a new try, and neither is
-sending an option's default in words. A ranking of many markets is known by its values in place
-of its script (`panel_test.values_key`). Every counted try is in the deflated Sharpe, also one that
-has no Sharpe of its own (a Setup Lab look, a failed variant): the spread comes from the Sharpes
-there are, and the number of tries is the number shown.
+One good-looking backtest after twenty tries on the same market is luck more often than not, and the
+ledger holds every look. A result therefore counts its own variants plus every earlier look at its
+market, and reads its Sharpe against the best Sharpe that many no-skill tries would show (Bailey and
+López de Prado, from the carried `alpha_validation.dsr`). The count has no grouping of scripts into
+idea families, and each identical script, data and options combination counts once: running the same
+look again is not a new try, and neither is sending an option's default in words. A script that was
+written anew is known by its stored result: the same result at the same commission is no new try,
+when it holds at least `LEAST_MATCHES` trades. A stored walk-forward result is that of its best
+variant alone, so there the Sharpes of all its variants must be the same too; another grid with the
+same best is new tries. A ranking of many markets is known by its values in place of its script
+(`panel_test.values_key`). Every counted try is in the deflated Sharpe, also one that has no Sharpe
+of its own (a Setup Lab look, a failed variant): the spread comes from the Sharpes there are, and
+the number of tries is the number shown.
 
 A look the engine labelled look-ahead suspected still counts as a try, but its Sharpe does not
 set the spread of tries: a Sharpe that reads future bars is not a no-skill try.
@@ -27,7 +30,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 
 import numpy as np
 
@@ -40,6 +43,7 @@ from alpha_validation.dsr import expected_max_sharpe, probabilistic_sharpe_ratio
 
 SUSPECT = "lookahead-suspected"
 HUNT = "hunt"
+LEAST_MATCHES = 3  # with fewer equal matches or trades two different rules look the same too often
 TESTED_BEFORE = "The same script, settings and market were tested before: "
 TRIAL_NOTE = "lower bound: only the tests recorded in this terminal are counted"
 # The options that change the strategy's returns. Monte Carlo draws, folds and the like do not.
@@ -104,11 +108,33 @@ def is_at_market(row: Mapping, market: str) -> bool:
     return any(market_key(symbol, "1d") == market for symbol in row.get("symbols") or [])
 
 
-def earlier_looks(rows: list[dict], market: str, own_key: str) -> tuple[int, list[float], int]:
+def _enough_trades(row: Mapping) -> bool:
+    """Whether the row says that its result holds enough trades to be known by them; an older row
+    of a Monte Carlo or a walk-forward does not say it."""
+    trades = row.get("trade_count") or (row.get("readings") or {}).get("totalTrades")
+    return (trades or 0) >= LEAST_MATCHES
+
+
+def _result_key(row: Mapping) -> tuple:
+    """What two looks with the same outcome share, whatever the text of their scripts."""
+    pct = (row.get("costs") or {}).get("pct")
+    sharpes = tuple(row.get("variant_sharpes") or ())
+    return row.get("result_sha256"), pct, row.get("variants"), sharpes
+
+
+def earlier_looks(
+    rows: list[dict], market: str, own_key: str, own: Mapping | None = None
+) -> tuple[int, list[float], int]:
     """The earlier looks at this market: all their tries, the Sharpes of the clean ones, and the
     tries of the looks labelled look-ahead suspected (counted in the first, left out of the second).
+
+    `own` is the ledger row of the look itself, as far as it is known: an earlier look with the same
+    result is the same try.
     """
     seen: set[str | None] = set()
+    results = {_result_key(own)} if own else set()
+    # Equal results hold equally many trades, so one row that says how many speaks for all.
+    known = {row.get("result_sha256") for row in (*rows, own or {}) if _enough_trades(row)}
     variants = suspect = 0
     sharpes: list[float] = []
     own_key = _compared(own_key)
@@ -119,6 +145,10 @@ def earlier_looks(rows: list[dict], market: str, own_key: str) -> tuple[int, lis
         if key == own_key or key in seen:
             continue
         seen.add(key)
+        if row.get("result_sha256") and row["result_sha256"] in known:
+            if (result := _result_key(row)) in results:
+                continue
+            results.add(result)
         variants += row.get("variants", 0)
         if SUSPECT in row.get("labels", []):
             suspect += row.get("variants", 0)
@@ -131,15 +161,19 @@ def is_error(row: Mapping) -> bool:
     return bool(row.get("error")) or "error" in (row.get("labels") or [])
 
 
-def _settings(kind: str, script_hash: str, market: str, pct: object, options: Mapping) -> tuple:
-    """What makes two tests the same: an option that was typed equals the same default.
-
-    The commission stands apart as `pct`, because the default itself can be another one.
+def _settings(row: Mapping) -> tuple:
+    """What two equal tests share beside the script: an option that was typed equals the same
+    default. The commission is that of `costs`, because the default itself can be another one.
     """
-    kept = {
-        k: v for k, v in _plain(options).items() if k != "commission_pct" and not _is_default(k, v)
-    }
-    return kind, script_hash, market, pct, kept
+    options = _plain(row.get("options") or {})
+    kept = {k: v for k, v in options.items() if k != "commission_pct" and not _is_default(k, v)}
+    return row.get("kind"), row.get("market"), (row.get("costs") or {}).get("pct"), kept
+
+
+def same_settings(rows: Sequence[Mapping], own: Mapping) -> Iterator[Mapping]:
+    """The earlier runs of the kind, market, commission and options of `own`, the newest first."""
+    wanted = _settings(own)
+    return (row for row in reversed(rows) if not is_error(row) and _settings(row) == wanted)
 
 
 def run_words(row: Mapping) -> str:
@@ -148,16 +182,12 @@ def run_words(row: Mapping) -> str:
     return f"run {row['run_index']} on {str(row.get('recorded_at'))[:10]}{last}"
 
 
-def repeated_run(rows: Sequence[Mapping], **asked: object) -> tuple[int, str]:
-    """The newest earlier run of the same test and the sentence that names it; 0 and "" for none.
-
-    `asked` holds the arguments of `_settings`, as the ledger row that is about to be written.
+def repeated_run(rows: Sequence[Mapping], own: Mapping) -> tuple[int, str]:
+    """The newest earlier run of the same script and settings and the sentence that names it; 0 and
+    "" for none. `own` is the ledger row that is about to be written, as far as it is known.
     """
-    wanted = _settings(**asked)
-    for row in reversed(rows):
-        found = (row.get("kind"), row.get("script_hash"), row.get("market"))
-        found += ((row.get("costs") or {}).get("pct"), row.get("options") or {})
-        if not is_error(row) and _settings(*found) == wanted:
+    for row in same_settings(rows, own):
+        if row.get("script_hash") == own["script_hash"]:
             return row["run_index"], f"{TESTED_BEFORE}{run_words(row)}."
     return 0, ""
 
@@ -222,15 +252,16 @@ def trial_readings(
     rows: list[dict],
     market: str,
     own_key: str,
+    own: Mapping | None = None,
 ) -> dict:
-    earlier, sharpes, suspect = earlier_looks(rows, market, own_key)
+    earlier, sharpes, suspect = earlier_looks(rows, market, own_key, own)
     if suspect:
         note(_suspect_note(suspect))
     tries = variants + earlier
     deflated, probable, expected_max = _read_against_tries(
         returns, sharpes + own_sharpes, tries, "The"
     )
-    own_earlier, sharpes, _ = earlier_looks(own_rows(rows), market, own_key)
+    own_earlier, sharpes, _ = earlier_looks(own_rows(rows), market, own_key, own)
     own_tries, own_deflated = variants + own_earlier, deflated
     if own_tries != tries:
         own_deflated = _read_against_tries(returns, sharpes + own_sharpes, own_tries, "Your own")[0]
