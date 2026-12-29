@@ -32,6 +32,7 @@ from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.datastore import store_frame
 from alpha_terminal.engine.ledger import LedgerError, append_row, market_key, read_rows, tested_on
 from alpha_terminal.engine.looks import not_recorded
+from alpha_terminal.engine.repeats import repeated_trades
 from alpha_terminal.engine.state import CallState, note
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.tested_runs import record_tested_run
@@ -165,6 +166,7 @@ def _row(
         "bars_per_year": per_year,
         "data": data,
         "options": _row_options(options),
+        "trade_count": len(state.stored_result["trades"]) if keep else None,
         "costs": {
             "on": bool(cost["alphaCostsOn"]) if cost else None,
             "pct": cost.get("alphaCostPct"),
@@ -233,8 +235,19 @@ def _add_trials(
 ) -> None:
     """Put the trial readings on the answer, and name an earlier run of the same test.
 
-    `asked` says what was tested, in the terms of `trials.repeated_run`.
+    `asked` says what was tested, with the names of a ledger row.
     """
+    result = state.stored_result or {"trades": []}
+    own = {
+        **asked,
+        "costs": {"pct": state.cost.get("alphaCostPct")},
+        "result_sha256": run_store.result_hash(result),
+        "trade_count": len(result["trades"]),
+        "bars_from": state.bars_from,
+        "bars_to": state.bars_to,
+        "variants": state.variants,
+        "variant_sharpes": state.variant_sharpes,
+    }
     try:
         rows = read_rows()
     except LedgerError:
@@ -248,11 +261,14 @@ def _add_trials(
         rows,
         asked["market"],
         own_key,
+        own,
     )
     shown = flat(answer)
     shown.update(readings)
     shown.update(_sharpe_range(state))
-    run, said = repeated_run(rows, **asked)
+    run, said = repeated_run(rows, own)
+    if not run:
+        run, said = repeated_trades(rows, own, result["trades"])
     if run:
         shown["alphaRepeatOfRun"] = run
         note(said)
@@ -314,7 +330,6 @@ def record(
             "kind": kind,
             "script_hash": run_pin_hash(script),
             "market": market,
-            "pct": state.cost.get("alphaCostPct"),
             "options": _row_options(options),
         }
         _add_trials(state, answer, key, asked)
