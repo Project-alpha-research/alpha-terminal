@@ -13,6 +13,7 @@ import threading
 from datetime import UTC, datetime
 
 import alpha_terminal.engine.runs_table as runs_table
+import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal import cli
@@ -26,8 +27,14 @@ from alpha_terminal.engine.runs_table import (
     runs_frame,
     write_runs_table,
 )
+from alpha_terminal.home.bars import CleanBars, Pacer
+from alpha_terminal.home.tables import TableError, column_name, write_table
+from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
+from alpha_terminal.rank_markets import rank_markets
 from alpha_terminal.reports.words import kind_words, run_line
+from alpha_terminal.research.bars_store import refresh
+from alpha_terminal.research.panel_test import panel_test
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 from lse_terminal.providers.lse import LseProvider
@@ -208,6 +215,89 @@ def test_a_kind_is_read_as_words_with_or_without_an_entry() -> None:
     assert [kind_words(kind) for kind in ("lookalike", "unusual")] == ["Lookalike", "Unusual now"]
     line = run_line(literal(3, kind="panel"), "Last run")
     assert line.startswith("Last run: run 3, Many markets at once, ")
+
+
+def market_columns(frame: pd.DataFrame) -> pd.DataFrame:
+    return frame[[name for name in frame.columns if name.startswith("m_")]]
+
+
+SAME_COLUMN = [
+    ("PANEL:crypto", "PANEL:CRYPTO"),
+    ("BTC/USD", "BTC_USD"),
+    ("BRK.B", "BRK-B"),
+    ("MY FILE", "MY_FILE"),
+]
+
+
+@pytest.mark.parametrize(("one", "other"), SAME_COLUMN)
+def test_two_markets_with_one_stored_name_share_a_column(one: str, other: str) -> None:
+    rows = [literal(1, market=f"{one}|1d"), literal(2, market=f"{other}|1d")]
+    frame = runs_frame(rows)
+    assert frame["run"].tolist() == [1, 2]
+    assert market_columns(frame).to_numpy().tolist() == [[1.0], [1.0]]
+
+
+@pytest.mark.parametrize(("one", "other"), SAME_COLUMN)
+def test_the_table_is_written_when_two_markets_share_a_column(
+    one: str, other: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    for market in (one, other, "SPY"):
+        append_row({"kind": "run", "market": f"{market}|1d"})
+    app = build_app()
+
+    def stand_in(*_args: object, **_options: object) -> TerminalApi:
+        return TerminalApi(client=TestClient(app, base_url="http://127.0.0.1"))
+
+    monkeypatch.setenv("ALPHA_TERMINAL_URL", "http://127.0.0.1:9")
+    monkeypatch.setattr(runs_table, "WAIT_SECONDS", 0)
+    monkeypatch.setattr(runs_table, "TerminalApi", stand_in)
+    before = set(threading.enumerate())
+    with caplog.at_level("WARNING", logger="alpha_terminal"):
+        refresh_in_background()
+        join_new(before)
+    assert [r for r in caplog.records if r.name == "alpha_terminal"] == []
+    rows = stand_in().get(f"/api/data/{TABLE}/rows")["rows"]
+    marked = [[k for k, v in row.items() if k.startswith("m_") and v == 1] for row in rows]
+    shared = f"m_{column_name(one)}"
+    assert marked == [[shared], [shared], ["m_spy"]]
+
+
+def test_two_kinds_with_one_stored_name_share_a_column() -> None:
+    frame = runs_frame([literal(1, kind="made_up"), literal(2, kind="Made up")])
+    kinds = frame[[name for name in frame.columns if name.startswith("k_")]]
+    assert kinds.to_numpy().tolist() == [[1.0], [1.0]]
+
+
+def test_markets_with_names_of_their_own_keep_their_columns() -> None:
+    names = ("SPY", "QQQ", "PANEL:crypto")
+    frame = runs_frame([literal(n, market=f"{m}|1d") for n, m in enumerate(names, start=1)])
+    marks = market_columns(frame)
+    assert list(marks.columns) == ["m_PANEL:crypto", "m_QQQ", "m_SPY"]
+    assert marks.fillna(0).to_numpy().tolist() == [[0, 0, 1], [0, 1, 0], [1, 0, 0]]
+
+
+def test_another_table_with_two_equal_columns_is_still_refused(api: TerminalApi) -> None:
+    frame = pd.DataFrame({"A B": [1.0], "A_B": [2.0]}, index=pd.DatetimeIndex(["2026-12-02"]))
+    with pytest.raises(TableError, match="'A B' and 'A_B' both become 'a_b'"):
+        write_table(api, "alpha_test", frame)
+
+
+def test_a_panel_test_and_a_ranking_of_one_class_can_be_stored(api: TerminalApi) -> None:
+    rng, days = np.random.default_rng(5), pd.bdate_range(end="2026-12-04", periods=900)
+    known = {}
+    for n in range(20):
+        close = 100 * np.exp(np.cumsum(rng.normal(0, 0.01, len(days))))
+        bars = pd.DataFrame(dict.fromkeys(("open", "high", "low", "close"), close), index=days)
+        known[Market(f"F{n:02}.F", "futures")] = CleanBars(bars.assign(volume=1.0), 0, {})
+    pacer = Pacer(clock=lambda: 0.0, sleep=lambda _s: None)
+    refresh(TerminalApi(), list(known), pacer, today=datetime(2026, 12, 5).date(), known=known)
+
+    panel_test(lambda panel: panel.close.pct_change(20), name="momentum", asset_class="futures")
+    rank_markets(models=["momentum"], asset_class="futures")
+
+    receipt = write_runs_table(api)
+    assert receipt is not None and receipt.rows == 2
+    assert [name for name in receipt.columns if name.startswith("m_")] == ["m_panel_futures"]
 
 
 def test_2_only_the_last_500_runs_are_kept() -> None:

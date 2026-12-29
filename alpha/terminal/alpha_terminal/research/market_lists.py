@@ -4,7 +4,8 @@ Why it is built this way: a list is chosen with today's volume, so it cannot be 
 The first list of a day is kept and never written over. It lies beside the `bars` folder and not in
 it, because the daily backup leaves the bars out (LSE gives them again) and must take the lists.
 Which markets are read on a day is decided here too: a small stock, and a held market that is off
-the list, has one day a week, and each market is read whole once in 30 days.
+the list, has one day a week, and each market is read whole once in 30 days. So is the number of
+refusals that end a market, because an ended one is asked so rarely.
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ SMALL_DAYS = 7
 OFF_LIST_DAYS = 7
 ENDED_ASK_DAYS = 30
 WHOLE_READ_DAYS = 30
+# Shorter than a week, so that the second weekly reading is enough.
+REFUSED_DAYS = 5
 
 
 class MarketListError(RuntimeError):
@@ -83,6 +86,15 @@ def due_today(rows: dict[str, dict], markets: Sequence[Market], today: date) -> 
         if _its_day(symbol, today, every) and "asset_class" in row:
             due.append(Market(symbol, row["asset_class"], row.get("group", DAILY)))
     return due
+
+
+def refused_again(row: dict, today: date) -> bool:
+    """Note a refusal of LSE (no bars, or a 404); has it refused for `REFUSED_DAYS` days by now?
+
+    One refusal can pass by itself. A good answer writes a new row, and so empties the day.
+    """
+    row["refused"] = row.get("refused") or today.isoformat()
+    return (today - date.fromisoformat(row["refused"])).days >= REFUSED_DAYS
 
 
 def whole_due(symbol: str, refreshed: date, today: date) -> bool:

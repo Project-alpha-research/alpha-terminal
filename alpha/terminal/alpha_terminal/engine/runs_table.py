@@ -28,7 +28,7 @@ import pandas as pd
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.lookahead import suspected, suspected_cuts
 from alpha_terminal.engine.trials import SUSPECT
-from alpha_terminal.home.tables import TableError, TableReceipt, write_table
+from alpha_terminal.home.tables import TableError, TableReceipt, column_name, write_table
 from alpha_terminal.reports.words import kind_words, market_parts
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import cut, fit
@@ -161,8 +161,17 @@ def _values(row: Mapping) -> dict[str, float]:
 
 
 def _marks(names: Sequence[str | None], prefix: str, index: pd.Index) -> pd.DataFrame:
-    """One 1.0 per row, in the column of that row's name; the rest stay NaN."""
-    found = pd.get_dummies(pd.Series(names, index=index, dtype=object), prefix=prefix)
+    """One 1.0 per row, in the column of that row's name; the rest stay NaN.
+
+    Names that the library stores as one column share it, under the first of them: two such columns
+    would make it refuse the whole table.
+    """
+    labels: dict[str, str] = {}
+    shared = [
+        None if name is None else labels.setdefault(column_name(f"{prefix}_{name}"), name)
+        for name in names
+    ]
+    found = pd.get_dummies(pd.Series(shared, index=index, dtype=object), prefix=prefix)
     return found.astype(float).where(found, math.nan)
 
 

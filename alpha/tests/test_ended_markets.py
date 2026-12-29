@@ -88,11 +88,11 @@ def test_a_market_the_terminal_no_longer_knows_ends_after_ten_days(
 
     summary = terminal.refresh(FIVE_DAYS)
     assert COIN.symbol in terminal.asked and COIN.symbol in summary.failed
-    assert row() == before | {"ended": ""}
+    assert row() == before | {"ended": "", "refused": "2026-11-26"}
 
     summary = terminal.refresh(TWELVE_DAYS)
     assert COIN.symbol in summary.failed
-    assert row() == before | {"ended": "2026-11-21"}
+    assert row() == before | {"ended": "2026-11-21", "refused": "2026-11-26"}
     assert file.read_bytes() == stored
 
 
@@ -106,6 +106,7 @@ def test_another_error_ends_no_market(terminal: Terminal, status: int) -> None:
 
 def test_bars_that_come_again_clear_the_mark(terminal: Terminal) -> None:
     terminal.gives[COIN.symbol] = 404
+    terminal.refresh(FIVE_DAYS)
     terminal.refresh(TWELVE_DAYS)
     assert row()["ended"] == "2026-11-21"
     terminal.asked.clear()
@@ -117,6 +118,7 @@ def test_bars_that_come_again_clear_the_mark(terminal: Terminal) -> None:
 
 def test_a_market_marked_by_an_empty_answer_keeps_its_mark(terminal: Terminal) -> None:
     terminal.gives[COIN.symbol] = []
+    terminal.refresh(LAST + timedelta(days=6), COIN)
     terminal.refresh(LAST + timedelta(days=11), COIN)
     assert row()["ended"] == "2026-11-21"
     terminal.gives[COIN.symbol] = 404
@@ -144,24 +146,132 @@ def test_a_market_that_was_never_held_gets_no_row(state: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("last", "today", "ended"),
+    ("last", "refused", "today", "ended"),
     [
-        (date(2026, 12, 18), date(2026, 12, 20), ""),
-        (date(2026, 12, 1), date(2026, 12, 11), ""),
-        (date(2026, 12, 1), date(2026, 12, 12), "2026-12-01"),
+        (date(2026, 12, 18), None, date(2026, 12, 20), ""),
+        (date(2026, 12, 1), date(2026, 12, 6), date(2026, 12, 11), ""),
+        (date(2026, 12, 1), date(2026, 12, 7), date(2026, 12, 12), "2026-12-01"),
     ],
 )
 def test_an_empty_answer_ends_a_market_after_ten_days_only(
-    state: Path, last: date, today: date, ended: str
+    state: Path, last: date, refused: date | None, today: date, ended: str
 ) -> None:
     terminal = Terminal()
     terminal.gives[COIN.symbol] = daily(last)
     terminal.refresh(last + timedelta(days=1), COIN)
     before = row()
     terminal.gives[COIN.symbol] = []
+    if refused:
+        terminal.refresh(refused, COIN)
     summary = terminal.refresh(today, COIN)
     assert summary.failed == {COIN.symbol: "LSE sent no daily bars"}
-    assert row() == before | {"ended": ended, "listed": today.isoformat()}
+    first = (refused or today).isoformat()
+    assert row() == before | {"ended": ended, "listed": today.isoformat(), "refused": first}
+
+
+# --- one refusal is not enough ---------------------------------------------------------------
+
+CHRISTMAS_EVE = date(2026, 12, 24)
+
+
+def january(day: int) -> date:
+    return date(2027, 1, day)
+
+
+def marks() -> tuple[str, str]:
+    return row()["ended"], row()["refused"]
+
+
+@pytest.fixture()
+def holiday(state: Path) -> Terminal:
+    """The coin has bars to 24 December 2026 and is on the list."""
+    made = Terminal()
+    made.gives[COIN.symbol] = daily(CHRISTMAS_EVE)
+    made.refresh(CHRISTMAS_EVE + timedelta(days=1), COIN)
+    assert marks() == ("", "")
+    return made
+
+
+@pytest.mark.parametrize("refusal", [[], 404])
+def test_one_refusal_after_a_holiday_ends_no_market(holiday: Terminal, refusal: list | int) -> None:
+    holiday.gives[COIN.symbol] = refusal
+    holiday.refresh(january(4), COIN)
+    assert marks() == ("", "2027-01-04")
+    holiday.gives[COIN.symbol] = daily(january(10))
+    holiday.refresh(january(11), COIN)
+    assert marks() == ("", "")
+
+
+@pytest.mark.parametrize(("second", "ended"), [(8, ""), (9, "2026-12-24"), (11, "2026-12-24")])
+def test_a_second_refusal_ends_a_market_from_five_days_on(
+    holiday: Terminal, second: int, ended: str
+) -> None:
+    holiday.gives[COIN.symbol] = []
+    holiday.refresh(january(4), COIN)
+    holiday.refresh(january(second), COIN)
+    assert marks() == (ended, "2027-01-04")
+
+
+def test_good_bars_between_two_refusals_start_the_count_again(holiday: Terminal) -> None:
+    holiday.gives[COIN.symbol] = []
+    holiday.refresh(january(4), COIN)
+    holiday.gives[COIN.symbol] = daily(january(4))
+    holiday.refresh(january(5), COIN)
+    holiday.gives[COIN.symbol] = []
+    holiday.refresh(january(16), COIN)
+    assert marks() == ("", "2027-01-16")
+
+
+def test_an_error_that_is_no_refusal_neither_sets_nor_empties_the_day(holiday: Terminal) -> None:
+    holiday.gives[COIN.symbol] = 500
+    holiday.refresh(january(3), COIN)
+    assert marks() == ("", "")
+    holiday.gives[COIN.symbol] = []
+    holiday.refresh(january(4), COIN)
+    holiday.gives[COIN.symbol] = 500
+    holiday.refresh(january(11), COIN)
+    assert marks() == ("", "2027-01-04")
+    holiday.gives[COIN.symbol] = 404
+    holiday.refresh(january(12), COIN)
+    assert marks() == ("2026-12-24", "2027-01-04")
+
+
+def test_a_market_read_each_day_ends_on_the_day_it_did_before(state: Path) -> None:
+    terminal = Terminal()
+    terminal.gives[COIN.symbol] = daily(date(2026, 12, 1))
+    terminal.refresh(date(2026, 12, 2), COIN)
+    terminal.gives[COIN.symbol] = []
+    found = {}
+    for day in range(3, 13):
+        terminal.refresh(date(2026, 12, day), COIN)
+        found[day] = row()["ended"]
+    assert found == dict.fromkeys(range(3, 12), "") | {12: "2026-12-01"}
+
+
+def test_a_stock_off_the_list_is_asked_again_a_week_after_one_empty_answer(state: Path) -> None:
+    stock = Market("WEEK11", "stock")  # off the list it is read on Mondays
+    terminal = Terminal()
+    terminal.gives[stock.symbol] = weekdays(CHRISTMAS_EVE)
+    terminal.refresh(date(2026, 12, 28), stock)
+    terminal.gives[stock.symbol] = []
+    terminal.refresh(january(4))
+    terminal.asked.clear()
+    terminal.gives[stock.symbol] = weekdays(january(8))
+    for day in range(5, 12):
+        assert stock.symbol not in terminal.asked
+        terminal.refresh(january(day))
+    assert stock.symbol in terminal.asked
+    found = next(one for one in index() if one["symbol"] == stock.symbol)
+    assert (found["last"], found["ended"], found["refused"]) == ("2027-01-08", "", "")
+
+
+def test_a_row_of_before_the_day_of_refusal_is_no_error(holiday: Terminal, state: Path) -> None:
+    file = state / "bars" / "index.json"
+    old = [{k: v for k, v in one.items() if k != "refused"} for one in index()]
+    file.write_text(json.dumps({"markets": old}))
+    holiday.gives[COIN.symbol] = []
+    holiday.refresh(january(4), COIN)
+    assert marks() == ("", "2027-01-04")
 
 
 # --- through the real app --------------------------------------------------------------------
@@ -231,6 +341,8 @@ def test_a_market_that_lse_no_longer_knows_ends_after_ten_days(
     stored = file.read_bytes()
 
     lse.gives[COIN.symbol] = LSEError(404, "unknown symbol")
+    read(api, [COIN], FIVE_DAYS)
+    before |= {"refused": "2026-11-26"}
     assert COIN.symbol in read(api, [COIN], date(2026, 12, 1)).failed
     assert row() == before | {"ended": "", "listed": "2026-12-01"}
     lse.gives[COIN.symbol] = LSEError(500, "try later")
@@ -277,10 +389,11 @@ def test_four_of_thirty_small_stocks_that_ended_do_not_cut_the_others(
         else weekdays(date(2026, 12, 24))
         for m in stocks
     }
+    week(date(2026, 12, 24))
     week(date(2026, 12, 31))
 
-    marks = {one["symbol"]: one["ended"] for one in index("small")}
-    assert marks == {m.symbol: "2026-12-01" if m.symbol in gone else "" for m in stocks}
+    ended = {one["symbol"]: one["ended"] for one in index("small")}
+    assert ended == {m.symbol: "2026-12-01" if m.symbol in gone else "" for m in stocks}
     assert f"{load_panel('small').close.index[-1]:%Y-%m-%d}" == "2026-12-24"
 
 
