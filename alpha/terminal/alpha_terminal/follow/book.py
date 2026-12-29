@@ -14,11 +14,17 @@ many markets, so its days come from `hunt/paper.py` and the bars library, not fr
 The first line of a follow of a script may hold `hides_open`: whether the script writes a trade only
 after it ended (`replay.hides_open_trades`). Without the field nothing was checked.
 
-The paper account keeps the first reading of each day, so a price that the source corrects later
-moves no figure. A bar that comes late or goes away is another matter: the days after the hole were
-read on other bars, so beside the new reading of the hole a move would be missing or counted twice.
-From the first such day on the account takes the readings of the scan that saw it (`paper_days`).
-The lines of one scan share their `at`, so a journal from before this rule needs no rewrite.
+The paper account is the rule on the prices that the source has now, each day read on the bars up to
+that day and no later one. Two days read on two sets of prices do not fit together: a close that the
+source corrects, a split that it adjusts late or a bar that comes late would be counted twice. So a
+written day that reads differently now is read once more on the bars of now up to that day. That
+reading is `counts` in its `changed` line, and the account takes the newest one, or else the `day`
+line (`paper_days`). `now` in the same line is the rerun on all bars. It also holds what a script
+wrote afterwards, so the account never takes it.
+
+A `changed` line from before this rule has no `counts`. It moves a figure only in a scan that saw a
+bar come late or go away, from the first such day on. The lines of one scan share their `at`, so an
+old journal needs no rewrite.
 
 An idea that ends in an error gets one line that says so, and the next idea goes on.
 """
@@ -26,7 +32,7 @@ An idea that ends in an error gets one line that says so, and the next idea goes
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Container, Iterable, Mapping
 from dataclasses import dataclass
 from itertools import groupby
 
@@ -120,21 +126,25 @@ class PaperDays:
     returns: dict[str, float]  # by day, oldest first
     late: list[str]  # their bar came after that of a later day, or came back
     gone: list[str]  # they have no bar any more
-    reread: frozenset[str]  # they count with a later reading than their first one
+    reread: frozenset[str]  # they count as the scan read them that saw a bar come late or go away
+    as_written: frozenset[str]  # they read differently later, but an old line does not say `counts`
 
 
 def paper_days(rows: Iterable[Mapping], follow_id: str) -> PaperDays:
-    """Each day by its first reading; from a bar that came late or went away on, by the readings of
-    the scan that saw it. A day without a line in that scan keeps its value."""
+    """Each day by its newest reading on the bars up to it: `counts`, or else its `day` line.
+
+    The lines without `counts`, from an older journal, count from a bar that came late or went away
+    on, by the readings of the scan that saw it."""
     mine = [r for r in rows if r["follow"] == follow_id and r["type"] in ("day", "changed")]
     made: dict[str, float] = {}
     late: set[str] = set()
     gone: set[str] = set()
     reread: set[str] = set()
+    as_written: set[str] = set()
     newest = ""
     # A line that is not written yet has no `at`: such lines are the scan of now.
     for _, scan in groupby(mine, key=lambda row: row.get("at")):
-        again: dict[str, float] = {}  # what this scan read anew for a day written before
+        again: dict[str, Mapping] = {}  # the line of a day that this scan reads differently
         moved: set[str] = set()  # the days whose bar turned up or went away
         for row in scan:
             day = row["day"]
@@ -145,7 +155,7 @@ def paper_days(rows: Iterable[Mapping], follow_id: str) -> PaperDays:
                     late.add(day)
                 newest = max(newest, day)
                 continue
-            again[day] = row["now"]["return"]
+            again[day] = row
             if row["now"]["position"] == GONE.position:
                 moved.add(day)
                 gone.add(day)
@@ -155,10 +165,27 @@ def paper_days(rows: Iterable[Mapping], follow_id: str) -> PaperDays:
                 late.add(day)
                 gone.discard(day)
         for day in again.keys() & made.keys():
-            if moved and day >= min(moved):
-                made[day] = again[day]
+            by_move = bool(moved) and day >= min(moved)
+            now = again[day]["now"]
+            counts = again[day].get("counts", now if by_move else None)
+            if counts is None:
+                if day not in reread:
+                    as_written.add(day)
+                continue
+            made[day] = counts["return"]
+            as_written.discard(day)
+            # What the script wrote afterwards is no work of the bar, so it keeps its own reason.
+            if by_move and abs(counts["return"] - now["return"]) <= ROUNDING:
                 reread.add(day)
-    return PaperDays(dict(sorted(made.items())), sorted(late), sorted(gone), frozenset(reread))
+            else:
+                reread.discard(day)
+    return PaperDays(
+        dict(sorted(made.items())),
+        sorted(late),
+        sorted(gone),
+        frozenset(reread),
+        frozenset(as_written),
+    )
 
 
 def paper_returns(rows: Iterable[Mapping], follow_id: str) -> list[float]:
@@ -202,24 +229,30 @@ def _differs(was: Seen, now: Seen) -> bool:
 
 
 def _new_lines(
-    rows: list[dict], plan: Mapping, fresh: Mapping[str, Seen], latest: Mapping[str, Seen]
+    rows: list[dict], plan: Mapping, upto: Mapping[str, Seen], latest: Mapping[str, Seen]
 ) -> list[dict]:
-    """The days not written yet, then the days that the newest rerun reads differently."""
+    """The days not written yet, then the days that the newest rerun reads differently.
+
+    `upto` holds each such day on the bars up to it."""
     follow_id = plan["follow"]
     if follow_id not in {row["follow"] for row in running(rows)}:
         return []
     written = newest_seen(rows, follow_id)
     lines: list[dict] = []
-    for day, seen in fresh.items():
+    for day, seen in upto.items():
         if day not in written:
             written[day] = seen
             lines.append({"type": "day", **own_fields(plan), "day": day} | seen.as_json())
     changed: list[dict] = []
     for day, was in sorted(written.items()):
         now = latest.get(day, GONE)
-        if _differs(was, now):
+        counts = GONE if now is GONE else upto.get(day)
+        # Without `counts` another update wrote the day since this rerun began: the next scan reads
+        # it on the bars up to it.
+        if _differs(was, now) and counts is not None:
             line = {"type": "changed", **own_fields(plan), "day": day}
-            changed.append(line | {"was": was.as_json(), "now": now.as_json()})
+            readings = {"was": was.as_json(), "now": now.as_json(), "counts": counts.as_json()}
+            changed.append(line | readings)
     for count, line in enumerate(lines, start=1):
         made = paper_returns([*rows, *lines[:count], *changed], follow_id)
         line["equity"] = math.prod(1 + ret for ret in made)
@@ -240,39 +273,50 @@ def _error_line(rows: list[dict], plan: Mapping, text: str) -> list[dict]:
     return [{"type": "error", **own_fields(plan), "error": text}]
 
 
+def _to_read(written: Mapping[str, Seen], latest: Mapping[str, Seen]) -> list[str]:
+    """The days that are not written yet or read differently now."""
+    return [day for day, now in latest.items() if day not in written or _differs(written[day], now)]
+
+
+def _hunt_days(plan: Mapping, written: Container[str]) -> tuple[dict[str, Seen], dict[str, Seen]]:
+    from alpha_terminal.hunt.paper import read_days
+
+    upto, latest = (
+        {day: Seen.of_names(*one) for day, one in days.items()} for days in read_days(plan, written)
+    )
+    return upto, latest
+
+
 def _rerun(
     api: TerminalApi, pacer: Pacer, plan: Mapping, written: Mapping[str, Seen]
 ) -> tuple[dict[str, Seen], dict[str, Seen]]:
-    """The days not written yet, each on the bars up to it, and all days on the bars of now."""
+    """The days to write a line for, each on the bars up to it, and all days on the bars of now."""
     if plan.get("kind") == HUNT:
-        from alpha_terminal.hunt.paper import read_days
-
-        fresh, latest = read_days(plan, written)
-        return (
-            {day: Seen.of_names(*one) for day, one in fresh.items()},
-            {day: Seen.of_names(*one) for day, one in latest.items()},
-        )
+        upto, latest = _hunt_days(plan, written)
+        again = set(_to_read(written, latest))
+        if again <= upto.keys():
+            return upto, latest
+        return _hunt_days(plan, written.keys() - again)
     raw, files = read_bars(api, plan["symbol"], pacer), data_files()
     latest = replay(plan, raw, files).days
     newest = max(latest, default=None)
-    fresh = {
+    upto = {
         day: latest[day] if day == newest else replay(plan, raw, files, day).days[day]
-        for day in latest
-        if day not in written
+        for day in _to_read(written, latest)
     }
-    return fresh, latest
+    return upto, latest
 
 
 def _update(api: TerminalApi, pacer: Pacer, plan: Mapping, written: Mapping[str, Seen]) -> list:
     """Rerun one idea or challenger and write what is new; the sentences to say about it."""
     who = f'{"Challenger" if plan.get("beside") else "Follow of"} "{plan["name"]}"'
     try:
-        fresh, latest = _rerun(api, pacer, plan, written)
+        upto, latest = _rerun(api, pacer, plan, written)
     except PROBLEMS as error:
         text = error_words(error)
         journal().add(lambda rows: _error_line(rows, plan, text))
         return [f"{who}: no day was added. {text}"]
-    lines = journal().add(lambda rows: _new_lines(rows, plan, fresh, latest))
+    lines = journal().add(lambda rows: _new_lines(rows, plan, upto, latest))
     added = sum(line["type"] == "day" for line in lines)
     said = [f"{who}: {added} new {'day' if added == 1 else 'days'} written."]
     said += [

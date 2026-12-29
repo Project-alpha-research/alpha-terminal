@@ -487,20 +487,80 @@ def test_a_factor_without_values_prints_no_figure() -> None:
 def test_24_the_text(six: None) -> None:
     result = hand()
     lines = result["text"].split("\n")
-    assert len(lines) == 8
+    assert len(lines) == 9
     assert "above 0 on 100% of 6 days" in lines[2]
-    assert "to 2021-01-09)" in lines[5]
+    assert lines[4].startswith("Top third replaces ")
+    assert lines[5].startswith("Luck: ")
+    assert "to 2021-01-09)" in lines[6]
     assert "days skipped" not in result["text"]
     assert "Only 6 periods: its numbers say little." in result["readings"]["alphaNotes"]
     short = hand(p6(4), factor=lambda p: fix(p).iloc[:4], horizon=2)
     assert short["readings"]["alphaPanelPeriods"] == 1
-    assert short["text"].split("\n")[5].startswith("Earlier part only:")
+    assert short["text"].split("\n")[6].startswith("Earlier part only:")
     assert "Earlier part only: from 2021-01-05, rank correlation" in short["text"]
     one = panel_stats.with_costs(pd.DataFrame({"top": [0.0], "all": [0.0], "turnover": [1.0]}), 0.1)
     earlier, recent, split = panel_stats.split_tables(one)
     assert earlier.equals(one)
     assert recent.empty
     assert split is None
+
+
+ABOVE = "Luck: the chance that the top third less all markets is above 0 is "
+
+
+@pytest.mark.parametrize(
+    ("chance", "best", "tries", "said"),
+    [
+        (
+            0.018,
+            0.0004,
+            6,
+            f"{ABOVE}2%; that it beats the best of 6 tries without skill, under 1%.",
+        ),
+        (0.018, 0.018, 1, f"{ABOVE}2%."),
+        (0.998, 0.4, 2, f"{ABOVE}over 99%; that it beats the best of 2 tries without skill, 40%."),
+        (None, None, 6, "Luck: not computed."),
+        (None, None, 1, "Luck: not computed."),
+    ],
+)
+def test_the_luck_line_in_plain_words(
+    six: None,
+    monkeypatch: pytest.MonkeyPatch,
+    chance: float | None,
+    best: float | None,
+    tries: int,
+    said: str,
+) -> None:
+    given = {"alphaProbSharpePositive": chance, "alphaDeflatedSharpe": best}
+    given["alphaTrialCount"] = tries
+    real = entry.text_of
+    monkeypatch.setattr(
+        entry, "text_of", lambda call, readings, *rest: real(call, readings | given, *rest)
+    )
+    lines = hand()["text"].split("\n")
+    assert [line for line in lines if line.startswith("Luck")] == [said]
+    none = hand(factor=lambda p: fix(p) * np.nan)
+    assert none["readings"]["alphaPanelPeriods"] == 0 and "Luck:" not in none["text"]
+
+
+def test_random_rankings_of_rising_stocks_say_their_luck() -> None:
+    draws = np.random.default_rng(11)
+    panel = walk(0.05 + draws.standard_normal((600, 45)))
+
+    def show(chance: float) -> str:
+        return "under 1%" if chance < 0.01 else "over 99%" if chance > 0.99 else f"{chance:.0%}"
+
+    for number in (1, 2):
+        scores = panel.close * 0 + draws.random(45)
+        result = entry.panel_test(scores, name=f"random {number}", panel=panel)
+        readings = check(result)
+        assert readings["alphaTrialCount"] == number
+        said = f"{ABOVE}{show(readings['alphaProbSharpePositive'])}"
+        if number == 2:
+            best = show(readings["alphaDeflatedSharpe"])
+            said += f"; that it beats the best of 2 tries without skill, {best}"
+        assert result["text"].split("\n").count(f"{said}.") == 1
+        assert result["text"].count("Luck") == 1
 
 
 @pytest.mark.parametrize(

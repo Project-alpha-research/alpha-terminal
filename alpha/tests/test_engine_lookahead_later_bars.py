@@ -3,6 +3,8 @@
 Each script runs on the same five seeded walks of 1,300 bars. The prices are chance alone, and a day
 that rises much has about twice the volume, so a script that reads ahead looks like an edge. The
 honest scripts read nothing ahead, and many of them write a trade down only when it has ended.
+
+The last part is by hand: exits inside a bar that its close decides, and purchases at a close.
 """
 
 from __future__ import annotations
@@ -13,7 +15,9 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.later_bars import changed_copies
+from alpha_terminal.engine.lookahead import check, most_reruns
 from alpha_terminal.engine.runner import AlphaEngine
+from lse_terminal.backtest.runner import PythonRunner
 
 SEEDS = range(5)
 
@@ -232,3 +236,104 @@ def test_a_frame_without_volume_and_a_cut_on_the_last_bar_work() -> None:
     script = one_at_a_time("c.shift(-3) > o.shift(-3)", 5).replace(", v = ", " = ")
     script = script.replace(", df.volume", "")
     assert flags(script, walk(0).drop(columns="volume"))[0] > 0
+
+
+def three_up_days() -> pd.DataFrame:
+    """100 weekdays that close under their open, but for the bars 10, 30 and 94: "such a day"."""
+    days = pd.bdate_range("2025-05-01", periods=100).as_unit("s").asi8
+    frame = pd.DataFrame({"ts": days, "open": 100.0, "high": 101.0, "low": 99.0, "close": 99.5})
+    frame.loc[[10, 30, 94], "close"] = 100.5
+    return frame.assign(volume=1000)
+
+
+def flagged(script: str, frame: pd.DataFrame, reruns: int = 16) -> list[tuple[int, str]]:
+    runner, fed = PythonRunner(), frame.copy()
+    trades = runner._normalize(runner._execute(script, fed, {}, {}, 120.0)[0], fed)
+    found = check(runner, script, frame, {}, {}, 120.0, trades, 8, fed)
+    assert found.errors == 0 and 0 < found.reruns <= min(reruns, most_reruns(8))
+    return list(found.flags)
+
+
+BARS = 'o, h, l, c = (df[n].to_numpy() for n in ("open", "high", "low", "close"))\n'
+
+
+def sold(price: str, when: str, side: str = "long") -> str:
+    """In at the open after such a day; out on the next day `x` at `price`, or one open later."""
+    return f"""{BARS}trades = []
+for x in range(2, len(df) - 1):
+    if c[x - 2] > o[x - 2]:
+        out = {{"exit_i": x, "exit_price": {price}}} if {when} else {{"exit_i": x + 1}}
+        trades.append({{"entry_i": x - 1, "dir": "{side}", **out}})"""
+
+
+@pytest.mark.parametrize(
+    ("price", "when", "side"),
+    [("99.8", "c[x] < 99.8", "long"), ("99.2", "c[x] > 99.2", "short")],
+    ids=["a long over the close", "a short under the close"],
+)
+def test_an_exit_that_the_close_decides_at_a_better_price_is_flagged_by_hand(
+    price: str, when: str, side: str
+) -> None:
+    script = sold(price, when, side)
+    assert flagged(script, three_up_days()) == [(12, "exit"), (96, "exit")]
+
+
+@pytest.mark.parametrize(
+    ("price", "when", "side"),
+    [
+        ("99.8", "l[x] <= 99.8", "long"),
+        ("99.2", "l[x] <= 99.2", "short"),
+        ("c[x] * 0.999", "c[x] < 99.8", "long"),
+        ("99.4", "c[x] < 99.8", "long"),
+        ("(h[x] + l[x] + c[x]) / 3", "True", "long"),
+    ],
+    ids=["a stop", "a target of a short", "0.1% slippage", "worse than the close", "the mean"],
+)
+def test_an_order_or_a_price_near_the_close_is_not_flagged_by_hand(
+    price: str, when: str, side: str
+) -> None:
+    assert flagged(sold(price, when, side), three_up_days()) == []
+
+
+def bought_at_close(size: str, first: int = 1) -> str:
+    """In at the close of bar `e`, `first` bars after such a day, and out at the next open."""
+    return f"""{BARS}trades = [{{"entry_i": e, "exit_i": e + 1, "entry_price": c[e], "qty": {size}}}
+          for e in range(1, len(df) - 1) if c[e - {first}] > o[e - {first}]]"""
+
+
+@pytest.mark.parametrize("size", ["5000 // c[e]", "round(5000 / c[e])"])
+def test_whole_shares_for_an_amount_at_the_close_are_not_flagged_by_hand(size: str) -> None:
+    assert flagged(bought_at_close(size), three_up_days()) == []
+
+
+def test_a_size_or_a_purchase_that_the_close_decides_stays_flagged_by_hand() -> None:
+    size = bought_at_close("200 if c[e] > 100 else 100")
+    assert flagged(size, three_up_days()) == [(11, "entry"), (31, "entry"), (95, "entry")]
+    itself = bought_at_close("5000 // c[e]", first=0)
+    assert flagged(itself, three_up_days()) == [(10, "entry"), (30, "entry"), (94, "entry")]
+
+
+def test_a_purchase_at_a_close_that_is_the_open_is_not_flagged_by_hand() -> None:
+    bars = three_up_days()
+    bars.loc[11, "close"] = 100.0
+    assert flagged(bought_at_close("100"), bars) == []
+
+
+def test_two_purchases_at_one_close_are_paired_by_their_size() -> None:
+    # Only the order in which the two are written reads the close of the falling copy.
+    script = f"""{BARS}trades = [{{"entry_i": e, "exit_i": e + 1, "entry_price": c[e], "qty": q}}
+          for e in (11, 31, 95) for q in ((1, 2) if c[e] > 90 else (2, 1))]"""
+    assert flagged(script, three_up_days()) == []
+
+
+@pytest.mark.parametrize(("closes_at", "close"), [("high", 101.2), ("low", 98.8)])
+def test_the_widened_copies_with_another_close_by_hand(closes_at: str, close: float) -> None:
+    given = three_up_days()
+    for bars in (given, given.round().astype("int64")):
+        kept = bars.copy()
+        quiet, wild = changed_copies(bars, 30, widen=True, closes_at=closes_at)
+        for copy, closed in ((quiet, bars.close[30]), (wild, close)):
+            assert (copy.high[30], copy.low[30]) == pytest.approx((101.2, 98.8))
+            assert copy.close[30] == pytest.approx(closed)
+            assert copy[:30].to_numpy().tolist() == bars[:30].to_numpy().tolist()
+        pd.testing.assert_frame_equal(bars, kept)

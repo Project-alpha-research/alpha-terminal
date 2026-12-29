@@ -434,3 +434,46 @@ def test_a_run_that_was_not_checked_for_look_ahead_says_so(
     said = "This run was not checked for look-ahead."
     assert text.count(said) == 1
     assert text.index(said) < text.index("Return a year")
+
+
+STEP = np.r_[np.full(21, 100.0), np.full(20, 110.0)]
+ONE_BAR = 'trades = [{{"entry_i": 20, "exit_i": 21, "direction": "{}"}}]'
+
+
+@pytest.mark.parametrize(("direction", "least", "most"), [("long", 95, 100), ("short", 0, 0)])
+def test_the_text_holds_the_random_dates_of_the_run(
+    store, direction: str, least: float, most: float
+) -> None:
+    """One bar can start on 40 bars and only bar 20 moves: long is the best place, short the worst.
+
+    The middle place earns nothing and pays 0.2% in 56 days, which is 1.3% a year.
+    """
+    store(prices=STEP, paid_on=())
+    found = long_test(ONE_BAR.format(direction), "AAA", dividends=False, cash=False)
+    beat = found.data["stats"]["alphaRandomBeatPct"]
+    assert least <= beat <= most
+    (line,) = [line for line in found.text.splitlines() if "random dates" in line]
+    assert line.startswith("Random dates: the same trades placed on random dates made -1.3% a year")
+    assert line.endswith(f"the strategy beat {beat:.0f}% of them.")
+    assert found.text.count("random dates") == 1
+
+
+def test_the_random_dates_say_that_they_leave_the_income_out(store) -> None:
+    text = long_test(ONE_BAR.format("long"), "AAA").text
+    (line,) = [line for line in text.splitlines() if "random dates" in line]
+    assert line.endswith(f"% of them. {PRICES_SHARED}")
+
+
+def test_random_dates_that_cannot_be_drawn_have_their_reason(store) -> None:
+    store(prices=STEP)
+    fill = 'trades = [{"entry_i": 0, "exit_i": 20}, {"entry_i": 20, "exit_i": 40}]'
+    lines = long_test(fill, "AAA").text.splitlines()
+    assert lines.count("Random dates: not computed, because the trades fill all the bars.") == 1
+    assert "\n".join(lines).count("Random dates") == 1
+
+
+def test_the_random_dates_stand_once_when_the_ledger_cannot_be_written(store) -> None:
+    ledger_path().parent.mkdir(parents=True)
+    ledger_path().write_text("damaged\n")
+    text = long_test(HOLD_ON, "AAA").text
+    assert text.count("Random dates: ") == 1 and text.count("Holding the market made") == 0

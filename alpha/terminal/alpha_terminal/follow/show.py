@@ -145,6 +145,26 @@ def _figures(rows: Sequence[Mapping], plan: Mapping) -> list[str]:
     return lines
 
 
+def _read_differently(mine: Sequence[Mapping], plan: Mapping) -> list[str]:
+    """The sentences on the days that read differently later, and on how they count."""
+    paper = paper_days(mine, plan["follow"])
+    # A day that a late or lost bar explains has its own sentence in `_figures`.
+    unexplained = [row for row in mine if row.get("day") not in paper.reread]
+    lines = []
+    for reason, days in changed_days(unexplained, plan):
+        old = len(paper.as_written.intersection(days))
+        how = "Each day counts on the prices of now, read on the bars up to that day."
+        if old:
+            how = (
+                f"{old} of these days count{'s' if old == 1 else ''} as first written: an older "
+                "version of the terminal noted the change and did not read the day again."
+            )
+        lines.append(
+            f"{_days(len(days))} read differently later, the newest {days[-1]}: {reason}. {how}"
+        )
+    return lines
+
+
 def _block(rows: Sequence[Mapping], plan: Mapping, noted: Sequence[Mapping]) -> str:
     mine = [row for row in rows if row["follow"] == plan["follow"]]
     hold = f", each match held for {plan['hold']} bars" if plan["hold"] else ""
@@ -161,14 +181,7 @@ def _block(rows: Sequence[Mapping], plan: Mapping, noted: Sequence[Mapping]) -> 
     ]
     end = next((row for row in mine if row["type"] == "end"), None)
     lines += plan_from_start(noted, plan, end)
-    # A day that counts with a later reading has its own sentence in `_figures`.
-    reread = paper_days(rows, plan["follow"]).reread
-    first_read = [row for row in mine if row.get("day") not in reread]
-    lines += [
-        f"{_days(len(days))} read differently later, the newest {days[-1]}: {reason}. "
-        "The figures use what was written first."
-        for reason, days in changed_days(first_read, plan)
-    ]
+    lines += _read_differently(mine, plan)
     last = mine[-1]
     if last["type"] == "error":
         lines.append(f"Last error, on {last['at'][:10]}: {last['error']}")

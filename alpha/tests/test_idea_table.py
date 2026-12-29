@@ -19,7 +19,7 @@ from alpha_terminal.engine.run_store import load_result
 from alpha_terminal.ideas import library
 from alpha_terminal.ideas import table as table_module
 from alpha_terminal.ideas.table import idea_table
-from alpha_terminal.long_test import long_run, long_test
+from alpha_terminal.long_test import LongRun, long_run, long_test
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 
 pytestmark = pytest.mark.usefixtures("state")
@@ -177,6 +177,7 @@ def test_each_figure_is_that_of_long_test_alone(idea: Write, store: Write) -> No
         assert (
             f"{row['market']} {row['return']:+.1f} -{row['fall']:.0f}|{row['hold_return']:+.1f} "
             f"-{row['hold_fall']:.0f}|{row['earlier']:+.1f} {row['recent']:+.1f}|{row['trades']}"
+            f"|beat {alone['stats']['alphaRandomBeatPct']:.0f}% of random dates"
         ) in found.text.splitlines()
     rows = found.data["rows"]
     middle = [sorted(r[p] - r[f"hold_{p}"] for r in rows)[1] for p in ("earlier", "recent")]
@@ -186,6 +187,28 @@ def test_each_figure_is_that_of_long_test_alone(idea: Write, store: Write) -> No
         f"recent {middle[1]:+.1f}; smaller fall {smaller}/3"
     )
     assert said in found.text
+
+
+def test_each_row_says_how_many_random_dates_it_beat(
+    idea: Write, store: Write, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    idea("average", AVERAGE, markets=("AAA", "BBB", "CCC"))
+    shares = {"AAA": 37.2, "BBB": 100.0, "CCC": None}
+    for seed, symbol in enumerate(shares):
+        store(symbol, walk(seed))
+
+    def with_share(script: str, symbol: str, **asked: object) -> LongRun:
+        made = long_run(script, symbol, **asked)
+        made.result.stats["alphaRandomBeatPct"] = shares[symbol]
+        return made
+
+    monkeypatch.setattr(table_module, "long_run", with_share)
+    lines = market_lines(idea_table("trend").text)
+    assert [line.rpartition("|")[2] for line in lines] == [
+        "beat 37% of random dates",
+        "beat 100% of random dates",
+        "random dates: none",
+    ]
 
 
 def test_always_in_beside_holding_by_hand(idea: Write, store: Write, tmp_path: Path) -> None:
@@ -372,7 +395,7 @@ def made_rows(count: int) -> list[dict]:
     figures |= {"earlier": 13.0, "recent": 15.0, "hold_earlier": 24.2, "hold_recent": 28.3}
     figures |= {"ok": True, "commission_pct": 0.1, "trades": 1234, "lookahead_flags": 0}
     figures |= {"first": 883699200, "last": 1766620800}
-    figures |= {"fills_outside": 0, "no_rate": 0, "jumps": 0, "gaps": 0}
+    figures |= {"fills_outside": 0, "no_rate": 0, "jumps": 0, "gaps": 0, "random_beat": 37.2}
     return [
         {"idea": f"made-up-trend-idea-{i:02d}", "market": m, "run_id": 4 * i + n + 1, **figures}
         for i in range(count)
@@ -386,7 +409,7 @@ def test_a_script_that_reads_later_bars_is_marked(idea: Write, store: Write) -> 
     idea("b-ahead", ahead, markets=("AAA",))
     store("AAA", walk(1))
     fine, looks = market_lines(idea_table("trend").text)
-    assert looks.endswith(" look-ahead suspected")
+    assert " look-ahead suspected|beat " in looks
     assert "look-ahead" not in fine
 
 
@@ -397,7 +420,7 @@ def test_a_script_that_sells_at_the_high_is_marked(idea: Write, store: Write) ->
     # On a bar without a range the high is the close, and a sale at the close is honest.
     store("AAA", walk(1), high=1.01)
     (line,) = market_lines(idea_table("trend").text)
-    assert line.endswith(" look-ahead suspected")
+    assert " look-ahead suspected|beat " in line
 
 
 def test_what_is_wrong_with_a_row_is_said(
@@ -419,7 +442,7 @@ def test_what_is_wrong_with_a_row_is_said(
     assert "smaller fall 0/4" in text  # the same fall is no smaller one
 
 
-@pytest.mark.parametrize(("count", "at_least"), [(11, 10), (20, 9)])
+@pytest.mark.parametrize(("count", "at_least"), [(11, 8), (20, 7)])
 def test_a_long_table_loses_whole_ideas_from_the_end(
     idea: Write, store: Write, monkeypatch: pytest.MonkeyPatch, count: int, at_least: int
 ) -> None:
@@ -439,6 +462,8 @@ def test_a_long_table_loses_whole_ideas_from_the_end(
     # No room for the words on every idea: the first says what the two numbers are.
     assert f"{ids[0]}: less holding, middle of the markets: earlier -11.2, " in found.text
     assert found.text.count("middle of the markets") == 1
+    assert found.text.count("|1234|beat 37% of random dates\n") == 4
+    assert found.text.count("|1234|37%\n") == 4 * (len(shown) - 1)
     assert len(market_lines(found.text)) == 4 * len(shown)
     left = ids[len(shown) :]
     if left:

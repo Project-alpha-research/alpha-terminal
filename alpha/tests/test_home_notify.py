@@ -122,16 +122,19 @@ def test_an_old_bar_and_an_error_are_not_told_and_fridays_match_is_told_once_on_
 
 
 @pytest.fixture()
-def scan_day(state: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[[str, str], None]:
-    """Read one saved setup, true on the last bar of a fund, on a day, and tell what was found."""
+def scan_day(state: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
+    """Read one saved setup, true on the last bar of its market, on a day, and tell what was found.
+
+    The market is a fund unless the test names another class.
+    """
     idea = {"id": "saved-Up", "name": "Up", "symbol": "SPY", "run": 1, "kind": "setup_lab"}
     idea |= {"code": "def rule(df):\n    return df.close > 0", "why": "", "timeframe": "1d"}
     idea |= {"saved_at": "2026-11-01T00:00:00+00:00"}
     state.mkdir()
     (state / "saved-ideas.json").write_text(json.dumps([idea]))
-    monkeypatch.setattr(matches_module, "class_of", lambda *_a: ("etf", ""))
 
-    def run(newest: str, day: str) -> None:
+    def run(newest: str, day: str, asset_class: str = "etf") -> None:
+        monkeypatch.setattr(matches_module, "class_of", lambda *_a: (asset_class, ""))
         held = sessions("2026-01-01", newest)
         prices = dict.fromkeys(("open", "high", "low", "close", "volume"), 10.0)
         frame = pd.DataFrame({"ts": held.as_unit("s").asi8, **prices})
@@ -160,6 +163,15 @@ def test_the_match_before_a_holiday_is_told_once_on_the_holiday(
         scan_day("2026-11-25", "2026-11-26")
     assert sent.texts() == ["Up matches on SPY."]
     assert json.loads((state / "told.json").read_text()) == ["match|saved-Up|2026-11-25"]
+
+
+def test_the_match_of_a_pair_before_new_year_is_told_once_when_first_read_on_the_holiday(
+    scan_day: Callable[..., None], sent: Recorder, state: Path
+) -> None:
+    for _ in range(2):
+        scan_day("2026-12-31", "2027-01-01", "forex")
+    assert sent.texts() == ["Up matches on SPY."]
+    assert json.loads((state / "told.json").read_text()) == ["match|saved-Up|2026-12-31"]
 
 
 def test_a_match_on_a_bar_that_came_between_two_scans_is_told_once(
@@ -217,6 +229,27 @@ def test_days_that_come_at_once_are_all_compared(sent: Recorder) -> None:
     paper_days("Gold trend", FRIDAY, "long", "none", "none")
     tell([], FRIDAY)
     assert sent.texts() == ["Gold trend: long to none."]
+
+
+@pytest.mark.parametrize(
+    ("day", "first", "then", "told"),
+    [
+        (23, ["21 long", "23 none"], ["22 none"], ["long to none"]),
+        (30, ["28 none", "30 short"], ["29 short", "31 none"], ["none to short", "short to none"]),
+        (30, ["28 none", "29 short", "30 short"], [], ["none to short"]),
+    ],
+)
+def test_a_day_whose_bar_came_late_makes_no_news(
+    sent: Recorder, day: int, first: list[str], then: list[str], told: list[str]
+) -> None:
+    begin("Coin")
+    for at, lines in ((day, first), (day + 1, then)):
+        for line in lines:
+            number, position = line.split()
+            add("Coin", day=f"2026-12-{number}", position=position)
+        assert tell([], pd.Timestamp(f"2026-12-{at}")) == []
+        assert sent.texts()[0] == f"Coin: {told[0]}."
+    assert sent.texts() == [f"Coin: {change}." for change in told]
 
 
 def test_lines_that_are_no_days_and_changes_of_long_ago_are_left_out(sent: Recorder) -> None:

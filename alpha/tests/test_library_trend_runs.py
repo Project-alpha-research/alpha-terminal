@@ -118,7 +118,9 @@ def test_a_coin_idea_shows_holding_the_same_coin(terminal: list[dict]) -> None:
         (line,) = [line for line in text.splitlines() if line.startswith(f"{symbol} | ")]
         cells, readings = line.split(" | "), kept[f"{symbol}|1d"]
         assert cells[2] == f"{readings['alphaHoldReturnPerYearPct']:.1f}"
-        assert cells[6] == f"{readings['alphaHoldMaxDrawdownPct']:.1f}"
+        assert cells[3] == f"{readings['alphaRandomReturnPerYearPct']:.1f}"
+        assert cells[4] == f"{readings['alphaRandomBeatPct']:.0f}"
+        assert cells[8] == f"{readings['alphaHoldMaxDrawdownPct']:.1f}"
 
 
 # --- rules with a stop, and the ladder with its change, worked out by hand ---------------------

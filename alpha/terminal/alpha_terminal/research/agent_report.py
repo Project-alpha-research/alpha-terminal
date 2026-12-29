@@ -19,6 +19,7 @@ from alpha_terminal.research.panel_report import WIDE
 
 LIMIT = 2830  # `agent.status` adds two sentences of its own
 CODE_LINES = 40
+UNFINISHED = "Round not finished"
 
 
 def _fixed(about: list[str], tries: str) -> str:
@@ -51,24 +52,34 @@ def _money(job: Path, runs: int) -> str:
     )
 
 
-def _rounds(job: Path) -> list[dict]:
+def tested(job: Path) -> tuple[list[dict], list[dict]]:
+    """The finished rounds, and every factor of the job once, both the oldest first.
+
+    A factor has the number of its first round. The worker writes a round's file after RD-Agent's
+    feedback, so a job that ends in between leaves a reading in no round: it is last, with None.
+    An idea without code has no folder; it is named with what its round said of it.
+    """
+    # The rounds first: a round that ends between the two reads then hides no factor.
     rounds = [read_json(path) for path in sorted((job / "rounds").glob("*.json"))]
+    waiting = {
+        path.parent.name: {**read_json(path), "folder": path.parent}
+        for path in sorted((job / "factors").glob("*/reading.json"))
+    }
+    factors = []
     for entry in rounds:
-        found = [
-            {**read_json(job / "factors" / key / "reading.json"), "folder": job / "factors" / key}
-            for key in entry["factors"]
-        ]
-        entry["readings"] = found or [
-            {"name": name, "error": entry["observations"]} for name in entry["names"]
-        ]
-    return rounds
+        found = [waiting.pop(key) for key in entry["factors"] if key in waiting]
+        if not entry["factors"]:
+            found = [{"name": name, "error": entry["observations"]} for name in entry["names"]]
+        factors += [{**factor, "round": entry["round"]} for factor in found]
+    return rounds, factors + [{**factor, "round": None} for factor in waiting.values()]
 
 
-def _factor_line(number: int, reading: dict) -> str:
+def _factor_line(number: int | None, reading: dict) -> str:
+    where = f"Round {number}" if number else UNFINISHED
     if "readings" not in reading:
-        return f"Round {number}, {reading['name']}: no reading. {reading['error'][:160]}"
+        return f"{where}, {reading['name']}: no reading. {reading['error'][:160]}"
     value = reading["readings"].get
-    line = f"Round {number}, {reading['name']}: "
+    line = f"{where}, {reading['name']}: "
     if value("alphaPanelPeriods", 1):
         # A gain too large for a number comes as None.
         year = value("alphaPanelTopMinusAllPerYearPct", 0.0)
@@ -100,7 +111,7 @@ def _state_line(job: Path, facts: dict, state: dict) -> str:
 def short_text(job: Path) -> str:
     facts = read_json(job / "job.json")
     state = read_json(job / "state.json", {"state": "running", "run": 1, "reason": ""})
-    rounds = _rounds(job)
+    rounds, factors = tested(job)
     lines = [
         f"Research agent (RD-Agent) on '{facts['theme'][:200]}'. {_state_line(job, facts, state)}",
         *filter(None, [report_line(job)]),
@@ -111,11 +122,7 @@ def short_text(job: Path) -> str:
             f"Panel: {facts['markets']} {facts['asset_class']} markets, {facts['first']} to "
             f"{facts['last']}, held {facts['horizon']} days."
         )
-    made = [
-        _factor_line(entry["round"], reading)
-        for entry in reversed(rounds)
-        for reading in reversed(entry["readings"])
-    ]
+    made = [_factor_line(factor["round"], factor) for factor in reversed(factors)]
     lines.append(f"Rounds done: {len(rounds)}. Factors tried: {len(made)}. Newest first:")
     last = f"{fixed_words(job)}\nEvery reading in full: {job / 'report.md'}"
     room = LIMIT - len("\n".join([*lines, last])) - 80
@@ -145,20 +152,37 @@ def _code(reading: dict) -> list[str]:
     return [said, "\n".join(["~~~~python", *lines[:CODE_LINES], "~~~~"])]
 
 
+def _whole(factors: list[dict]) -> list[str]:
+    parts = []
+    for factor in factors:
+        parts += [
+            f"### {factor['name']}",
+            factor.get("text") or f"No reading. {factor['error']}",
+            *_code(factor),
+        ]
+    return parts
+
+
 def write_report(job: Path) -> None:
     """The full page: each round's idea, each reading whole with its code, what RD-Agent said."""
     parts = ["# Research agent report", short_text(job)]
-    for entry in _rounds(job):
-        parts += [f"## Round {entry['round']}", entry["hypothesis"], f"Why: {entry['why']}"]
-        for reading in entry["readings"]:
-            parts += [
-                f"### {reading['name']}",
-                reading.get("text") or f"No reading. {reading['error']}",
-                *_code(reading),
-            ]
+    rounds, factors = tested(job)
+    for entry in rounds:
+        number = entry["round"]
+        parts += [f"## Round {number}", entry["hypothesis"], f"Why: {entry['why']}"]
+        parts += _whole([factor for factor in factors if factor["round"] == number])
+        parts += [
+            f"The same code as in round {factor['round']}: {factor['name']}."
+            for factor in factors
+            if "folder" in factor
+            and factor["folder"].name in entry["factors"]
+            and factor["round"] != number
+        ]
         kept = "yes" if entry["built_on"] else "no"
         parts += [
             f"RD-Agent builds on this round: {kept} (its own search choice).",
             f"RD-Agent's next idea: {entry['next_idea'] or 'none'}",
         ]
+    if late := [factor for factor in factors if factor["round"] is None]:
+        parts += [f"## {UNFINISHED}", *_whole(late)]
     files.write_text(job / "report.md", "\n\n".join(parts) + "\n")

@@ -25,7 +25,7 @@ from datetime import UTC, datetime
 
 import pandas as pd
 
-from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.ledger import LESS_ALL_MARKETS, LedgerError, main_sharpe, read_rows
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected, suspected_cuts
 from alpha_terminal.engine.trials import SUSPECT
 from alpha_terminal.home.tables import TableError, TableReceipt, column_name, write_table
@@ -144,7 +144,7 @@ def _values(row: Mapping) -> dict[str, float]:
         "bars_to": _day(row.get("bars_to")),
         "bars": _num(row.get("bar_count")),
         "tf_minutes": _market(row)[1],
-        "sharpe": _first(readings, "sharpeRatio", "alphaOosSharpe"),
+        "sharpe": _num(main_sharpe(row)[0]),
         "dsr": _first(readings, "alphaDeflatedSharpe"),
         "trials": _first(readings, "alphaTrialCount"),
         "pbo": _first(readings, "alphaProbOverfit"),
@@ -225,7 +225,8 @@ def _figure(row: Mapping) -> str:
     """The Sharpe of a run with its commission, or why there is none."""
     if "error" in (row.get("labels") or []):
         return "ended with an error"
-    sharpe = _values(row)["sharpe"]
+    value, name = main_sharpe(row)
+    sharpe = _num(value)
     if math.isnan(sharpe):
         return "no Sharpe"
     costs = row.get("costs") or {}
@@ -235,7 +236,9 @@ def _figure(row: Mapping) -> str:
         doubt = ", look-ahead suspected"
     elif _suspected(row) == UNCHECKED:
         doubt = ", not checked for look-ahead"
-    return f"Sharpe {sharpe:.2f}, {paid}{doubt}"
+    # The kind of the run stands beside it, and that says "Walk-forward" already.
+    said = name if name == LESS_ALL_MARKETS else "Sharpe"
+    return f"{said} {sharpe:.2f}, {paid}{doubt}"
 
 
 def _tested_line(row: Mapping) -> str:

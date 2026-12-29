@@ -135,6 +135,26 @@ def test_later_bars_change_no_written_day(monkeypatch: pytest.MonkeyPatch, folde
     assert lines("changed") == []
 
 
+def test_a_corrected_open_is_counted_once(monkeypatch: pytest.MonkeyPatch, folder: Path) -> None:
+    library = Library(monkeypatch, folder, no_skill(seed=5, markets=24), hidden=4)
+    hunt.pick(searched("a week", "def factor(p):\n    return -p.close / p.close.shift(5)", hold=5))
+    library.add_days()
+    held = lines()[0]["names"]
+    newest = library.panel.open.index[-library.hidden - 1]
+    right = library.panel.open.loc[newest, held].copy()
+    library.panel.open.loc[newest, held] = right * 1.05
+    library.add_days()
+    library.panel.open.loc[newest, held] = right
+    library.add_days()
+    assert lines("changed")
+    (plan,) = lines("start")
+    fresh, _ = paper.read_days(plan, set())
+    made = math.prod(1 + day.ret for day in fresh.values())
+    assert len(fresh) == 3 and lines()[-1]["equity"] == pytest.approx(made, abs=1e-12)
+    (on_home,) = follows_frame(journal().read()[0]).to_dict("records")
+    assert on_home["paper_pct"] == pytest.approx((made - 1) * 100, abs=1e-9)
+
+
 def test_a_rule_that_reads_later_bars_and_a_changed_line_are_reported(
     monkeypatch: pytest.MonkeyPatch, folder: Path
 ) -> None:

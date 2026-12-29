@@ -19,6 +19,10 @@ An exit inside bar `t` may use that bar, as a stop or a limit does, so it cannot
 is widened instead: the high goes up and the low goes down by the same small part of the range. An
 order keeps its price on such a bar, and so does the middle of the high and the low. A price made
 from the high or the low, which nobody knows before the bar ends, moves.
+
+The widened bar keeps its close, so it cannot show an exit that this close decided. For that the
+wild copy can close at its new high or its new low: an order is hit there as before, and a rule that
+waited for a close on the other side is not.
 """
 
 from __future__ import annotations
@@ -67,31 +71,43 @@ def _hidden(df: pd.DataFrame, t: int, shape: tuple[float, ...]) -> pd.DataFrame:
     return df
 
 
-def _widened(df: pd.DataFrame, t: int) -> pd.DataFrame:
+def _widened(df: pd.DataFrame, t: int, closes_at: str | None = None) -> pd.DataFrame:
     high, low = df["high"].astype("float64"), df["low"].astype("float64")
     more = WIDER * (high.iloc[t] - low.iloc[t])
     high.iloc[t] += more
     low.iloc[t] -= more
-    return df.assign(high=high, low=low)
+    df = df.assign(high=high, low=low)
+    if closes_at:
+        close = df["close"].astype("float64")
+        close.iloc[t] = df[closes_at].iloc[t]
+        df = df.assign(close=close)
+    return df
 
 
 def changed_copies(
-    df: pd.DataFrame, t: int, hide: bool = False, shaped: bool = False, widen: bool = False
+    df: pd.DataFrame,
+    t: int,
+    hide: bool = False,
+    shaped: bool = False,
+    widen: bool = False,
+    closes_at: str | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The quiet and the wild copy of `df`: the bars up to `t` are the same, those after it are not.
 
     With `hide`, bar `t` too keeps only what is known at its open: its high, low and close are that
     open or, when `shaped`, a far fall in the quiet copy and a far rise in the wild one. Its volume
     is 0 in the quiet copy and ten times its own in the wild one. With `widen`, only the
-    high and the low of bar `t` differ: they lie further apart in both copies. `df` itself is not
-    changed.
+    high and the low of bar `t` differ: they lie further apart in both copies. With `closes_at`,
+    "high" or "low", the widened bar of the wild copy also closes there. `df` itself is not changed.
     """
     n = min(CHANGED, len(df) - t - 1)
     steps = np.arange(n)
     opened = float(df["open"].iloc[t])
     volumes = df["volume"].iloc[: t + 1] if "volume" in df else pd.Series([0.0])
     largest, own = float(volumes.max()), float(volumes.iloc[-1])
-    calm = wild = _widened(df, t) if widen else df
+    calm = wild = df
+    if widen:
+        calm, wild = _widened(df, t), _widened(df, t, closes_at)
     if hide:
         calm, wild = (_hidden(df, t, s) for s in ((FALLS, RISES) if shaped else (FLAT, FLAT)))
     falling = opened * 0.5 * 0.97 ** (steps + 1)

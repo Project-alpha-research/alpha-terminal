@@ -24,7 +24,7 @@ from lse_terminal.backtest.contract import BacktestError, Trade, parse_run_pin
 
 from alpha_terminal.context import known_on
 from alpha_terminal.engine.accounting import Account
-from alpha_terminal.engine.benchmarks import PUTS_BACK, hold
+from alpha_terminal.engine.benchmarks import PUTS_BACK, hold, random_dates_said
 from alpha_terminal.engine.clean import prepare
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.lookahead import suspected
@@ -216,6 +216,7 @@ def _text(
 ) -> str:
     stats, curve, income = result.stats, result.equity_curve, test.income
     lead = [READS_THEM] if read_them else []
+    random_dates = random_dates_said(stats["alphaNotes"])
     _, faults = data_flags(window, [(trade.entry_ts, trade.exit_ts) for trade in result.trades])
     if not stats["alphaRunId"]:
         # The engine puts the reason first in its notes; the faults of the bars stand below.
@@ -244,6 +245,7 @@ def _text(
             "",
             _table(rows, _income_words(income)),
             *([PUTS_BACK] if "dividend" in income else []),
+            *([random_dates] if random_dates else []),
             "",
             f"The strategy {_income_words(income)}, its earlier part beside its recent part:",
             split or "",

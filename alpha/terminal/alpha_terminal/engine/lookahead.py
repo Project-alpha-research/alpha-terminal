@@ -11,9 +11,11 @@ twice more, on a pair of copies of `later_bars`, whose bars after `t` are change
   unchanged. What a trade may know of bar `t` depends on its price. When all trades leave at the
   open of `t`, the bar is hidden too. When they leave at its close, it stays whole. When one leaves
   inside it, the bar is widened: a stop or a limit keeps its price there, and a price made from the
-  high or the low, which only the finished day shows, moves.
+  high or the low, which only the finished day shows, moves. When one leaves inside it at a price
+  far better than its close, one of the two copies also closes on the other side of that price: an
+  order is still hit there, and an exit that the close decided is gone.
 
-A full check has one exit cut for each of these kinds that the run has, so that no kind goes
+A full check has one exit cut for each kind of `exit_kinds` that the run has, so that no kind goes
 unseen. A small one, as on each of many markets, still has one exit cut.
 
 A hidden bar `t` has two pairs of copies, a flat one and a shaped one, because a rule in a "not"
@@ -41,6 +43,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -58,13 +61,16 @@ from alpha_terminal.text import day, minute
 DEFAULT_CHECKS = 8
 FEW_ENTRIES = 3  # up to this many entry bars, each is checked on both pairs of copies
 # Each pair of copies of `later_bars` by its name.
-PAIRS: dict[str, dict[str, bool]] = {
+PAIRS: dict[str, dict[str, Any]] = {
     "whole": {},
     "flat": {"hide": True},
     "shaped": {"hide": True, "shaped": True},
     "widened": {"widen": True},
+    "over": {"widen": True, "closes_at": "high"},
+    "under": {"widen": True, "closes_at": "low"},
 }
-PAIR_OF_EXIT = {"close": "whole", "inside": "widened"}  # a bar left at its open is hidden
+# The pair for each kind of exit. A bar left at its open is hidden.
+PAIR_OF_EXIT = {"close": "whole", "inside": "widened", "over": "over", "under": "under"}
 # The check runs the script up to 17 times: a first run near this length would take 85 s, and one
 # twice as long would pass the assistant tool's 150 s wait.
 SKIP_AFTER_SECONDS = 5.0
@@ -110,8 +116,10 @@ def cut_points(trade_bars: Iterable[int], k: int) -> list[int]:
 
 def _frames(df: pd.DataFrame, row: int, pairs: Iterable[str]) -> Iterator[tuple[str, pd.DataFrame]]:
     for pair in pairs:
-        for frame in changed_copies(df, row, **PAIRS[pair]):
-            yield pair, frame
+        quiet, wild = changed_copies(df, row, **PAIRS[pair])
+        # Only the wild copy of these two has another close.
+        yield "widened" if pair in ("over", "under") else pair, quiet
+        yield pair, wild
 
 
 def _source_row(df: pd.DataFrame, seen: pd.DataFrame, bar: int) -> int | None:
@@ -156,9 +164,10 @@ def _plan(
     kinds = exit_kinds(base, seen)
     exits = _exit_cuts(kinds, k)
     entries = cut_points((t._entry_i for t in base), k - max(1, k // 4, len(exits)))
-    # With three exit cuts, one entry fewer gets both pairs, or the check would run the script more
-    # often than `most_reruns` says.
-    both = FEW_ENTRIES - (len(exits) > 2) if len(entries) <= FEW_ENTRIES else 0
+    # No more second pairs than there is room for, or many exit cuts would make the check run the
+    # script more often than `most_reruns` says.
+    room = DEFAULT_CHECKS - len(exits) - len(entries)
+    both = min(FEW_ENTRIES, room) if len(entries) <= FEW_ENTRIES else 0
     hidden = [bar for bar in exits if kinds[bar] == "open"]
     if len(exits) > 1 and len(hidden) == 1:
         pairs = {hidden[0]: ("shaped",)}  # it finds more of the exits that read their own bar

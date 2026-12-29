@@ -40,6 +40,8 @@ from alpha_terminal.engine.stats import annual_return, curve_figures, measured_b
 DRAWS = 1000
 INCOME_COLUMNS = ("dividend", "cash_rate")
 PRICES_ONLY = "Both sides of this comparison leave dividends and interest out."
+RANDOM_DATES = "Random dates: "
+HOLDING = " Holding the market made "
 PUTS_BACK = "Holding puts each dividend back into the fund at the open of its ex-date."
 
 
@@ -224,10 +226,21 @@ def _words(found: dict, extra: str) -> list[str]:
     else:
         compared = f"; the strategy beat {beat}."
     return [
-        f"Random dates: the same trades placed on random dates made {middle:.1f}% a year "
-        f"(middle), from {low:.1f}% to {high:.1f}%{compared}{extra} Holding the market made "
+        f"{RANDOM_DATES}the same trades placed on random dates made {middle:.1f}% a year "
+        f"(middle), from {low:.1f}% to {high:.1f}%{compared}{extra}{HOLDING}"
         f"{found['alphaHoldReturnPerYearPct']:.1f}% a year."
     ]
+
+
+def random_dates_said(notes: str) -> str:
+    """What the joined notes of a run say of its random dates, without holding; "" for nothing.
+
+    Read back and not made again: only the run knew how many trades it left out.
+    """
+    _, found, said = notes.partition(RANDOM_DATES)
+    # The reason that none were drawn is a note of its own; the sentence itself can hold a "; ".
+    end = "; " if said.startswith("not computed") else HOLDING
+    return found + said.partition(end)[0]
 
 
 def compare(
@@ -256,10 +269,10 @@ def compare(
         try:
             found |= _random_dates(with_money, plain, capital, side_rate, seed_text)
         except NoPlacement as why:
-            sentences.append(f"Random dates: not computed, because {why}.{left_out}")
+            sentences.append(f"{RANDOM_DATES}not computed, because {why}.{left_out}")
     else:
         why_none = "no trade held money" if placed else "there are no trades"
-        sentences.append(f"Random dates: not computed, because {why_none}.")
+        sentences.append(f"{RANDOM_DATES}not computed, because {why_none}.")
     finite = {key: value for key, value in found.items() if math.isfinite(value)}
     if len(finite) < len(found):
         undefined = ", ".join(key for key in found if key not in finite)

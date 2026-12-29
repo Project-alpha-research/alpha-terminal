@@ -198,6 +198,24 @@ def _side(readings: dict, side: str) -> str:
     )
 
 
+def _chance(share: float) -> str:
+    """In whole percents; never 0% or 100%, because no chance here is certain."""
+    if share < 0.01:
+        return "under 1%"
+    return "over 99%" if share > 0.99 else f"{share:.0%}"
+
+
+def _luck(readings: dict) -> str:
+    above, best = readings["alphaProbSharpePositive"], readings["alphaDeflatedSharpe"]
+    tries = readings["alphaTrialCount"]
+    if above is None or best is None:
+        return "Luck: not computed."
+    said = f"Luck: the chance that the top third less all markets is above 0 is {_chance(above)}"
+    if tries > 1:
+        said += f"; that it beats the best of {tries} tries without skill, {_chance(best)}"
+    return f"{said}."
+
+
 def _second_cost(readings: dict) -> list[str]:
     """The line on the higher commission, for a group whose readings hold one."""
     if "alphaPanelSecondCostPct" not in readings:
@@ -255,6 +273,7 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         f"top third {_a_year(r['TopReturnPerYearPct'])}; "
         f"top third minus all markets {_a_year(r['TopMinusAllPerYearPct'])}; "
         f"the same markets held equally {_a_year(r['AllPerYearPct'])}, without costs.",
+        _luck(readings),
         *_second_cost(readings),
         parts,
         *more,
