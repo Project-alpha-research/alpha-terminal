@@ -20,6 +20,8 @@ from alpha_terminal.home.bars import Panel
 from alpha_terminal.home.trend import HOLD_ROWS
 
 TABLE_NAME = "alpha_small_charts"
+# The table name as the owner reads it in My Data.
+TITLES = {TABLE_NAME: "Home: fifteen markets"}
 DAYS_BACK = 60
 MARKETS = (
     "SPY",

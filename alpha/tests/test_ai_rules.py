@@ -138,6 +138,7 @@ def test_the_rules_text_holds_the_agreed_words() -> None:
         "alphaRecentSharpe",
         "Machine Learning tab",
         "not checked for leaks",
+        "generate_ml_blueprint",
         "leak found",
         "alphaTrialCount",
         "alphaNotes",

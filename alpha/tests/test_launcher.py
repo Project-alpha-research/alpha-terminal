@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import signal
+import subprocess
 import sys
 import urllib.request
 from pathlib import Path
@@ -272,3 +274,47 @@ def test_main_goes_on_when_the_data_folder_cannot_be_written(
         data.chmod(0o700)
     assert len(serve_calls) == 1
     assert "the Home status table could not be written" in capsys.readouterr().err
+
+
+# A process of its own, because a signal of the test run itself must stay as it is.
+STARTED_WITH_NOHUP = """
+import os, signal, subprocess, sys
+from alpha_terminal.cli import let_children_hang_up
+
+signal.signal(signal.SIGHUP, signal.SIG_IGN)
+let_children_hang_up()
+child = subprocess.Popen([sys.executable, "-c", "print(flush=True); input()"],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+child.stdout.readline()
+child.send_signal(signal.SIGHUP)
+try:
+    ended = child.wait(5)
+except subprocess.TimeoutExpired:
+    child.kill()
+    ended = "the child did not end"
+os.kill(os.getpid(), signal.SIGHUP)
+print(ended)
+"""
+
+
+def test_a_terminal_started_with_nohup_outlives_a_hang_up_and_its_children_do_not() -> None:
+    done = subprocess.run(
+        [sys.executable, "-c", STARTED_WITH_NOHUP], capture_output=True, text=True, timeout=60
+    )
+    assert (done.returncode, done.stdout.strip()) == (0, str(-signal.SIGHUP.value)), done.stderr
+
+
+def test_a_start_asks_for_it_and_a_hang_up_that_is_not_ignored_stays_as_it_is(
+    serve_calls: list[dict],
+) -> None:
+    before = signal.getsignal(signal.SIGHUP)
+    try:
+        for own in (signal.SIG_DFL, lambda *_: None):
+            signal.signal(signal.SIGHUP, own)
+            assert main(["--no-browser"]) == 0
+            assert signal.getsignal(signal.SIGHUP) == own
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        assert main(["--no-browser"]) == 0
+        assert callable(signal.getsignal(signal.SIGHUP))
+    finally:
+        signal.signal(signal.SIGHUP, before)

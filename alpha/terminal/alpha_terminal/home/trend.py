@@ -32,6 +32,11 @@ import pandas as pd
 from alpha_terminal.home.bars import Panel
 from alpha_terminal.home.universe import CLASS_CODES
 
+# The table names as the owner reads them in My Data.
+TITLES = {
+    "alpha_trend": "Home: trend",
+    "alpha_trend_breadth": "Home: share of markets in uptrend",
+}
 SPEEDS = ((2, 8), (4, 16), (8, 32), (16, 64), (32, 128), (64, 256))
 FORECAST_SCALARS = {
     (2, 8): 10.6,

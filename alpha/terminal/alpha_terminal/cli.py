@@ -12,6 +12,7 @@ import argparse
 import datetime as dt
 import logging
 import os
+import signal
 import sys
 import threading
 import webbrowser
@@ -225,6 +226,16 @@ def _write_engine_row(app: FastAPI, state: EngineState) -> None:
         api.close()
 
 
+def let_children_hang_up() -> None:
+    """Under `nohup`, let the programs we start end when their window closes; we still do not.
+
+    A child takes over an ignored signal, but not a handler. The program of a closed terminal tab
+    would go on, and their server waits for it on its one event loop, so nothing answers any more.
+    """
+    if signal.getsignal(signal.SIGHUP) == signal.SIG_IGN:
+        signal.signal(signal.SIGHUP, lambda _signal, _frame: None)
+
+
 COMMANDS = {
     "seed-home": _seed_home,
     "seed-rules": _seed_rules,
@@ -299,6 +310,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
 
+    let_children_hang_up()
     # The runs table is written from a thread of this process, which must reach this terminal.
     if not os.environ.get("ALPHA_TERMINAL_URL"):
         os.environ["ALPHA_TERMINAL_URL"] = f"http://{args.host}:{args.port}"

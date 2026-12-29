@@ -33,6 +33,7 @@ KIND_WORDS = {
     "run": "Backtest",
     "montecarlo": "Monte Carlo",
     "walkforward": "Walk-forward",
+    "panel": "Many markets at once",
     "setup_lab": "Setup Lab",
     "setup_scan": "Setup scan",
     "setup_compare": "Setup beside comparisons",

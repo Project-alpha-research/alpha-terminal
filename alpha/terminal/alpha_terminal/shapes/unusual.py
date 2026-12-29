@@ -24,6 +24,11 @@ from alpha_terminal.research.reading import ResearchError, look_key, record, who
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import Reading, day
 
+# The table names as the owner reads them in My Data.
+TITLES = {
+    "alpha_unusual_pct": "Home: unusual shapes, percentile",
+    "alpha_unusual_like": "Home: unusual shapes, likeness",
+}
 WINDOW = 20
 TIMEOUT = 300.0
 SHOWN = 40

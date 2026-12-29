@@ -12,7 +12,7 @@ const NONE = "–";
 // Frozen: this list never grows, and its numbers stay. A kind without a number is named by its
 // `k_` column that holds 1: `k_rank_account` is "Rank account".
 const KINDS = {
-  1: "Backtest", 2: "Monte Carlo", 3: "Walk-forward", 4: "Setup Lab", 5: "Panel", 6: "Setup scan",
+  1: "Backtest", 2: "Monte Carlo", 3: "Walk-forward", 4: "Setup Lab", 5: "Many markets at once", 6: "Setup scan",
   7: "Harder look", 8: "When it works", 9: "Setup on many markets", 10: "Closer look",
   11: "Setup trade", 12: "Setup beside comparisons", 13: "Event days",
   14: "Rule taken apart", 15: "Eye test", 16: "Candle table",
@@ -48,7 +48,7 @@ const lookaheadOf = (v) => {
 const rows = runs.rows.slice(-20).reverse().map((r) => {
   // A failed run has no readings; the table cannot dim a row, so each reading says so.
   const failed = r.error === 1;
-  const reading = (text, blank) => (failed ? NONE : text || blank);
+  const reading = (text) => (failed ? NONE : text || NONE);
   const market = Object.keys(r).find((k) => k.startsWith("m_") && r[k] === 1);
   const from = dayOf(r.bars_from);
   const to = dayOf(r.bars_to);
@@ -56,31 +56,32 @@ const rows = runs.rows.slice(-20).reverse().map((r) => {
   return {
     run: r.run,
     kind: kindOf(r),
-    market: market ? market.slice(2).toUpperCase() : NONE,
+    market: market ? alphaMarket(market.slice(2)) : NONE,
     bars: from && to ? from + " to " + to : NONE,
     sharpe: failed ? "failed" : fixed(r.sharpe, 2) || NONE,
-    deflated: reading(has(r.dsr) ? fixed(r.dsr * 100, 0) + "%" : "", NONE),
-    trials: reading(has(r.trials) ? String(Math.round(r.trials)) : "", NONE),
-    costs: reading(costs, NONE),
-    lookahead: reading(lookaheadOf(r.lookahead), NONE),
-    earlier: reading(fixed(r.earlier_sharpe, 2), ""),
-    recent: reading(fixed(r.recent_sharpe, 2), ""),
+    deflated: reading(has(r.dsr) ? fixed(r.dsr * 100, 0) + "%" : ""),
+    trials: reading(has(r.trials) ? String(Math.round(r.trials)) : ""),
+    costs: reading(costs),
+    lookahead: reading(lookaheadOf(r.lookahead)),
+    earlier: reading(fixed(r.earlier_sharpe, 2)),
+    recent: reading(fixed(r.recent_sharpe, 2)),
   };
 });
 
+// A narrow box shows the left columns first, so what a run is and how honest it is lead.
 alphaRows(ui, rows, {
   columns: alphaColumns(rows, [
     { key: "run", label: "Run" },
-    { key: "kind", label: "Kind" },
     { key: "market", label: "Market" },
-    { key: "bars", label: "Bars" },
+    { key: "kind", label: "Kind" },
     { key: "sharpe", label: "Sharpe" },
+    { key: "lookahead", label: "Look-ahead", tone: (v) => (v === "suspected" ? "down" : null) },
+    { key: "costs", label: "Costs" },
     { key: "deflated", label: "Deflated" },
     { key: "trials", label: "Trials" },
-    { key: "costs", label: "Costs" },
-    { key: "lookahead", label: "Look-ahead", tone: (v) => (v === "suspected" ? "down" : null) },
     { key: "earlier", label: "Earlier" },
     { key: "recent", label: "Recent" },
+    { key: "bars", label: "Bars" },
   ]),
 }, "No research runs yet. Run a backtest in the IDE, or ask the assistant to test an idea.");
 ui.text(

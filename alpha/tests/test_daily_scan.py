@@ -521,6 +521,25 @@ def test_a_scan_writes_the_momentum_tables_after_the_trend_tables(
     assert [last[c] for c in ("s0", "s1", "s2", "s3")] == pytest.approx([0, 100 / 3, 200 / 3, 100])
 
 
+def test_a_scan_gives_each_table_of_its_readings_a_title(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(unusual, "run_lab", made_up_lab)
+    # SPY among them, because the small charts draw only a fixed list.
+    drifts = {"SPY": 0.0005, "S1": 0.001, "S2": 0.0015, "S3": 0.002}
+    monkeypatch.setattr(
+        universe_module, "default_markets", lambda: [Market(s, "stock") for s in drifts]
+    )
+    api, _ = terminal(http, lambda s: moving_rows(drifts[s]))
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    titles = {entry["symbol"]: entry["name"] for entry in api.get("/api/data")}
+    assert "alpha_small_charts" in report.tables
+    raw = [name for name in report.tables if titles[name] in ("", name)]
+    assert (report.unwritten, raw) == ([], [])
+    assert titles["alpha_mom_rank"] == "Home: momentum rank"
+    assert titles["alpha_vol_state"] == "Home: volatility state"
+
+
 def test_a_scan_with_too_little_history_says_which_readings_it_did_not_write(
     http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
