@@ -11,6 +11,8 @@ blocks, each redrawn stretch is watched every day exactly as this follow is, and
 so that 5 in 100 stretches reach any of them on any day. They use the days before the follow alone,
 so they stay the same for the whole follow and a later day never moves an earlier finding. A day
 that is missing is unknown: the text never says that nothing is unusual for a day it has not seen.
+Days missing after the newest paper day make all four lines unknown; a day missing inside the
+follow makes the data line unknown, because the other three measure the days that did come.
 
 It is a reading of what is recorded. It measures no new idea, so it writes no ledger row and adds
 no try; it writes nothing in the journal, and the follow goes on whatever it says.
@@ -20,7 +22,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
 
 import numpy as np
 import pandas as pd
@@ -39,12 +40,11 @@ from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.watch import LOOKS, Limits, limits, watch
 from alpha_terminal.follow.book import cost_words
 from alpha_terminal.follow.losing import PaperRun, followed_run
+from alpha_terminal.follow.missing import missing_days, named, no_bar_inside, no_paper_day
 from alpha_terminal.follow.show import FEW_DAYS, usual_range
 from alpha_terminal.home.bars import gaps_and_jumps
-from alpha_terminal.home.universe import WEEKDAY_CLASSES
-from alpha_terminal.research import bars_store
 from alpha_terminal.terminal_api import TerminalApi
-from alpha_terminal.text import Reading, cut, day, fit
+from alpha_terminal.text import Reading, cut, fit
 
 # Each measure: a column of `_table`, and the side on which a drift counts.
 MEASURES = {
@@ -63,8 +63,6 @@ DRIFTS = {
 }
 MIN_BLOCK = 20
 SAME = 1e-9  # a smaller difference is rounding
-# The daily scan runs shortly after 00:30 UTC, so before this hour yesterday is not missing yet.
-SCAN_DONE_HOUR = 2
 MAX_TEXT = 2500
 CALM = "Nothing unusual"
 UNKNOWN = "Unknown"
@@ -84,7 +82,7 @@ class Line:
 
     name: str
     first: str | None  # YYYY-MM-DD of the first unusual day
-    known: bool  # False when no limit could be made for it
+    known: bool  # False when no limit could be made for it, or a day inside the follow is missing
     said: str
 
     def text(self, last: str, missing: Sequence[str]) -> str:
@@ -146,42 +144,7 @@ def _block(paper: PaperRun, bars_before: int) -> float:
     return min(max(MIN_BLOCK, usual), bars_before / 4)
 
 
-def _weekdays_only(paper: PaperRun) -> bool:
-    asset_class = paper.plan["asset_class"]
-    if asset_class is not None:
-        return asset_class in WEEKDAY_CLASSES
-    # A class nobody could name: a market with weekend bars trades on the weekend.
-    days = pd.to_datetime(paper.rec.bars["ts"].iloc[:-1], unit="s").dt.day_of_week
-    return not bool((days >= 5).any())
-
-
-def _open_days() -> tuple[str, set[str]]:
-    """The newest day of SPY in the bars library, and the days it holds; empty when it has none."""
-    try:
-        row = next((row for row in bars_store.index() if row["symbol"] == "SPY"), None)
-        if row is None:
-            return "", set()
-        return str(row.get("last") or ""), {day(ts) for ts in bars_store.stored_bars("SPY").ts}
-    except bars_store.BarsStoreError:
-        return "", set()
-
-
-def missing_days(paper: PaperRun, last: str, now: datetime) -> list[str]:
-    """The days after `last` and before today on which this market trades and no paper day came."""
-    today = now.astimezone(UTC).date()
-    end = today if now.astimezone(UTC).hour >= SCAN_DONE_HOUR else today - timedelta(days=1)
-    first = pd.Timestamp(last) + pd.Timedelta(days=1)
-    days = pd.date_range(first, pd.Timestamp(end) - pd.Timedelta(days=1))
-    if _weekdays_only(paper):
-        days = days[days.day_of_week < 5]
-    found = [f"{on:%Y-%m-%d}" for on in days]
-    if found and paper.plan["asset_class"] in ("stock", "etf"):
-        newest, held = _open_days()
-        found = [on for on in found if on >= newest or on in held]
-    return found
-
-
-def _data_line(paper: PaperRun, last: str) -> Line:
+def _data_line(paper: PaperRun, last: str, inside: Sequence[str]) -> Line:
     changed, errors = (
         [row for row in paper.rows if row["type"] == kind] for kind in ("changed", "error")
     )
@@ -202,7 +165,10 @@ def _data_line(paper: PaperRun, last: str) -> Line:
         said.append(f"Scans that ended with an error: {len(errors)}, newest {newest}.")
     said += sentences
     calm = "No changed day, no error, no jump and no gap since the start."
-    return Line("data", min(days, default=None), True, " ".join(said) or calm)
+    if inside:
+        calm = "No changed day, no error and no jump since the start."
+        said = [*(said or [calm]), f"Days without a bar: {named(inside)}."]
+    return Line("data", min(days, default=None), not inside, " ".join(said) or calm)
 
 
 def _fills(paper: PaperRun, inside: tuple[int, int]) -> tuple[float | None, float | None]:
@@ -286,7 +252,11 @@ def _usual(paper: PaperRun, days: int) -> str:
 
 
 def _lines(
-    paper: PaperRun, past: pd.DataFrame, now: pd.DataFrame, found: Limits | None
+    paper: PaperRun,
+    past: pd.DataFrame,
+    now: pd.DataFrame,
+    found: Limits | None,
+    inside: Sequence[str],
 ) -> list[Line]:
     last = f"{now.index[-1]:%Y-%m-%d}"
     seen = _first_days(past, now, found)
@@ -303,26 +273,19 @@ def _lines(
     )
     result = f"Paper return so far {paper.made:+.1%}. {_usual(paper, len(now))}"
     return [
-        _data_line(paper, last),
+        _data_line(paper, last, inside),
         _measured("costs and fills", ("costs",), costs, seen),
         _measured("exposure and market", ("more", "less", "wild"), market, seen),
         _measured("result", ("result",), result, seen),
     ]
 
 
-def _no_paper_day(last: str, missing: Sequence[str]) -> str:
-    many = "1 day is" if len(missing) == 1 else f"{len(missing)} days are"
-    return (
-        f"No paper day since {last}: {many} missing. The scan did not run, the source sent no bar, "
-        "or it was a holiday."
-    )
-
-
 def _text(paper: PaperRun) -> Reading:
     plan, rec, days = paper.plan, paper.rec, paper.written
     last, who = max(days, default=plan["start"]), f'"{cut(plan["name"], 80)}"'
-    missing = missing_days(paper, last, clean.clock())
-    lines = [_no_paper_day(last, missing)] if missing else []
+    missing = missing_days(paper, clean.clock())
+    after, inside = [on for on in missing if on > last], [on for on in missing if on < last]
+    lines = [no_paper_day(last, after)] if after else []
     if not days:
         lines = lines or ["The first paper day is the next completed day."]
         return Reading(f"{who} has no paper day yet. {lines[0]}", {"missing": missing})
@@ -330,13 +293,14 @@ def _text(paper: PaperRun) -> Reading:
     past, now = table[table.index <= start].dropna(), _paper_days(paper, table)
     seed = f"follow-health:{plan['idea']}:{plan['start']}"
     found = limits(past, MEASURES, block=_block(paper, len(past)), seed_text=seed)
-    four, count = _lines(paper, past, now, found), len(now)
+    four, count = _lines(paper, past, now, found, inside), len(now)
     lines += [
+        *([no_bar_inside(inside)] if inside else []),
         f"{who}: {plan['symbol']} 1d, run {plan['run']}, followed since {plan['start']}, "
         f"{cost_words(rec.cost_pct)}. "
         f"Day {(count - 1) % LOOKS + 1} of watch {(count - 1) // LOOKS + 1}.",
         *warnings_of(rec.row),
-        *(line.text(last, missing) for line in four),
+        *(line.text(last, after) for line in four),
     ]
     if count < FEW_DAYS:
         followed = "1 day is" if count == 1 else f"{count} days are"

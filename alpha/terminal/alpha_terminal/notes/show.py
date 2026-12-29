@@ -90,8 +90,10 @@ def _named(numbers: Sequence[int], one: str, many: str) -> list[str]:
     return [f"Notes {', '.join(map(str, numbers[:NAMED]))}{more} {many}"]
 
 
-def chain_state(lines: Sequence[Line]) -> str:
-    """Whether the chain is whole, or the number of each line that is changed or missing."""
+def chain_state(lines: Sequence[Line], cuts: Sequence[str]) -> str:
+    """Whether the chain is whole, or the number of each line that is changed or missing.
+
+    `cuts` are the sentences on the end of the file, as `Journal.lines` gives them."""
     kinds = [line.row["type"] for line in lines if line.row is not None]
     scored, releases = kinds.count("score"), kinds.count(RELEASE)
     written = len(kinds) - scored - releases
@@ -123,6 +125,7 @@ def chain_state(lines: Sequence[Line]) -> str:
             "again or moved.",
             "do not follow the note before them: notes were written again or moved.",
         ),
+        *cuts,
     ]
     if not problems:
         return f"The chain is whole: {count}."
@@ -132,11 +135,11 @@ def chain_state(lines: Sequence[Line]) -> str:
 def notes(symbol: str = "", open_only: bool = False) -> str:
     """The newest notes with their state, after a line that says whether the chain is whole."""
     try:
-        lines = journal().lines()
+        lines, cuts = journal().lines()
     except JournalError as error:
         return str(error)
     if not lines:
-        return "There are no notes yet."
+        return " ".join([*cuts, "There are no notes yet."])
     rows = [r for line in lines if (r := line.row) is not None and r["type"] != RELEASE]
     answered = {row["note"] for row in rows if row["type"] == "outcome"}
     scores = {row["note"]: row for row in rows if row["type"] == "score"}
@@ -150,9 +153,9 @@ def notes(symbol: str = "", open_only: bool = False) -> str:
         and ((state := _state(row, answered, scores, today)) == "open" or not open_only)
     ]
     if not found:
-        return f"{chain_state(lines)}\nNo note fits what you asked for."
+        return f"{chain_state(lines, cuts)}\nNo note fits what you asked for."
     shown = found[:SHOWN]
-    said = [chain_state(lines)]
+    said = [chain_state(lines, cuts)]
     width = (LIST_CHARS - len(said[0])) // len(shown) - ROW_CHARS
     for row, state in shown:
         room = width - max(0, len(state) - STATE_CHARS)
