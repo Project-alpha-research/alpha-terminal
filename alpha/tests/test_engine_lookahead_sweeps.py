@@ -27,7 +27,9 @@ SAME_BAR = (
     "for i in range(1, len(df) - hold) if df.close[i] > df.open[i]]"
 )
 KEYS = ("Checked", "Reruns", "Flags", "FirstBar", "Errors")
-FOUND = {"Checked": 8, "Reruns": 16, "Flags": 8, "FirstBar": "2010-01-02 00:00", "Errors": 0}
+# Six cut points are entries, and each reads its own close. The two at exits find nothing: this
+# script sells after a fixed number of bars.
+FOUND = {"Checked": 8, "Reruns": 16, "Flags": 6, "FirstBar": "2010-01-02 00:00", "Errors": 0}
 NOT_MADE = {"Checked": 0, "Reruns": 0, "Flags": 0, "FirstBar": "", "Errors": 0}
 LOOKAHEAD = "alpha_terminal.engine.lookahead"
 ONE_VARIANT = (
@@ -86,7 +88,7 @@ def test_a_script_that_fills_at_the_open_of_the_bar_it_read_is_flagged(
     assert len(executions) == script_runs
     (row,) = read_rows()
     assert "lookahead-suspected" in row["labels"]
-    assert row["readings"]["alphaLookaheadFlags"] == 8
+    assert row["readings"]["alphaLookaheadFlags"] == 6
 
 
 @BOTH

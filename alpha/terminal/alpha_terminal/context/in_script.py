@@ -4,8 +4,8 @@
     vix = known(df, ["VIXCLS"])["VIXCLS"]
 
 Why it is built this way: the data hash of a ledger row covers the bars only, so a test that also
-read the VIX must say so in its notes. The look-ahead check runs the script again on shorter bars,
-whose texts count fewer bars; only the first text of each name, from the full run, is kept.
+read the VIX must say so in its notes. The look-ahead check runs the script again, so only
+the first text of each name, from the first run, is kept.
 """
 
 from __future__ import annotations

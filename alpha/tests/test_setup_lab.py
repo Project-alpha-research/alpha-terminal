@@ -23,6 +23,7 @@ from alpha_terminal.setup_lab import (
     setup_many,
     study,
 )
+from alpha_terminal.setup_lab.ahead import check_lookahead
 from alpha_terminal.setup_lab.controls import (
     CLUSTER_GAP_BARS,
     eligible_returns,
@@ -380,7 +381,7 @@ def next_volume_not_lower(df: pd.DataFrame) -> pd.Series:
 
 
 def eight_bars() -> pd.DataFrame:
-    """Whole numbers, so the check must make them float before it halves them."""
+    """Whole numbers, so the check must make them float before it changes them."""
     close = [100, 103, 104, 103, 107, 106, 110, 111]
     prices = {"open": close, "high": close, "low": close, "close": close}
     return pd.DataFrame({"ts": 1577836800 + np.arange(8) * DAY, **prices, "volume": range(5, 13)})
@@ -392,7 +393,7 @@ def eight_bars() -> pd.DataFrame:
         # Bar 4 rises 3.9% too, but the next close is lower. Bar 6 lies within 10 bars of bar 1.
         (next_close_not_lower, 2, 1),
         (next_volume_not_lower, 3, 1),
-        # Only a higher tomorrow, so only the doubled copy, changes this one.
+        # Only a higher tomorrow, so only the copy whose later bars rise, changes this one.
         (next_close_not_higher, 1, 4),
     ],
 )
@@ -403,6 +404,22 @@ def test_16_a_rule_that_reads_tomorrow_in_a_not_form_is_flagged(rule, days: int,
     assert result.data["lookahead"] == {"checked": 1, "flags": [bar], "errors": 0}
     assert f"Look-ahead suspected at bar {bar}: {CHANGED}" in result.text
     pd.testing.assert_frame_equal(df, eight_bars())
+
+
+def test_16_a_not_form_that_compares_two_prices_of_one_later_bar_is_flagged() -> None:
+    # Every day is an up day, so the rule is true on each bar, and also where the later bar is
+    # missing. Both prices of a bar move together, so another price level would not find it either.
+    opens = 100.0 + np.arange(60)
+    prices = {"open": opens, "high": opens + 1, "low": opens, "close": opens + 1}
+    df = pd.DataFrame({**prices, "volume": 1000})
+
+    def up_in_three_days(d: pd.DataFrame) -> pd.Series:
+        return ~(d.close.shift(-3) <= d.open.shift(-3))
+
+    mask = up_in_three_days(df).to_numpy()
+    assert mask.all()
+    seen = check_lookahead(df, up_in_three_days, mask, [5, 20, 40])
+    assert seen == {"checked": 3, "flags": [5, 20, 40], "errors": 0}
 
 
 def test_16_a_difference_on_one_copy_counts_before_an_error_on_another() -> None:
