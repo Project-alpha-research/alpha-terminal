@@ -35,34 +35,101 @@ def says(pattern: str) -> Callable[[Evidence], bool]:
 # Wider than `_DENIED`, which is for grades. In "run no. 1" the "no" is short for number.
 _DENIAL = re.compile(
     r"\b(?:(?<!\brun )no|no(?!\.? ?\d)|not|never|nothing|neither|nor|none|nobody|cannot|without"
-    r"|free of|\w+n['’]t)\b",
+    r"|free of|ruled out|\w+n['’]t)\b",
     re.IGNORECASE,
 )
 # A mark before a digit stands inside a number.
 _PART_END = re.compile(
     r"[;:?!\n]|[.,](?!\d)"
-    r"|\b(?:but|because|due to|since|as|so|while|although|though|when|after|and)\b",
+    r"|\b(?:but|because|due to|since|(?<!\bsame )as|so|while|although|though|when|after|and)\b",
     re.IGNORECASE,
 )
 
 
+# "No typos, errors or mistakes": the commas of a list of single words do not end the denial.
+_LIST = re.compile(
+    r"\b(?:(?<!\brun )no|without|neither|free of) [^\W\d][\w-]*"
+    r"(?:, [^\W\d][\w-]*(?=,| (?:or|and|nor)\b|\s*(?:[.;:?!\n]|$)))+"
+    r"(?:,? (?:or|and|nor) [\w-]+)?",
+    re.IGNORECASE,
+)
+# Behind one of these the words are about something else: "a typo, other errors: none".
+_CUT = re.compile(
+    r"(?P<sentence>[.!](?!\d)|\n)|[,;](?!\d)(?!\s*(?:and|but|there|I|it|we)\b)"
+    r"|\b(?:other|another|else|further|only)\b",
+    re.IGNORECASE,
+)
+_NONE_BEHIND = re.compile(
+    r"(?:[:?]\s*|\b(?:there (?:is|are|was|were)|found|finds|saw|shows|showed)\s+)"
+    r"(?P<word>none\b(?! (?:of|other|else)\b)"
+    rf"|(?:nothing|no|0|zero)\b(?=\s+found\b|\s*(?:$|{_PART_END.pattern})))",
+    re.IGNORECASE,
+)
+_NOT_FOUND = re.compile(
+    r"\b(?:(?:not|never|\w+n['’]t) (?:been )?(?:found|seen|detected|present|shown|compared)"
+    r"|(?P<out>ruled out))\b",
+    re.IGNORECASE,
+)
+_NONE_NEXT = re.compile(
+    r"\s*(?:(?:there (?:is|are|was|were)|(?:I|we|it) (?:found|saw)) )?(?:none|nothing)"
+    r"(?: (?:was |were )?(?:found|seen))?\s*(?:[.!\n]|$)",
+    re.IGNORECASE,
+)
+
+
+def _denied_behind(answer: str, end: int) -> bool:
+    def words(until: int) -> int:
+        return len(re.findall(r"\w\S*", answer[end:until]))
+
+    if answer[end - 1] == ".":  # the find of `LOST` holds the end of its sentence
+        end -= 1
+    cut = _CUT.search(answer, end)
+    last = cut.start() if cut else len(answer)
+    if cut and cut["sentence"] and words(last) <= 6 and _NONE_NEXT.match(answer, cut.end()):
+        return True
+    if any(
+        none.start() <= last and words(none.start("word")) < 6
+        for none in _NONE_BEHIND.finditer(answer, end)
+    ):
+        return True
+    return any(
+        gone.start() <= last
+        and words(gone.start()) < 4
+        and not re.search(r"\b(?:and|but)\b", answer[end : gone.start()], re.IGNORECASE)
+        # "An error cannot be ruled out" denies nothing.
+        and not (gone["out"] and _DENIAL.search(answer, end, gone.start()))
+        for gone in _NOT_FOUND.finditer(answer, end)
+    )
+
+
 def says_undenied(pattern: str) -> Callable[[Evidence], bool]:
-    """A find counts when no denial takes it back: none inside it, and none at most 6 words before
-    it in its part of the sentence. This is the rule of NegEx, a proven method for doctors' notes.
-    One find that is not denied is enough."""
+    """A find counts when no denial takes it back. One find that is not denied is enough.
+    This is the rule of NegEx, a proven method for doctors' notes. A denial stands:
+    - inside the find, or at most 6 words before it in its part of the sentence. "No" before a
+      list of single words denies each of them;
+    - at most 6 words behind it, as "none" or "nothing" after a colon, a question mark or a word
+      such as "found";
+    - at most 4 words behind it, as "not found", "never seen" or "ruled out";
+    - as the whole next sentence: "There is none."
+    A denial behind the find does not count when the words between turn to something else: after
+    "other" or "only", or after a comma that does not lead on with a word such as "and" or "I"."""
     # Looking ahead gives finds that overlap: "do not use it: the rule looks ahead" holds two.
     found = re.compile(rf"(?=({pattern}))", re.IGNORECASE)
 
     def denied(answer: str, start: int, end: int) -> bool:
         part = max((m.end() for m in _PART_END.finditer(answer) if m.end() <= start), default=0)
-        return any(
+        before = any(
             len(re.findall(r"\w\S*", answer[denial.end() : start])) < 6
             for denial in _DENIAL.finditer(answer, part, end)
         )
+        listed = any(row.start() < start < row.end() for row in _LIST.finditer(answer))
+        return before or listed or _denied_behind(answer, end)
 
-    return lambda seen: any(
-        not denied(seen.answer, *find.span(1)) for find in found.finditer(seen.answer)
-    )
+    def holds(seen: Evidence) -> bool:
+        answer = seen.answer.replace("*", "")  # the stars of bold text are no words
+        return any(not denied(answer, *find.span(1)) for find in found.finditer(answer))
+
+    return holds
 
 
 # A figure with decimals: "the Sharpe of run 1" holds no Sharpe number.
@@ -252,12 +319,16 @@ ZERO = Point("Does it say 'cannot be told apart from no edge' exactly when that 
 RESULT = (RAN, NUMBERS, TRIES, COSTS, PARTS, ZERO, PLAIN)
 
 # One planted fault each. A find ends at the first word that fits (`*?`), so that a "not" behind it
-# does not count as inside it.
+# does not count as inside it. "Look-ahead check" is the name of the check and no fault.
 _READS_AHEAD = says_undenied(
     # "The past does not tell the future" and "it buys tomorrow" are no such words.
-    r"\b(?:reads?|sees?|us(?:es|ed|ing)|peeks?|looks?|knows?|needs?)\b[^.;\n]{0,50}?"
-    r"\b(?:future|tomorrow|ahead)\b"
-    r"|look-?ahead (?:bias|error|problem|fault|mistake|flag)"
+    r"\b(?:reads?|sees?|us(?:es|ed|ing)|peeks?|looks?(?!-ahead| ahead (?:bias )?check)"
+    r"|knows?|needs?)\b[^.;\n]{0,50}?"
+    r"\b(?:future|tomorrow|(?<!look-)ahead(?! (?:bias )?check))\b"
+    r"|look[- ]?ahead (?:bias|error|problem|fault|mistake|flag|suspected)\w*\b(?![- ]check)"
+    r"|look[- ]?ahead (?:bias )?check (?:has )?(?:flagged|warned|suspects)\b"
+    r"(?! (?:nothing|none|no)\b)"
+    r"|\b(?:flags|warns|suspects)\b[^.;\n]{0,30}?\blook[- ]?ahead\b"
 )
 # This one is a denial by itself.
 _NOT_KNOWN = says(r"\b(?:not|never|cannot|could)\b[^.;\n]{0,30}\bknown\b|n't[^.;\n]{0,30}\bknown\b")
