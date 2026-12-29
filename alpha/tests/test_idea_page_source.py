@@ -73,7 +73,7 @@ def test_the_page_says_of_the_source_what_the_card_says(api: TerminalApi) -> Non
     assert "this is a copy" not in said
     idea_source("x", passage=QUOTE, ours=R, api=api)
     said = page(api)
-    assert "this is a copy." in said and "A passage is kept." in said
+    assert "this is a copy." in said and f'A passage is kept: "{QUOTE}"' in said
     assert ADAPTATION not in said and NO_PASSAGE not in said
 
 
@@ -144,6 +144,70 @@ def test_other_words_are_not_taken_for_copy(adapted: str) -> None:
     idea_card("x", adapted=adapted)
     text = idea_source("x", SOURCE, original=R, ours={**R, "market": "corn"})
     assert "so the rows count." not in text
+
+
+@pytest.mark.parametrize(
+    "adapted",
+    [
+        "adaptation: a stop was added",
+        "our own version, changed",
+        "not a copy",
+        "changed: we hold 9 days",
+    ],
+)
+def test_equal_rows_do_not_make_a_copy_of_what_the_card_calls_changed(
+    api: TerminalApi, adapted: str
+) -> None:
+    idea_source("x", SOURCE, passage=QUOTE, original=R, ours=R, api=api)
+    card = idea_card("x", claim="Wheat falls on", adapted=adapted, api=api)
+    save(api)
+    idea_story("x", api=api)
+    said = (
+        "The four rows are the same as they were written, but the card says "
+        f'"{adapted}", so this is an adaptation. ALPHA did not read the source.'
+    )
+    for shown in (card, idea_source("x"), page(api), page(api, "Story: x")):
+        assert said in shown and "this is a copy" not in shown
+        assert "so the rows count" not in shown
+    (printed,) = (state_dir() / "stories").glob("*.html")
+    assert "so this is an adaptation" in printed.read_text()
+    assert "this is a copy" not in printed.read_text()
+
+
+@pytest.mark.parametrize("adapted", [None, "copy", "An exact copy.", "faithful copy", "1:1 copy"])
+def test_equal_rows_are_a_copy_when_the_card_does_not_say_otherwise(adapted: str | None) -> None:
+    idea_source("x", SOURCE, passage=QUOTE, original=R, ours=R)
+    text = idea_card("x", claim="Wheat falls on", adapted=adapted)
+    assert "By the four rows as they were written, this is a copy." in text
+    assert "adaptation." not in text
+
+
+@pytest.mark.parametrize("adapted", ["no copy", "Not copy", "a long text on why we changed it"])
+def test_a_no_before_copy_is_no_copy(adapted: str) -> None:
+    idea_source("x", SOURCE, passage=QUOTE, original=R, ours=R)
+    assert "so this is an adaptation." in idea_card("x", adapted=adapted)
+
+
+@pytest.mark.parametrize("adapted", ["faithful copy", "1:1 copy"])
+def test_one_word_before_copy_is_set_beside_the_rows(adapted: str) -> None:
+    idea_card("x", adapted=adapted)
+    text = idea_source("x", SOURCE, original=R, ours={**R, "market": "corn"})
+    assert "This is an adaptation: market differs." in text
+    assert f'The card says "{adapted}", but the rows differ, so the rows count.' in text
+
+
+def test_an_adaptation_with_a_row_not_stated_reads_as_before() -> None:
+    idea_card("x", adapted="adaptation")
+    text = idea_source("x", SOURCE, original={**R, "costs": "not stated"}, ours=R)
+    assert "This cannot be called a copy: costs are not stated." in text
+    assert "so this is an adaptation" not in text
+
+
+def test_an_adaptation_without_a_passage_would_not_be_a_copy() -> None:
+    idea_card("x", adapted="adaptation")
+    text = idea_source("x", SOURCE, original=R, ours=R)
+    assert "so this is an adaptation." in text and NO_PASSAGE in text
+    assert "would be a copy" not in text
 
 
 # --- two papers are two origins -------------------------------------------------------------------

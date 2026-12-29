@@ -326,8 +326,8 @@ def test_the_passage_is_kept_at_1000_and_shown_at_300() -> None:
     assert f'"{"x" * 300}..." ({SOURCE})' in text
     assert NO_PASSAGE not in text
     card = idea_card(NAME)
-    assert "A passage is kept." in card
-    assert "xxx" not in card
+    assert f'A passage is kept: "{"x" * 77}..."' in card
+    assert "x" * 78 not in card
 
 
 # --- one origin ----------------------------------------------------------------------------------
