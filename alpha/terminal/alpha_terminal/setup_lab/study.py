@@ -190,7 +190,8 @@ def record(
 
     The answer is True when the same look was recorded before, so that this one adds no try.
 
-    The bars are daily unless `data` names another `timeframe`.
+    The bars are daily unless `data` names another `timeframe`, and its `bars_note` tells the row
+    when they came from a My Data file.
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
     markets, `after_report`, a setup trade, `when_it_works`, `compare_setup`, `event_days`,
     `take_apart`, `eye_score`, `candle_table`, `correlations`, `character`, `character_table`,
@@ -222,6 +223,7 @@ def record(
         "labels": [] if pct > 0 else ["costs-off"],
         "error": None,
         "look_key": look_key,
+        "bars_note": data.get("bars_note", ""),
     }
     if readings is not None:
         row["readings"] = readings

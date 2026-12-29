@@ -27,6 +27,7 @@ from alpha_terminal.research.vol_ahead import (
     score,
     weighted_ahead,
 )
+from alpha_terminal.setup_lab.load import call_text, line_of, offer
 from alpha_terminal.setup_lab.study import SetupLabResult, look_key, record
 from alpha_terminal.sizing.position import _price
 from alpha_terminal.text import cut, day, table
@@ -216,26 +217,33 @@ def _text(data: Mapping) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def volatility_ahead(symbol: str, days: int = 10) -> SetupLabResult:
+def volatility_ahead(symbol: str, days: int = 10, *, my_data: bool = False) -> SetupLabResult:
     """The usual size of the move of `symbol` over the next 1 to 21 trading days.
+
+    With `my_data=True` the bars are those of the owner's file of that name in My Data.
 
     `from alpha_terminal.research.volatility_ahead import volatility_ahead;
     print(volatility_ahead("SPY", 10))`
     """
     if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MOST_DAYS:
         return _sentence(f"Ask for 1 to {MOST_DAYS} trading days ahead; {days} is not one of them.")
-    closes, unread, said = read_closes([symbol])
+    closes, unread, said = read_closes([symbol], my_data)
     if symbol in unread:
-        return _sentence(f"{cut(symbol, NAME)} cannot be read: {cut(unread[symbol], REASON)}")
+        call = call_text(volatility_ahead, symbol, days=days, my_data=True)
+        hint = offer(unread, my_data, lambda _: call)
+        why = f"{cut(symbol, NAME)} cannot be read: {cut(unread[symbol], REASON)}"
+        return _sentence(f"{why.rstrip('.')}. {hint}" if hint else why)
+    source = line_of([symbol], my_data)
     close = closes[symbol]
     bars = pd.DataFrame({"ts": close.index.as_unit("s").asi8, "close": close.to_numpy()})
     if len(bars) <= LEAST_MOVES:
         return _sentence(
             f"{cut(symbol, NAME)} has {len(bars)} daily bars; this needs more than {LEAST_MOVES}, "
-            "because GARCH learns on the years before each year."
+            f"because GARCH learns on the years before each year. {source}".rstrip()
         )
     data = _figures(symbol, bars, days)
-    data["notes"] += said
+    data["notes"] += [*said, *filter(None, [source])]
+    data["bars_note"] = source
     key = look_key(bars, ["volatility_ahead", symbol, days])
     record(KIND, data, 0, {"symbols": [symbol], "horizon": days}, key)
     return SetupLabResult(text=_text(data), data=data)

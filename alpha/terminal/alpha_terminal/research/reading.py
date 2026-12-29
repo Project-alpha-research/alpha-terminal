@@ -61,7 +61,8 @@ def look_key(df: pd.DataFrame, settings: dict) -> str:
 
 
 def record(kind: str, symbol: str, facts: dict, options: dict, key: str, **more: object) -> str:
-    """Write the ledger row and say so; `variants` in `more` is how many tries the call counts."""
+    """Write the ledger row and say so; `variants` in `more` is how many tries the call counts, and
+    `bars_note` what it says of the bars, so that the row can name a My Data file."""
     row = {
         "source": kind,
         "kind": kind,

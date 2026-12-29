@@ -30,7 +30,14 @@ from alpha_terminal.research.nature import (
     sentence,
     variance_ratios,
 )
-from alpha_terminal.setup_lab.load import SetupLabError, load_bars
+from alpha_terminal.setup_lab.load import (
+    SetupLabError,
+    call_text,
+    from_file,
+    line_of,
+    load_bars,
+    with_hint,
+)
 from alpha_terminal.setup_lab.study import SetupLabResult, look_key, record
 from alpha_terminal.terminal_api import TerminalApiError
 from alpha_terminal.text import cut, day, table
@@ -53,20 +60,27 @@ _HALF_LIFE = (
 )
 
 
-def character(symbol: str) -> SetupLabResult:
-    """What one market's daily moves say about trending or snapping back, beside random prices."""
+def character(symbol: str, *, my_data: bool = False) -> SetupLabResult:
+    """What one market's daily moves say about trending or snapping back, beside random prices.
+
+    With `my_data=True` the bars are those of the owner's file of that name in My Data.
+    """
     try:
-        held = any(row["symbol"] == symbol for row in index())
-        bars = stored_bars(symbol) if held else load_bars(symbol)
+        own_file = from_file(symbol, my_data)
+        held = not own_file and any(row["symbol"] == symbol for row in index())
+        bars = stored_bars(symbol) if held else load_bars(symbol, my_data=my_data, call="")
     except (BarsStoreError, SetupLabError, TerminalApiError, httpx.HTTPError, OSError) as error:
-        return _one_sentence(str(error))
+        call = call_text(character, symbol, my_data=True)
+        return _one_sentence(with_hint(error, symbol, my_data, call))
+    source = line_of([symbol], my_data)
     if len(bars) < NEEDED:
-        return _one_sentence(f"{symbol} has {len(bars)} daily bars; this needs {NEEDED}.")
+        few = f"{symbol} has {len(bars)} daily bars; this needs {NEEDED}. {source}"
+        return _one_sentence(few.rstrip())
     moves = _moves(bars)
     if moves.std() < STILL:
         return _one_sentence(
             f"{symbol} did not move on any of its {len(bars):,} daily bars, so there is nothing "
-            "to read."
+            f"to read. {source}".rstrip()
         )
     split = len(moves) * 2 // 3
     data = _facts(symbol, bars["ts"]) | {
@@ -74,7 +88,10 @@ def character(symbol: str) -> SetupLabResult:
         "earlier": _ratios(moves[:split]),
         "recent": _ratios(moves[split:]),
         "split_day": day(bars["ts"].iloc[split + 1]),
+        "bars_note": source,
     }
+    if source:
+        data["notes"].append(source)
     if UNKNOWN_CLASS in bars.attrs.get("note", ""):
         data["notes"].append(UNKNOWN_CLASS)
     record(KIND, data, 0, {"study": "character"}, look_key(bars, ["character", symbol]))

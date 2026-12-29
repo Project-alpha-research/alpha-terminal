@@ -68,7 +68,7 @@ def test_the_bars_of_the_average_true_range_are_a_warmup_too() -> None:
 def test_an_idea_on_a_short_market_gives_the_same_sentence(
     symbol, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(ideas_run, "load_bars", lambda _symbol: market(30))
+    monkeypatch.setattr(ideas_run, "load_bars", lambda _symbol, **_: market(30))
     text = run_idea("high-volume-premium", symbol=symbol)
     assert "STONE has 30 bars, too few for a warmup of 50 and 20 bars after a match." in text
     assert "Not recorded" not in text
