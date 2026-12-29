@@ -14,6 +14,10 @@ many markets, so its days come from `hunt/paper.py` and the bars library, not fr
 The first line of a follow of a script may hold `hides_open`: whether the script writes a trade only
 after it ended (`replay.hides_open_trades`). Without the field nothing was checked.
 
+The source may send a bar only after the bar of a later day. The return of that later day held the
+move of the hole already, so the late day moves the paper account no second time (`late_days`). The
+order of the lines tells which day came late, so a journal from before this rule needs no rewrite.
+
 An idea that ends in an error gets one line that says so, and the next idea goes on.
 """
 
@@ -31,6 +35,7 @@ from alpha_terminal.follow.replay import (
     replay,
 )
 from alpha_terminal.home.bars import Pacer
+from alpha_terminal.ideas.saved import SETUP_LAB
 from alpha_terminal.journal import Journal, JournalError
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.paths import state_dir
@@ -44,6 +49,10 @@ GONE = Seen("no bar", 0.0)
 # Why a written day reads differently later.
 HISTORY = "LSE changed its history, or the script reads later bars"
 WROTE_LATER = "the script wrote this trade only after it ended"
+NOT_CHECKED = (
+    "LSE changed its history, the script reads later bars, or it wrote this trade only after it "
+    "ended"
+)
 
 
 def journal() -> Journal:
@@ -100,16 +109,43 @@ def newest_seen(rows: Iterable[Mapping], follow_id: str) -> dict[str, Seen]:
     return dict(sorted(found.items()))
 
 
+def _day_lines(rows: Iterable[Mapping], follow_id: str) -> list[tuple[Mapping, bool]]:
+    """The day lines of one follow as they were written, and whether each one came late."""
+    found, newest = [], ""
+    for row in rows:
+        if row["follow"] == follow_id and row["type"] == "day":
+            found.append((row, row["day"] < newest))
+            newest = max(newest, row["day"])
+    return found
+
+
+def late_days(rows: Iterable[Mapping], follow_id: str) -> list[str]:
+    """The days written after a later day of the same follow, oldest first."""
+    return sorted(row["day"] for row, late in _day_lines(rows, follow_id) if late)
+
+
 def paper_returns(rows: Iterable[Mapping], follow_id: str) -> list[float]:
-    """The return of each day as it was first written, which is what the paper account made."""
-    mine = [row for row in rows if row["follow"] == follow_id and row["type"] == "day"]
-    return [row["return"] for row in sorted(mine, key=lambda row: row["day"])]
+    """What the paper account made on each day: its first reading, and 0 for a day that came late,
+    because the day after the hole holds its move."""
+    made = {row["day"]: 0.0 if late else row["return"] for row, late in _day_lines(rows, follow_id)}
+    return [made[day] for day in sorted(made)]
 
 
-def changed_days(rows: Iterable[Mapping]) -> list[tuple[str, list[str]]]:
+def _why_changed(plan: Mapping, was: str, now: str) -> str:
+    """The reason of a changed day, by what the start of the follow found out about the script."""
+    if was != "none" or now not in ("long", "short") or plan.get("kind") == SETUP_LAB:
+        return HISTORY  # the script of a Setup Lab idea closes its open trade
+    hides = plan.get("hides_open")
+    if hides is None:
+        return NOT_CHECKED
+    return WROTE_LATER if hides else HISTORY
+
+
+def changed_days(rows: Iterable[Mapping], plan: Mapping) -> list[tuple[str, list[str]]]:
     """The days that read differently later, under each reason, from the lines of one follow.
 
-    A day is told by its first reading beside its newest one, so it has one reason."""
+    `plan` is its first line. A day is told by its first reading beside its newest one, so it has
+    one reason."""
     was: dict[str, str] = {}
     now: dict[str, str] = {}
     for row in rows:
@@ -118,8 +154,7 @@ def changed_days(rows: Iterable[Mapping]) -> list[tuple[str, list[str]]]:
             now[row["day"]] = row["now"]["position"]
     found: dict[str, list[str]] = {}
     for day in sorted(was):
-        late = was[day] == "none" and now[day] in ("long", "short")
-        found.setdefault(WROTE_LATER if late else HISTORY, []).append(day)
+        found.setdefault(_why_changed(plan, was[day], now[day]), []).append(day)
     return list(found.items())
 
 
@@ -139,20 +174,25 @@ def _new_lines(
     if follow_id not in {row["follow"] for row in running(rows)}:
         return []
     written = newest_seen(rows, follow_id)
-    equity = math.prod(1 + ret for ret in paper_returns(rows, follow_id))
-    lines = []
+    lines: list[dict] = []
     for day, seen in fresh.items():
         if day not in written:
-            equity *= 1 + seen.ret
             written[day] = seen
-            line = {"type": "day", **own_fields(plan), "day": day, "equity": equity}
-            lines.append(line | seen.as_json())
+            line = {"type": "day", **own_fields(plan), "day": day} | seen.as_json()
+            made = paper_returns([*rows, *lines, line], follow_id)
+            lines.append(line | {"equity": math.prod(1 + ret for ret in made)})
     for day, was in sorted(written.items()):
         now = latest.get(day, GONE)
         if _differs(was, now):
             line = {"type": "changed", **own_fields(plan), "day": day}
             lines.append(line | {"was": was.as_json(), "now": now.as_json()})
     return lines
+
+
+def _changed_words(days: list[str]) -> str:
+    if len(days) == 1:
+        return f"1 written day now reads differently, on {days[0]}"
+    return f"{len(days)} written days now read differently, the first {days[0]}"
 
 
 def _error_line(rows: list[dict], plan: Mapping, text: str) -> list[dict]:
@@ -199,8 +239,7 @@ def _update(api: TerminalApi, pacer: Pacer, plan: Mapping, written: Mapping[str,
     added = sum(line["type"] == "day" for line in lines)
     said = [f"{who}: {added} new {'day' if added == 1 else 'days'} written."]
     said += [
-        f"{who}: {len(days)} written days now read differently, the first {days[0]}: {reason}."
-        for reason, days in changed_days(lines)
+        f"{who}: {_changed_words(days)}: {reason}." for reason, days in changed_days(lines, plan)
     ]
     return said
 

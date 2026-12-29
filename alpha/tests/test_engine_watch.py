@@ -68,6 +68,23 @@ def test_after_a_full_watch_the_next_one_begins_at_zero():
     assert watch(now, SIDES, found)["days"].tolist() == [1] * 3
 
 
+def test_an_earlier_watch_can_be_read_again_after_a_new_one_began():
+    found = limits(history(1, 2000), SIDES, block=60, seed_text="a")
+    loss = pd.concat([history(3, 60), history(4, 190, gain=-0.008)], ignore_index=True)
+    first = watch(loss, SIDES, found).loc["result", "first"]
+    quiet = history(5, 100)
+    now = pd.concat([loss, quiet], ignore_index=True)
+    present = watch(now, SIDES, found)
+    assert present["days"].tolist() == [100] * 3
+    assert present["first"].isna().all()
+    alone = watch(quiet, SIDES, found)
+    assert present["height"].tolist() == alone["height"].tolist()  # nothing is carried over
+    pd.testing.assert_frame_equal(present, watch(now, SIDES, found, 2))
+    earlier = watch(now, SIDES, found, 1)
+    assert earlier.loc["result", "first"] == first > 60
+    pd.testing.assert_frame_equal(earlier, watch(loss, SIDES, found))
+
+
 def test_a_measure_that_does_not_vary_is_left_out_and_a_short_test_has_no_limits():
     always = history(1, 2000).assign(held=1.0)
     assert list(limits(always, SIDES, block=60, seed_text="a").level) == ["result"]
