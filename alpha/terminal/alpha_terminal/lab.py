@@ -44,6 +44,11 @@ def install_command() -> str:
     return f"uv sync --frozen --project {LAB_FOLDER}"
 
 
+def plain_env() -> dict[str, str]:
+    """The environment a program of the lab starts with: no key is in it."""
+    return {k: os.environ[k] for k in _PASSED_ON if k in os.environ}
+
+
 def run_lab(program: str, payload: dict, timeout: float) -> dict:
     """Run `alpha/workers/lab/<program>.py` on `payload` for at most `timeout` seconds."""
     script = LAB_FOLDER / f"{program}.py"
@@ -57,8 +62,7 @@ def run_lab(program: str, payload: dict, timeout: float) -> dict:
     with tempfile.TemporaryDirectory(prefix="alpha-lab-") as name:
         folder = Path(name)
         text = json.dumps(_pack(payload, folder, "in"))
-        env = {k: os.environ[k] for k in _PASSED_ON if k in os.environ}
-        env |= {"ALPHA_LAB_FOLDER": name, "ALPHA_LAB_PARENT": str(os.getpid())}
+        env = plain_env() | {"ALPHA_LAB_FOLDER": name, "ALPHA_LAB_PARENT": str(os.getpid())}
         out, log, code = _talk([str(lab_python()), str(script)], text, env, folder, timeout)
         try:
             answer = json.loads(out)

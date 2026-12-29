@@ -78,8 +78,9 @@ function load({ gone = [], dash = true } = {}) {
   return { page, calls, warnings, nodes, term, consoleTerm, send, wait, run, line: () => body.children[0] };
 }
 
-const FLAGGED = 'This rule probably uses future prices: 8 of 8 checks changed when later bars were hidden. ' +
-  'Do not trust these figures.';
+const FLAGGED = 'This rule may use future prices: 8 of 8 checks changed when later bars were changed. ' +
+  'A stop or limit order inside the bar can also cause this. ' +
+  'Do not trust these figures before the script is checked.';
 const COSTS = 'Costs: 0.10% a side, the default.';
 const RUN_25 = 'Recorded as run 25. Ask the assistant what its figures mean.';
 const answer = (...lines) => ({
