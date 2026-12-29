@@ -1,5 +1,5 @@
 group = "Test it"
-name = "The month of the report"
+name = "Report month"
 what = "Shows whether the stocks of the library did better in the months in which they were expected to report than in their other months; survivors only."
 prompt = "Do stocks do better in the month they report? Use report_month from alpha_terminal.company.report_month, with a run_python timeout of 600."
 call = "alpha_terminal.company.report_month:report_month"
