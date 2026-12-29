@@ -43,9 +43,10 @@ from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.terminal_api import TerminalApiError
 from alpha_terminal.text import Reading, day, table
 
-SCHEMA = "AlphaReturnSourceV1"  # change it when a line changes, so that kept lines are made again
+SCHEMA = "AlphaReturnSourceV2"  # change it when a line changes, so that kept lines are made again
 FOLDER = "return_source"
 BEST_DAYS = 5
+DAY_SECONDS = 86_400
 MIN_RETURNS = 60  # what each of the three carried functions asks for
 MAX_BARS = 60_000  # above it the two states and the change points take minutes
 FLAT = "Nothing can be measured: the returns of this run do not vary."
@@ -127,8 +128,10 @@ def against(returns: np.ndarray, market: np.ndarray, per_year: float, name: str)
     ]
 
 
-def _state_lines(returns: np.ndarray, market: np.ndarray, per_year: float) -> list[str]:
-    """The run in the two volatility states of its own market."""
+def _state_lines(
+    returns: np.ndarray, market: np.ndarray, ts: np.ndarray, per_year: float
+) -> list[str]:
+    """The run in the two volatility states of its own market, when it has two."""
     from alpha_validation.regimes import returns_by_regime, volatility_regimes
 
     both = np.isfinite(market)
@@ -137,22 +140,36 @@ def _state_lines(returns: np.ndarray, market: np.ndarray, per_year: float) -> li
         return [few]
     if len(returns) > MAX_BARS:
         return [TOO_LONG]
+    unit = "day" if float(np.median(np.diff(ts))) == DAY_SECONDS else "bar"
     try:
         found = volatility_regimes(market, k=2)
         if not found["converged"]:
             return [f"No two states were found: {found['reason']}."]
+        if found["one_state"]:
+            return [
+                "No calm and wild markets were found: this market moved about "
+                f"{_pct(float(np.std(market)))} a {unit} all the time."
+            ]
         split = returns_by_regime(
             returns, market, found["causal_state"], periods_per_year=per_year, k=2
         )
     except ValueError as error:
         return [_said(error)]
-    rows = [["Market", "Bars", "Average return a year", "Sharpe", "Share of the return"]]
-    for word, row in zip(("calm", "wild"), split["regimes"], strict=True):
+    # A bar gets its state from the bar before it, so the bars called wild can still move less.
+    state = np.asarray(found["causal_state"])
+    moved = [
+        float(np.std(market[state == number])) if (state == number).any() else None
+        for number in (0, 1)
+    ]
+    move = "Market's daily move" if unit == "day" else "Market's move a bar"
+    rows = [["Market", "Bars", move, "Average return a year", "Sharpe", "Share of the return"]]
+    for word, size, row in zip(("calm", "wild"), moved, split["regimes"], strict=True):
         sharpe, share = row["strategy_sharpe"], row["share_of_log_return"]
         rows.append(
             [
                 word,
                 f"{row['bars']:,}",
+                _pct(size),
                 _pct(row["strategy_annual_mean"]),
                 NOT_DEFINED if sharpe is None else f"{sharpe:.2f}",
                 "no share" if share is None else f"{share:.0%}",
@@ -161,10 +178,16 @@ def _state_lines(returns: np.ndarray, market: np.ndarray, per_year: float) -> li
     lines = [table(rows)]
     if split["strategy_total_log_return"] <= 0:
         lines.append(f"Shares: {NO_SHARE}.")
+    calm, wild = moved
+    if calm is None or wild is None or wild <= calm:
+        lines.append(
+            f"The state of the {unit} before did not tell calm {unit}s from wild {unit}s here, so "
+            "do not use this split."
+        )
     return [
         *lines,
         "Average return a year, not compounded. The two states were fitted on the whole period, so "
-        "this describes the past and is not a signal. The model always finds two states.",
+        "this describes the past and is not a signal.",
     ]
 
 
@@ -222,7 +245,7 @@ def work_out(result: Mapping, bars: pd.DataFrame) -> Parts:
     market = moves_on(ts, _start(ts, bars), bars)
     return {
         "market": against(returns, market, per_year, "this market"),
-        "states": _state_lines(returns, market, per_year),
+        "states": _state_lines(returns, market, ts, per_year),
         "changes": _change_lines(returns, ts, per_year),
         "years": _year_lines(returns, ts),
     }

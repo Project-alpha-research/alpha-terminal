@@ -48,29 +48,34 @@ const findingSentences = fieldsOf(check).flatMap((name) => {
   return found && found.value > 0 ? alphaSentences(found.value, wordsFor(name), name.toUpperCase()) : [];
 });
 
+// Drawn before the two live sources are read: one of them can fail, and these are on this computer.
+for (const sentence of thingSentences) ui.text(sentence);
+if (findingSentences.length) ui.text("Data check", { small: true });
+for (const sentence of findingSentences) ui.text(sentence);
+
 const today = new Date().toISOString().slice(0, 10);
 const plus7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
 // Their calendar gives UTC times as "YYYY-MM-DDTHH:MM:SS", so the weekday is read from the date part.
-const eventSentences = (await lse.calendar({ region: "US", start: today, end: plus7, limit: 300 }))
+const events = await alphaSource(ui, "This week's events",
+  () => lse.calendar({ region: "US", start: today, end: plus7, limit: 300 }));
+const eventSentences = (events || [])
   .filter((r) => KEY_EVENTS.test(r.event))
   .map((r) => {
     const weekday = WEEKDAYS[new Date(r.datetime.slice(0, 10) + "T00:00:00Z").getUTCDay()];
     return weekday + " " + r.datetime.slice(11, 16) + " UTC: " + r.event + ".";
   });
+for (const sentence of eventSentences) ui.text(sentence);
 
 const mine = await alphaUniverse(lse);
-let earningSentences = [];
-if (mine.size) {
-  const answer = await alphaScreener({ sort: "days_to_earnings", desc: false, limit: 3000 });
-  earningSentences = (answer.data || [])
-    .filter((r) => mine.has(alphaColumn(r.symbol)) && r.days_to_earnings >= 0 && r.days_to_earnings <= 7)
-    .map((r) => String(r.symbol).toUpperCase() + " reports earnings on " + r.next_earnings_date + ".");
-}
+const answer = mine.size
+  ? await alphaSource(ui, "Earnings dates",
+    () => alphaScreener({ sort: "days_to_earnings", desc: false, limit: 3000 }))
+  : { data: [] };
+const earningSentences = ((answer && answer.data) || [])
+  .filter((r) => mine.has(alphaColumn(r.symbol)) && r.days_to_earnings >= 0 && r.days_to_earnings <= 7)
+  .map((r) => String(r.symbol).toUpperCase() + " reports earnings on " + r.next_earnings_date + ".");
+for (const sentence of earningSentences) ui.text(sentence);
 
-if (!thingSentences.length && !findingSentences.length && !eventSentences.length && !earningSentences.length) {
+if (events && answer && !thingSentences.length && !findingSentences.length && !eventSentences.length && !earningSentences.length) {
   ui.text("Nothing new at the last bar.", { small: true });
 }
-for (const sentence of thingSentences) ui.text(sentence);
-if (findingSentences.length) ui.text("Data check", { small: true });
-for (const sentence of findingSentences) ui.text(sentence);
-for (const sentence of [...eventSentences, ...earningSentences]) ui.text(sentence);

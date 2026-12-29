@@ -50,7 +50,7 @@ test('each widget runs once and the board stays inside the call limits', async (
 });
 
 // Their table is a flex child that can shrink to nothing (`.w-table{flex:1 1 auto;min-height:0}` in dash.js),
-// so a widget with two tables loses the rows of one. The rule is one table a widget; see widgets/README.md.
+// so two tables in one box crowd each other, even with the least height `alphaRows` sets. The rule is one table a widget; see widgets/README.md.
 test('no widget draws more than one table', async () => {
   for (const w of board.widgets) {
     const { draws, error } = await runWidget(loadDash(answers), w.code);
@@ -58,4 +58,16 @@ test('no widget draws more than one table', async () => {
     const n = draws.filter((d) => d.kind === 'table').length;
     assert.ok(n <= 1, `${w.id} draws ${n} tables`);
   }
+});
+
+test('each table keeps a height of its own when the text under it fills the box', async () => {
+  let seen = 0;
+  for (const w of board.widgets) {
+    const { draws } = await runWidget(loadDash(answers), w.code);
+    for (const d of draws.filter((x) => x.kind === 'table')) {
+      assert.equal(d.el.style.minHeight, '140px', w.id);
+      seen += 1;
+    }
+  }
+  assert.ok(seen > 0);
 });
