@@ -7,8 +7,8 @@ the released figure: the feed corrects figures later, so a rule on them could lo
 events of one company come from its own filings and not from the calendar
 (`alpha_terminal.company.events`).
 
-The assistant uses it for a question like "What does this market do around Fed days?" or
-"What does NVDA do after its earnings?".
+The assistant uses it for a question like "What does this market do around Fed days?",
+"What does NVDA do after its earnings?" or "What happens after insiders buy a stock?".
 """
 
 from __future__ import annotations
@@ -200,7 +200,9 @@ def event_days(
     """What `symbol` did after the bar before each release, beside random dates.
 
     `event` is `fed`, `cpi`, `jobs`, or words from a title of the US economic calendar; or
-    `earnings`, the company's own reports, where the match is the bar of the report itself.
+    `earnings`, `insiders` (each form with a purchase by an insider) or `3 insiders` (3 people
+    within 30 days), the company's own filings, where the match is the bar of the filing itself. A
+    first reading of the insiders' forms takes minutes, so give `run_python` a timeout of 600.
     With `my_data` the bars come from the file named `symbol` in My Data.
     """
     from alpha_terminal.company import events  # here, because it uses Setup Lab itself
