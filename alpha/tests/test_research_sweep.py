@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 import httpx
+import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal import sweep as sweep_module
@@ -32,6 +33,7 @@ SUMMARY_KEYS = {
     "flagged",
     "median_return_per_year_pct",
     "median_sharpe",
+    "median_hold_return_per_year_pct",
 }
 
 
@@ -42,6 +44,8 @@ def answer(**changes: float) -> dict:
         "totalTrades": 14,
         "maxDrawdownPct": 8.5,
         "extended": {"annualizedReturn": 6.0},
+        "alphaHoldReturnPerYearPct": 9.76,
+        "alphaHoldMaxDrawdownPct": 50.1,
         "alphaCostPct": 0.1,
         "alphaCostsOn": 1,
         "alphaTrialCount": 4,
@@ -122,6 +126,7 @@ def test_a_row_carries_the_readings_of_the_answer() -> None:
     assert row["symbol"] == "SPY"
     assert (row["returnPerYearPct"], row["sharpe"], row["trades"]) == (6.0, 1.2, 14)
     assert row["maxDrawdownPct"] == 8.5
+    assert (row["holdReturnPerYearPct"], row["holdMaxDrawdownPct"]) == (9.76, 50.1)
     assert row["earlier"] == {
         "returnPerYearPct": 9.0,
         "sharpe": 1.5,
@@ -345,7 +350,7 @@ def test_small_numbers_keep_the_digits_that_tell_them_apart() -> None:
     fake = Fake({"A": made(6, 0.449, alphaCostPct=0.04, alphaEarlierSharpe=0.351)})
     _, row, summary = run(fake, ["A"])["text"].splitlines()[:3]
     cells = row.split(" | ")
-    assert (cells[2], cells[5], cells[8], cells[10]) == ("0.45", "0.04", "0.35", "0.40")
+    assert (cells[3], cells[7], cells[10], cells[12]) == ("0.45", "0.04", "0.35", "0.40")
     assert "median Sharpe 0.45." in summary
 
 
@@ -355,6 +360,36 @@ def test_a_median_of_no_market_has_no_percent_sign() -> None:
     assert "median return/yr none," in text
     assert "none%" not in text
     assert "median return/yr 6.0%," in run(Fake(), ["A"])["text"]
+
+
+def test_each_row_shows_holding_directly_after_the_figure_of_the_rule() -> None:
+    header, row = run(Fake(), ["A"])["text"].splitlines()[:2]
+    assert "| return/yr % | holding return/yr % |" in header
+    assert "| worst fall % | holding worst fall % |" in header
+    assert "6.0 | 9.8 |" in row
+    assert "| 8.5 | 50.1 |" in row
+    assert len(row.split(" | ")) == len(header.split(" | "))
+
+
+def test_the_summary_gives_the_median_of_holding() -> None:
+    fake = Fake({"B": answer(alphaHoldReturnPerYearPct=-5.0)})
+    assert "median holding return/yr 2.4%" in run(fake, ["A", "B"])["text"]
+    nothing = Fake({"A": TerminalApiError("x", 400)})
+    assert "median holding return/yr none," in run(nothing, ["A"])["text"]
+
+
+def test_an_answer_without_holding_says_none_and_still_counts() -> None:
+    bare = answer()
+    del bare["stats"]["alphaHoldReturnPerYearPct"], bare["stats"]["alphaHoldMaxDrawdownPct"]
+    result = run(Fake({"B": bare}), ["A", "B"])
+    row = result["rows"][1]
+    assert (row["holdReturnPerYearPct"], row["holdMaxDrawdownPct"]) == (None, None)
+    cells = result["text"].splitlines()[2].split(" | ")
+    assert (cells[2], cells[6]) == ("none", "none")
+    assert result["summary"]["tested"] == 2
+    # The median is that of the markets that have the figure.
+    assert "median holding return/yr 9.8%" in result["text"]
+    assert "median holding return/yr none," in run(Fake({"B": bare}), ["B"])["text"]
 
 
 # --- the client ------------------------------------------------------------------------------
@@ -406,3 +441,26 @@ def test_two_markets_through_the_app_are_two_rows_in_the_ledger(
     assert ledger[0]["script_hash"] == ledger[1]["script_hash"]
     assert [r["runId"] for r in result["rows"]] == [row["run_index"] for row in ledger]
     json.dumps(result)
+
+
+def test_holding_through_the_app_is_that_of_the_ledger_and_of_the_hand(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """1,000 shares bought at 100, down to 50 and sold at 110, with 0.1% a side."""
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
+    close = np.r_[np.linspace(100, 50, 131), np.linspace(50, 110, 131)]
+    days = pd.bdate_range("2024-01-01", periods=262).as_unit("s").asi8
+    prices = dict.fromkeys(("open", "high", "low", "close"), close)
+    app = build_app()
+    app.state.registry.register(Bars(pd.DataFrame({"ts": days, **prices, "volume": 1000.0})))
+    api = TerminalApi(client=TestClient(app, base_url="http://127.0.0.1"))
+    result = sweep(ONE_TRADE, ["AAA"], api=api, pacer=Counter([]), options={"commission_pct": 0.1})
+    (row,), (kept,) = result["rows"], read_rows()
+    # The end is 110,000 - 100 - 110 = 109,790; the lowest account is 50,000 - 100 = 49,900.
+    assert row["holdReturnPerYearPct"] == pytest.approx(9.79, abs=0.05)
+    assert row["holdMaxDrawdownPct"] == pytest.approx(50.1)
+    cells = result["text"].splitlines()[1].split(" | ")
+    assert (cells[2], cells[6]) == ("9.8", "50.1")
+    readings = kept["readings"]
+    assert row["holdReturnPerYearPct"] == readings["alphaHoldReturnPerYearPct"]
+    assert row["holdMaxDrawdownPct"] == readings["alphaHoldMaxDrawdownPct"]

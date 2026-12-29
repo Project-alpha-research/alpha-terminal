@@ -115,6 +115,16 @@ def test_the_rival_of_dual_momentum_reaches_the_script(
     assert (row["market"], row["variants"]) == ("EFA|1d", 1)
 
 
+def test_a_coin_idea_shows_holding_the_same_coin(terminal: list[dict]) -> None:
+    text = run_idea("bitcoin-averages")
+    kept = {row["market"]: row["readings"] for row in read_rows()}
+    for symbol in ("BTC/USD", "ETH/USD"):
+        (line,) = [line for line in text.splitlines() if line.startswith(f"{symbol} | ")]
+        cells, readings = line.split(" | "), kept[f"{symbol}|1d"]
+        assert cells[2] == f"{readings['alphaHoldReturnPerYearPct']:.1f}"
+        assert cells[6] == f"{readings['alphaHoldMaxDrawdownPct']:.1f}"
+
+
 # --- rules with a stop, and the ladder with its change, worked out by hand ---------------------
 
 

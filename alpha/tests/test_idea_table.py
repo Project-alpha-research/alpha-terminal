@@ -179,7 +179,10 @@ def test_each_figure_is_that_of_long_test_alone(idea: Write, store: Write) -> No
     rows = found.data["rows"]
     middle = [sorted(r[p] - r[f"hold_{p}"] for r in rows)[1] for p in ("earlier", "recent")]
     smaller = sum(r["fall"] < r["hold_fall"] for r in rows)
-    said = f"average: less holding {middle[0]:+.1f}, {middle[1]:+.1f}; smaller fall {smaller}/3"
+    said = (
+        f"average: less holding, middle of the markets: earlier {middle[0]:+.1f}, "
+        f"recent {middle[1]:+.1f}; smaller fall {smaller}/3"
+    )
     assert said in found.text
 
 
@@ -272,9 +275,49 @@ def test_markets_without_a_long_file(idea: Write, store: Write) -> None:
     # With one market there is no middle to give.
     assert "average:" in found.text.splitlines()
     none = idea_table("trend", symbols="ZZZ")
-    assert "Not in the long files: ZZZ." in none.text
+    assert none.text == "Not in the long files: ZZZ."
     assert none.data["rows"] == []
     assert len(read_rows()) == 1
+
+
+def test_an_unknown_market_that_was_named_is_all_that_is_said(idea: Write, store: Write) -> None:
+    idea("average")
+    idea("later")
+    store("AAA", walk(1))
+    assert idea_table("trend", "NOPE").text == "Not in the long files: NOPE."
+    both = idea_table("trend", ["AAA", "NOPE"]).text
+    assert both.count("Not in the long files: NOPE.") == 1
+    assert "use run_idea" not in both
+
+
+def test_one_test_is_not_the_best_of_several(idea: Write, store: Write) -> None:
+    idea("average", markets=("AAA",))
+    store("AAA", walk(1))
+    text = idea_table("trend").text
+    assert "1 test." in text.splitlines()
+    assert "partly luck" not in text and "separate proofs" not in text
+
+
+def test_the_two_parts_less_holding_are_named(
+    idea: Write, store: Write, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parts = {
+        "SPY": {"earlier": 12.0, "hold_earlier": 10.0, "recent": 4.0, "hold_recent": 5.0},
+        "QQQ": {"earlier": 14.0, "hold_earlier": 10.0, "recent": 3.0, "hold_recent": 5.0},
+    }
+    rows = {row["market"]: row for row in made_rows(1)}
+    idea("average", markets=tuple(parts))
+    for market in parts:
+        store(market, np.full(5, 100.0))
+    made = {market: rows[market] | part for market, part in parts.items()}
+    monkeypatch.setattr(
+        table_module, "_measure", lambda r, market, start: made[market] | {"idea": r.id}
+    )
+    text = idea_table("trend").text
+    said = "less holding, middle of the markets: earlier +3.0, recent -1.5; smaller"
+    assert f"average: {said}" in text
+    idea("later", markets=tuple(parts))
+    assert idea_table("trend").text.count(said) == 2
 
 
 def test_an_unknown_family_and_an_unknown_idea_are_sentences(idea: Write, store: Write) -> None:
@@ -370,12 +413,33 @@ def test_a_long_table_loses_whole_ideas_from_the_end(
     shown = [name for name in ids if f"{name}: less holding" in found.text]
     assert len(shown) >= at_least
     assert shown == ids[: len(shown)]
+    # No room for the words on every idea: the first says what the two numbers are.
+    assert f"{ids[0]}: less holding, middle of the markets: earlier -11.2, " in found.text
+    assert found.text.count("middle of the markets") == 1
     assert len(market_lines(found.text)) == 4 * len(shown)
     left = ids[len(shown) :]
     if left:
         names = ", ".join(f'"{name}"' for name in left)
         assert f'idea_table("trend", ideas=[{names}], start="1998-01-01")' in found.text
     assert len(found.data["rows"]) == 4 * count
+
+
+def test_a_long_table_names_the_two_parts_at_the_first_idea_that_has_them(
+    idea: Write, store: Write, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made = {(row["idea"], row["market"]): row for row in made_rows(20)}
+    names = list(dict.fromkeys(name for name, _ in made))
+    markets = ("SPY", "QQQ", "GLD", "TLT")
+    for name in names:
+        idea(name, markets=markets)
+    for market in markets:
+        store(market, np.full(5, 100.0))
+        if market != "SPY":
+            made[names[0], market] |= {"ok": False, "reason": "No result."}
+    monkeypatch.setattr(table_module, "_measure", lambda r, market, start: made[r.id, market])
+    text = idea_table("trend").text
+    assert text.count("middle of the markets") == 1
+    assert f"{names[1]}: less holding, middle of the markets: earlier " in text
 
 
 def test_the_call_for_the_ideas_not_shown_keeps_the_markets(
