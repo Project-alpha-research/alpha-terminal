@@ -34,7 +34,7 @@ def state(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def no_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
-    def missing(symbol: str) -> pd.DataFrame:
+    def missing(symbol: str, **_: object) -> pd.DataFrame:
         raise SetupLabError(f"LSE sent no daily bars for {symbol}.")
 
     monkeypatch.setattr("alpha_terminal.research.correlations.load_bars", missing)

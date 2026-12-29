@@ -15,13 +15,14 @@ bar; the other steps are rules about days.
 
 `dividend_note` is here because it too says what the bars of a stock test hold. It goes by the name
 alone and asks the terminal nothing, so it is also there on hourly bars and with no connection.
-`contract_note` does the same for the contracts of a future.
+`contract_note` does the same for the contracts of a future, and `row_source` says of a ledger row
+where its bars came from.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 
 import pandas as pd
@@ -96,9 +97,23 @@ def drop_sentence(dropped: dict[str, int]) -> str:
     )
 
 
+def file_source(note: str) -> str:
+    """The first sentence of a note on bars, bare, when it is about a My Data file; else empty."""
+    source = note.removeprefix("Data: ")
+    return source.partition(". ")[0].rstrip(".") if source.startswith("My Data file") else ""
+
+
+def row_source(row: Mapping) -> str:
+    """Where a ledger row says its bars came from; empty when it does not say."""
+    readings = row.get("readings") or {}
+    told = row.get("data_source") or readings.get("alphaDataSource")
+    # Older rows of Setup Lab hold it in the notes of their readings alone.
+    return str(told or next(filter(None, map(file_source, readings.get("notes") or [])), ""))
+
+
 def _from_my_data(bars: pd.DataFrame | None, source: str) -> bool:
     if not source and bars is not None:
-        source = str(bars.attrs.get("note", "")).removeprefix("Data: ")  # from `load_bars`
+        source = file_source(str(bars.attrs.get("note", "")))  # from `load_bars`
     return source.startswith("My Data file")
 
 

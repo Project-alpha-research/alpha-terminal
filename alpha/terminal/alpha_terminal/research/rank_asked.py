@@ -20,6 +20,7 @@ from alpha_terminal.research import bars_store, panel_stats
 from alpha_terminal.research.panel_report import WIDE
 from alpha_terminal.research.panel_test import PanelTestError, part_of
 from alpha_terminal.research.rank_report import LEAST_BARS, left_out
+from alpha_terminal.setup_lab.load import not_in_a_ranking
 
 LONG_LIST = 12  # a longer list of markets is named by its hash
 
@@ -116,6 +117,7 @@ class Markets:
     own: list[str] | None  # the list the caller chose
     missing: list[str]
     short: list[str]  # asked for by the caller, but with too few bars
+    files: str = ""  # the sentence on named markets that only My Data has
 
 
 def _group(asset_class: str, panel: object) -> Markets:
@@ -156,7 +158,8 @@ def _own_list(symbols: Sequence[str], asset_class: str, panel: object) -> Market
     part = part_of(panel, days, held)
     if known:  # a factor may pair the markets with the price columns by their place
         object.__setattr__(part, "markets", tuple(known[s] for s in held if s in known))
-    return Markets(part, f"PANEL:{text}|1d", names, held, missing, short)
+    files = not_in_a_ranking(missing)
+    return Markets(part, f"PANEL:{text}|1d", names, held, missing, short, files)
 
 
 def markets_of(
@@ -173,5 +176,6 @@ def markets_of(
             f"There are {count} markets for {settings.seats(count)} seats; "
             "give more markets than seats, or a smaller buy."
         )
-        raise PanelTestError(" ".join([said, *left_out(markets.missing, markets.short)]))
+        lacks = [*left_out(markets.missing, markets.short), markets.files]
+        raise PanelTestError(" ".join(filter(None, [said, *lacks])))
     return markets

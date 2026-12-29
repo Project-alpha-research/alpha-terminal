@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.engine.clean import row_source
 from alpha_terminal.engine.recorded import (
     SURVIVORS,
     Recorded,
@@ -329,6 +330,8 @@ def entry_timing(
         if isinstance(wait, bool) or not isinstance(wait, int) or wait < 2:
             raise IntradayError("wait= must be a whole number of 2 or more bars.")
         lines, data = _look(rec, timeframe, wait, api, now or datetime.now(UTC))
+        if row_source(rec.row).startswith("My Data file"):
+            lines.append(f"The run is on a My Data file, and the {timeframe} bars are LSE's.")
     except (RecordedError, IntradayError, TerminalApiError) as error:
         return Reading(str(error), {})
     if "own" in data:

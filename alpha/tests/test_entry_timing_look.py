@@ -121,6 +121,15 @@ def test_two_signals_by_hand_one_filled_and_one_missed() -> None:
     assert rows[0] == before
 
 
+def test_a_run_on_the_owners_file_says_that_the_short_bars_are_from_lse() -> None:
+    bars = coin()
+    source = "My Data file 'BTC/USD', a local file and not LSE market data"
+    told = "The run is on a My Data file, and the 30m bars are LSE's."
+    for options, said in (({**FREE, "alpha_data_source": source}, True), (FREE, False)):
+        run = run_of(daily(bars), COIN_TRADES, "BTC/USD", options)
+        assert (told in entry_timing(run, api=Api(bars), now=after(bars)).text) == said
+
+
 def test_the_commission_of_the_run_is_taken_on_both_sides() -> None:
     bars = coin()
     run = run_of(daily(bars), COIN_TRADES[:1], "BTC/USD", {**FREE, "commission_pct": 0.1})

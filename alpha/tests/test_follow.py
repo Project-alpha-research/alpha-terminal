@@ -606,6 +606,27 @@ def test_a_setup_enters_at_the_next_open_and_leaves_at_the_close_of_match_plus_h
     assert [row["return"] for row in found] == pytest.approx(wanted, abs=1e-9)
 
 
+@pytest.mark.parametrize("older", [False, True])
+def test_a_setup_on_the_owners_file_is_refused_as_a_script_is(
+    setup: Callable[..., None], bars: Bars, api: TerminalApi, state: Path, older: bool
+) -> None:
+    kept = bars.frame
+    bars.frame = kept.copy()
+    line = "Data: My Data file 'BTC/USD', a local file and not LSE market data."
+    bars.frame.attrs["note"] = f"{line} Dropped 1 unfinished bar."
+    setup()
+    if older:  # a row of before `data_source` holds the sentence in its notes alone
+        path = state / "ledger" / "runs.jsonl"
+        row = json.loads(path.read_text())
+        assert row.pop("data_source") == line.removeprefix("Data: ").rstrip(".")
+        path.write_text(json.dumps(row) + "\n")
+    assert "This run is on a My Data file, which gets no new bars." in follow(NAME, api=api)
+    assert not journal(state).exists()
+    bars.frame = kept
+    setup()
+    assert "held for 3 bars" in follow(NAME, hold=3, api=api)
+
+
 def test_a_match_inside_an_open_trade_or_the_warmup_is_left_out(
     setup: Callable[..., None], bars: Bars, api: TerminalApi, state: Path
 ) -> None:
