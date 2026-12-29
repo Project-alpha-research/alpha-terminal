@@ -21,16 +21,11 @@ from alpha_terminal.luck import luck_check
 from alpha_terminal.luck.without import without
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 
+pytestmark = pytest.mark.usefixtures("state")
+
 PLANTED = """trades = [{"entry_i": i, "exit_i": i + 2} for i in range(5, len(df) - 2, 50)]
 trades.append({"entry_i": 530, "exit_i": 532, "entry": 100, "exit": 150})"""
 FREE = {"commission_pct": 0, "capital": 1000}
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def level(n: int, first: str = "2020-01-01") -> pd.DataFrame:

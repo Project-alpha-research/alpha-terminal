@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from pathlib import Path
 
 import httpx
 import numpy as np
@@ -21,6 +20,8 @@ from alpha_terminal.setup_lab.controls import (
 )
 from alpha_terminal.terminal_api import TerminalApi
 from pandas.errors import DataError
+
+pytestmark = pytest.mark.usefixtures("state")
 
 
 def test_drift_uses_next_open_and_bar_positions() -> None:  # 1
@@ -123,11 +124,6 @@ def test_19_no_bars_is_a_plain_sentence(stamps: list[int]) -> None:
 
 
 VERDICTS = ("passed", "failed", "supported", "rejected", "significant", "proven", "validated")
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def b13(close_1: float = 110.0, close_12: float = 95.0) -> pd.DataFrame:

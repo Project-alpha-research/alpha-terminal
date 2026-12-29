@@ -23,14 +23,11 @@ from alpha_terminal.shapes import lookalike
 from alpha_terminal.shapes.alike import closest, first_days, likeness
 from alpha_terminal.terminal_api import TerminalApi
 
+pytestmark = pytest.mark.usefixtures("state")
+
 search = sys.modules["alpha_terminal.shapes.lookalike"]  # the function hides the module's name
 VERDICTS = ("passed", "failed", "supported", "rejected", "significant", "proven", "validated")
 PRICES = ["open", "high", "low", "close"]
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def walk(count: int, seed: int) -> pd.DataFrame:

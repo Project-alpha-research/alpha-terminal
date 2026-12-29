@@ -7,7 +7,6 @@ provider is replaced by one that records what it was asked, so no case touches t
 from __future__ import annotations
 
 import copy
-from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -17,6 +16,8 @@ from alpha_terminal.launcher import build_app
 from fastapi.testclient import TestClient
 from lse_terminal.engine import server
 from lse_terminal.providers import userdata
+
+pytestmark = pytest.mark.usefixtures("state")
 
 KEPT_NOTE = (
     "My Data file 'SPY', a local file and not LSE market data "
@@ -44,12 +45,6 @@ class Recorder:
     def candles(self, symbol: str, timeframe: str, **kwargs) -> pd.DataFrame:
         self.asked.append((symbol, timeframe))
         return self.bars
-
-
-@pytest.fixture(autouse=True)
-def _own_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LSE_TERMINAL_CONFIG_DIR", str(tmp_path / "config"))
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 @pytest.fixture()

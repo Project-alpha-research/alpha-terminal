@@ -17,13 +17,10 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS, headline_lines
 from alpha_terminal.setup_lab import SetupLabError, event_days
 from alpha_terminal.terminal_api import TerminalApi
 
+pytestmark = pytest.mark.usefixtures("state")
+
 NOW = datetime(2026, 12, 1, 12, tzinfo=UTC)
 FED = "Fed Interest Rate Decision"
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def weekdays(count: int, start: str = "2021-01-04") -> pd.DatetimeIndex:

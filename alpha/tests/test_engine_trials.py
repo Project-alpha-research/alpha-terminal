@@ -24,41 +24,14 @@ from fastapi.testclient import TestClient
 from lse_terminal.backtest.contract import BacktestError, run_pin_hash
 from lse_terminal.engine.server import create_app
 
+from alpha_oracle_ref.bailey_ldp import psr, sr0
+
 S1 = 'trades = [{"entry_i": 2, "exit_i": 5}, {"entry_i": 6, "exit_i": 8, "dir": "short"}]'
 S2 = 'trades = [{"entry_i": 1, "exit_i": 7}]'
 PIN = "# run: AAPL 1d\n"
 WALK = 'k = int(params.get("k", 1))\ntrades = [{"entry_i": 0, "exit_i": k}]'
 NOTE = "lower bound: only the tests recorded in this terminal are counted"
 NOT_RECORDED = "Not recorded; not in the try count"
-
-
-@pytest.fixture
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
-
-
-def psr(r, sr0_):
-    r = np.asarray(r, float)
-    n = r.size
-    sr = r.mean() / r.std(ddof=1)
-    m2 = ((r - r.mean()) ** 2).mean()
-    skew = ((r - r.mean()) ** 3).mean() / m2**1.5
-    kurt = ((r - r.mean()) ** 4).mean() / m2**2
-    z = (sr - sr0_) * math.sqrt(n - 1) / math.sqrt(1 - skew * sr + (kurt - 1) / 4 * sr * sr)
-    return 0.5 * (1 + math.erf(z / math.sqrt(2)))
-
-
-def sr0(sharpes):
-    n = len(sharpes)
-    g = 0.5772156649015329
-    inv = statistics.NormalDist().inv_cdf
-    if n < 2 or np.var(sharpes, ddof=1) == 0:
-        return 0.0
-    return math.sqrt(np.var(sharpes, ddof=1)) * (
-        (1 - g) * inv(1 - 1 / n) + g * inv(1 - 1 / (n * math.e))
-    )
 
 
 def returns(result) -> np.ndarray:
@@ -89,8 +62,12 @@ def test_a_second_script_on_the_same_market_deflates_by_both_sharpes(f10, state:
     stats = second.stats
     assert (stats["alphaTrialCount"], stats["alphaEarlierLooks"]) == (2, 1)
     both = [sharpe(returns(first)), sharpe(returns(second))]
-    assert stats["alphaExpectedMaxSharpe"] == pytest.approx(sr0(both), rel=1e-9)
-    assert stats["alphaDeflatedSharpe"] == pytest.approx(psr(returns(second), sr0(both)), rel=1e-9)
+    assert stats["alphaExpectedMaxSharpe"] == pytest.approx(
+        sr0(np.var(both, ddof=1), len(both)), rel=1e-9
+    )
+    assert stats["alphaDeflatedSharpe"] == pytest.approx(
+        psr(returns(second), sr0(np.var(both, ddof=1), len(both))), rel=1e-9
+    )
     assert stats["alphaProbSharpePositive"] == pytest.approx(psr(returns(second), 0.0), rel=1e-9)
     assert read_rows()[1]["readings"]["alphaTrialCount"] == 2
 
@@ -477,7 +454,7 @@ def test_setup_lab_tries_are_in_the_deflated_sharpe(f10, walk400, state: Path) -
     want = math.sqrt(np.var(both, ddof=1)) * term(7)
     assert stats["alphaExpectedMaxSharpe"] == pytest.approx(want, rel=1e-9)
     assert stats["alphaDeflatedSharpe"] == pytest.approx(psr(returns(second), want), rel=1e-9)
-    assert stats["alphaDeflatedSharpe"] < psr(returns(second), sr0(both))
+    assert stats["alphaDeflatedSharpe"] < psr(returns(second), sr0(np.var(both, ddof=1), len(both)))
     assert NO_SPREAD not in stats["alphaNotes"]
 
 

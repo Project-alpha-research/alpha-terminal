@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 import alpha_terminal.setup_lab.load as load_module
 import httpx
@@ -17,13 +16,10 @@ from alpha_terminal.ideas.setup_notes import ANY_WORDS, FILTER_WORDS
 from alpha_terminal.setup_lab import load_bars, setup_lab
 from alpha_terminal.terminal_api import TerminalApi
 
+pytestmark = pytest.mark.usefixtures("state")
+
 BARS = 1500
 HINT = "Few matches here. Ask for all stocks:"
-
-
-@pytest.fixture(autouse=True)
-def _state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def wild(seed: int = 8) -> pd.DataFrame:

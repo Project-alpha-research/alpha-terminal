@@ -11,7 +11,6 @@ import math
 import os
 import threading
 from datetime import UTC, datetime
-from pathlib import Path
 
 import alpha_terminal.engine.runs_table as runs_table
 import pandas as pd
@@ -33,15 +32,10 @@ from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 from lse_terminal.providers.lse import LseProvider
 
+pytestmark = pytest.mark.usefixtures("state")
+
 S = '# run: AAPL 1d\ntrades = [{"entry_i": 2, "exit_i": 5}]'
 WALK = '# run: AAPL 1d\nk = int(params.get("k", 1))\ntrades = [{"entry_i": 0, "exit_i": k}]'
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture

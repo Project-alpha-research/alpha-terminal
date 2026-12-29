@@ -46,6 +46,8 @@ from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 R1 = {
     "source": "engine",
     "kind": "run",
@@ -506,13 +508,6 @@ def test_an_idea_is_named_by_its_name_or_its_script_and_a_page_says_what_it_is()
 
 S1 = '# run: AAPL 1d\ntrades = [{"entry_i": 2, "exit_i": 5}]'
 S2 = '# run: AAPL 1d\ntrades = [{"entry_i": 3, "exit_i": 6}]'
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture

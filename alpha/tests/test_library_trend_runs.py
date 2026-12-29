@@ -7,7 +7,6 @@ engine's own look-ahead check, the money in the market, and the setting that nam
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -20,6 +19,8 @@ from alpha_terminal.home.trend import combined_forecast
 from alpha_terminal.ideas import steps
 from alpha_terminal.ideas.find import find_ideas, run_idea
 from alpha_terminal.ideas.library import find_record
+
+pytestmark = pytest.mark.usefixtures("state")
 
 BARS = 2600
 WITH_CODE = {
@@ -37,11 +38,6 @@ WITH_CODE = {
     "trend-three-speeds",
     "volatility-timing",
 }
-
-
-@pytest.fixture(autouse=True)
-def _state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def made_up(seed: int, freq: str = "B") -> pd.DataFrame:

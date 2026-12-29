@@ -20,13 +20,6 @@ SKIPPED = "Look-ahead check skipped"
 
 
 @pytest.fixture
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
-
-
-@pytest.fixture
 def executions(monkeypatch: pytest.MonkeyPatch) -> list[int]:
     """One entry per script run, whoever asks for it."""
     seen: list[int] = []

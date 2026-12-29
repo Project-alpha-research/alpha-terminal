@@ -25,6 +25,8 @@ from alpha_terminal.other_sessions import FOLDER, NAME, page, rules
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 ADDRESS = "127.0.0.1:7787"
 TEXT = Path(other_sessions.__file__).with_suffix(".md").read_text(encoding="utf-8")
 SCRIPT = '# run: SPY 1d\ntrades = [{"entry_i": 2, "exit_i": 5}]'
@@ -42,12 +44,6 @@ class Recorder:
 
     def candles(self, symbol: str, timeframe: str, **kwargs: object) -> pd.DataFrame:
         return self.bars
-
-
-@pytest.fixture(autouse=True)
-def _own_folders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("LSE_TERMINAL_CONFIG_DIR", str(tmp_path / "config"))
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 @pytest.fixture

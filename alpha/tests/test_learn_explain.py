@@ -23,6 +23,8 @@ from alpha_terminal.reports.words import (
     reading_rows,
 )
 
+pytestmark = pytest.mark.usefixtures("state")
+
 CROSS = """fast = df.close.rolling(int(params.get("fast", 5))).mean()
 slow = df.close.rolling(int(params.get("slow", 20))).mean()
 trades = []; e = None
@@ -30,13 +32,6 @@ for i in range(20, len(df) - 1):
     if e is None and fast[i] > slow[i]: e = i + 1
     elif e is not None and fast[i] < slow[i]:
         trades.append({"entry_i": e, "exit_i": i + 1}); e = None"""
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def backtest(frame: pd.DataFrame, **options: object) -> int:

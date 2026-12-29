@@ -12,7 +12,6 @@ import math
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.home.bars import Panel
 from alpha_terminal.home.volatility import (
     HISTORY_YEARS,
     RV_BARS,
@@ -38,14 +37,6 @@ def s_prices(g: float, a: float, n: int, *, crypto: bool = False) -> pd.Series:
 
 def series_of(values: list[float] | np.ndarray) -> pd.Series:
     return pd.Series(values, index=pd.bdate_range(end="2026-12-04", periods=len(values)))
-
-
-def panel_of(markets: dict[str, tuple[str, pd.Series]]) -> Panel:
-    index = pd.DatetimeIndex([])
-    for _, close in markets.values():
-        index = index.union(close.index)
-    close = pd.DataFrame({s: c.reindex(index) for s, (_, c) in markets.items()}, index=index)
-    return Panel(close, close, close, close, {s: k for s, (k, _) in markets.items()})
 
 
 # --- cases 1, 2: the annualised volatility against plain numpy ---------------------------------
@@ -127,7 +118,7 @@ def test_6_the_state_follows_the_percentile_edges() -> None:
 # --- case 7: each market on its own dates ------------------------------------------------------
 
 
-def test_7_a_market_has_no_value_on_a_row_that_is_not_its_date() -> None:
+def test_7_a_market_has_no_value_on_a_row_that_is_not_its_date(panel_of) -> None:
     long_one = s_prices(0.0005, 0.01, 400)
     short_one = s_prices(0.0005, 0.02, 400).iloc[100:]  # 300 bars, a later start
     tables = volatility_tables(panel_of({"L": ("stock", long_one), "M": ("stock", short_one)}), {})
@@ -145,7 +136,7 @@ def test_7_a_market_has_no_value_on_a_row_that_is_not_its_date() -> None:
     assert tables["alpha_vol_state"]["M"].iloc[-1] in (1, 2, 3, 4)
 
 
-def test_a_stock_and_a_crypto_market_each_use_their_own_dates_and_their_own_year() -> None:
+def test_a_stock_and_a_crypto_market_each_use_their_own_dates_and_their_own_year(panel_of) -> None:
     stock = s_prices(0.0005, 0.01, 600)  # business days only
     crypto = s_prices(0.0003, 0.02, 800, crypto=True)  # every day, so the index has weekends
     panel = panel_of({"S": ("stock", stock), "C": ("crypto", crypto)})
@@ -174,7 +165,7 @@ def test_a_stock_and_a_crypto_market_each_use_their_own_dates_and_their_own_year
 LATER_BARS = 20
 
 
-def test_8_a_later_change_does_not_move_an_earlier_row() -> None:
+def test_8_a_later_change_does_not_move_an_earlier_row(panel_of) -> None:
     kinds = {"A": 0.01, "B": 0.015, "C": 0.02}
     markets = {s: ("stock", s_prices(0.0005, a, 800)) for s, a in kinds.items()}
     changed = {}

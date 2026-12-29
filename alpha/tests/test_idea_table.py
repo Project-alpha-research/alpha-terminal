@@ -22,6 +22,8 @@ from alpha_terminal.ideas.table import idea_table
 from alpha_terminal.long_test import long_run, long_test
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 
+pytestmark = pytest.mark.usefixtures("state")
+
 ALWAYS = "from alpha_terminal.ideas.steps import in_out\ntrades = in_out([True] * len(df))\n"
 AVERAGE = (
     "from alpha_terminal.ideas.steps import in_out\n"
@@ -59,11 +61,6 @@ code = '''
 {code}'''
 """
 Write = Callable[..., None]
-
-
-@pytest.fixture(autouse=True)
-def _state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 @pytest.fixture

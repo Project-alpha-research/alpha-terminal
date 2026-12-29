@@ -15,6 +15,8 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS, headline_lines
 from alpha_terminal.setup_lab import SetupLabError, compare, compare_setup
 from alpha_terminal.setup_lab.states import states
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAY = 86400
 START = 1577836800  # 2020-01-01
 RANGED = ("same_kind", "drift", "mirror", "random_exits")
@@ -22,11 +24,6 @@ KIND_SENTENCE = (
     "The setup did better than any date, but not better than other dates in the same kind of "
     "market."
 )
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def frame(opened, close) -> pd.DataFrame:

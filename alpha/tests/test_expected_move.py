@@ -21,16 +21,11 @@ from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.terminal_api import TerminalApiError
 from sec_disk import put_reports
 
+pytestmark = pytest.mark.usefixtures("state")
+
 NOW = datetime(2026, 12, 28, 18, tzinfo=UTC)
 EXPIRY = "2027-01-08"
 CLOSES = [100, 102, 100, 103, 100, 101, 100, 104]
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture

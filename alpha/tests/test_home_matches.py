@@ -28,6 +28,8 @@ from alpha_terminal.setup_lab import load
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 FRIDAY = pd.Timestamp("2026-12-04")
 SATURDAY, SUNDAY, MONDAY = (FRIDAY + pd.Timedelta(days=n) for n in (1, 2, 3))
 UP = "def rule(df):\n    return df.close > df.close.shift(1)"
@@ -60,13 +62,10 @@ class Bars(TerminalApi):
 
 
 @pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
+def classes_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
     classes = lambda _api, symbol: "crypto" if "/" in symbol else "etf"  # noqa: E731
     monkeypatch.setattr(market, "classify", classes)
     monkeypatch.setattr(load, "classify", classes)
-    return folder
 
 
 @pytest.fixture()

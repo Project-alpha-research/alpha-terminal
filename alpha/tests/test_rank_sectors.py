@@ -17,6 +17,8 @@ from alpha_terminal.research import panel_test
 from alpha_terminal.research.rank_account import rank_account
 from alpha_terminal.research.sectors import NO_WORDS, sectors
 
+pytestmark = pytest.mark.usefixtures("state")
+
 FRAMES = ("open", "high", "low", "close", "volume")
 MARKETS = [f"M{i:02d}" for i in range(30)]
 TECH = MARKETS[:10]
@@ -24,8 +26,7 @@ RULE = {"name": "slow", "buy": 5, "hold": 15, "source": "abc"}
 
 
 @pytest.fixture(autouse=True)
-def state(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
+def few_chance_draws(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("alpha_terminal.research.rank_account.CHANCE", 3)
 
 

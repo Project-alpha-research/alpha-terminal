@@ -10,7 +10,6 @@ import json
 import re
 from collections.abc import Mapping
 from datetime import date
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -33,13 +32,10 @@ from alpha_terminal.research.rank_book import (
     seats,
 )
 
+pytestmark = pytest.mark.usefixtures("state")
+
 SETTINGS = {"buy": 5, "hold": 15, "every": 20}
 FRAMES = ("open", "high", "low", "close", "volume")
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def made_up(seed: int = 1, gain: float = 0.003, days: int = 600, markets: int = 30):

@@ -24,18 +24,17 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS, day
 from alpha_terminal.setup_lab import SetupLabError
 from alpha_terminal.stress import where_from
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAY = 86400
 FIRST = 1262304000  # 2010-01-01
 IN_AND_OUT = """trades = [{"entry_i": i, "exit_i": i + 5} for i in range(5, len(df) - 6, 10)]"""
 
 
 @pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
+def made_up_market(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(return_source, "lookup", lambda symbol: "stock")
     monkeypatch.setattr(setup_lab, "load_bars", lambda symbol: market(3))
-    return folder
 
 
 def frame(moves: np.ndarray) -> pd.DataFrame:

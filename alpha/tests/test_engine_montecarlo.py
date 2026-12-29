@@ -19,6 +19,8 @@ from alpha_terminal.engine.montecarlo import bootstrap_paths, mean_block
 from alpha_terminal.engine.runner import AlphaEngine
 from lse_terminal.backtest.contract import BacktestError
 
+pytestmark = pytest.mark.usefixtures("state")
+
 S = "trades = []"
 MOMENTUM = """c = df.close.to_numpy()
 trades = [{"entry_i": i + 1, "exit_i": i + 2} for i in range(1, len(c) - 2) if c[i] > c[i - 1]]"""
@@ -30,13 +32,6 @@ PAGE_KEYS = ("type", "runs", "seed", "tradesPerPath", "baseNetProfit") + (
     "riskOfRuin",
 )
 PERCENTILES = ("p5", "p25", "p50", "p75", "p95", "mean")
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def series(memory: float, seed: int, n: int = 600) -> pd.DataFrame:
