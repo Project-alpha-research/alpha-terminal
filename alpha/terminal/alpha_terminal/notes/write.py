@@ -14,6 +14,7 @@ from numbers import Real
 from alpha_terminal.engine import clean
 from alpha_terminal.home.bars import bars_per_month
 from alpha_terminal.journal import Journal, JournalError
+from alpha_terminal.notes.market import KINDS as MARKET_KINDS
 from alpha_terminal.notes.market import bars_a_week, class_of, first_and_last, last_bar
 from alpha_terminal.paths import state_dir
 from alpha_terminal.terminal_api import TerminalApi
@@ -27,7 +28,7 @@ DIRECTIONS = {"higher": "higher", "up": "higher", "lower": "lower", "down": "low
 KINDS = ("rumour", "fact", "view")
 PLAN = "plan"  # a line of `own_trades/plan.py`
 RELEASE = "release"  # a line the daily scan writes (`home/tomorrow.py`); it is no note of the owner
-MAX_HOLD = 9999  # as long as the longest call that can be read
+MAX_HOLD = 9999  # bars; no call, signal or plan is longer
 TIMEOUT = 10.0  # seconds; a note must not wait long for a terminal that is busy
 
 
@@ -93,17 +94,33 @@ def _chance(value: object) -> float:
 
 def _day(value: object) -> str:
     text = one_line(value)
+    if not text:
+        return ""
     try:
-        return date.fromisoformat(text).isoformat() if text else ""
+        last = date.fromisoformat(text)
     except ValueError:
         raise NoteError('until is a day such as "2027-01-20", or empty.') from None
+    today = clean.clock().astimezone(UTC).date()
+    if last < today:
+        raise NoteError(f"the last day {last} is before today, which is {today} (UTC).")
+    return last.isoformat()
 
 
-def _unknown(symbol: str) -> str:
-    return (
-        f" The kind of market of {symbol} is not known, so a week is counted as 5 bars and a "
-        "month as 21. Check the symbol."
-    )
+def _not_known(symbol: str, asset_class: str, reason: str) -> str:
+    """What to say when the market could not be looked up, or when its kind is not known."""
+    said = ""
+    if reason:
+        # The reason may end with "run this command again", and a second note would count twice.
+        said = (
+            f" The market could not be looked up: {one_line(reason).rstrip('.')}. "
+            "The note is stored, so do not write it again."
+        )
+    if not asset_class:
+        said += (
+            f" The kind of market of {symbol} is not known, so a week is counted as 5 bars and a "
+            f"month as 21.{'' if reason else ' Check the symbol.'}"
+        )
+    return said
 
 
 # --- writing --------------------------------------------------------------------------------------
@@ -146,8 +163,8 @@ def my_call(text: str, chance: float, why: str = "") -> str:
         symbol, count = found[1].upper(), int(found[3]) if found[3].isdigit() else 1
         api = TerminalApi(timeout=TIMEOUT)
         try:
-            asset_class = class_of(symbol, api)
-            newest = last_bar(symbol, asset_class, api)
+            asset_class, reason = class_of(symbol, api)
+            newest, no_bars = last_bar(symbol, asset_class, api)
         finally:
             api.close()
         unit = {
@@ -155,6 +172,10 @@ def my_call(text: str, chance: float, why: str = "") -> str:
             "week": bars_a_week(asset_class),
             "month": bars_per_month(asset_class),
         }[found[4].lower()]
+        if count * unit > MAX_HOLD:
+            raise NoteError(
+                f"a call lasts at most {MAX_HOLD} daily bars, and this one has {count * unit}."
+            )
         call = {
             "type": "call",
             "symbol": symbol,
@@ -169,13 +190,14 @@ def my_call(text: str, chance: float, why: str = "") -> str:
         row = store(call)
         first, _ = first_and_last(row["at"], asset_class, row["bars"])
         end = "that bar" if row["bars"] == 1 else f"the {_ordinal(row['bars'])} daily bar"
+        kind = f" ({MARKET_KINDS.get(asset_class, asset_class)})" if asset_class else ""
         said = (
-            f"Note {row['n']} is stored: {symbol} {row['direction']}, {percent:g}% chance. "
+            f"Note {row['n']} is stored: {symbol}{kind} {row['direction']}, {percent:g}% chance. "
             f"It counts from the open of the first daily bar after now ({first}, when the market "
             f"is open that day) to the close of {end}."
         )
-        if not asset_class:
-            said += _unknown(symbol)
+        # A symbol nobody knows has no bars, so a refusal of them says nothing about the terminal.
+        said += _not_known(symbol, asset_class, reason or (no_bars if asset_class else ""))
         if not newest:
             said += f" No completed daily bar of {symbol} was found."
         return said
@@ -191,7 +213,7 @@ def _signal(kind: str, symbol: str, why: str, hold: int, direction: str) -> str:
         side = one_of(direction, ("long", "short"), "the direction is long or short.")
         api = TerminalApi(timeout=TIMEOUT)
         try:
-            asset_class = class_of(name, api)
+            asset_class, reason = class_of(name, api)
         finally:
             api.close()
         signal = {"type": kind, "symbol": name, "asset_class": asset_class, "direction": side}
@@ -201,7 +223,7 @@ def _signal(kind: str, symbol: str, why: str, hold: int, direction: str) -> str:
             f"Note {row['n']} is stored: {name} {side} {word}, to look at again after {hold} "
             f"{'bar' if hold == 1 else 'bars'}. It is a note; no order is sent."
         )
-        return said if asset_class else said + _unknown(name)
+        return said + _not_known(name, asset_class, reason)
 
     return answer(write)
 
@@ -241,12 +263,13 @@ def catalyst(
     return answer(write)
 
 
-def what_happened(n: int, text: str) -> str:
+def what_happened(n: int | str, text: str) -> str:
     """Add what happened to note `n` as a line of its own; the note stays as it is."""
 
     def write() -> str:
         said = _filled(text, "it rose 4%")
-        note = next((row for row in journal().read()[0] if row["n"] == n), None)
+        number = int(n) if isinstance(n, str) and n.isdecimal() else n
+        note = next((row for row in journal().read()[0] if row["n"] == number), None)
         if note is None:
             raise NoteError(f"there is no note {str(n)[:20]} that can be used; see notes().")
         if note["type"] == RELEASE:

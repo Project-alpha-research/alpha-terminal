@@ -204,6 +204,9 @@ def test_holding_spy_is_a_slope_of_one_on_its_own_source(data: Path) -> None:
     # The two sources hold other series, so the wrong one would show no slope at all.
     mixed = known_factors(backtest(frame(noise(50), days()), "SPY"))
     assert abs(mixed.data["day"]["parts"][0]["slope"]) < 0.2
+    # The call names the bars, so a script's line cannot send the run to the other source.
+    lined = known_factors(backtest(held("SPY"), "SPY", f"# run: SPY_LONG 1d\n{HOLD}"))
+    assert lined.data["day"]["parts"][0]["slope"] == pytest.approx(1, abs=0.01)
 
 
 def test_a_long_test_run_is_read_on_the_long_files_and_says_where_its_dividends_went(

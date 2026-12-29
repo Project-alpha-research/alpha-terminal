@@ -40,7 +40,7 @@ from alpha_terminal.follow.replay import (
     replay,
 )
 from alpha_terminal.home.bars import Pacer
-from alpha_terminal.ideas.saved import SETUP_LAB, saved_idea
+from alpha_terminal.ideas.saved import SETUP_LAB, saved_idea, with_name
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.words import market_parts
 from alpha_terminal.terminal_api import TerminalApi
@@ -320,8 +320,12 @@ def unfollow(name: str) -> str:
     wanted, of_hunt = _same_name(name), False
 
     def end(rows: list[dict]) -> list[dict]:
-        nonlocal of_hunt
-        ideas = [plan for plan in active(rows) if plan["name"] == wanted]
+        nonlocal of_hunt, wanted
+        live = active(rows)
+        # As `follow` finds the saved idea: the exact name first, then other capitals.
+        if (found := with_name(live, wanted)) is not None:
+            wanted = found["name"]
+        ideas = [plan for plan in live if plan["name"] == wanted]
         of_hunt = any(plan.get("kind") == HUNT for plan in ideas)
         beside = [challenger_of(rows, plan) for plan in ideas]
         return [{"type": "end", **own_fields(plan)} for plan in (*beside, *ideas) if plan]

@@ -72,8 +72,8 @@ def markets_of(group: str, *also: str) -> tuple[str, list[dict]]:
     asked = classes.get(asked, asked)
     if asked == SMALL:
         raise SetupLabError(
-            "setup_many does not read the small stocks, because their bars can be a week old. "
-            f'To rank them, use panel_test with asset_class="{SMALL}".'
+            "A test of the library does not read the small stocks, because their bars can be a "
+            f'week old. To rank them, use panel_test with asset_class="{SMALL}".'
         )
     if asked == "all" or not held:
         return asked, held

@@ -21,6 +21,7 @@ import filelock
 from alpha_terminal.engine.datastore import _write_atomically
 from alpha_terminal.kept.store import read_lines
 from alpha_terminal.paths import state_dir
+from alpha_terminal.text import cut
 
 LOCK_TIMEOUT = 30  # seconds
 TEXT_CHARS = 4000
@@ -78,7 +79,7 @@ def kept_posts() -> str:
     said = [f"{len(posts)} kept in all, the newest first. Each is a claim to test, not a signal."]
     for post in posts[: -MAX_POSTS - 1 : -1]:
         source = f" ({post['source'][:SOURCE_CHARS]})" if post["source"] else ""
-        shown = " ".join(post["text"].split())[:SHOWN_CHARS]
+        shown = cut(post["text"], SHOWN_CHARS)
         said.append(f"{post['received_at'][:10]}{source}: {shown}")
     if not posts:
         said = ["No post is kept yet."] if whole else []

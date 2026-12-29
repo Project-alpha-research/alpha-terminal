@@ -9,8 +9,8 @@ import httpx
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal import daily_scan as scan_module
 from alpha_terminal import own_pages
-from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home import universe as universe_module
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.universe import Market

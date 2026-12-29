@@ -13,7 +13,7 @@ from collections.abc import Collection, Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.hunt.correct import COMPARED, chance, corrected
+from alpha_terminal.hunt.correct import COMPARED, COUNT_AT, chance, corrected
 from alpha_terminal.hunt.grounds import GROUNDS
 from alpha_terminal.hunt.makers import TOSS
 from alpha_terminal.hunt.reading import HIGH_COST, LOW_COST
@@ -126,7 +126,28 @@ def can_find(groups: int, looks: int, years: tuple[float, float], halves: bool) 
     return [
         f"Of 100 hunts of this size, {'; '.join(reversed(lines))}.",
         f"About {false * 100:.0f} of them would also name something that is only luck.",
+        "Sharpe means a year, after costs, and only what known effects do not explain; an edge "
+        "that is partly a known effect is named less often. To name means a corrected number of "
+        f"{COUNT_AT * 100:.0f}% or less.",
     ]
+
+
+def still_changing(hunts: Sequence[Mapping], ideas: pd.DataFrame) -> str:
+    """How many chosen second looks are made, while one is to come; nothing after the last.
+
+    One correction goes over the looks of all hunts, so an open look of any hunt moves them all.
+    """
+    made = of = 0
+    for hunt in hunts:
+        chosen = ideas[ideas["number"].isin(json.loads(hunt["chosen"] or "[]"))]
+        looked = chosen["look_p"].notna()
+        if (~looked & chosen["error"].isna()).any():
+            made, of = made + int(looked.sum()), of + len(chosen)
+    if not of:
+        return ""
+    return (
+        f"{made} of {of} second looks are made; the corrected numbers change until all are there."
+    )
 
 
 def hunt_line(hunt: dict, ideas: pd.DataFrame) -> str:

@@ -39,7 +39,7 @@ trades = [{"entry_i": len(df) - 1, "exit_i": len(df) - 1}] if bool(_seen[len(df)
 
 @dataclass(frozen=True)
 class SetupToday:
-    """One saved setup on its newest bar; with an `error` the last three fields say nothing."""
+    """One saved setup on its newest bar; with an `error` its days and flags say nothing."""
 
     id: str
     name: str
@@ -49,6 +49,7 @@ class SetupToday:
     match: bool = False
     stale: bool = False  # its market has traded since the newest bar
     error: str = ""
+    enter_day: str = ""  # the day after `bar_day` on which the rule enters
 
 
 def bars_of(api: TerminalApi, symbol: str, now: datetime) -> pd.DataFrame:
@@ -60,10 +61,10 @@ def bars_of(api: TerminalApi, symbol: str, now: datetime) -> pd.DataFrame:
     return load_bars(symbol, api=api, now=now)
 
 
-def _matches(code: str, bars: pd.DataFrame, symbol: str, asset_class: str) -> bool:
+def _matches(code: str, with_flat: pd.DataFrame, symbol: str) -> bool:
     script = f"{IMPORTS}{code}{ONE_TRADE_IF_TRUE}"
     with call("brief"):
-        got = AlphaEngine().run(script, with_flat_bar(bars, asset_class), symbol, "1d")
+        got = AlphaEngine().run(script, with_flat, symbol, "1d")
     return bool(got.trades)
 
 
@@ -71,11 +72,12 @@ def _read(api: TerminalApi, idea: Mapping, day: pd.Timestamp, now: datetime) -> 
     symbol = idea["symbol"]
     who = {"id": idea["id"], "name": idea["name"], "symbol": symbol, "run": idea["run"]}
     try:
-        bars, asset_class = bars_of(api, symbol, now), class_of(symbol, api)
+        bars, asset_class = bars_of(api, symbol, now), class_of(symbol, api)[0]
         bars = bars[bars["ts"] <= day.timestamp()]
         if bars.empty:
             raise BarsStoreError(f"There is no daily bar of {symbol} up to {day:%Y-%m-%d}.")
-        match = _matches(idea["code"], bars, symbol, asset_class)
+        with_flat = with_flat_bar(bars, asset_class)
+        match = _matches(idea["code"], with_flat, symbol)
     except PROBLEMS as error:
         # An error with no text of its own must still read as an error.
         said = " ".join(error_words(error).split()) or type(error).__name__
@@ -83,7 +85,8 @@ def _read(api: TerminalApi, idea: Mapping, day: pd.Timestamp, now: datetime) -> 
     newest = day_text(int(bars["ts"].iloc[-1]))
     trades = day.day_of_week < 5 or asset_class == "crypto"
     stale = trades and newest < f"{day:%Y-%m-%d}"
-    return SetupToday(**who, bar_day=newest, match=match, stale=stale)
+    enter = day_text(int(with_flat["ts"].iloc[-1]))
+    return SetupToday(**who, bar_day=newest, match=match, stale=stale, enter_day=enter)
 
 
 def read_matches(
