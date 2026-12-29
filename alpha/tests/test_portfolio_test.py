@@ -82,7 +82,8 @@ trades = [{"entry_i": i, "exit_i": i + 1} for i in range(1, len(df) - 2) if up[i
     assert found.flagged == ["A"] and found.trades
 
 
-def test_an_exit_that_reads_its_own_bar_is_flagged_on_each_of_many_markets() -> None:
+def twelve_walks() -> list[str]:
+    """A library of 12 random walks of 700 days; the names of its markets."""
     names = [f"M{n:02}" for n in range(12)]
     days = pd.bdate_range("2020-01-01", periods=700)
     for number, symbol in enumerate(names):
@@ -102,6 +103,11 @@ def test_an_exit_that_reads_its_own_bar_is_flagged_on_each_of_many_markets() -> 
             for symbol in names
         }
     )  # fmt: skip
+    return names
+
+
+def test_an_exit_that_reads_its_own_bar_is_flagged_on_each_of_many_markets() -> None:
+    names = twelve_walks()
     script = """o, c = df.open.to_numpy(), df.close.to_numpy()
 trades = []; i = 1
 while i < len(df) - 1:
@@ -115,6 +121,31 @@ while i < len(df) - 1:
     honest, _ = find_trades(script % ("c[j] < c[j - 1]", "out + 1"), panel, {})
     assert peeks.flagged == names and peeks.checked == 36
     assert honest.flagged == [] and honest.checked == 36
+
+
+def test_an_exit_that_the_close_decides_is_flagged_and_its_honest_twins_are_not() -> None:
+    names = twelve_walks()
+    panel = load_panel(None, names, min_days=2)
+    script = """o, l, c = df.open.to_numpy(), df.low.to_numpy(), df.close.to_numpy()
+mean = df.close.rolling(3).mean().shift(1).to_numpy()
+trades = []; i = 3
+while i < len(df) - 1:
+    if c[i] < c[i - 1]:
+        out = next((j for j in range(i + 2, len(df) - 1) if %s), None)
+        if out is None: break
+        trades.append({"entry_i": i + 1, "exit_i": out, "exit": min(o[out], mean[out])}); i = out
+    i += 1"""
+    # Sold after the entry day at the mean of the 3 closes before it: on a close under that mean, or
+    # when the low touches it.
+    peeks, _ = find_trades(script % "c[j] < mean[j] <= o[j]", panel, {})
+    honest, _ = find_trades(script % "l[j] <= mean[j]", panel, {})
+    whole = """c = df.close.to_numpy()
+trades = [{"entry_i": i, "exit_i": i + 1, "entry": c[i], "qty": 5000 // c[i]}
+          for i in range(2, len(df) - 1) if c[i - 1] > c[i - 2]]"""
+    shares, _ = find_trades(whole, panel, {})
+    assert len(peeks.flagged) >= 6
+    assert honest.flagged == shares.flagged == []
+    assert honest.checked > 0 and shares.checked > 0 and shares.trades
 
 
 # It decides on the close of bar i and buys at the open of bar i, or of bar i + 1.
