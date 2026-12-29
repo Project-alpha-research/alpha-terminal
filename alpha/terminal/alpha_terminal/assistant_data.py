@@ -24,6 +24,7 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from lse_terminal.providers import userdata
 from starlette.concurrency import run_in_threadpool
+from starlette.requests import Request
 from starlette.routing import Route
 from starlette.types import Message, Receive, Scope, Send
 
@@ -72,18 +73,6 @@ def carry_market(body: dict) -> dict:
     return {**body, "options": {**options, **carried}} if carried else body
 
 
-async def _read_body(receive: Receive) -> bytes:
-    chunks = []
-    while True:
-        message = await receive()
-        if message["type"] != "http.request":
-            break
-        chunks.append(message.get("body", b""))
-        if not message.get("more_body", False):
-            break
-    return b"".join(chunks)
-
-
 def _decide(raw: bytes) -> bytes:
     """The body to hand on: new only when moved, labelled or given a market, else as it came."""
     try:
@@ -102,7 +91,7 @@ class _Front:
         self._theirs = theirs
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        body = await run_in_threadpool(_decide, await _read_body(receive))
+        body = await run_in_threadpool(_decide, await Request(scope, receive).body())
         # Their route is called by hand, so the scope is the one their own match would give.
         _, child = self._theirs.matches(scope)
         headers = [(k, v) for k, v in scope["headers"] if k != b"content-length"]
