@@ -34,6 +34,7 @@ def test_the_board_has_its_widgets_in_order_with_their_helpers_in_place() -> Non
         "alpha-home-earnings",
         "alpha-home-trend",
         "alpha-home-breadth",
+        "alpha-home-small-charts",
         "alpha-home-momentum",
         "alpha-home-vol",
         "alpha-home-unusual",

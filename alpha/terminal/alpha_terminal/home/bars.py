@@ -13,7 +13,9 @@ The steps, in order, and why:
 4. Drop the forming bar. Its close is not final, and reading it would use a value not yet known.
 5. Drop Saturday and Sunday bars of stocks and ETFs only (`WEEKEND_DROPPED`). Theirs are stub
    bars with no real trading; they are counted, not a finding. A Sunday bar of a currency, a
-   future or a commodity is real trading and stays.
+   future or a commodity is real trading and stays. For the same two classes, also drop a bar on a
+   weekday when the US exchanges were closed (`research.us_calendar`), counted apart: a rule that
+   counts bars would be off by one there. A day outside the calendar's years stays.
 6. Drop a missing or non-positive close (`BAD_CLOSE`). Returns and logs cannot use it.
 7. Flag a hole longer than `GAP_DAYS` days (`GAP`). A reading across a hole is not a daily one.
 8. Flag a one-day move over 50% up or 30% down for stocks and ETFs (`JUMP_FOUND`). Prices are
@@ -34,9 +36,11 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+import numpy as np
 import pandas as pd
 
 from alpha_terminal.home.universe import WEEKEND_DROPPED, Market
+from alpha_terminal.research.us_calendar import closed_weekdays, days_of
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # The plan allows 60 calls a minute for the owner's key, and the terminal itself (the chart, the
@@ -209,6 +213,22 @@ class CleanBars:
     dropped: dict[str, int]
 
 
+def on_weekend(days: pd.DatetimeIndex) -> np.ndarray:
+    return days.day_of_week >= 5
+
+
+def without_closed_days(bars: pd.DataFrame, asset_class: str | None) -> pd.DataFrame:
+    """Bars with a `ts` column, without the days on which a stock or a fund did not trade.
+
+    For a caller that wrote the class down earlier: the cleaner keeps these bars when the terminal
+    cannot say the class today.
+    """
+    if asset_class not in WEEKEND_DROPPED:
+        return bars
+    days = days_of(bars)
+    return bars[~(on_weekend(days) | closed_weekdays(days))]
+
+
 def clean_daily_bars(raw: pd.DataFrame, asset_class: str, now: datetime) -> CleanBars:
     if now.tzinfo is None:
         raise ValueError("`now` needs a time zone; a UTC day cannot be told from a naive time.")
@@ -227,11 +247,11 @@ def clean_daily_bars(raw: pd.DataFrame, asset_class: str, now: datetime) -> Clea
         findings |= DUPLICATE
     forming = frame.index + pd.Timedelta(days=1) > now_utc
     frame = frame[~forming]
-    weekend = 0
+    weekend = closed_day = 0
     if asset_class in WEEKEND_DROPPED:
-        stub = frame.index.day_of_week >= 5
-        weekend = int(stub.sum())
-        frame = frame[~stub]
+        stub, closed = on_weekend(frame.index), closed_weekdays(frame.index)
+        weekend, closed_day = int(stub.sum()), int(closed.sum())
+        frame = frame[~(stub | closed)]
     # NaN fails the comparison, so one test drops both a missing and a non-positive close.
     good = frame["close"] > 0
     bad_close = int((~good).sum())
@@ -244,6 +264,7 @@ def clean_daily_bars(raw: pd.DataFrame, asset_class: str, now: datetime) -> Clea
         "duplicate": duplicate,
         "forming": int(forming.sum()),
         "weekend": weekend,
+        "closed_day": closed_day,
         "bad_close": bad_close,
     }
     return CleanBars(frame=frame, findings=findings, dropped=dropped)

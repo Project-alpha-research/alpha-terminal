@@ -1,7 +1,7 @@
 """The "Next trading day" part of the daily brief: setups that match now, releases, and what came.
 
 Every case saves ideas through the real calls, answers the terminal's calendar from a list, and
-reads the lines and the notes file. 2026-12-25 is a Friday and 2026-12-28 a Monday.
+reads the lines and the notes file. 2026-12-18 is a Friday and 2026-12-21 a Monday.
 """
 
 from __future__ import annotations
@@ -23,13 +23,14 @@ from alpha_terminal.notes import my_call, my_score, notes, what_happened
 from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.research.bars_store import index, refresh
+from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
-SATURDAY = datetime(2026, 12, 26, 0, 30, tzinfo=UTC)  # the scan of Friday's bars
-TUESDAY = datetime(2026, 12, 29, 0, 30, tzinfo=UTC)
-MONDAY_HEAD = "Next trading day (Monday 2026-12-28, UTC)."
-MATCHED = "matches on SPY on the bar of 2026-12-25. The rule enters at the open of 2026-12-28."
+SATURDAY = datetime(2026, 12, 19, 0, 30, tzinfo=UTC)  # the scan of Friday's bars
+TUESDAY = datetime(2026, 12, 22, 0, 30, tzinfo=UTC)
+MONDAY_HEAD = "Next trading day (Monday 2026-12-21, UTC)."
+MATCHED = "matches on SPY on the bar of 2026-12-18. The rule enters at the open of 2026-12-21."
 MATCH = "def rule(df):\n    return df['close'] > 0"
 NO_MATCH = "def rule(df):\n    return pd.Series(np.zeros(len(df), dtype=bool))"
 BROKEN = "def rule(df):\n    return df['nothing'] > 0"
@@ -43,11 +44,11 @@ def row(number: int, title: str, time: str, consensus=None, actual=None, previou
 
 
 class Terminal(TerminalApi):
-    """60 weekday bars up to Friday 2026-12-25 for each market, and a calendar a test may set."""
+    """60 weekday bars up to Friday 2026-12-18 for each market, and a calendar a test may set."""
 
     def __init__(self) -> None:
         self.calendar: list[dict] | Exception = []
-        self.last = "2026-12-25"
+        self.last = "2026-12-18"
         self.category = "ETFs"
 
     def get(self, path: str, params=None, **_more):
@@ -59,7 +60,7 @@ class Terminal(TerminalApi):
         if path == "/api/instruments":
             return [{"symbol": params["query"], "category": self.category}]
         if path == "/api/candles":
-            days = pd.bdate_range(end=self.last, periods=60)
+            days = sessions("2026-01-01", self.last)[-60:]
             closes = [101.0 + i for i in range(60)]
             rows = zip(days, closes, strict=True)
             return {"candles": [[d.timestamp(), c, c + 1, c - 1, c, 1.0] for d, c in rows]}
@@ -89,7 +90,7 @@ def scan_lines(api: Terminal, monkeypatch: pytest.MonkeyPatch, moment: datetime)
 
 def save(api: Terminal, name: str, code: str, symbol: str = "SPY", **options) -> int:
     """Record a Setup Lab run and save it with the rule text `code`; its number in the ledger."""
-    days = pd.bdate_range(end="2026-12-25", periods=60)
+    days = sessions("2026-01-01", "2026-12-18")[-60:]
     closes = [101.0 + i for i in range(60)]
     frame = {"ts": days.as_unit("s").asi8, **dict.fromkeys(("open", "high", "low"), closes)}
     df = pd.DataFrame({**frame, "close": closes, "volume": 1.0})
@@ -153,10 +154,10 @@ def test_a_match_names_its_bar_and_the_day_it_enters(api: Terminal) -> None:
 def test_the_last_line_names_the_newest_bar_that_was_read(
     api: Terminal, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    at(monkeypatch, datetime(2026, 12, 27, 15, tzinfo=UTC))
+    at(monkeypatch, datetime(2026, 12, 20, 15, tzinfo=UTC))
     assert tomorrow(api=api).endswith("\nUTC daily bars; survivors only.")
     save(api, "Quiet", NO_MATCH)
-    assert tomorrow(api=api).endswith("\nUTC daily bars; last bar 2026-12-25; survivors only.")
+    assert tomorrow(api=api).endswith("\nUTC daily bars; last bar 2026-12-18; survivors only.")
 
 
 # --- setups --------------------------------------------------------------------------------------
@@ -230,27 +231,27 @@ def test_no_match_says_how_many_were_looked_at(api: Terminal) -> None:
 
 def test_an_old_newest_bar_is_dated_on_a_weekday_and_each_day_for_crypto(api: Terminal) -> None:
     save(api, "Pullback", MATCH)
-    dated = "Newest bar older than {}: SPY 2026-12-25."
-    sunday, tuesday = datetime(2026, 12, 27, 0, 30, tzinfo=UTC), TUESDAY
+    dated = "Newest bar older than {}: SPY 2026-12-18."
+    sunday, tuesday = datetime(2026, 12, 20, 0, 30, tzinfo=UTC), TUESDAY
     assert "Newest bar older than" not in " ".join(tomorrow_lines(api, sunday))
-    assert dated.format("2026-12-28") in tomorrow_lines(api, tuesday)
+    assert dated.format("2026-12-21") in tomorrow_lines(api, tuesday)
     api.category = "Crypto"
-    assert dated.format("2026-12-26") in tomorrow_lines(api, sunday)
+    assert dated.format("2026-12-19") in tomorrow_lines(api, sunday)
 
 
 def test_a_held_small_stock_is_judged_on_the_terminals_newest_bar(api: Terminal) -> None:
-    api.last = "2026-12-18"
+    api.last = "2026-12-11"
     for ago in range(7):  # a small stock is read on one day of the week
-        today = date(2026, 12, 19) + timedelta(days=ago)
+        today = date(2026, 12, 12) + timedelta(days=ago)
         refresh(api, [Market("TINY", "stock", "small")], Pacer(), today=today)
-    assert [held["last"] for held in index(group="small")] == ["2026-12-18"]
-    api.last = "2026-12-25"
-    for name, day in (("Fresh", "2026-12-25"), ("Stale", "2026-12-18")):
+    assert [held["last"] for held in index(group="small")] == ["2026-12-11"]
+    api.last = "2026-12-18"
+    for name, day in (("Fresh", "2026-12-18"), ("Stale", "2026-12-11")):
         only_then = f"def rule(df):\n    return df['ts'] == pd.Timestamp('{day}').timestamp()"
         save(api, name, only_then, symbol="TINY")
     lines = tomorrow_lines(api, SATURDAY)
     (match,) = [line for line in lines if " matches on " in line]
-    assert match.startswith("Fresh matches on TINY on the bar of 2026-12-25.")
+    assert match.startswith("Fresh matches on TINY on the bar of 2026-12-18.")
     assert not [line for line in lines if "Newest bar older than" in line]
 
 
@@ -274,16 +275,16 @@ def test_a_damaged_file_of_ideas_is_one_line(api: Terminal, state: Path) -> None
 
 def test_the_window_runs_from_the_scan_to_the_end_of_the_next_weekday(api: Terminal) -> None:
     api.calendar = [
-        row(1, "CPI early", "2026-12-26T00:15:00Z", "1%"),
-        row(2, "GDP Sunday", "2026-12-27T23:00:00Z", "3.1%"),
-        row(3, "Retail Sales Monday", "2026-12-28T23:59:00Z"),
-        row(4, "PPI Tuesday", "2026-12-29T00:00:00Z", "1%"),
-        row(5, "Crude Oil Stocks", "2026-12-28T15:30:00Z", "1M"),
+        row(1, "CPI early", "2026-12-19T00:15:00Z", "1%"),
+        row(2, "GDP Sunday", "2026-12-20T23:00:00Z", "3.1%"),
+        row(3, "Retail Sales Monday", "2026-12-21T23:59:00Z"),
+        row(4, "PPI Tuesday", "2026-12-22T00:00:00Z", "1%"),
+        row(5, "Crude Oil Stocks", "2026-12-21T15:30:00Z", "1M"),
     ]
     assert tomorrow_lines(api, SATURDAY) == [
         MONDAY_HEAD,
-        "Sun 2026-12-27 23:00 UTC, GDP Sunday: consensus 3.1%, previous 2.9%.",
-        "Mon 2026-12-28 23:59 UTC, Retail Sales Monday: no consensus, previous 2.9%.",
+        "Sun 2026-12-20 23:00 UTC, GDP Sunday: consensus 3.1%, previous 2.9%.",
+        "Mon 2026-12-21 23:59 UTC, Retail Sales Monday: no consensus, previous 2.9%.",
     ]
 
 
@@ -291,7 +292,7 @@ def test_twelve_releases_are_shown_and_stored_those_with_a_consensus_first(
     api: Terminal, state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     api.calendar = [
-        row(n, f"CPI {n}", f"2026-12-28T{n:02}:00:00Z", "1%" if n >= 10 else None)
+        row(n, f"CPI {n}", f"2026-12-21T{n:02}:00:00Z", "1%" if n >= 10 else None)
         for n in range(1, 16)
     ]
     lines = scan_lines(api, monkeypatch, SATURDAY)
@@ -310,14 +311,14 @@ def test_twelve_releases_are_shown_and_stored_those_with_a_consensus_first(
 def test_the_consensus_people_had_before_the_release_stays(
     api: Terminal, state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    time = "2026-12-28T13:30:00Z"
+    time = "2026-12-21T13:30:00Z"
     api.calendar = [row(1, "CPI YoY", time, "3.1%")]
     scan_lines(api, monkeypatch, SATURDAY)
     before = journal(state).read_bytes()
     api.calendar = [row(1, "CPI YoY", time, "3.0%", "3.3%")]
     lines = scan_lines(api, monkeypatch, TUESDAY)
     assert lines == [
-        "What came on Monday 2026-12-28 (UTC).",
+        "What came on Monday 2026-12-21 (UTC).",
         "CPI YoY: expected 3.1%, came 3.3%, above.",
     ]
     assert journal(state).read_bytes() == before
@@ -326,15 +327,15 @@ def test_the_consensus_people_had_before_the_release_stays(
 def test_only_a_new_consensus_or_time_adds_a_line_and_the_last_before_the_release_counts(
     api: Terminal, state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    time = "2026-12-28T13:30:00Z"
-    sunday = datetime(2026, 12, 27, 0, 30, tzinfo=UTC)
-    monday = datetime(2026, 12, 28, 0, 30, tzinfo=UTC)
+    time = "2026-12-21T13:30:00Z"
+    sunday = datetime(2026, 12, 20, 0, 30, tzinfo=UTC)
+    monday = datetime(2026, 12, 21, 0, 30, tzinfo=UTC)
     for moment, consensus in ((SATURDAY, "3.1%"), (sunday, "3.1%"), (monday, "3.2%")):
         api.calendar = [row(1, "CPI YoY", time, consensus)]
         scan_lines(api, monkeypatch, moment)
     assert len(journal(state).read_text().splitlines()) == 2
     # A line written after the release is not what people had before it.
-    late = datetime(2026, 12, 28, 14, tzinfo=UTC)
+    late = datetime(2026, 12, 21, 14, tzinfo=UTC)
     at(monkeypatch, late)
     api.calendar = [row(1, "CPI YoY", time, "9.9%")]
     tomorrow_lines(api, monday, store=True)
@@ -361,7 +362,7 @@ def test_only_a_new_consensus_or_time_adds_a_line_and_the_last_before_the_releas
 def test_two_figures_compare_only_with_the_same_unit(
     api: Terminal, monkeypatch: pytest.MonkeyPatch, consensus, actual, said: str
 ) -> None:
-    time = "2026-12-28T13:30:00Z"
+    time = "2026-12-21T13:30:00Z"
     api.calendar = [row(1, "Nonfarm Payrolls", time, consensus)]
     scan_lines(api, monkeypatch, SATURDAY)
     api.calendar = [row(1, "Nonfarm Payrolls", time, consensus, actual)]
@@ -369,7 +370,7 @@ def test_two_figures_compare_only_with_the_same_unit(
 
 
 def test_without_a_scan_the_day_before_nothing_is_said(api: Terminal) -> None:
-    api.calendar = [row(1, "CPI YoY", "2026-12-28T13:30:00Z", "3.0%", "3.3%")]
+    api.calendar = [row(1, "CPI YoY", "2026-12-21T13:30:00Z", "3.0%", "3.3%")]
     assert tomorrow_lines(api, TUESDAY) == []
 
 
@@ -389,7 +390,7 @@ def test_a_calendar_that_does_not_answer_is_one_line_and_the_setups_stay(api: Te
 def test_a_damaged_line_is_named_and_the_others_are_used(
     api: Terminal, state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    time = "2026-12-28T13:30:00Z"
+    time = "2026-12-21T13:30:00Z"
     api.calendar = [row(1, "CPI YoY", time, "3.1%"), row(2, "GDP", time, "2.0%")]
     scan_lines(api, monkeypatch, SATURDAY)
     journal(state).write_text(journal(state).read_text().replace("3.1%", "3.4%"))
@@ -404,7 +405,7 @@ def test_a_journal_that_cannot_be_used_still_shows_the_releases(
     api: Terminal, state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     journal(state).mkdir(parents=True)
-    api.calendar = [row(1, "CPI YoY", "2026-12-28T13:30:00Z", "3.1%")]
+    api.calendar = [row(1, "CPI YoY", "2026-12-21T13:30:00Z", "3.1%")]
     lines = scan_lines(api, monkeypatch, SATURDAY)
     assert any("CPI YoY: consensus 3.1%" in line for line in lines)
     assert len([line for line in lines if "note journal" in line]) == 1
@@ -414,7 +415,7 @@ def test_a_journal_that_cannot_be_used_still_shows_the_releases(
 
 
 def test_the_brief_takes_the_lines_before_its_footer_and_none_changes_nothing() -> None:
-    day = pd.Timestamp("2026-12-25")
+    day = pd.Timestamp("2026-12-18")
     plain = brief_lines({}, {}, day)
     assert brief_lines({}, {}, day, [MONDAY_HEAD]) == [*plain[:-1], MONDAY_HEAD, plain[-1]]
     assert brief_lines({}, {}, day, []) == plain
@@ -423,7 +424,7 @@ def test_the_brief_takes_the_lines_before_its_footer_and_none_changes_nothing() 
 def test_notes_leave_the_releases_out_and_a_release_takes_no_outcome(
     api: Terminal, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    api.calendar = [row(1, "CPI YoY", "2026-12-28T13:30:00Z", "3.1%")]
+    api.calendar = [row(1, "CPI YoY", "2026-12-21T13:30:00Z", "3.1%")]
     scan_lines(api, monkeypatch, SATURDAY)
     monkeypatch.setattr("alpha_terminal.notes.write.TerminalApi", lambda **_options: api)
     my_call("SPY higher in 20 days", chance=60)
@@ -436,11 +437,11 @@ def test_notes_leave_the_releases_out_and_a_release_takes_no_outcome(
 def test_a_chain_with_a_score_and_a_release_counts_each_kind(
     api: Terminal, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    api.calendar = [row(1, "CPI YoY", "2026-12-28T13:30:00Z", "3.1%")]
+    api.calendar = [row(1, "CPI YoY", "2026-12-21T13:30:00Z", "3.1%")]
     scan_lines(api, monkeypatch, SATURDAY)
     monkeypatch.setattr("alpha_terminal.notes.write.TerminalApi", lambda **_options: api)
     my_call("SPY higher in 1 day", chance=60)
-    api.last = "2026-12-28"
+    api.last = "2026-12-21"
     assert score_notes(api, Pacer(), TUESDAY) == []
     assert "1 call scored, 0 open" in str(my_score())
     said = notes()
@@ -456,12 +457,12 @@ def test_the_call_prints_the_same_part_and_stores_nothing(
     for number in range(20):
         save(api, f"A long name for an idea that matches {number} " + "x" * 60, MATCH)
     api.calendar = [
-        row(n, f"CPI {n} " + "y" * 90, f"2026-12-28T{n:02}:00:00Z", "1%") for n in range(1, 16)
+        row(n, f"CPI {n} " + "y" * 90, f"2026-12-21T{n:02}:00:00Z", "1%") for n in range(1, 16)
     ]
     at(monkeypatch, SATURDAY)
     text = tomorrow(api=api)
     assert text.startswith(MONDAY_HEAD)
-    assert text.endswith("UTC daily bars; last bar 2026-12-25; survivors only.")
+    assert text.endswith("UTC daily bars; last bar 2026-12-18; survivors only.")
     assert "more lines are not shown." in text
     assert len(text) < 3000
     assert not journal(state).exists()

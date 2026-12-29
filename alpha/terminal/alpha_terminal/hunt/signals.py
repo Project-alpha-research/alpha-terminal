@@ -216,6 +216,7 @@ class Scores:
 
     def __init__(self, panel: object) -> None:
         self.panel = panel
+        self.kept: dict[str, object] = {}  # what the other makers work out once for this panel
         self._raw: dict[str, pd.DataFrame] = {}
         self._place: dict[str, pd.DataFrame] = {}
         self._on: dict[str, pd.Series] = {}

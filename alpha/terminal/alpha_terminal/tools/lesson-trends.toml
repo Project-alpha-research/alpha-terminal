@@ -1,0 +1,5 @@
+group = "Learn"
+name = "Lesson: trends"
+what = "Shows why trends may last, and one rule on prices with a trend and without."
+prompt = "Teach me why trends may last. Print lesson(\"trends\") from alpha_terminal.learn."
+call = "alpha_terminal.learn:lesson"

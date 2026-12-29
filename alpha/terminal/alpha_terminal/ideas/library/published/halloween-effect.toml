@@ -25,7 +25,7 @@ rule = "Hold from the open of the first session of November to the open of the f
 differs = "This is our version. The paper compares monthly returns of 37 countries; ours holds one fund for the half year."
 run_with = "sweep"
 data_held = "partly"
-data_note = "One episode a year: about 33 on SPY in the long files, 10 in LSE's bars. Sessions come from a fixed calendar of the US exchanges, not from later bars. LSE holds a thin bar on about two closed days a year; the long files do not."
+data_note = "One episode a year: about 33 on SPY in the long files, 10 in LSE's bars. Sessions come from a fixed calendar of the US exchanges, not from later bars. A bar of LSE on a day the exchange was closed is left out. After a closing at short notice, such as October 2012, a rule still counts the planned day."
 markets = ["SPY", "EFA"]
 code = '''
 from alpha_terminal.ideas.steps import in_out

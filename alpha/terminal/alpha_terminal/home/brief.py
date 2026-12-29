@@ -36,6 +36,14 @@ from alpha_terminal.reports.write import numbered_name, write_page
 from alpha_terminal.terminal_api import TerminalApi
 
 BRIEF_FOLDER = "ALPHA briefs"
+# The part of the day a line is about, said where the line is made. The file for a phone
+# (`home/brief_page.py`) shows them as headings in this order; the Notebook page has none.
+THINGS, MARKETS, TOMORROW, ABOUT = GROUPS = (
+    "Things to know",
+    "Markets",
+    "Next trading day",
+    "About",
+)
 TOP = 5
 _HIGH_VOLATILITY = (3, 4)
 
@@ -95,26 +103,9 @@ def _thing_lines(
     return lines
 
 
-def brief_lines(
-    done: Mapping[str, pd.DataFrame],
-    findings: Mapping[str, int],
-    day: pd.Timestamp,
-    ahead: Sequence[str] = (),
-    short: Mapping[str, int] | None = None,
-) -> list[str]:
-    """The lines of the page, in the order it shows them; a table that is missing drops its line.
-
-    `ahead` holds the ready-made lines put before the last line: the part "Next trading day"
-    (`home/tomorrow.py`) and a finished research job (`research/agent_best.py`).
-    `short` gives the number of bars of each market that has too few.
-
-    The share of markets in an uptrend is rounded with Python's `round`, so 62.5 reads 62%.
-    """
-    lines = [
-        f"Home brief, {day.strftime('%Y-%m-%d')} (the last completed UTC day).",
-        NO_EDGE_LINE,
-        *_thing_lines(done, findings, day, short or {}),
-    ]
+def _market_lines(done: Mapping[str, pd.DataFrame], day: pd.Timestamp) -> list[str]:
+    """The plain readings of all markets; the share is rounded with `round`, so 62.5 reads 62%."""
+    lines: list[str] = []
     breadth = _row_at(done, "alpha_trend_breadth", day)
     if breadth is not None and "all" in breadth:
         lines.append(f"Share of markets in uptrend: {round(breadth['all'])}%.")
@@ -131,7 +122,46 @@ def brief_lines(
         lines.append(
             f"Crash flag on: {_names(on)}." if len(on) else "Crash flag: off in every market."
         )
-    return [*lines, *ahead, footer_line(day)]
+    return lines
+
+
+def brief_pairs(
+    done: Mapping[str, pd.DataFrame],
+    findings: Mapping[str, int],
+    day: pd.Timestamp,
+    ahead: Sequence[str] = (),
+    jobs: Sequence[str] = (),
+    short: Mapping[str, int] | None = None,
+) -> list[tuple[str, str]]:
+    """The lines with the group of each, in the order the Notebook page shows them.
+
+    A table that is missing drops its line. Two parts come ready made and stand before the
+    last line: `ahead` is the part "Next trading day" (`home/tomorrow.py`) and `jobs` names a
+    finished research job (`research/agent_best.py`), which is a thing to know and not about the
+    next day.
+    `short` gives the number of bars of each market that has too few.
+    """
+    parts = [
+        (ABOUT, [f"Home brief, {day:%Y-%m-%d} (the last completed UTC day).", NO_EDGE_LINE]),
+        (THINGS, _thing_lines(done, findings, day, short or {})),
+        (MARKETS, _market_lines(done, day)),
+        (TOMORROW, ahead),
+        (THINGS, jobs),
+        (ABOUT, [footer_line(day)]),
+    ]
+    return [(group, line) for group, lines in parts for line in lines]
+
+
+def brief_lines(
+    done: Mapping[str, pd.DataFrame],
+    findings: Mapping[str, int],
+    day: pd.Timestamp,
+    ahead: Sequence[str] = (),
+    jobs: Sequence[str] = (),
+    short: Mapping[str, int] | None = None,
+) -> list[str]:
+    """The lines of the Notebook page; the arguments are those of `brief_pairs`."""
+    return [line for _, line in brief_pairs(done, findings, day, ahead, jobs, short)]
 
 
 def write_daily_brief(
@@ -140,10 +170,11 @@ def write_daily_brief(
     findings: Mapping[str, int],
     day: pd.Timestamp,
     ahead: Sequence[str] = (),
+    jobs: Sequence[str] = (),
     short: Mapping[str, int] | None = None,
 ) -> str:
     """Write the page for `day` and return its id; a page the owner wrote on stays as it is."""
-    title, *rest = brief_lines(done, findings, day, ahead, short)
+    title, *rest = brief_lines(done, findings, day, ahead, jobs, short)
     blocks, _ = layout([Line(title, size=28, bold=True), *(Line(text) for text in rest)])
     date = day.strftime("%Y-%m-%d")
     receipt = write_page(

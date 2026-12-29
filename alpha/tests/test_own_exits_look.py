@@ -13,6 +13,7 @@ from alpha_terminal.home.universe import Market
 from alpha_terminal.own_trades.exits import exit_habits
 from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.terminal_api import TerminalApiError
+from alpha_terminal.text import Reading
 
 HEAD = "time,symbol,side,qty,price"
 FALLING = [100, 95, 90, 85, 85, 80]
@@ -152,7 +153,7 @@ def test_one_trade_after_the_other_has_nothing_to_compare(place: Path) -> None:
     ]
     (place / "mine.csv").write_text("\n".join(rows))
     text = exit_habits("mine.csv", api=api).text
-    assert "On no day you sold did you keep a second position" in text
+    assert "On no day you closed a position did you keep a second one" in text
     assert "you took" not in text and "1987" not in text
 
 
@@ -170,7 +171,7 @@ def test_a_second_position_without_fitting_bars_is_not_denied(
 ) -> None:
     source = write(place, ("WIN", "long", 100, 110, 6), second)
     text = exit_habits(source, api=Api({"WIN": FOUR_BARS["WIN"], **bars})).text
-    assert "On no day you sold did you keep a second position" not in text
+    assert "On no day you closed a position did you keep a second one" not in text
     assert "You did keep a second position on a day you sold" in text
     assert "the shares of gains and losses taken cannot be compared" in text
     assert "you took" not in text and "1987" not in text
@@ -295,7 +296,7 @@ def test_what_is_left_out_is_told_in_a_short_text(place: Path) -> None:
         file.write("\nnever,WIN,buy,1,100")
     text = exit_habits(source, api=Api({**FOUR_BARS, "OLD": FALLING})).text
     assert "1 trade does not fit the range of the day in the bars" in text
-    assert "or has no bar on its first day: left out." in text
+    assert "or has no bar on a day you opened it or added to it: left out." in text
     assert "1 open position is left out" in text
     assert "still open is counted" not in text
     assert "1 row of the list is left out" in text
@@ -310,3 +311,134 @@ def test_a_position_without_a_bar_on_a_selling_day_is_told(place: Path) -> None:
     api = Api({**FOUR_BARS, "LATE": [100, 100, 100.5]})
     text = exit_habits(write(place, *FOUR), api=api).text
     assert "1 time a position had no bar on such a day" in text
+
+
+def stepped(first: float, step: float) -> list[list[float]]:
+    """Bars of 30 weekdays from 6 April 2026: each close one step further, the range 0.05 wide."""
+    days = pd.bdate_range("2026-04-06", periods=30, tz="UTC")
+    closes = [first + step * n for n in range(30)]
+    return [
+        [int(d.timestamp()), c, c + 0.05, c - 0.05, c, 1.0]
+        for d, c in zip(days, closes, strict=True)
+    ]
+
+
+def built(place: Path, *fills: tuple) -> Reading:
+    """The look at fills of (day of April, symbol, side, qty, price) beside the stepped bars."""
+    rows = [f"2026-04-{day:02d}T15:00:00Z,{','.join(map(str, rest))}" for day, *rest in fills]
+    (place / "built.csv").write_text("\n".join([HEAD, *rows]))
+    api = Api({})
+    api.bars = {"UPP": stepped(20, 1), "DWN": stepped(200, -2), "SLO": stepped(100, -0.5)}
+    return exit_habits("built.csv", api=api)
+
+
+def counts(found: Reading) -> tuple[int, ...]:
+    names = ("gains_taken", "gains_held", "losses_taken", "losses_held")
+    return tuple(found.data["shares"][name] for name in names)
+
+
+UPP_ONCE = ((6, "UPP", "buy", 5, 20), (13, "UPP", "sell", 5, 25))
+PART_SALE = "A sale of a part counts on the day the position is closed."
+
+
+@pytest.mark.parametrize(
+    ("fills", "counted", "said"),
+    [
+        (  # averaged down: a loss held on the 13th and taken on the 27th
+            (
+                *UPP_ONCE,
+                (6, "DWN", "buy", 5, 200),
+                (20, "DWN", "buy", 5, 180),
+                (27, "DWN", "sell", 10, 170),
+            ),
+            (1, 0, 1, 1),
+            "you took 100% of your gains and 50% of your losses",
+        ),
+        (  # averaged up: a gain held on the 20th and taken on the 27th
+            (
+                (6, "UPP", "buy", 5, 20),
+                (13, "UPP", "buy", 5, 25),
+                (27, "UPP", "sell", 10, 35),
+                (6, "DWN", "buy", 5, 200),
+                (20, "DWN", "sell", 5, 180),
+            ),
+            (1, 1, 1, 0),
+            "you took 50% of your gains and 100% of your losses",
+        ),
+        (  # the first case with both sides sold short
+            (
+                (6, "UPP", "sell", 5, 20),
+                (20, "UPP", "sell", 5, 30),
+                (27, "UPP", "buy", 10, 35),
+                (6, "DWN", "sell", 5, 200),
+                (13, "DWN", "buy", 5, 190),
+            ),
+            (1, 0, 1, 1),
+            "you took 100% of your gains and 50% of your losses",
+        ),
+    ],
+)
+def test_a_position_built_over_days_counts(
+    place: Path, fills: tuple, counted: tuple, said: str
+) -> None:
+    found = built(place, *fills)
+    assert counts(found) == counted
+    assert f"On days you closed a position, {said}." in found.text
+    assert "Each day you closed a position counts every position you held on it." in found.text
+    assert found.data["outside_the_day"] == 0 and "left out" not in found.text
+    assert PART_SALE not in found.text
+
+
+def test_a_later_purchase_does_not_change_the_past(place: Path) -> None:
+    # On the 8th SLO stands at 99 and was bought at 100; the purchase at 97 comes on the 14th.
+    fills = [(6, "SLO", "buy", 5, 100), (14, "SLO", "buy", 5, 97)]
+    fills += [(6, "UPP", "buy", 5, 20), (8, "UPP", "sell", 5, 22)]
+    assert counts(built(place, *fills)) == (1, 0, 0, 1)
+
+
+@pytest.mark.parametrize("second", [(20, 90), (18, 180)])  # half the price; a Saturday, no bar
+def test_a_later_purchase_that_does_not_fit_leaves_the_position_out(
+    place: Path, second: tuple
+) -> None:
+    day, price = second
+    fills = [(6, "DWN", "buy", 5, 200), (day, "DWN", "buy", 5, price)]
+    closed = built(place, *UPP_ONCE, *fills, (27, "DWN", "sell", 10, 170))
+    assert counts(closed) == (1, 0, 0, 0)
+    assert closed.data["outside_the_day"] == 1
+    assert "1 trade does not fit the range of the day in the bars" in closed.text
+    assert "or has no bar on a day you opened it or added to it: left out." in closed.text
+    still_open = built(place, *UPP_ONCE, *fills)
+    assert counts(still_open) == (1, 0, 0, 0)
+    assert "1 open position is left out" in still_open.text
+
+
+def test_a_sale_of_a_part_counts_on_the_day_of_the_close(place: Path) -> None:
+    held = [(6, "DWN", "buy", 5, 200), (6, "SLO", "buy", 5, 100)]
+    upp = [(6, "UPP", "buy", 10, 20), (13, "UPP", "sell", 5, 25), (20, "UPP", "sell", 5, 30)]
+    found = built(place, *held, *upp)
+    assert counts(found) == (1, 0, 0, 2)
+    assert PART_SALE in found.text
+    # A part sold of a position that is still open is told too.
+    still_open = built(place, *UPP_ONCE, *held, (14, "DWN", "sell", 2, 188))
+    assert counts(still_open) == (1, 0, 0, 2)
+    assert PART_SALE in still_open.text
+
+
+def test_a_trade_opened_on_several_days_has_no_holding_time_to_deal(place: Path) -> None:
+    slo = [(6, "SLO", "buy", 5, 100), (7, "SLO", "sell", 5, 99.5)]
+    dwn = [(6, "DWN", "buy", 5, 200), (20, "DWN", "buy", 5, 180), (27, "DWN", "sell", 10, 170)]
+    told = "1 trade was opened on more than one day, so it does not count here."
+    alone = built(place, *UPP_ONCE, *slo)
+    found = built(place, *UPP_ONCE, *slo, *dwn)
+    assert found.data["dealt"] == alone.data["dealt"] and found.data["dealt"]["trades"] == 2
+    assert f"2 of 3 trades count here.\n{told}" in found.text
+    assert "more than one day" not in alone.text
+    few = built(place, *UPP_ONCE, *dwn).text
+    assert "Fewer than 2 trades opened on one day have bars for every holding time" in few
+    assert told in few
+    # A trade whose dealt time ends after the bars is told apart from the one built over days.
+    late = [(6, "SLO", "buy", 5, 100), (27, "SLO", "sell", 5, 92.5)]
+    late += [(28, "UPP", "buy", 5, 36), (29, "UPP", "sell", 5, 37)]
+    text = built(place, *UPP_ONCE, *dwn, *late).text
+    assert "2 of 4 trades count here: for 1 a dealt time ends after the newest bar." in text
+    assert told in text

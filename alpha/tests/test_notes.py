@@ -157,8 +157,9 @@ def test_the_last_bar_is_the_newest_completed_one(
 ) -> None:
     my_call("BTC/USD up in a month", chance=60)
     my_call("SPY up in a month", chance=60)
-    # The stub bars of Saturday 26 and Sunday 27 are no bars of SPY; the one of today is forming.
-    assert [row["last_bar"] for row in lines(state)] == ["2026-12-27", "2026-12-25"]
+    # The stub bars of Christmas Day, Friday 25, and of the weekend after it are no bars of SPY; the
+    # one of today is forming.
+    assert [row["last_bar"] for row in lines(state)] == ["2026-12-27", "2026-12-24"]
 
 
 def test_without_the_terminal_the_bars_library_tells_the_class(

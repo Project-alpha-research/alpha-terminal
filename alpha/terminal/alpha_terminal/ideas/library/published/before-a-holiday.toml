@@ -25,7 +25,7 @@ rule = "Hold from the open of the last session before a planned holiday to the o
 differs = "This is our version. The paper measures from the close before to the close of that session. Ours starts at its open and has the holiday itself in it."
 run_with = "sweep"
 data_held = "yes"
-data_note = "Nine or ten episodes a year. Sessions come from a fixed calendar of the US exchanges, not from later bars. LSE holds a thin bar on about two closed days a year; the long files do not."
+data_note = "Nine or ten episodes a year. Sessions come from a fixed calendar of the US exchanges, not from later bars. A bar of LSE on a day the exchange was closed is left out. After a closing at short notice, such as October 2012, a rule still counts the planned day."
 markets = ["SPY"]
 code = '''
 import numpy as np

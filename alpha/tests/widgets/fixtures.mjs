@@ -102,6 +102,12 @@ export const answers = {
     { time: '2026-12-04', above_50: 62.4, above_200: null, new_highs: 12, new_lows: 3, highs_less_lows: 3.2,
       counted_50: 300, counted_200: 19, counted_252: 280, above_50_place: 72.3, above_200_place: null, highs_less_lows_place: 80.6 },
   ]),
+  // The change since the first day in percent (the small charts widget).
+  '/api/data/alpha_small_charts/rows': tableOf([
+    { time: '2026-12-03', spy: 0, qqq: 0, btc_usd: 0 },
+    { time: '2026-12-04', spy: 1.5, qqq: -4, btc_usd: 6.2 },
+    { time: '2026-12-07', spy: 3.1, qqq: null, btc_usd: 0 },
+  ]),
   // The momentum tables (the momentum widget). One crypto market is too few to rank: null.
   '/api/data/alpha_mom_rank/rows': tableOf([
     { time: '2026-12-03', aapl: 100, msft: 0, btc_usd: null },
