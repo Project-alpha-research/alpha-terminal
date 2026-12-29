@@ -17,7 +17,8 @@ no `accepted_at`, and its `known_from` is a moment that is never too early: the 
 day in New York, or the list's time and 5 hours when that is later, and for any other form than
 Form 4 from there the next 06:00 on a business day.
 
-A filing on disk is never replaced: a later answer only adds filings.
+A filing on disk is never replaced: a later answer only adds filings. An answer without any filing
+is not kept, so the next question asks again.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ import pandas as pd
 from pandas.tseries.holiday import USFederalHolidayCalendar
 
 from alpha_terminal.company.accepted import Read, moments_on_disk, read_stamps
-from alpha_terminal.company.sec import FOLDER, CompanyError, SecClient, cik_of
+from alpha_terminal.company.sec import FOLDER, CompanyError, SecClient, SecEmpty, cik_of, unknown
 from alpha_terminal.files import write_whole
 from alpha_terminal.paths import state_dir
 
@@ -85,7 +86,9 @@ def rows_of(arrays: dict) -> pd.DataFrame:
     try:
         columns = {name: list(arrays[field]) for name, field in _FIELDS.items()}
     except (KeyError, TypeError):
-        raise CompanyError("The SEC's list of filings has a form that ALPHA cannot read.") from None
+        # A changed form is told; only an answer with nothing in it leaves the copy on disk in use.
+        kind = CompanyError if arrays else SecEmpty
+        raise kind("The SEC's list of filings has a form that ALPHA cannot read.") from None
     if len({len(values) for values in columns.values()}) != 1:
         raise CompanyError("The SEC's list of filings has a form that ALPHA cannot read.")
     table = pd.DataFrame(columns, columns=COLUMNS).fillna("").astype(str)
@@ -237,10 +240,13 @@ def load_filings(
 ) -> Filings:
     """The filings of `symbol` since 2016, read again when the copy is older than `fresh`."""
     client, now = client or SecClient(), now or datetime.now(UTC)
-    cik, name = cik_of(symbol, client)
-    held = _held(cik)
-    if not _young(held, now, fresh):
-        held = _refresh(cik, held, client, now)
+    try:
+        cik, name = cik_of(symbol, client)
+        held = _held(cik)
+        if not _young(held, now, fresh):
+            held = _refresh(cik, held, client, now)
+    except CompanyError as error:
+        raise unknown(error, f"the filings of {symbol}") from None
     return _filings(symbol, cik, name, held)
 
 
@@ -296,9 +302,16 @@ def read_times(
 def _refresh(
     cik: str, held: tuple[pd.DataFrame, dict] | None, client: SecClient, now: datetime
 ) -> tuple[pd.DataFrame, dict]:
-    body = client.json(f"{SUBMISSIONS}CIK{cik}.json")
     before = held[0] if held else pd.DataFrame(columns=COLUMNS, dtype=str)
-    rows, covered = _pages(body, set(before["accession"]), client)
+    try:
+        body = client.json(f"{SUBMISSIONS}CIK{cik}.json")
+        rows, covered = _pages(body, set(before["accession"]), client)
+    except SecEmpty:
+        if held:
+            return held
+        raise
+    if rows.empty and held:
+        return held
     if held:
         covered = min(covered, date.fromisoformat(held[1]["covered_from"]))
     # The SEC's newest block and its pages can reach back past `SINCE`.
@@ -306,6 +319,8 @@ def _refresh(
     fresh = rows[kept & ~rows["accession"].isin(before["accession"])]
     table = pd.concat([before, fresh], ignore_index=True).drop_duplicates("accession")
     about = {"covered_from": covered.isoformat(), "read_at": now.isoformat()}
+    if rows.empty:
+        return table, about
     buffer = io.BytesIO()
     table.to_parquet(buffer, index=False)
     folder = _folder(cik)
