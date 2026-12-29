@@ -16,15 +16,17 @@ from __future__ import annotations
 
 import json
 import re
+from itertools import groupby
 from pathlib import Path
 
 from alpha_terminal.ai_rules import RULES_END, RULES_START, rules_block
 from alpha_terminal.alpha_panel import load_tools
-from alpha_terminal.notebook import Line, layout
+from alpha_terminal.notebook import EVEN_LETTERS, EVEN_SIZE, Line, layout
 from alpha_terminal.own_pages import keep_page, where
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.write import ReportError
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
+from alpha_terminal.text import broken
 
 FOLDER = "ALPHA guide"
 NAME = "Use ALPHA from another Claude session"
@@ -36,6 +38,8 @@ THEIR_TOOLS = {
     "AlphaEngine.montecarlo": "run_montecarlo",
     "AlphaEngine.walkforward": "run_walkforward",
 }
+# The end of a line of `calls`: how to make the call.
+_CALL = re.compile(r" (from alpha_terminal\S* import \w+|the tool \w+)$")
 _LEFT_OUT = (
     "{count} more calls are left out here. In run_python, tool_lines() from "
     "alpha_terminal.alpha_panel names the groups, tool_lines(group) the calls of one, and "
@@ -108,15 +112,34 @@ def page(as_page: bool = False, *, api: TerminalApi | None = None) -> str:
     return _with_calls(text, LIMIT - _size(ending)) + ending
 
 
+def _part_lines(text: str) -> list[Line]:
+    """A part for a reader: their page wraps a sentence, so only what is typed has even letters."""
+    lines = []
+    for typed, group in groupby(text.strip("\n").split("\n"), lambda line: line[:4] == "    "):
+        said = "\n".join(group)
+        if typed:
+            # Only a text to paste is longer than a line; its two lines are one sentence.
+            if max(map(len, said.split("\n"))) > EVEN_LETTERS:
+                said = broken("    " + " ".join(said.split()), EVEN_LETTERS, "    ")
+            lines.append(Line(said, EVEN_SIZE, mono=True))
+            continue
+        # An empty line and the sign of a list begin a new text; any other line goes on.
+        for one in re.split(r"\n\s*\n|\n(?=- )", said.strip()):
+            question, call, _ = _CALL.split(one) if _CALL.search(one) else (one, "", "")
+            lines += [Line(" ".join(question.split()))] if question.strip() else []
+            lines += [Line(call, EVEN_SIZE, mono=True)] if call else []
+    return lines
+
+
 def blocks(text: str) -> list[dict]:
-    """One block a part: its heading, then its text in even letters, so the commands stay whole."""
+    """Each heading, sentence and command as its own text; a call stands under its question."""
     head, *parts = text.split("\n## ")
     title, _, first = head.partition("\n")
-    lines = [Line(title.removeprefix("# "), 28, bold=True), Line(first.strip(), mono=True)]
+    lines = [Line(title.removeprefix("# "), 28, bold=True), *_part_lines(first)]
     for part in parts:
         heading, _, body = part.partition("\n")
-        lines += [Line(heading, 18, bold=True), Line(body.strip("\n"), 14, mono=True)]
-    return layout(lines, w=960)[0]
+        lines += [Line(heading, 18, bold=True), *_part_lines(body)]
+    return layout(lines)[0]
 
 
 def _write(text: str, api: TerminalApi | None) -> str:
@@ -128,4 +151,4 @@ def _write(text: str, api: TerminalApi | None) -> str:
     finally:
         if api is None:
             client.close()
-    return where(action, NAME, FOLDER)
+    return where(action, NAME)

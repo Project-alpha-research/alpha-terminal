@@ -102,10 +102,10 @@ def test_4_a_checked_page_holds_its_fields_and_the_lse_line() -> None:
     for text in (
         "Holding",
         "weeks to months",
-        "Tier: hand-checked.",
+        "Checked by hand against its source.",
         "Brock, Lakonishok and LeBaron (1992),",
         "With LSE data: about 10 years of bars, today's names only (survivors only)",
-        "For 29 US names `import_long` has longer files, with splits and dividends.",
+        "For 29 US stocks and funds longer files are on this computer, with splits and dividends.",
         "## Start a test from it",
         "# run: SYMBOL 1d",
         "starting map, not evidence",
@@ -117,27 +117,13 @@ def test_4_a_checked_page_holds_its_fields_and_the_lse_line() -> None:
 def test_5_an_imported_page_carries_its_attribution() -> None:
     page = library_page(find_record("osap-accruals"))
     for text in (
-        "Tier: imported, not hand-checked.",
-        "ALPHA's note on data:",
+        "Taken from a list, not checked by hand.",
+        "Can it be tested here:",
         "CC BY 4.0",
         "Chen and Zimmermann",
         "release 2026.10",
     ):
         assert text in page
-
-
-def test_only_a_note_that_names_an_old_store_speaks_of_the_old_pipeline() -> None:
-    old = "In the old pipeline, before LSE:"
-    stores = ("Yahoo and Alpaca snapshots", "Binance", "Bybit", "the stored panel")
-    for record in load_records("all"):
-        assert "(old pipeline, before LSE)" not in library_page(record)
-        note = record.can_test_today
-        assert (old in note) == any(store in note for store in stores), record.id
-    assert find_record("short-term-reversal").can_test_today == (
-        "yes - In the old pipeline, before LSE: daily bars for US stocks are held "
-        "(Yahoo and Alpaca snapshots)."
-    )
-    assert old not in library_page(find_record("f-score"))
 
 
 def test_6_no_page_holds_old_product_words() -> None:
@@ -227,7 +213,8 @@ def test_10_a_page_is_read_back_as_written(
     path = "alpha-library/moving-average-trend.md"
     assert path in {f["path"] for f in api.get("/api/ws-files")["files"]}
     got = api.get("/api/ws-files/read", {"path": path})["content"]
-    assert got == library_page(find_record("moving-average-trend"))
+    # Only the lines are shorter: their editor does not wrap.
+    assert got.split() == library_page(find_record("moving-average-trend")).split()
 
 
 def test_11_a_page_that_exists_is_kept_unless_refreshed(
@@ -363,19 +350,21 @@ def test_a_page_without_a_hash_is_ours_only_word_for_word(
     write(api, old)
     assert counts(capsys) == "0 written, 1 updated, 0 kept, 0"
     assert "run_idea" in read(api)
-    assert "import_long" in read(api)
+    assert "longer files are on this computer" in read(api)
     assert counts(capsys) == "0 written, 0 updated, 1 kept, 0"
 
 
-def test_an_old_page_of_a_note_on_the_old_pipeline_is_still_ours(
+def test_an_old_page_of_a_note_that_named_an_old_store_is_still_ours(
     api: TerminalApi, own_library: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    new = "yes - In the old pipeline, before LSE: daily bars."
-    text = GOOD.replace("yes - daily bars.", new)
-    (own_library / "my-idea.toml").write_text(text, encoding="utf-8")
-    write(api, OLD_PAGE)
+    text = GOOD.replace("yes - daily bars.", "partly - daily bars of today's names.")
+    text = text.replace("my-idea", "low-volatility")
+    (own_library / "low-volatility.toml").write_text(text, encoding="utf-8")
+    old = "yes - daily bars for US stocks are held (Yahoo and Alpaca snapshots)."
+    page = "alpha-library/low-volatility.md"
+    write(api, OLD_PAGE.replace("yes - daily bars.", old), page)
     assert counts(capsys) == "0 written, 1 updated, 0 kept, 0"
-    assert f"ALPHA's note on data: {new}" in read(api)
+    assert "Can it be tested here: partly. Daily bars of today's names." in read(api, page)
 
 
 @pytest.mark.parametrize("damage", ["{", "[]", '{"alpha-library/my-idea.md": 1}'])

@@ -30,18 +30,18 @@ from alpha_terminal.ideas.memory_records import (
     read_queue,
 )
 from alpha_terminal.ideas.records import RecordsError, damage_lines, key_of
+from alpha_terminal.ideas.run_names import RunNames
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
 from alpha_terminal.ideas.shelf import Study, load_shelf
 from alpha_terminal.ideas.story_records import failed, is_test, market_name
 from alpha_terminal.ideas.topics import Topic, topic_of
 from alpha_terminal.journal import JournalError
-from alpha_terminal.reports.ideas import idea_of
+from alpha_terminal.reports.ideas import tried_names
 from alpha_terminal.reports.words import kind_words, market_parts
 from alpha_terminal.setup_lab.controls import TRADES
 from alpha_terminal.setup_lab.report import trades_words
 from alpha_terminal.text import day
 
-NO_SCRIPT = "script-unknown"
 OUTSIDE = "These were made outside this program and are not in the count of tries."
 WAITING = ("set aside", "waiting for data")
 Item = tuple[str, ...]  # pieces of one line, so that a long piece is cut and the others stay
@@ -83,6 +83,7 @@ class Research:
     studies: list[Study] = field(default_factory=list)
     followed: set[str] = field(default_factory=set)  # the ids of the saved ideas
     problems: list[str] = field(default_factory=list)
+    tried: dict[int, str] = field(default_factory=dict)  # the library's idea of a run
     states: LessonStates = field(default_factory=LessonStates)
     now: str = field(default_factory=today)
 
@@ -125,7 +126,7 @@ def read_research(*, count_new_bars: bool = True) -> Research:
             found.problems.append(str(error))
             return other
 
-    found.rows = tried(read_rows, [])
+    found.rows, found.tried = tried(read_rows, []), tried_names()
     found.ideas = [one | {"symbol": one_name(one["symbol"])} for one in tried(load_ideas, [])]
     for name, work in (("cards", read_cards), ("lessons", read_lessons), ("queue", read_queue)):
         values, damaged = tried(work, ({}, 0))
@@ -201,33 +202,10 @@ def tried_markets(symbols: Iterable[str], rows: Iterable[Mapping], ledger: list[
     return sorted(found, key=lambda market: (not market.endswith("|1d"), market))
 
 
-class _Names:
-    """The name of the idea a run belongs to: the owner's own first."""
-
-    def __init__(self, research: Research) -> None:
-        self._by_run = {run: one.name for one in research.cards for run in one.runs} | {
-            idea["run"]: idea["name"] for idea in research.ideas if idea["run"] is not None
-        }
-        scripts: dict[str, list[str]] = {}
-        # The run of a saved idea is a row of the ledger, so its script is known from there.
-        for row in research.rows:
-            name = self._by_run.get(row["run_index"])
-            if name and idea_of(row) != NO_SCRIPT:
-                scripts.setdefault(idea_of(row), []).append(name)
-        self._by_script = {key: " / ".join(dict.fromkeys(names)) for key, names in scripts.items()}
-
-    def of(self, row: Mapping) -> str:
-        script = idea_of(row)
-        if script != NO_SCRIPT:
-            return self._by_script.get(script, script)
-        run = row["run_index"]
-        return self._by_run.get(run, f"{kind_words(row.get('kind'))} run {run}")
-
-
 # --- the parts -----------------------------------------------------------------------------------
 
 
-def _last_run(rows: Sequence[Mapping], names: _Names) -> Part:
+def _last_run(rows: Sequence[Mapping], names: RunNames) -> Part:
     if not rows:
         return Part("Last run", (), "runs")
     row = rows[-1]
@@ -259,7 +237,7 @@ def _idea_item(name: str, runs: Sequence[Mapping]) -> Item:
 
 
 def _ideas(
-    symbols: Sequence[str], rows: Sequence[Mapping], ledger: list[dict], names: _Names
+    symbols: Sequence[str], rows: Sequence[Mapping], ledger: list[dict], names: RunNames
 ) -> Part:
     groups: dict[str, list[Mapping]] = {}
     for row in rows:
@@ -376,7 +354,7 @@ def market_parts_of(
     the records once for many markets. Files that are not whole are in `research.problems`.
     """
     held = research or read_research()
-    topic, names = topic_of(symbols, words), _Names(held)
+    topic, names = topic_of(symbols, words), RunNames(held.rows, held.cards, held.ideas, held.tried)
     rows = [row for row in held.tests if symbol_of(row) in topic.symbols]
     lessons = [
         one

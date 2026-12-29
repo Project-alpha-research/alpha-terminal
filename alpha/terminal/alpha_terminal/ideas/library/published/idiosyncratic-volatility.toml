@@ -9,7 +9,7 @@ data_needed = ["daily prices for a wide stock universe and a market index"]
 direction = "long-short"
 holding_clock = "months"
 decay_evidence = "Bali and Cakici (2008, Journal of Financial and Quantitative Analysis 43(1), doi 10.1017/s002210900000274x) find the result depends on the choices of data and weights."
-can_test_today = "yes - In the old pipeline, before LSE: daily bars for US stocks are held (Yahoo and Alpaca snapshots)."
+can_test_today = "partly - daily bars are held for today's names only; delisted stocks are absent. An index has no long history here, so a fund such as SPY stands for the market."
 notes = ""
 
 [source]

@@ -28,7 +28,7 @@ from alpha_terminal.ideas.shelf import (
     sentences,
     shelf_dir,
 )
-from alpha_terminal.ideas.workspace_pages import WorkspacePage, write_pages
+from alpha_terminal.ideas.workspace_pages import WorkspacePage, workspace_text, write_pages
 from alpha_terminal.terminal_api import TerminalApi
 
 CHECKOUT = Path(__file__).resolve().parents[4]
@@ -123,7 +123,7 @@ def add_shelf(api: TerminalApi, source: Path, *, refresh: bool = False) -> str:
     ours = [
         WorkspacePage(
             f"{WORKSPACE}/{kind}/{page.id}.md",
-            _markdown(page),
+            workspace_text(_markdown(page)),
             earlier_pages(page) if isinstance(page, Record) else (),
         )
         for kind, group in pages.by_kind().items()

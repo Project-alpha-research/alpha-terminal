@@ -30,7 +30,7 @@ SHORT_NAMES = {
 
 
 def percent(value: float | None) -> str:
-    return "none" if value is None else f"{value * 100:+.2f}%"
+    return "none" if value is None else f"{value * 100:+z.2f}%"
 
 
 def count_bars(count: int) -> str:

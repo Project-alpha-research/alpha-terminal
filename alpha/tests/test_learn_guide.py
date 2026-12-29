@@ -12,10 +12,8 @@ from alpha_terminal import __file__ as package
 from alpha_terminal.alpha_panel import load_tools
 from alpha_terminal.daily_scan import _write_learn
 from alpha_terminal.engine.ledger import ledger_path
-from alpha_terminal.home.brief import BRIEF_FOLDER
 from alpha_terminal.launcher import build_app
 from alpha_terminal.learn import guide, guides, lesson, lessons, pages, write_cards, write_pages
-from alpha_terminal.notebook import REPORT_FOLDER
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
@@ -72,9 +70,6 @@ def test_every_page_and_board_of_the_guide_exists() -> None:
         *(widget["title"] for widget in board["widgets"]),
         *tabs,
         *(tool.group for tool in load_tools()),
-        REPORT_FOLDER,
-        BRIEF_FOLDER,
-        pages.FOLDER,
         pages.CARDS_PAGE,
     }
     named = set(re.findall(r"\*\*(.+?)\*\*", TEXT))
@@ -126,9 +121,12 @@ def test_two_writings_make_seven_pages_and_run_the_lessons_once(
     found = stored(api)
     assert len(found) == 7
     assert "Guide to ALPHA" in found and "Lesson 4: Luck" in found
-    # The page holds the text as it was printed.
+    # The page holds the text as it was printed, but for the last line: it says what to ask.
     blocks = found["Lesson 4: Luck"]["blocks"]
-    assert "\n\n".join(block["text"] for block in blocks) == str(lesson("luck"))
+    taught, _, last = str(lesson("luck")).rpartition("\n")
+    assert last.startswith("To go on: from alpha_terminal.learn import")
+    assert "\n\n".join(block["text"] for block in blocks[:-1]) == taught
+    assert blocks[-1]["text"].startswith("To go on, ask: ")
     assert [block["text"][:11] for block in blocks if block.get("mono")] == ["Rules tried"]
     said = " ".join(b["text"].replace("\n", " ") for b in found["Guide to ALPHA"]["blocks"])
     assert "**" not in said and "> " not in said
@@ -205,7 +203,7 @@ def test_a_terminal_that_is_gone_is_one_note(
 
 
 def test_one_lesson_as_a_page(api: TerminalApi) -> None:
-    where = "It stands in your Notebook, in the folder Learn, as Lesson 4: Luck."
+    where = "Open Workspace, Notebook, Lesson 4: Luck."
     said = str(lesson("luck", as_page=True, api=api))
     assert said == f"{lesson('luck')}\n{where}"
     assert list(stored(api)) == ["Lesson 4: Luck"]
