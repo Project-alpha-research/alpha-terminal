@@ -24,7 +24,7 @@ from datetime import datetime
 import filelock
 import pandas as pd
 
-from alpha_terminal.hunt import formulas
+from alpha_terminal.hunt import bred, formulas
 from alpha_terminal.hunt.going import BY_NIGHT, can_work, is_night, step_lock
 from alpha_terminal.hunt.makers import GROUNDS, TOSS
 from alpha_terminal.hunt.page import write_page
@@ -33,7 +33,14 @@ from alpha_terminal.hunt.second import Looker, add_series, choose, read_series
 from alpha_terminal.hunt.signals import Scores
 from alpha_terminal.hunt.store import DONE, SEARCHING, Store, hunt_folder
 from alpha_terminal.hunt.tried import FAILURES, idea_of, try_idea
-from alpha_terminal.hunt.tries import count, count_again, count_looks, facts_of
+from alpha_terminal.hunt.tries import (
+    count,
+    count_again,
+    count_formulas,
+    count_looks,
+    facts_of,
+    hash_of,
+)
 from alpha_terminal.journal import JournalError
 from alpha_terminal.lab import LabError
 from alpha_terminal.research.bars_store import BarsStoreError
@@ -137,9 +144,16 @@ class _Work:
         search = part(panel, "search", self.ground.split_markets, self.cut)
         look = part(panel, "look", self.ground.split_markets, self.cut)
         facts = facts_of(search, look, self.cut)
+        if made := json.loads(self.hunt["facts"] or "{}").get("formulas"):
+            facts["formulas"] = made  # the search was done in a step before this one
         self.store.set_hunt(self.number, facts=json.dumps(facts))
         done, stop = self._search(search)
         said = [f"{done} ideas read."] if done else []
+        if not stop and self._breeds(facts):
+            stop, trouble = self._breed(search, facts)
+            if not stop:
+                done, stop = self._search(search)
+                said += [trouble, f"{done} ideas of the formula search read."]
         said.append(count(self.store, self.store.hunt(self.number)))
         if not stop:
             looker = Looker(self.store, panel, self.ground, self.cut)
@@ -164,22 +178,58 @@ class _Work:
             return f"Only {free}% of the memory is free; the rest comes in the next step."
         return ""
 
+    def _breeds(self, facts: dict) -> bool:
+        wanted = bred.asked(json.loads(self.hunt["families"] or "null"))
+        enough = len(self.ground.symbols()) >= bred.MIN_MARKETS
+        return wanted and enough and "formulas" not in facts and not self._last_day_is_over()
+
+    def _breed(self, search: object, facts: dict) -> tuple[str, str]:
+        """The formula search, saved after each call; its best become ideas of this hunt.
+
+        Back come the reason to end the step, and a sentence when the ledger row failed.
+        """
+        state = bred.load(self.number)
+        while not bred.finished(state):
+            if stop := self._why_stop():
+                return stop, ""
+            try:
+                state = bred.next_call(state, search, self.number)
+            except LabError as error:
+                return f"The formula search waits. {error}", ""
+            bred.save(self.number, state)
+        key = hash_of(bred.texts_of(state), f"formula search {self.number}")
+        made = facts | {"formulas": bred.facts_of(state, search) | {"key": key}}
+        self.store.put(list(bred.ideas_of(self.ground, state)), self.number)
+        # The row goes first: a kill between the two leaves work to do again, not a missing count.
+        trouble = count_formulas(self.store.hunt(self.number) | {"facts": json.dumps(made)})
+        facts |= made
+        self.store.set_hunt(self.number, facts=json.dumps(facts))
+        return "", trouble
+
+    def _tables(self, rows: list[dict], scores: Scores) -> None:
+        """What the lab has to work out before these ideas can be read."""
+        makers = {row["maker"] for row in rows}
+        if formulas.MAKER in makers:
+            formulas.tables_of(scores, self.formulas).want(formulas.in_use())
+        if bred.MAKER in makers:
+            wanted = [bred.formula_of(idea_of(r)) for r in rows if r["maker"] == bred.MAKER]
+            bred.tables_of(scores).only(wanted)
+
     def _search(self, search: object) -> tuple[int, str]:
-        scores, done, without, trouble = Scores(search), 0, "", ""
+        scores, done, without, trouble = Scores(search), 0, (), ""
         while not self._last_day_is_over():
             rows = self.store.waiting(self.number, BATCH, without)
             if not rows:
                 return done, trouble
             if stop := self._why_stop():
                 return done, stop
-            if any(row["maker"] == formulas.MAKER for row in rows):
-                try:
-                    formulas.tables_of(scores, self.formulas).want(formulas.names())
-                except LabError as error:
-                    # The others are searched, and the formulas wait for a lab that answers.
-                    without = formulas.MAKER
-                    trouble = f"The known formulas wait. {error}"
-                    continue
+            try:
+                self._tables(rows, scores)
+            except LabError as error:
+                # The others are searched, and the formulas wait for a lab that answers.
+                without = (formulas.MAKER, bred.MAKER)
+                trouble = f"The formulas wait. {error}"
+                continue
             self._batch(rows, scores)
             done += len(rows)
         return done, ""

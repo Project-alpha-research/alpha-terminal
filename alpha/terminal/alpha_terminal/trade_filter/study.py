@@ -23,7 +23,7 @@ from alpha_terminal.engine.held import empty_line, held_trades
 from alpha_terminal.engine.recorded import Reading, RecordedError, load_run, record_look
 from alpha_terminal.engine.state import call
 from alpha_terminal.lab import LabError, run_lab
-from alpha_terminal.setup_lab.ahead import check_lookahead
+from alpha_terminal.setup_lab.ahead import check_lookahead, cut_counts
 from alpha_terminal.setup_lab.blocks import DAY_SECONDS, block_days, paired_range
 from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
@@ -220,7 +220,8 @@ def _of_rule(
         for fact in lookahead_facts(check)
     ]
     data["headline"] = rule_line(data)
-    again = record(KIND, data, 1, {"group": group, **exits}, key)
+    seen = cut_counts(*data["lookahead"].values())
+    again = record(KIND, data, 1, {"group": group, **exits}, key, lookahead=seen)
     if data["run_id"]:
         tries = (
             "the same look was made before, so it adds no try"

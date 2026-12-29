@@ -19,6 +19,7 @@ import pandas as pd
 
 from alpha_core import DataError
 from alpha_terminal.owner_code import RULE_ERRORS
+from alpha_terminal.setup_lab.ahead import cut_counts
 from alpha_terminal.setup_lab.compare_report import NAMES, render_compare
 from alpha_terminal.setup_lab.controls import RANDOM_DRAWS, separate_matches
 from alpha_terminal.setup_lab.facts import horizon_facts
@@ -255,5 +256,6 @@ def compare_setup(
     data["facts"] = _facts(data)
     settings = [KIND, symbol, kept, warmup, horizon, data["commission_pct"]]
     key = look_key(df, [*settings, data["borrow_pct"], seed])
-    record(KIND, data, 1, {"horizons": [horizon], "borrow_pct": data["borrow_pct"]}, key)
+    options = {"horizons": [horizon], "borrow_pct": data["borrow_pct"]}
+    record(KIND, data, 1, options, key, lookahead=cut_counts(data["lookahead"]))
     return SetupLabResult(text=render_compare(data), data=data)

@@ -5,26 +5,32 @@
 
 from __future__ import annotations
 
+import ast
+import importlib
 import inspect
 import json
 import os
 import pkgutil
 import re
 import time
-from collections.abc import Callable
+import typing
+from collections.abc import Callable, Iterable
+from functools import cache
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
 
 import alpha_terminal
 import lse_terminal
 import pandas as pd
 import pytest
-from alpha_terminal import context, follow, kept, notes, setup_lab, sizing
-from alpha_terminal.alpha_panel import ToolsError, load_tools, tool_lines, write_guards
+from alpha_terminal import setup_lab
+from alpha_terminal.alpha_panel import Tool, ToolsError, load_tools, tool_lines, write_guards
 from alpha_terminal.cli import main
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.ideas import card, find, origin, saved, together
 from alpha_terminal.launcher import build_app
 from alpha_terminal.paths import state_dir
+from alpha_terminal.text import Reading
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -32,24 +38,97 @@ STATIC = Path(lse_terminal.__file__).parent / "ui" / "static"
 OWN_PAGE = {"Origin": "http://127.0.0.1", "Sec-Fetch-Site": "same-origin"}
 NOT_SET_UP = "System status is not set up here."
 RUN = "/api/alpha/system/run"
-# Finished calls that need no entry of their own, each with the reason.
+# Finished calls that need no entry of their own, by the module they are written in: the reason.
 NO_ENTRY = {
-    "kept_on": "puts kept values on bars inside a rule; kept_since is what the owner asks for",
-    "known_names": "the names known_on takes; the entry Outside data lists them",
-    "load_ideas": "the saved ideas as data; ideas_together and tomorrow read them",
-    "saved_idea": "one saved idea as data; follow reads it",
-    "with_name": "finds an idea by its name; saved_idea, unfollow and idea_story use it",
-    "joined_returns": "the returns of the ideas as data; ideas_together and mix_ideas read them",
-    "said_lines": "what was left out, in words; ideas_together and mix_ideas print it",
-    "update_follows": "the daily scan calls it",
-    "write_page_again": "the idea card calls it after a change",
-    "report_pages": "the pages of the saved ideas as data; explain looks a line up on them",
-    "card_names": "the names of the cards as data; idea_story reads them",
-    "page_card": "the page of a saved idea calls it",
-    "reason_lines": "the page of a saved idea calls it",
-    "runs_of": "the runs of a card as data; idea_card prints them",
-    "read_cards": "the cards as data; what_do_we_know and cards read them",
+    ("alpha_terminal.company.events", "company_event_days"): "event_days calls it for a company",
+    ("alpha_terminal.company.moments", "after_moments"): "company_event_days calls it",
+    ("alpha_terminal.context.known", "known_names"): (
+        "the names known_on takes; the entry Outside data lists them"
+    ),
+    ("alpha_terminal.follow.book", "update_follows"): "the daily scan calls it",
+    ("alpha_terminal.forecast.weights", "weights_here"): (
+        "says if the weights are on this computer; forecast and allow_weights ask it"
+    ),
+    ("alpha_terminal.home.brief_page", "page_html"): "the page as HTML; brief_page writes it",
+    ("alpha_terminal.hunt.signals", "one_market"): (
+        "the script that the hunt writes for an idea calls it; that script is text"
+    ),
+    ("alpha_terminal.ideas.card", "card_names"): (
+        "the names of the cards as data; idea_story reads them"
+    ),
+    ("alpha_terminal.ideas.card", "page_card"): "the page of a saved idea calls it",
+    ("alpha_terminal.ideas.card", "read_cards"): (
+        "the cards as data; what_do_we_know and cards read them"
+    ),
+    ("alpha_terminal.ideas.card", "reason_lines"): "the page of a saved idea calls it",
+    ("alpha_terminal.ideas.card", "runs_of"): "the runs of a card as data; idea_card prints them",
+    (
+        "alpha_terminal.ideas.memory",
+        "entry_line",
+    ): "one idea of the queue in words; queue prints it",
+    ("alpha_terminal.ideas.memory", "lesson_line"): "one lesson in words; lessons prints it",
+    ("alpha_terminal.ideas.memory", "today"): "the day of today as text, for the records",
+    ("alpha_terminal.ideas.saved", "load_ideas"): (
+        "the saved ideas as data; ideas_together and tomorrow read them"
+    ),
+    ("alpha_terminal.ideas.saved", "report_pages"): (
+        "the pages of the saved ideas as data; explain looks a line up on them"
+    ),
+    ("alpha_terminal.ideas.saved", "saved_idea"): "one saved idea as data; follow reads it",
+    ("alpha_terminal.ideas.saved", "with_name"): (
+        "finds an idea by its name; saved_idea, unfollow and idea_story use it"
+    ),
+    ("alpha_terminal.ideas.saved", "write_page_again"): "the idea card calls it after a change",
+    ("alpha_terminal.ideas.shelf", "crop"): "cuts a text to a length",
+    ("alpha_terminal.ideas.shelf", "study_line"): "one study in words; run_idea prints it",
+    ("alpha_terminal.ideas.story", "story_parts"): (
+        "the story as data; idea_story writes the same parts on a page"
+    ),
+    ("alpha_terminal.ideas.together", "joined_returns"): (
+        "the returns of the ideas as data; ideas_together and mix_ideas read them"
+    ),
+    ("alpha_terminal.ideas.together", "said_lines"): (
+        "what was left out, in words; ideas_together and mix_ideas print it"
+    ),
+    ("alpha_terminal.kept.read", "kept_on"): (
+        "puts kept values on bars inside a rule; kept_since is what the owner asks for"
+    ),
+    ("alpha_terminal.learn.cards", "card_for"): "one card as data; explain prints it",
+    ("alpha_terminal.rank_markets.race", "race"): (
+        "rank_markets calls it when it gets several models"
+    ),
+    ("alpha_terminal.research.agent", "resume"): (
+        "agent.status and the start of the terminal call it when a job was cut off"
+    ),
+    ("alpha_terminal.shapes.unusual", "unusual_tables"): "the daily scan calls it",
 }
+# Modules with an entry whose other functions that return text are not looked at. One reason for
+# all: they are mostly small helpers, a line or a key for a text that a call with an entry prints.
+HELPERS = {
+    f"alpha_terminal.{name}"
+    for name in (
+        "ai_rules",
+        "anatomy",
+        "compare_runs",
+        "engine.lookahead",
+        "engine.trials",
+        "home.bars",
+        "hunt.work",
+        "ideas.library",
+        "own_trades.review",
+        "owner_settings",
+        "reports.write",
+        "research.correlations",
+        "research.panel_test",
+        "sweep",
+        "why_losing",
+    )
+}
+# A call as a prompt writes it: its name and its arguments, which may hold a call themselves.
+WRITTEN = re.compile(r"([\w.]+)\(((?:[^()]|\([^()]*\))*)\)")
+FROM = re.compile(
+    r"(?:([\w.]+) (and|with|without an?) )?([\w.]+=?) from (alpha_terminal(?:\.\w+)*)"
+)
 ENTRY = """group = "{group}"
 name = "Name"
 what = "One sentence."
@@ -145,40 +224,255 @@ def test_every_prompt_is_short_and_unique() -> None:
     assert all(len(p) < 200 and not p.startswith("/") for p in prompts)
 
 
-def finished_calls() -> set[tuple[str, str]]:
-    """The module and the name of each finished call; classes are left out."""
-    calls = {
-        (package.__name__, name)
-        for package in (setup_lab, context, kept, sizing, follow, notes, find)
-        for name in package.__all__
-        if not inspect.isclass(getattr(package, name))
-    }
-    for module in (find, card, origin, saved, together):
+def resolved(module: str, name: str) -> object:
+    """What `name from module` means: the name in the module, else a module of that name."""
+    try:
+        return pkgutil.resolve_name(f"{module}:{name}")
+    except AttributeError:
+        return pkgutil.resolve_name(f"{module}.{name}")
+
+
+def names_from(tool: Tool) -> list[tuple[str, str]]:
+    """The module and the name for each "name from alpha_terminal.module" of the prompt."""
+    if not tool.prompt:
+        return []
+    takes = inspect.signature(pkgutil.resolve_name(tool.call)).parameters
+    pairs = []
+    for before, word, name, module in FROM.findall(WRITTEN.sub(r"\1", tool.prompt)):
+        # "follow with challenger= from": the word before `from` can be an argument of the call.
+        argument = word.startswith("with") and (name.endswith("=") or name in takes)
+        if before and (word == "and" or argument):
+            pairs.append((module, before))
+        if not argument:
+            pairs.append((module, name))
+    return pairs
+
+
+def prompt_problems(tool: Tool) -> list[str]:
+    """What is wrong with the calls that the prompt of `tool` writes, one line each."""
+    if not tool.prompt:
+        return []
+    target = pkgutil.resolve_name(tool.call)
+    takes = inspect.signature(target)
+    pairs, found = names_from(tool), []
+    for module, name in pairs:
+        try:
+            resolved(module, name)
+        except (AttributeError, ImportError) as error:
+            found.append(f"{tool.id}: {name} from {module}: {error}")
+    known = {"TerminalApi", *(name for _, name in pairs)}
+    for name, arguments in WRITTEN.findall(tool.prompt):
+        if name.rpartition(".")[2] != re.split(r"[:.]", tool.call)[-1]:
+            if name not in known:
+                found.append(f"{tool.id}: {name} is not the call of this entry")
+            continue
+        try:
+            call = ast.parse(f"{name}({arguments})", mode="eval").body
+            takes.bind(*call.args, **{keyword.arg: None for keyword in call.keywords})
+        except (SyntaxError, TypeError) as error:
+            found.append(f"{tool.id}: {name}({arguments}): {error}")
+    rest = WRITTEN.sub(r"\1", tool.prompt)
+    if re.search(r"\w\(", rest):
+        found.append(f"{tool.id}: a call has no closing bracket")
+    for word in re.findall(r"(\w+)=", rest):
+        if word not in takes.parameters:
+            found.append(f"{tool.id}: {word}= is no argument of {tool.call}")
+    return found
+
+
+@cache
+def our_modules() -> tuple[ModuleType, ...]:
+    """Every public module of ours, imported."""
+    found = pkgutil.walk_packages(alpha_terminal.__path__, "alpha_terminal.")
+    return tuple(importlib.import_module(one.name) for one in found if "._" not in one.name)
+
+
+def returns(function: Callable) -> object:
+    """The return type alone: another annotation may name a type that only a type checker sees."""
+    written = inspect.unwrap(function)
+    only = SimpleNamespace(
+        __annotations__={"return": written.__annotations__.get("return")},
+        __type_params__=written.__type_params__,
+    )
+    return typing.get_type_hints(only, written.__globals__)["return"]
+
+
+def finished_calls(modules: Iterable[ModuleType], tools: list[Tool]) -> set[tuple[str, str]]:
+    """The module it is written in and the name of each finished call; classes are left out."""
+    texts = {tool.call.partition(":")[0] for tool in tools} - HELPERS
+    whole = {module.__name__ for module in (find, card, origin, saved, together)}
+    calls = set()
+    for module in modules:
+        if hasattr(module, "__path__"):
+            listed = {name: getattr(module, name) for name in getattr(module, "__all__", ())}
+            calls |= {(f.__module__, n) for n, f in listed.items() if inspect.isfunction(f)}
         for name, function in inspect.getmembers(module, inspect.isfunction):
-            if function.__module__ == module.__name__ and not name.startswith("_"):
+            if function.__module__ != module.__name__ or name.startswith("_"):
+                continue
+            kind = returns(function)
+            reading = inspect.isclass(kind) and issubclass(kind, Reading)
+            text = kind is str and module.__name__ in texts
+            if reading or text or module.__name__ in whole:
                 calls.add((module.__name__, name))
     return calls
 
 
-def calls_without_an_entry() -> set[str]:
-    tools = load_tools()
-    entries = {t.call for t in tools}
-    return {
-        name
-        for module, name in finished_calls()
-        if f"{module}:{name}" not in entries
-        and not any(module in t.prompt and re.search(rf"\b{name}\b", t.prompt) for t in tools)
+@cache
+def unused_functions(folder: Path) -> set[tuple[str, str]]:
+    """The module and the name of each public function that nothing in `folder` uses.
+
+    An import in an `__init__.py` is no use: it only passes the name on. A text file is one,
+    because the scripts of the idea library are such files; the list of tools itself is not.
+    """
+    written, used = set(), set()
+    for path in folder.rglob("*"):
+        inside = path.relative_to(folder)
+        if path.suffix == ".py":
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            module = ".".join([folder.name, *inside.with_suffix("").parts])
+            module = module.removesuffix(".__init__")
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                    written.add((module, node.name))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Name):
+                    used.add(node.id)
+                elif isinstance(node, ast.Attribute):
+                    used.add(node.attr)
+                elif isinstance(node, ast.ImportFrom) and path.name != "__init__.py":
+                    used |= {one.name for one in node.names}
+        elif path.suffix in {".md", ".toml", ".csv", ".html"} and inside.parts[0] != "tools":
+            used |= set(re.findall(r"\w+", path.read_text(encoding="utf-8")))
+    return {(m, name) for m, name in written if name not in used and not name.startswith("_")}
+
+
+def without_an_entry(calls: set[tuple[str, str]], tools: list[Tool]) -> set[tuple[str, str]]:
+    """The calls that no entry leads to, by its `call` or by a name in its prompt."""
+    led = [pkgutil.resolve_name(t.call) for t in tools if not t.call.startswith("page:")]
+    led += [resolved(*pair) for tool in tools for pair in names_from(tool)]
+    return calls - {
+        (one.__module__, one.__qualname__) for one in led if hasattr(one, "__qualname__")
     }
 
 
+def missing(tools: list[Tool], *more: ModuleType) -> set[str]:
+    """The names of the finished calls of ours, and of `more`, with no entry and no reason."""
+    calls = finished_calls([*our_modules(), *more], tools)
+    calls |= unused_functions(Path(alpha_terminal.__file__).parent)
+    return {name for _, name in without_an_entry(calls, tools) - set(NO_ENTRY)}
+
+
 def test_every_finished_call_has_an_entry_or_a_reason() -> None:
-    assert calls_without_an_entry() == set(NO_ENTRY)
+    tools = load_tools()
+    assert missing(tools) == set()
+    # A reason that nothing needs any more goes.
+    calls = finished_calls(our_modules(), tools)
+    calls |= unused_functions(Path(alpha_terminal.__file__).parent)
+    assert set(NO_ENTRY) <= without_an_entry(calls, tools)
+    assert {tool.call.partition(":")[0] for tool in tools} >= HELPERS
+
+
+@pytest.mark.parametrize(
+    ("gone", "said"),
+    [
+        ({"how-bad", "crisis-replay"}, {"how_bad"}),
+        ({"all-versions"}, {"all_versions"}),
+        ({"stress"}, {"stress"}),
+        ({"why-losing"}, {"why_losing"}),
+        ({"luck-check", "luck-without"}, {"luck_check"}),
+        ({"how-bad"}, set()),
+        ({"luck-check"}, set()),
+    ],
+    ids=lambda value: "+".join(sorted(value)) or "nothing",
+)
+def test_a_tool_that_left_the_list_is_noticed(gone: set[str], said: set[str]) -> None:
+    tools = load_tools()
+    assert gone <= {tool.id for tool in tools}
+    assert missing([tool for tool in tools if tool.id not in gone]) == said
+
+
+@pytest.mark.parametrize(("name", "said"), [("brand_new", {"brand_new"}), ("_brand_new", set())])
+def test_a_new_module_with_a_reading_is_noticed(name: str, said: set[str]) -> None:
+    module = ModuleType("alpha_terminal.brand_new")
+    code = f"from alpha_terminal.text import Reading\ndef {name}(run: int) -> Reading: ..."
+    exec(code, module.__dict__)
+    assert missing(load_tools(), module) == said
 
 
 def test_a_new_call_without_an_entry_is_noticed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(setup_lab, "brand_new", lambda: None, raising=False)
     monkeypatch.setattr(setup_lab, "__all__", [*setup_lab.__all__, "brand_new"])
-    assert calls_without_an_entry() - set(NO_ENTRY) == {"brand_new"}
+    assert missing(load_tools()) == {"brand_new"}
+
+
+def test_a_reason_holds_for_one_module_only() -> None:
+    module = ModuleType("alpha_terminal.brand_new")
+    exec("from alpha_terminal.text import Reading\ndef race() -> Reading: ...", module.__dict__)
+    assert missing(load_tools(), module) == {"race"}
+
+
+def test_a_function_that_nothing_uses_is_noticed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In a new module without an entry, also when it returns plain text."""
+    code = "class Quoll: ...\ndef _quokka(): ...\ndef quokka(script: str) -> str: ...\n"
+    extra = {
+        "zoo_alone": {},
+        "zoo_passed_on": {"__init__.py": "from zoo_passed_on.quokka import quokka\n"},
+        "zoo_listed": {"tools/quokka.toml": 'call = "zoo_listed.quokka:quokka"\n'},
+        "zoo_called": {"other.py": "from zoo_called import quokka\nquokka.quokka('')\n"},
+        "zoo_in_a_script": {"library.toml": "code = 'print(quokka(1))'\n"},
+    }
+    found = {}
+    for folder, files in extra.items():
+        for name, text in {"quokka.py": code, **files}.items():
+            path = tmp_path / folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        found[folder] = unused_functions(tmp_path / folder)
+    unused = {name: {(f"{name}.quokka", "quokka")} for name in list(extra)[:3]}
+    assert found == {**unused, "zoo_called": set(), "zoo_in_a_script": set()}
+
+    monkeypatch.syspath_prepend(tmp_path)
+    (tool,) = [t for t in load_tools() if t.id == "stress"]
+    entry = tool.model_copy(update={"call": "zoo_alone.quokka:quokka", "prompt": "Go"})
+    assert without_an_entry(found["zoo_alone"], [tool]) == found["zoo_alone"]
+    assert without_an_entry(found["zoo_alone"], [entry]) == set()
+
+
+def test_every_call_in_a_prompt_works() -> None:
+    tools = load_tools()
+    assert sum(len(WRITTEN.findall(tool.prompt)) for tool in tools) > 70
+    assert [problem for tool in tools for problem in prompt_problems(tool)] == []
+
+
+@pytest.mark.parametrize(
+    ("id", "prompt", "said"),
+    [
+        (
+            "candle-table",
+            "Print candle_table(df, symbol) from alpha_terminal.setup_lab.",
+            "too many",
+        ),
+        ("candle-table", 'Print candle_table(df, symbol="SPY").', ""),
+        ("candle-table", "Print candle_table(df, symbol=.", "no closing bracket"),
+        ("luck-check", "Print luck_chekk(run) from alpha_terminal.luck.", "luck_chekk"),
+        ("luck-check", "Print luck_chekk(run, nothing=3).", "luck_chekk"),
+        ("luck-check", "Print luck_check(run, nothing=3).", "nothing"),
+        ("luck-check", "Print luck_check(run) from alpha_terminal.lukc.", "lukc"),
+        ("teacher-ideas", "Use find_ideas(creator=...) from alpha_terminal.ideas.find.", ""),
+        ("find-ideas", "Print find_ideas(creator=...) from alpha_terminal.ideas.find.", ""),
+        ("lesson-costs", "Print lesson() from alpha_terminal.learn.", ""),
+        ("follow-idea", "Use follow with challenger= from alpha_terminal.follow.", ""),
+        ("follow-idea", "Use follow with chalenger= from alpha_terminal.follow.", "chalenger"),
+        ("follow-idea", "Use folow with challenger= from alpha_terminal.follow.", "folow"),
+    ],
+)
+def test_a_prompt_whose_call_does_not_work_is_noticed(id: str, prompt: str, said: str) -> None:
+    (tool,) = [t for t in load_tools() if t.id == id]
+    problems = prompt_problems(tool.model_copy(update={"prompt": prompt}))
+    assert len(problems) == bool(said)
+    assert said in "".join(problems)
 
 
 @pytest.mark.parametrize(

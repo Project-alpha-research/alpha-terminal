@@ -148,7 +148,12 @@ def _dot_notes(
         notes.append(Note(words, (x, axes.top + 10)))
     else:
         notes.append(Note("No trade gained."))
-    given = int(np.argmax(scale.best - scale.result))
+    risen = scale.best > 0
+    if not risen.any():
+        return notes, lines
+    # A trade can give back no more than it had: a loss below the entry was never a gain.
+    back = np.where(risen, scale.best - np.maximum(scale.result, 0.0), -np.inf)
+    given = int(np.argmax(back))
     words = (
         f"Gave back the most: {scale.say(scale.best[given])} at its best point, "
         f"{scale.say(scale.result[given])} at the end."
