@@ -149,7 +149,13 @@ def test_sales_at_the_high_are_counted_over_all_the_markets(
     got = portfolio_test(script, ["A", "B"])
     # Six on each market are too few to speak of; the twelve together are not.
     assert "12 of 12 exits are at the best price of their bar." in got.text
-    assert "lookahead-suspected" in read_rows()[-1]["labels"]
+    row = read_rows()[-1]
+    assert "lookahead-suspected" in row["labels"]
+    # No rerun moved, so Home and the headline know it from the counted fills alone.
+    assert runs_frame([row])["lookahead"].tolist() == [1]
+    said = [line for line in headline_lines(row) if line.startswith("Look-ahead")]
+    assert len(said) == 1
+    assert said[0].startswith("Look-ahead suspected: 12 fills")
 
 
 def test_risk_shares_add_up_to_one_and_read_no_later_bar() -> None:
