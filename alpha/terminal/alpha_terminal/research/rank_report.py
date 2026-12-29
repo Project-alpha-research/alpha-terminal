@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 
+from alpha_terminal.engine.data_flags import fault_lines
 from alpha_terminal.engine.split import MIN_BARS
 from alpha_terminal.home.bars import DAY_DEFINITION
 from alpha_terminal.reports.words import NOT_DEFINED
@@ -209,6 +210,7 @@ def _lines(data: Mapping, notes: Sequence[str], most: int) -> list[str]:
         _first_line(data, size),
         *notes,
         *left_out(data["missing"], data["short"], size),
+        *fault_lines(data["faults"], data["markets"]),
         _holds_line(data, most),
         _table(data),
         f"The rule made more than {data['more_than']} of {many} accounts by chance: the same "

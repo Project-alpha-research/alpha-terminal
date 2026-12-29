@@ -30,13 +30,12 @@ from alpha_terminal.company.filings import Filings, is_earnings, taken_between
 from alpha_terminal.company.grouped import left_out_lines, times_lines
 from alpha_terminal.company.many import Times, reading_lines, timed_filings_of
 from alpha_terminal.engine.costs import cost_pct
-from alpha_terminal.engine.data_flags import largest_faults
+from alpha_terminal.engine.data_flags import by_kind, largest_faults
 from alpha_terminal.engine.state import call
 from alpha_terminal.owner_settings import SEC_CONTACT_MISSING
 from alpha_terminal.research.bars_store import BarsStoreError, index, stored_bars
 from alpha_terminal.setup_lab.blocks import BLOCK_DRAWS, DAY_SECONDS, paired_range
-from alpha_terminal.setup_lab.many import faults_by_size
-from alpha_terminal.setup_lab.many_report import fault_lines
+from alpha_terminal.setup_lab.many_report import library_fault_lines
 from alpha_terminal.setup_lab.report import costs_words, part_text, percent
 from alpha_terminal.setup_lab.scan import EMPTY, SEED, library_look_key
 from alpha_terminal.setup_lab.study import part, record
@@ -116,7 +115,7 @@ def _plan(symbol: str, filings: Filings, reports: np.ndarray, returns: pd.Series
 def _read_bars(symbols: Sequence[str], pct: float) -> tuple[pd.DataFrame, dict]:
     """The returns by month and stock, and what the result says of the bars."""
     returns: dict[str, pd.Series] = {}
-    faults: list[dict] = []
+    faults: dict[str, dict] = {}
     looks: dict[str, int] = {}
     bars = {"bar_count": 0, "no_open": 0}
     first = []
@@ -130,13 +129,13 @@ def _read_bars(symbols: Sequence[str], pct: float) -> tuple[pd.DataFrame, dict]:
         bars["bar_count"] += len(df)
         first.append(int(df["ts"].iloc[0]))
         looks[symbol] = int(df["ts"].iloc[-1])
-        faults.append({"symbol": symbol, "faults": largest_faults(df, [])})
+        faults[symbol] = largest_faults(df, [])
     return pd.DataFrame(returns), bars | {
         "markets": len(returns),
         "bars_from": min(first, default=None),
         "bars_to": max(looks.values(), default=None),
         "last_bars": looks,
-        "faults": faults_by_size(faults),
+        "faults": by_kind(faults),
     }
 
 
@@ -305,7 +304,7 @@ def _text(data: dict, reading: Sequence[str], with_names: bool) -> str:
             [f"{no_open} no opening price and {'is' if lost == 1 else 'are'} left out."]
             * bool(lost)
         ),
-        *fault_lines(data, with_names),
+        *library_fault_lines(data, with_names),
         SOURCE,
         f"Library's last day: {data['last_day']}. A daily bar is a UTC day with extended hours.",
         *data["notes"],

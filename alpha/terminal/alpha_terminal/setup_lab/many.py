@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.costs import cost_pct
-from alpha_terminal.engine.data_flags import largest_faults
+from alpha_terminal.engine.data_flags import by_kind, largest_faults
 from alpha_terminal.engine.split import last_third
 from alpha_terminal.engine.state import call
 from alpha_terminal.home.universe import SMALL
@@ -213,17 +213,6 @@ def _sides(markets: list[dict], group: str, horizons: Sequence[int]) -> dict:
     }
 
 
-def faults_by_size(markets: list[dict]) -> dict[str, list[dict]]:
-    """The markets with a jump and those with a gap, the largest first."""
-    return {
-        kind: sorted(
-            ({"symbol": m["symbol"], **m["faults"][kind]} for m in markets if kind in m["faults"]),
-            key=lambda fault: -abs(fault["size"]),
-        )
-        for kind in ("jump", "gap")
-    }
-
-
 def _coin_rows(panel: WidePanel) -> list[dict]:
     """The coins of the files in the shape of the library's own rows."""
     return [
@@ -271,7 +260,7 @@ def pool_markets(
             for r in most[g]
             if r.matches
         },
-        "faults": faults_by_size(markets),
+        "faults": by_kind({m["symbol"]: m["faults"] for m in markets}),
         "per_market": markets,
     }
 

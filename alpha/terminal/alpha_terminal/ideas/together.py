@@ -57,6 +57,9 @@ FIRST_PAIRS = 3  # the pairs that lost together most often stay longer than the 
 MOST_IDEAS, MOST_PAIRS = 20, MAX_TEXT // 50
 
 
+NO_TEST = "no test yet."
+
+
 class _LeftOut(ValueError):
     """The idea has no returns to compare; the message says why."""
 
@@ -90,8 +93,10 @@ class Joined:
 # --- the ideas ------------------------------------------------------------------------------------
 
 
-def _stored(name: str, run: int) -> _Idea:
+def _stored(name: str, run: int | None) -> _Idea:
     """The idea of a recorded run, with the returns the run stored."""
+    if run is None:
+        raise _LeftOut(NO_TEST)
     row = find_row(run)
     kind = row.get("kind")
     if kind not in KEEP_RETURNS:

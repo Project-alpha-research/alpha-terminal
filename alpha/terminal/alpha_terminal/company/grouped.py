@@ -16,7 +16,7 @@ from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.bars_store import index
 from alpha_terminal.setup_lab.many import pool_markets
-from alpha_terminal.setup_lab.many_report import fault_lines
+from alpha_terminal.setup_lab.many_report import library_fault_lines
 from alpha_terminal.setup_lab.report import costs_line, part_text, percent
 from alpha_terminal.setup_lab.scan import EMPTY, SEED, library_look_key
 from alpha_terminal.setup_lab.scan_report import skipped_text
@@ -162,7 +162,7 @@ def _tail(data: dict, about: Sequence[str], entry: str, with_names: bool) -> lis
     costs = costs_line(data["commission_pct"], data["commission_from"])
     return [
         *([] if skipped == "none" else [f"Skipped: {skipped}."]),
-        *fault_lines(data, with_names),
+        *library_fault_lines(data, with_names),
         *about,
         f"{costs} {entry}".rstrip(),
         f"Library's last day: {data['last_day']}. UTC days; stock lists hold survivors only.",
