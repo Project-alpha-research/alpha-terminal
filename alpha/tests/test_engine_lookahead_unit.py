@@ -60,6 +60,24 @@ def test_a_run_runs_the_script_once_and_then_twice_for_each_cut_point(
     assert len(executions) == 1 + 2 * stats["alphaLookaheadChecked"] == 17
 
 
+# Sold at the open (100), at the close (99.5), inside the bar near the close (99.6) and far over it
+# (100.7); a short that is covered far under the close (99.1) is a fifth kind.
+@pytest.mark.parametrize("entries", [1, 2, 3, 6])
+@pytest.mark.parametrize("kinds", [4, 5])
+def test_each_kind_of_exit_gets_a_cut_and_no_more_reruns(
+    state, executions, entries: int, kinds: int
+) -> None:
+    days = pd.bdate_range("2025-05-01", periods=100).as_unit("s").asi8
+    frame = pd.DataFrame({"ts": days, "open": 100.0, "high": 101.0, "low": 99.0, "close": 99.5})
+    script = f"""prices = [100.0, 99.5, 99.6, 100.7, 99.1][:{kinds}]
+trades = [{{"entry_i": 5 + 5 * (n % {entries}), "exit_i": 50 + n, "exit_price": prices[n % {kinds}],
+           "dir": "short" if n % {kinds} == 4 else "long"}} for n in range(30)]"""
+    stats = run(script, frame.assign(volume=1000))
+    assert stats["alphaLookaheadChecked"] == min(entries, 8 - kinds) + kinds
+    assert stats["alphaLookaheadReruns"] <= 16
+    assert len(executions) == 1 + stats["alphaLookaheadReruns"]
+
+
 def test_a_slow_first_run_skips_the_check_and_says_so(
     walk400, lookahead_scripts, state, executions, monkeypatch: pytest.MonkeyPatch
 ) -> None:
