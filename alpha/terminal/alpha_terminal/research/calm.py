@@ -1,10 +1,10 @@
 """Is the market calm or stormy today, said with nothing but the past?
 
 Why it is built this way: the carried model (`alpha_validation.regimes.volatility_regimes`, two
-states with their own mean and variance, Hamilton 1989) fits its numbers on all bars it is given. So
-its label for a day in 2018 has seen 2025, and a filter made from it looks better than it can be.
-Here the numbers are found once a year on the bars before that year. Between fits only Hamilton's
-daily update runs: the chance of each state after today's move, given the moves so far.
+states with one mean and their own variance, Hamilton 1989) fits its numbers on all bars it is
+given. So its label for a day in 2018 has seen 2025, and a filter made from it looks better than it
+can be. Here the numbers are found once a year on the bars before that year. Between fits only
+Hamilton's daily update runs: the chance of each state after today's move, given the moves so far.
 
 The state of bar t is known at the close of bar t. An order made from it fills at the next open.
 """
@@ -29,7 +29,10 @@ CALM, STORMY = "calm", "stormy"
 
 @dataclass(frozen=True)
 class Switch:
-    """Two states, calm first: mean and variance of a move, and the chances to stay or change."""
+    """Two states, calm first: mean and variance of a move, and the chances to stay or change.
+
+    The carried model gives both states the same mean.
+    """
 
     means: tuple[float, float]
     variances: tuple[float, float]

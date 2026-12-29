@@ -1,12 +1,13 @@
 """Volatility regimes of a market, and a strategy's returns split by regime.
 
-Thin glue over ``statsmodels``: the regime model is the Markov-switching mean and variance model
-of Hamilton (1989, "A New Approach to the Economic Analysis of Nonstationary Time Series and the
-Business Cycle", Econometrica 57(2)) with the filter and smoother of Kim (1994, Journal of
-Econometrics 60), as implemented by ``MarkovRegression``. No estimator is written here.
+Thin glue over ``statsmodels``: the regime model is the Markov-switching model of Hamilton
+(1989, "A New Approach to the Economic Analysis of Nonstationary Time Series and the Business
+Cycle", Econometrica 57(2)) with the filter and smoother of Kim (1994, Journal of Econometrics 60),
+as implemented by ``MarkovRegression``. Only the variance switches: with a switching mean, a change
+of the mean alone would be reported as a volatility regime. No estimator is written here.
 
 Honest limits, carried in the output as the label ``parameters-fit-in-sample``: the model's
-means, variances and transition probabilities are estimated once on the whole sample. A filtered
+mean, variances and transition probabilities are estimated once on the whole sample. A filtered
 probability at bar ``t`` uses the returns up to bar ``t`` only, but through parameters that have
 seen every bar, so even the causal split below is a description, not a tradable signal.
 """
@@ -26,9 +27,10 @@ SCALE = 100.0  # the model is fitted to percent returns, a better-conditioned op
 SEARCH_REPS = 3
 LABEL = "parameters-fit-in-sample"
 BASIS = (
-    "Markov-switching model of the market's per-bar returns (switching mean and variance), "
-    "regimes ordered from the lowest fitted variance (regime 0, calm) upwards; filtered "
-    "probabilities use returns up to that bar, smoothed probabilities use the whole sample; "
+    "Markov-switching model of the market's per-bar returns (switching variance, one mean "
+    "for all regimes), regimes ordered from the lowest fitted variance (regime 0, calm) upwards; "
+    "filtered probabilities use returns up to that bar, smoothed probabilities use the whole "
+    "sample; "
     "parameters are estimated on the whole sample"
 )
 SPLIT_BASIS = (
@@ -66,7 +68,9 @@ def volatility_regimes(market_returns: FloatSeq, *, k: int = 2, seed: int = 0) -
     """Fit a ``k``-regime switching-variance model to the MARKET's returns.
 
     Returns per-bar ``filtered`` and ``smoothed`` probabilities (one row per bar, one column per
-    regime, calm first), the fitted ``means`` and ``variances`` in return units, the
+    regime, calm first), the fitted ``means`` (one mean, repeated for each regime) and
+    ``variances`` in return units, ``one_state`` (true when a single normal distribution has the
+    lower or an equal BIC, the usual way to choose the number of regimes), the
     ``transition`` matrix (row = from, column = to), ``expected_durations`` in bars,
     ``causal_state`` (see :func:`causal_states`) and ``hindsight_state`` (most probable smoothed
     regime). ``seed`` fixes the optimiser's random restarts, so equal input gives equal output.
@@ -83,19 +87,24 @@ def volatility_regimes(market_returns: FloatSeq, *, k: int = 2, seed: int = 0) -
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            model = MarkovRegression(x * SCALE, k_regimes=k, trend="c", switching_variance=True)
+            model = MarkovRegression(
+                x * SCALE, k_regimes=k, trend="c", switching_trend=False, switching_variance=True
+            )
             fit = model.fit(search_reps=SEARCH_REPS, rng=np.random.default_rng(seed))
     except Exception as exc:  # the library's numerical failures are reported, never raised
         return {"converged": False, "reason": f"{type(exc).__name__}: {exc}", "labels": [LABEL]}
     params = dict(zip(model.param_names, np.asarray(fit.params, dtype=np.float64), strict=True))
     variances = np.array([params[f"sigma2[{i}]"] for i in range(k)]) / SCALE**2
-    means = np.array([params[f"const[{i}]"] for i in range(k)]) / SCALE
+    means = np.full(k, params["const"]) / SCALE
     filtered = np.asarray(fit.filtered_marginal_probabilities, dtype=np.float64)
     smoothed = np.asarray(fit.smoothed_marginal_probabilities, dtype=np.float64)
     finite = all(bool(np.all(np.isfinite(v))) for v in (variances, means, filtered, smoothed))
     if not (bool(fit.mle_retvals["converged"]) and finite):
         reason = "the optimiser did not converge" if finite else "the fit produced undefined values"
         return {"converged": False, "reason": reason, "labels": [LABEL]}
+    # The BIC of one normal distribution (mean and variance), on the same scaled returns.
+    spread = float(np.var(x * SCALE))
+    one_state_bic = x.size * (np.log(2 * np.pi * spread) + 1) + 2 * np.log(x.size)
     order = np.argsort(variances, kind="stable")
     filtered, smoothed = filtered[:, order], smoothed[:, order]
     # statsmodels stores transition[to, from]; reported here as rows = from, columns = to.
@@ -104,6 +113,7 @@ def volatility_regimes(market_returns: FloatSeq, *, k: int = 2, seed: int = 0) -
         "converged": True,
         "k": k,
         "n": int(x.size),
+        "one_state": bool(one_state_bic <= fit.bic),
         "means": [float(v) for v in means[order]],
         "variances": [float(v) for v in variances[order]],
         "transition": [[float(v) for v in row] for row in transition],
