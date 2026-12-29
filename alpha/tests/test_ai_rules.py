@@ -202,6 +202,10 @@ def test_the_rules_text_holds_the_agreed_words() -> None:
         "never offer the research agent, which costs money, as if it were the hunt",
     ):
         assert word in text
+    assert "`provider`" in text and "`lse`" in text
+    # The owner can delete each sample file, so the rules name none of them.
+    for word in ("AAPL", "BTCUSD", "six more"):
+        assert word not in text
     for word in ("never send 0", "2024", "reserved", "Send `provider` `lse` to test"):
         assert word not in text
 
