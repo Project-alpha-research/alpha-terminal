@@ -216,13 +216,22 @@ def compared_words(hunt: Mapping, ideas: pd.DataFrame) -> str:
 
 
 def newest_can_find(hunts: Sequence[dict]) -> list[str]:
-    """For the newest hunt that gave out its second looks."""
+    """For the newest hunt that gave out second looks, and which one that is.
+
+    A hunt whose groups all had their look before gives none, and says nothing about its size.
+    """
     for hunt in reversed(hunts):
-        if hunt["chosen"] is not None and hunt["facts"]:
+        looks = len(json.loads(hunt["chosen"] or "[]"))
+        if looks and hunt["facts"]:
             facts = json.loads(hunt["facts"])
             years = facts["search_years"], facts["look_years"]
-            looks = len(json.loads(hunt["chosen"]))
-            return can_find(hunt["alike"], looks, years, bool(hunt["split_markets"]))
+            groups = hunt["alike"]
+            which = (
+                f"Hunt {hunt['hunt']} on {GROUNDS[hunt['ground']].words}: "
+                f"{groups} {'group' if groups == 1 else 'groups'} of look-alikes, "
+                f"{looks} second {'look' if looks == 1 else 'looks'}."
+            )
+            return [which, *can_find(groups, looks, years, bool(hunt["split_markets"]))]
     return []
 
 
@@ -241,6 +250,18 @@ def known_words(idea: Mapping) -> str:
         f"known effects{ideas} explain {max(0.0, idea['look_explained']) * 100:.0f}% of its moves"
     )
     return f"{share}, most of it {idea['look_by']}" if idea["look_by"] else share
+
+
+def left_words(idea: Mapping) -> str:
+    """Why a good sum can have a bad corrected number, or the other way round; two sentences."""
+    known = known_words(idea)
+    if idea["look_explained"] >= 1:
+        return f"It is {known}."
+    left = idea["look_left"] * (365 if GROUNDS[idea["ground"]].coins else 252)
+    return (
+        f"{known[0].upper()}{known[1:]}. What they leave earned {percent(left)} a year; "
+        "the corrected number reads only this."
+    )
 
 
 def columns_of(idea: Mapping) -> list[str]:
@@ -297,8 +318,9 @@ def standing(idea: Mapping, ideas: int) -> str:
         )
     if own <= 0:
         return f"{place} It earned less than its group in the search, also before costs."
-    if pd.notna(idea["twin"]):
-        return f"{place} Its look-alike, idea {int(idea['twin'])}, had the second look."
+    twin = idea["twin"] if pd.notna(idea["twin"]) else idea["look_twin"]  # of this hunt first
+    if pd.notna(twin):
+        return f"{place} Its look-alike, idea {int(twin)}, had the second look."
     if pd.isna(idea["search_group"]):
         return (
             f"{place} It had no second look: they go out when the whole hunt is searched, among "
@@ -307,13 +329,17 @@ def standing(idea: Mapping, ideas: int) -> str:
     return f"{place} No second look yet: the looks went to groups higher up."
 
 
-def next_words(idea: Mapping) -> str:
-    """What the owner can say next about this idea."""
+def next_words(idea: Mapping, followed: Collection[str] | None) -> str:
+    """What the owner can say next about this idea. `followed` is that of `funnel`."""
+    if followed and idea["key"] in followed:
+        return 'Ask: "What do my followed ideas do?"'
+    name = f"idea {idea['number']} of the edge hunt"
     if idea["state"] == WAITING or idea["error"]:
-        return f"Tell me about idea {idea['number']} of the edge hunt."
+        return f"Tell me about {name}."
     if pd.isna(idea["look_p"]):
-        return f"Give idea {idea['number']} of the edge hunt a second look."
-    return f"Tell me about idea {idea['number']} of the edge hunt."
+        return f"Give {name} a second look."
+    follow = "" if followed is None else f" Or: Follow {name} on paper."
+    return f"Tell me about {name}.{follow}"
 
 
 def whole(
