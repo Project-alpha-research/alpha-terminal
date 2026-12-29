@@ -43,7 +43,7 @@ from alpha_terminal.follow.replay import (
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.ideas.saved import SETUP_LAB, saved_idea, with_name
 from alpha_terminal.journal import JournalError
-from alpha_terminal.reports.words import market_parts
+from alpha_terminal.reports.words import kind_words, market_parts
 from alpha_terminal.setup_lab.controls import EVENTS, TRADES
 from alpha_terminal.terminal_api import TerminalApi
 
@@ -74,8 +74,9 @@ def why_not(row: Mapping) -> str:
         )
     if kind not in ("run", "montecarlo", SETUP_LAB):
         return (
-            f"This run is of the kind {kind}. A follow repeats a plain backtest, the base run of "
-            "a Monte Carlo or a Setup Lab run. Run one of these, save it, then follow it."
+            f"This run is of the kind {kind_words(kind)}. A follow repeats a plain backtest, the "
+            "base run of a Monte Carlo or a Setup Lab run. Run one of these, save it, then "
+            "follow it."
         )
     if "error" in (row.get("labels") or []):
         return (
@@ -182,6 +183,11 @@ def _saved(name: str) -> Mapping:
         raise FollowError(
             f'There is no saved idea "{_same_name(name)}". Print saved_ideas() from '
             "alpha_terminal.ideas.saved to see the names."
+        )
+    if idea["run"] is None:
+        raise FollowError(
+            f'"{idea["name"]}" has no test yet. '
+            "Test it and save the run under the same name, then follow it."
         )
     return idea
 

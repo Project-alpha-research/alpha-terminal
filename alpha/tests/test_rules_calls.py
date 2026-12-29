@@ -22,6 +22,8 @@ from alpha_terminal.hunt.grounds import GROUNDS
 from alpha_terminal.reports.labels import READING_LABELS
 from lse_terminal.engine.approve_bridge import CAPABILITY_TOOLS
 
+# Words with an underscore that are neither a tool nor a call: an argument and our package.
+OTHER_WORDS = {"commission_pct", "alpha_terminal"}
 RULES = (Path(alpha_terminal.__file__).parent / "ai_rules.md").read_text(encoding="utf-8")
 
 
@@ -116,6 +118,36 @@ def test_every_reading_and_every_tool_of_theirs_exists() -> None:
     theirs = set(re.findall(r"`((?:run|get|read|write|import|list)_\w+)`", RULES))
     assert {"run_backtest", "run_montecarlo", "run_walkforward"} <= theirs
     assert theirs <= {tool["name"] for tool in CAPABILITY_TOOLS}
+
+
+def unknown_names(text: str) -> list[str]:
+    """The words like `word_word` that name no tool of theirs and nothing an example uses."""
+    known = OTHER_WORDS | {tool["name"] for tool in CAPABILITY_TOOLS}
+    for code in examples(text):
+        for node in ast.walk(ast.parse(inspect.cleandoc(code) if code.startswith(" ") else code)):
+            if isinstance(node, ast.ImportFrom):
+                known |= {*str(node.module).split("."), *(one.name for one in node.names)}
+            elif isinstance(node, ast.Call):
+                known.add(ast.unparse(node.func).rpartition(".")[2])
+    return sorted(set(re.findall(r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b", text)) - known)
+
+
+def test_every_name_in_the_rules_is_a_tool_or_a_call() -> None:
+    assert unknown_names(RULES) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("For quokkas use the tool `open_quokka`.", ["open_quokka"]),
+        ("For quokkas use quokka_test from alpha_terminal.quokka.", ["quokka_test"]),
+        ("Use the tool `run_backtest`", []),
+        ("use run_python", []),
+    ],
+)
+def test_an_unknown_name_in_the_rules_is_found(text: str, said: list[str]) -> None:
+    assert unknown_names(text) == said
+    assert unknown_names(f"{RULES}\n{text}") == said
 
 
 def test_the_rules_are_numbered_in_order_and_point_to_rules_that_exist() -> None:

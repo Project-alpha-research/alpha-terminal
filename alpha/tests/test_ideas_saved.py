@@ -11,15 +11,23 @@ import json
 import re
 import shutil
 import threading
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
-from alpha_terminal.ideas.saved import save_idea, saved_idea, saved_ideas
+from alpha_terminal.follow import follow
+from alpha_terminal.home.matches import read_matches
+from alpha_terminal.ideas.card import add_run, idea_card
+from alpha_terminal.ideas.know import what_do_we_know
+from alpha_terminal.ideas.mix import add_to_mix, mix_ideas
+from alpha_terminal.ideas.saved import report_pages, save_idea, saved_idea, saved_ideas
+from alpha_terminal.ideas.story import idea_story
+from alpha_terminal.ideas.together import ideas_together
 from alpha_terminal.launcher import build_app
+from alpha_terminal.own_trades.plan import plan_trade
 from alpha_terminal.reports.write import write_reports
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi
@@ -351,7 +359,8 @@ def test_the_same_name_again_updates_the_idea_and_its_page(
     (before,) = stored(state)
     said = save_idea(f" {NAME} ", run=second, api=api)
     assert said == (
-        f'"{NAME}" was saved before; it now holds run {second}. Open Workspace, Notebook, {NAME}.'
+        f'"{NAME}" held run {first} (Backtest, SPY 1d) before; it now holds run {second} '
+        f"(Backtest, QQQ 1d). Open Workspace, Notebook, {NAME}."
     )
     (after,) = stored(state)
     assert after["id"] == before["id"]
@@ -388,7 +397,7 @@ def test_a_name_in_other_capitals_is_the_same_idea(
     first, second = backtest(client), backtest(client, "QQQ")
     save_idea("Stone trend", run=first, api=api)
     said = save_idea("stone trend", run=second, api=api)
-    assert said.startswith(f'"Stone trend" was saved before; it now holds run {second}.')
+    assert said.startswith(f'"Stone trend" held run {first} (Backtest, SPY 1d) before; ')
     (idea,) = stored(state)
     assert (idea["name"], idea["run"]) == ("Stone trend", second)
     assert list(pages(api)) == ["Stone trend"]
@@ -440,15 +449,6 @@ def test_an_unknown_run_names_the_newest_one(
     run = backtest(client)
     assert save_idea(NAME, run=99, api=api) == (
         f"Nothing is saved. There is no run 99. The newest run is {run}."
-    )
-    assert stored(state) == []
-
-
-def test_another_kind_of_run_is_named_and_not_saved(api: TerminalApi, state: Path) -> None:
-    append_row({"source": "setup_lab", "kind": "panel", "market": "PANEL:stock|1d", "labels": []})
-    assert save_idea(NAME, run=1, code=RULE, api=api) == (
-        "Nothing is saved. Run 1 is of the kind panel. The runs that can be saved are backtests, "
-        "Monte Carlo runs, walk-forward runs and Setup Lab runs."
     )
     assert stored(state) == []
 
@@ -552,3 +552,274 @@ def test_many_saved_ideas_keep_the_newest_and_count_the_rest(state: Path) -> Non
     # The order of the file stays: the idea saved again first, then the newest of the others.
     assert names == ["Idea 000", *(f"Idea {number:03}" for number in range(hidden + 1, 200))]
     assert last == f"{hidden} older saved ideas are not shown."
+
+
+# --- an idea without a test ----------------------------------------------------------------------
+
+FALLS = "Gold after three falls"
+UNTESTED = "Not tested yet."
+
+
+def test_an_idea_without_a_test_gets_its_page(api: TerminalApi, state: Path) -> None:
+    idea_card(FALLS, claim="Gold rises after three falls", api=api)
+    said = save_idea(FALLS, why="A rebound", api=api)
+    assert said == (f'Saved "{FALLS}". It has no test yet. Open Workspace, Notebook, {FALLS}.')
+    (page,) = pages(api).values()
+    shown = texts(page)
+    assert shown[0] == page["name"] == FALLS
+    assert {"Claim: Gold rises after three falls", "Why: A rebound", UNTESTED} <= set(shown)
+    assert not re.search("Sharpe|Net profit|None", "\n".join(shown))
+    assert stored(state)[0]["run"] is None
+    # A change of the card changes the page.
+    assert f"Open Workspace, Notebook, {FALLS}." in idea_card(FALLS, hold="5 days", api=api)
+    (page,) = pages(api).values()
+    assert "Claim: Gold rises after three falls\nHow long to hold: 5 days" in texts(page)
+
+
+def test_the_rule_text_of_an_untested_idea_is_kept_and_shown(api: TerminalApi, state: Path) -> None:
+    save_idea(FALLS, code=RULE, api=api)
+    assert RULE in texts(pages(api)[FALLS])
+    said = save_idea(FALLS, why="A rebound", api=api)
+    assert said.startswith(f'"{FALLS}" was saved before. It has no test yet. Open ')
+    (idea,) = stored(state)
+    assert (idea["code"], idea["why"]) == (RULE, "A rebound")
+    assert "before" not in idea
+    # Another text takes its place, and the first one stays in the file.
+    save_idea(FALLS, code=CHEAT, api=api)
+    (idea,) = stored(state)
+    assert idea["code"] == CHEAT
+    assert [(one["run"], one["code"]) for one in idea["before"]] == [(None, RULE)]
+    assert not re.search("None", "\n".join(texts(pages(api)[FALLS])))
+
+
+def test_a_test_fills_the_same_idea_and_a_call_without_run_keeps_it(f10, state: Path) -> None:
+    # Two shorts at 0.10% a side of each traded value: 200 to 160 and 160 to 176, so
+    # (1 + 0.20 - 0.001 - 0.0008) x (1 - 0.10 - 0.001 - 0.0011) - 1 = 7.586378% of 100,000.
+    prices = [200, 200, 200, 180, 160, 160, 168, 176, 176, 176]
+    flat = {
+        f"bar{i}": dict.fromkeys(("open", "high", "low", "close"), float(price))
+        for i, price in enumerate(prices)
+    }
+    app = build_app()
+    app.state.registry.register(Bars(f10(**flat)))
+    client = TestClient(app, base_url="http://127.0.0.1")
+    api = TerminalApi(client=client)
+    script = (
+        'trades = [{"entry_i": 2, "exit_i": 4, "dir": "short"}, '
+        '{"entry_i": 5, "exit_i": 7, "dir": "short"}]'
+    )
+    save_idea(FALLS, why="A rebound", api=api)
+    (before,) = pages(api).values()
+    run = backtest(client, script=script)
+    said = save_idea(FALLS, run=run, api=api)
+    assert said.startswith(f'"{FALLS}" was saved before; it now holds run {run}. Open ')
+    (page,) = pages(api).values()
+    assert page["id"] == before["id"]
+    assert "7586.38" in "\n".join(texts(page))
+    assert UNTESTED not in texts(page)
+    assert "before" not in stored(state)[0]
+
+    backtest(client, "QQQ")  # a newer run, which the call must not choose
+    said = save_idea(FALLS, why="Sellers are tired", api=api)
+    assert said.startswith(f'"{FALLS}" was saved before; it holds run {run} (Backtest, SPY 1d).')
+    (idea,) = stored(state)
+    assert (idea["run"], idea["why"], idea["code"]) == (run, "Sellers are tired", script)
+    (page,) = pages(api).values()
+    assert "Why: Sellers are tired" in texts(page)
+    assert "7586.38" in "\n".join(texts(page))
+
+
+def test_a_setup_lab_idea_keeps_its_run_and_its_rule_without_run(
+    api: TerminalApi, state: Path
+) -> None:
+    study()
+    save_idea(NAME, run=1, code=RULE, api=api)
+    save_idea(NAME, why="A new reason", api=api)
+    (idea,) = stored(state)
+    assert (idea["run"], idea["code"], idea["why"]) == (1, RULE, "A new reason")
+    assert "before" not in idea
+    # The same run with another text: the first text must not be lost.
+    save_idea(NAME, run=1, code=CHEAT, api=api)
+    (idea,) = stored(state)
+    assert idea["code"] == CHEAT
+    assert [one["code"] for one in idea["before"]] == [RULE]
+
+
+def test_an_untested_idea_is_stored_when_the_terminal_does_not_answer(state: Path) -> None:
+    said = save_idea(FALLS, code=RULE, api=TerminalApi("http://127.0.0.1:9"))
+    assert said.startswith(f'Saved "{FALLS}". It has no test yet. The idea is saved, but its ')
+    assert "Notebook page could not be written: " in said
+    assert stored(state)[0]["code"] == RULE
+
+
+# --- a run of another kind -----------------------------------------------------------------------
+
+
+def other_run(kind: str, market: str = "SPY|1d", **more) -> int:  # type: ignore[no-untyped-def]
+    """One made-up row of another kind, with a figure that no page may show."""
+    row = {"source": kind, "kind": kind, "market": market, "labels": [], "readings": {}}
+    row |= {"costs": {"on": True, "pct": 0.1}, "bars_from": 1262304000, "bars_to": 1288137600}
+    row["readings"] = {"sharpeRatio": 4.56}
+    return append_row(row | more)["run_index"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "words", "market"),
+    [
+        ("panel", "Many markets at once", "PANEL:stock|1d"),
+        ("rank_account", "Rank account", "PANEL:stock|1d"),
+        ("setup_trade", "Setup trade", "SPY|1d"),
+        ("event_days", "Event days", "SPY|1d"),
+    ],
+)
+def test_a_run_of_another_kind_is_saved_in_the_owners_words(
+    api: TerminalApi, state: Path, kind: str, words: str, market: str
+) -> None:
+    run = other_run(kind, market)
+    said = save_idea("My ranking", run=run, why="Strong stays strong", api=api)
+    assert said == f'Saved "My ranking" from run {run}. Open Workspace, Notebook, My ranking.'
+    (idea,) = stored(state)
+    assert (idea["run"], idea["kind"], idea["code"]) == (run, kind, None)
+    (page,) = pages(api).values()
+    shown = texts(page)
+    assert shown[:2] == [
+        "My ranking",
+        f"Saved run: run {run}, {words}, {market.replace('|', ' ')}.",
+    ]
+    assert "Why: Strong stays strong" in shown
+    assert (
+        "The figures of this kind of test are not on this page. "
+        f"The assistant can give them: ask for run {run}." in shown
+    )
+    assert "No rule text is kept with this idea." in shown
+    whole = "\n".join(shown)
+    assert "4.56" not in whole
+    assert "None" not in whole
+    assert "_" not in whole + said
+
+
+def test_the_rule_text_of_another_kind_is_shown_and_stays(api: TerminalApi, state: Path) -> None:
+    run = other_run("event_days", labels=["error"], error="no days")
+    save_idea("Days", code=RULE, api=api)
+    said = save_idea("Days", run=run, api=api)  # the text of the untested idea is its rule
+    assert not_compared(run) in said
+    assert f"Run {run} ended with an error, so it has no figures." in said
+    save_idea("Days", run=run, why="Again", api=api)
+    (idea,) = stored(state)
+    assert idea["code"] == RULE
+    assert "before" not in idea
+    shown = texts(pages(api)["Days"])
+    assert RULE in shown
+    assert f"Run {run} ended with an error, so it has no figures." in shown
+    assert "No rule text is kept with this idea." not in shown
+
+
+# --- a used name ---------------------------------------------------------------------------------
+
+
+def test_a_used_name_says_what_it_held_and_loses_nothing(
+    client: TestClient, api: TerminalApi, state: Path
+) -> None:
+    study()
+    save_idea("Falls", run=1, code=RULE, api=api)
+    day = stored(state)[0]["saved_at"]
+    run = backtest(client, "QQQ")
+    assert save_idea("falls", run=run, api=api).startswith(
+        f'"Falls" held run 1 (Setup Lab, SPY 1d) before; it now holds run {run} (Backtest, QQQ 1d).'
+    )
+    first = {"run": 1, "kind": "setup_lab", "symbol": "SPY", "timeframe": "1d", "code": RULE}
+    assert stored(state)[0]["before"] == [first | {"saved_at": day}]
+    earlier = f"Held before: run 1, Setup Lab, SPY 1d, saved on {day[:10]}."
+    assert earlier in texts(pages(api)["Falls"])
+    said = save_idea("Falls", run=run, api=api)
+    assert said.startswith(f'"Falls" was saved before; it now holds run {run}. Open ')
+    assert len(stored(state)[0]["before"]) == 1
+    # The card writes the page again, and the line stays.
+    idea_card("Falls", claim="It falls", api=api)
+    assert earlier in texts(pages(api)["Falls"])
+
+
+def test_a_page_names_the_five_newest_earlier_runs_and_counts_the_rest(
+    client: TestClient, api: TerminalApi, state: Path
+) -> None:
+    for _ in range(8):
+        save_idea("Falls", run=other_run("event_days"), api=api)
+    assert [one["run"] for one in stored(state)[0]["before"]] == list(range(1, 8))
+    lines = block_starting(pages(api)["Falls"], "Held before: ").split("\n")
+    assert [line.split(",")[0] for line in lines[:-1]] == [
+        f"Held before: run {number}" for number in (7, 6, 5, 4, 3)
+    ]
+    assert lines[-1] == "2 more are not shown here."
+
+
+# --- who reads the saved ideas -------------------------------------------------------------------
+
+
+def test_every_reader_takes_an_untested_idea_and_a_ranking(
+    client: TestClient, api: TerminalApi
+) -> None:
+    save_idea(FALLS, code=RULE, api=api)
+    ranking = other_run("rank_account", "PANEL:stock|1d")
+    save_idea("My ranking", run=ranking, api=api)
+    save_idea("My study", run=other_run("market_study"), api=api)
+    now = datetime(2024, 1, 3, tzinfo=UTC)
+    assert read_matches(api, pd.Timestamp("2024-01-02"), now) == ([], 0)
+
+    untested = follow(FALLS, api=api)
+    assert untested == (
+        f'Nothing is followed. "{FALLS}" has no test yet. '
+        "Test it and save the run under the same name, then follow it."
+    )
+    assert "of the kind Market study." in follow("My study", api=api)
+    together, mixed = ideas_together().text, mix_ideas().text
+    left_out = f"Left out: {FALLS}: no test yet."
+    assert left_out in together
+    assert left_out in mixed
+    added = add_to_mix(ranking).text
+    assert left_out in added
+    listed = saved_ideas()
+    assert re.search(rf"^{FALLS} +Not tested +\d{{4}}-", listed, re.MULTILINE)
+    stories = [idea_story(name, api=api) for name in (FALLS, "My ranking")]
+    story = "\n".join(texts(pages(api)[f"Story: {FALLS}"]))
+    assert "def rule(df):" in story
+    said = [
+        untested,
+        follow("My ranking", api=api),
+        together,
+        mixed,
+        added,
+        add_to_mix(FALLS).text,
+        what_do_we_know(),
+        what_do_we_know("gold"),
+        what_do_we_know("falls"),
+        what_do_we_know("ranking"),
+        listed,
+        *stories,
+        story,
+        plan_trade("SPY", 100, 94, "after 10 days", "it falls", idea=FALLS),
+    ]
+    for text in said:
+        assert text.strip()
+        assert "None" not in text
+        assert "rank_account" not in text
+
+
+def test_a_look_up_of_a_report_line_reads_only_pages_with_figures(
+    client: TestClient, api: TerminalApi
+) -> None:
+    run = backtest(client)
+    save_idea("Tested", run=run, api=api)
+    save_idea("My ranking", run=other_run("rank_account"), api=api)
+    save_idea(FALLS, api=api)
+    for name in ("My ranking", FALLS):
+        add_run(name, run, reason="to compare", api=api)
+    assert [blocks[0]["text"] for blocks in report_pages(run)] == ["Tested"]
+
+
+def test_a_saved_idea_without_a_market_adds_no_market_to_what_is_known(api: TerminalApi) -> None:
+    save_idea("Quiet falls", api=api)
+    save_idea("Quiet ranking", run=other_run("panel", "PANEL:stock|1d"), api=api)
+    idea_card("Quiet falls", claim="It rises", api=api)
+    said = what_do_we_know("quiet")
+    assert said.startswith('"quiet" is read as every note that says it.')
+    assert 'The card "Quiet falls" has no run yet. Test it.' in said

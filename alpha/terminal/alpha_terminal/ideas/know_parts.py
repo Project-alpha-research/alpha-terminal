@@ -206,7 +206,7 @@ class _Names:
 
     def __init__(self, research: Research) -> None:
         self._by_run = {run: one.name for one in research.cards for run in one.runs} | {
-            idea["run"]: idea["name"] for idea in research.ideas
+            idea["run"]: idea["name"] for idea in research.ideas if idea["run"] is not None
         }
         scripts: dict[str, list[str]] = {}
         # The run of a saved idea is a row of the ledger, so its script is known from there.
@@ -336,13 +336,14 @@ def _next_step(
         ),
         None,
     )
+    tested = {key_of(idea["name"]) for idea in research.ideas if idea["run"] is not None}
     empty = next(
         (
             one
             for one in reversed(research.cards)
             if not one.runs
             and topic.says(one.name, one.fields.get("claim", ""))
-            and key_of(one.name) not in {key_of(idea["name"]) for idea in research.ideas}
+            and key_of(one.name) not in tested
         ),
         None,
     )

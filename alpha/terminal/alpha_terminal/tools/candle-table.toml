@@ -1,6 +1,6 @@
 group = "Test it"
 name = "Candle table"
 what = "Tests 18 common candles as one family, corrected for their number."
-prompt = "Do candle patterns work on SPY? Print candle_table(df, symbol) from alpha_terminal.setup_lab on its daily bars from load_bars, and explain it in plain words."
+prompt = 'Do candle patterns work on SPY? Print candle_table(df, symbol="SPY") from alpha_terminal.setup_lab on its daily bars from load_bars, and explain it in plain words.'
 call = "alpha_terminal.setup_lab:candle_table"
 place = 475
