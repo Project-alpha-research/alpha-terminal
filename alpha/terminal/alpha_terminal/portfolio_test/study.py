@@ -21,6 +21,7 @@ from lse_terminal.backtest.contract import Trade, run_pin_hash
 
 from alpha_terminal.engine import run_store
 from alpha_terminal.engine.costs import cost_pct
+from alpha_terminal.engine.data_flags import Span, panel_faults
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.lab import LabError, run_lab
@@ -116,6 +117,17 @@ def _by_market(answer: dict, trades: list[dict], names: Sequence[str]) -> dict[s
         name = names[trades[fill["trade"]]["market"]]
         money[name] = money.get(name, 0.0) + fill["pnl"]
     return dict(sorted(money.items(), key=lambda item: -item[1]))
+
+
+def _spans(
+    answer: dict, planned: list[dict], trades: list[Trade], names: Sequence[str]
+) -> dict[str, list[Span]]:
+    """The first and the last day of each trade the account took, by market."""
+    spans: dict[str, list[Span]] = {}
+    for fill, trade in zip(answer["fills"], trades, strict=True):
+        name = names[planned[fill["trade"]]["market"]]
+        spans.setdefault(name, []).append((trade.entry_ts, trade.exit_ts))
+    return spans
 
 
 def _record(panel: ResearchPanel, script: str, data: dict, result: dict | None, **more) -> str:
@@ -268,6 +280,8 @@ def portfolio_test(
     data["hold"] = read_curve(hold, [], capital, len(hold))[0]
     figures, notes, state = read_curve(curve, trades, capital, int((answer["exposure"] > 0).sum()))
     data |= figures | _account(answer, found, data["symbols"])
+    spans = _spans(answer, found.trades, trades, data["symbols"])
+    data["faults"] = panel_faults(panel.close, spans)
     data["sharpe_range"] = sharpe_range(state, curve)
     data["notes"] = [*asked.notes, *notes, *facts(found, data)]
     made = {"data": data, "trades": trades, "curve": curve, "state": state}

@@ -321,6 +321,7 @@ def _held(
     data["market"], data["classes"] = markets.market, markets.classes
     data["markets"] = len(markets.panel.close.columns)
     data["missing"], data["short"] = markets.missing, markets.short
+    data["faults"] = markets.faults
     data["first_list_day"] = first_list_day(SMALL if SMALL in markets.classes else DAILY)
     data["commission_from"] = pct_from
     return Reading(text_of(data, notes), data)

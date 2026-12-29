@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from numbers import Integral, Real
 
+from alpha_terminal.engine.data_flags import panel_faults
 from alpha_terminal.home.universe import WEEKEND_DROPPED
 from alpha_terminal.research import bars_store, panel_stats
 from alpha_terminal.research.panel_report import WIDE
@@ -116,6 +117,7 @@ class Markets:
     own: list[str] | None  # the list the caller chose
     missing: list[str]
     short: list[str]  # asked for by the caller, but with too few bars
+    faults: dict[str, list[dict]]  # jumps and gaps, on each market's own bars
 
 
 def _group(asset_class: str, panel: object) -> Markets:
@@ -128,8 +130,8 @@ def _group(asset_class: str, panel: object) -> Markets:
         raise PanelTestError(
             f"The panel holds {count} markets; a rank needs at least {panel_stats.MIN_MARKETS}."
         )
-    missing = list(getattr(panel, "missing", ()))
-    return Markets(panel, f"PANEL:{asset_class}|1d", (asset_class,), None, missing, [])
+    missing, faults = list(getattr(panel, "missing", ())), panel_faults(panel.close)
+    return Markets(panel, f"PANEL:{asset_class}|1d", (asset_class,), None, missing, [], faults)
 
 
 def _own_list(symbols: Sequence[str], asset_class: str, panel: object) -> Markets:
@@ -152,11 +154,13 @@ def _own_list(symbols: Sequence[str], asset_class: str, panel: object) -> Market
     text = "+".join(held)
     if len(held) > LONG_LIST:
         text = f"list-{hashlib.sha256(text.encode()).hexdigest()[:8]}"
+    # Before the days of the coins are taken away: Friday to Monday is no one-day move of a coin.
+    faults = panel_faults(panel.close[held])
     names = tuple(sorted(set(classes.values())))
     part = part_of(panel, days, held)
     if known:  # a factor may pair the markets with the price columns by their place
         object.__setattr__(part, "markets", tuple(known[s] for s in held if s in known))
-    return Markets(part, f"PANEL:{text}|1d", names, held, missing, short)
+    return Markets(part, f"PANEL:{text}|1d", names, held, missing, short, faults)
 
 
 def markets_of(
