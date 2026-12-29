@@ -163,13 +163,13 @@ def test_naming_the_faults_moves_no_mean() -> None:
 
 
 @pytest.mark.parametrize("ask", [compare_setup, when_it_works])
-def test_days_in_a_row_are_said_to_count_as_one(ask) -> None:
+def test_days_in_a_row_are_said_to_be_counted_as_trades(ask) -> None:
     df = candles(market(faults=False))
-    text = ask(df, at(*range(200, 261), *range(300, 321)), symbol="SPY").text
-    assert (
-        "Matches: 82 bars met the rule; 2 separate matches "
-        "(a bar within 10 bars of the previous one joins it)." in text
-    )
+    result = ask(df, at(*range(200, 261), *range(300, 321)), symbol="SPY", horizon=5)
+    assert "Matches: 82 bars met the rule, in 2 separate runs of days." in result.text
+    assert "only 2 would be left" in result.text
+    # As trades of 5 bars: 13 from bar 200 on and 5 from bar 300 on.
+    assert len(result.data["match_bars"]) == 18
 
 
 def test_many_markets_count_those_with_a_fault_and_name_them() -> None:

@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from alpha_terminal.notebook import Line, layout
 from alpha_terminal.reports.page import idea_lines
 from alpha_terminal.reports.words import SAVED_RUN, error_line, run_line
+from alpha_terminal.setup_lab.controls import EVENTS
 from alpha_terminal.setup_lab.page_lines import plain_note, setup_tables
 from alpha_terminal.setup_lab.report import (
     costs_line,
@@ -29,13 +30,15 @@ def results_lines(row: Mapping) -> list[Line]:
     readings = row.get("readings") or {}
     if "horizons" not in readings:
         return [Line(NO_TABLE)]
+    # A run from before the second way to count joined its matches.
+    way, runs = readings.get("counted", EVENTS), readings.get("match_runs", 0)
     # A sorted list keeps the printed order inside each half.
     notes = sorted(readings["notes"], key=lambda note: not note.startswith("Look-ahead"))
     return [
         *(Line(plain_note(note)) for note in notes),
-        Line(matches_line(readings["match_days"], readings["matches"])),
+        Line(matches_line(readings["match_days"], readings["matches"], way, runs)),
         *setup_tables(readings["horizons"]),
-        Line(random_dates_line(row["options"]["seed"])),
+        Line(random_dates_line(row["options"]["seed"], way=way)),
     ]
 
 

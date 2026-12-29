@@ -23,9 +23,8 @@ import pandas as pd
 
 from alpha_core import DataError
 from alpha_patterns.pips import pip_windows
-from alpha_terminal.ideas.setup_notes import FEW_MATCHES
 from alpha_terminal.setup_lab.blocks import block_days, mean_range
-from alpha_terminal.setup_lab.controls import eligible_returns, separate_matches
+from alpha_terminal.setup_lab.controls import FEW_MATCHES, eligible_returns, separate_matches
 from alpha_terminal.shapes.groups import Groups, begins, make_groups, nearest
 
 TRAIN_ROWS = 6000

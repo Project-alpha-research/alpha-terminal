@@ -147,6 +147,15 @@ def test_what_buying_after_a_fall_returned(sec) -> None:
     assert "not after costs" in str(free)
 
 
+def test_a_few_big_days_months_apart_have_no_range_and_say_why(sec) -> None:
+    fill({"AAA": bars({M: -0.05, M + 70: -0.05})})
+    sec({"AAA": []})
+    got = big_moves()
+    row = got.data["groups"][f"down, {WITHOUT}"][5]
+    assert (row["n"], row["range"]) == (2, None) and row["blocks"] >= 2
+    assert "(no range, too few big days)" in str(got)
+
+
 def test_later_bars_and_later_filings_change_no_group(sec) -> None:
     later = DOWN.copy()
     later.iloc[M + 1 :, :4] *= np.linspace(1, 9, COUNT - M - 1)[:, None]

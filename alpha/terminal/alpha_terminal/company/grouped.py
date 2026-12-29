@@ -122,10 +122,10 @@ def _faults(pools: dict[str, dict], kind: str) -> list[dict]:
     return list(found.values())
 
 
-def _row(horizon: int, row: dict, with_parts: bool) -> str:
+def _row(horizon: int, row: dict, word: str, with_parts: bool) -> str:
     if not row["n"]:
         return f"  h={horizon} n=0"
-    limits = "no range, one block of days"
+    limits = f"no range, {'one block of days' if row['blocks'] < 2 else f'too few {word}'}"
     if row["range"]:
         limits = f"{percent(row['range'][0])} to {percent(row['range'][1])}"
     line = (
@@ -137,11 +137,11 @@ def _row(horizon: int, row: dict, with_parts: bool) -> str:
     return f"{line} | {part_text(row['earlier'])} | {part_text(row['recent'])}"
 
 
-def _table(data: dict, with_parts: bool) -> list[str]:
+def _table(data: dict, word: str, with_parts: bool) -> list[str]:
     return [
         line
         for group, rows in data["groups"].items()
-        for line in (f"{group}:", *(_row(h, row, with_parts) for h, row in rows.items()))
+        for line in (f"{group}:", *(_row(h, row, word, with_parts) for h, row in rows.items()))
     ]
 
 
@@ -190,10 +190,12 @@ def groups_text(
             *_tail(data, about, entry, with_names),
         ]
 
-    full = "\n".join([*head(" | earlier diff | recent diff"), *_table(data, True), *tail(True)])
+    full = "\n".join(
+        [*head(" | earlier diff | recent diff"), *_table(data, word.lower(), True), *tail(True)]
+    )
     if len(full) < MAX_TEXT:
         return full
-    rows = _table(data, False)
+    rows = _table(data, word.lower(), False)
     short = "\n".join([*head(""), *rows, NO_PARTS, *tail(True)])
     if len(short) < MAX_TEXT:
         return short

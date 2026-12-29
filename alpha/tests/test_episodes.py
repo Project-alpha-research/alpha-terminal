@@ -61,6 +61,16 @@ def test_the_separate_matches_of_a_setup_are_its_episodes() -> None:
     assert both == [f"SPY: {line}", f"QQQ: {line}"]
 
 
+def test_the_runs_of_days_of_a_rule_that_is_true_often_are_its_episodes() -> None:
+    def winter(df: pd.DataFrame) -> np.ndarray:
+        return pd.to_datetime(df["ts"], unit="s").dt.month.isin([11, 12, 1, 2, 3, 4]).to_numpy()
+
+    df = bars()
+    result = setup_lab(df, winter, symbol="SPY")
+    (line,) = episodes.of_setup(SETUP, [("SPY", df, result.data)])
+    assert line == ("2 separate episodes, from 2024-01-02 to 2024-11-01, in one year.")
+
+
 def test_no_line_where_there_is_nothing_to_count() -> None:
     df = bars()
     none = setup_lab(df, lambda df: np.zeros(len(df), dtype=bool), symbol="SPY")

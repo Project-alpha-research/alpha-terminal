@@ -237,6 +237,9 @@ def test_with_top_the_caller_has_chosen_and_the_closest_stand_alone() -> None:
     text = str(reading)
     assert "ery alike" not in text and "The closest " not in text
     assert "best 1.00 on " in text and "counted as 3 tries" in text
+    assert [row["range"] for row in reading.data["horizons"].values()] == [None] * 3
+    for horizon in (5, 10, 20):
+        assert f"h={horizon}: 6 matches are too few for a range" in text
 
 
 def test_two_full_groups_stay_short_and_keep_every_figure() -> None:

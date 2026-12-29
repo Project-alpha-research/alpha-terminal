@@ -27,7 +27,13 @@ from alpha_terminal.engine.clean import dividend_note
 from alpha_terminal.ideas import episodes, outside
 from alpha_terminal.ideas.library import DATA_NOTE, LibraryError, Record, Run, find_record
 from alpha_terminal.ideas.run_asked import Asked, no_market, not_possible
-from alpha_terminal.ideas.run_table import Table, lookahead_lines, names_of, table_text
+from alpha_terminal.ideas.run_table import (
+    Table,
+    cell_lines,
+    lookahead_lines,
+    names_of,
+    table_text,
+)
 from alpha_terminal.ideas.run_text import Answer, whole_text
 from alpha_terminal.ideas.setup_notes import few_matches, filter_lines, in_order_of_size
 from alpha_terminal.ideas.shelf import load_shelf, studied_lines, study_line
@@ -174,14 +180,13 @@ def _run_table(
         return "\n".join(trouble)
     first, count = made.done[0][2], len(made.done)
     unwritten = [(symbol, v) for symbol, v, data in made.done if not data["run_id"]]
-    alone = any(row["n"] == 1 for *_, data in made.done for row in data["horizons"].values())
     if asked.since:
         source_lines = [f"{LONG_BARS}.", dividend_note(first["symbol"], None)]
     else:
         read = dict.fromkeys(market for market, *_ in made.done)
         source_lines = [line for line in [line_of(read, asked.my_data)] if line]
     under = [
-        *(["No range: one match."] if alone else []),
+        *cell_lines(made),
         *source_lines,
         costs_line(first["commission_pct"], first["commission_from"]),
         *lookahead_lines(made),

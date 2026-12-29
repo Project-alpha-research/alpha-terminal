@@ -22,6 +22,7 @@ from alpha_terminal.follow.book import journal
 from alpha_terminal.follow.start import unfollow
 from alpha_terminal.ideas.card import add_run, idea_card
 from alpha_terminal.ideas.know import market_parts_of, what_do_we_know
+from alpha_terminal.ideas.know_parts import figure
 from alpha_terminal.ideas.memory import note_lesson, queue
 from alpha_terminal.ideas.records import notes_path
 from alpha_terminal.ideas.saved import load_ideas, save_idea
@@ -95,6 +96,15 @@ def in_a_new_process(text: str) -> str:
     )
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()
+
+
+def test_a_setup_that_is_true_often_is_told_by_its_trades() -> None:
+    readings = {"horizons": {"5": {"mean": 0.01, "n": 79}}, "matches": 3}
+    row = {"readings": readings | {"counted": "trades"}, "costs": {"pct": 0}}
+    said = "mean +1.00% over 5 bars, 79 trades that do not overlap, not after costs"
+    assert figure(row) == said
+    old = figure(row | {"readings": readings})
+    assert old == "mean +1.00% over 5 bars, 3 matches, not after costs"
 
 
 # --- the fresh start -----------------------------------------------------------------------------

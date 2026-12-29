@@ -138,6 +138,26 @@ def test_an_empty_side_and_one_stretch_of_days_are_sentences(walk: pd.DataFrame)
     assert all("no range, because the matches lie too close together in time" in s for s in said)
 
 
+def test_nine_matches_on_a_side_give_a_difference_and_no_range(walk: pd.DataFrame) -> None:
+    nine = look(walk, *HEAVY[:9])
+    found = filter_difference("x", walk, nine, look(walk, *USUAL), 5)
+    assert (found["counts"], found["range"]) == ((9, 14), None)
+    assert found["diff"] is not None
+    line = lines_of(walk, FILTER, {"heavy": nine, "usual": look(walk, *USUAL)})[1]
+    assert "%, no range, because a side has fewer than 10 matches; n=9 and 14." in line
+
+
+def test_a_side_that_is_true_often_is_read_as_its_trades(walk: pd.DataFrame) -> None:
+    often = look(walk, *range(0, BARS, 5))
+    found = filter_difference("x", walk, often, look(walk, *USUAL), 20)
+    assert found["counts"][0] == often["horizons"][20]["n"] == 44
+    assert found["diff"] == pytest.approx(
+        often["horizons"][20]["mean"] - look(walk, *USUAL)["horizons"][20]["mean"], abs=1e-12
+    )
+    last = lines_of(walk, FILTER, {"heavy": often, "usual": look(walk, *USUAL)})[-1]
+    assert "counted by itself" in last and "joins" not in last
+
+
 def test_the_hint_for_a_rare_setup() -> None:
     def with_matches(count: int) -> dict:
         return {"match_bars": list(range(0, 20 * count, 20))}
@@ -149,3 +169,8 @@ def test_the_hint_for_a_rare_setup() -> None:
     assert few_matches(rare, [with_matches(10)]) == []
     assert few_matches(rare, [with_matches(30)]) == []
     assert few_matches(common, [with_matches(3)]) == []
+    # As trades, the horizon with the fewest is read, not the number of days.
+    for fewest, hint in ((9, [said]), (10, [])):
+        rows = {5: {"n": 40}, 20: {"n": fewest}}
+        often = with_matches(40) | {"counted": "trades", "horizons": rows}
+        assert few_matches(rare, [often]) == hint

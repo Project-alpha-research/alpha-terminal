@@ -14,13 +14,14 @@ import pandas as pd
 from alpha_terminal.notebook import REPORT_FOLDER, Line, layout
 from alpha_terminal.reports.svg import image_block, one_line, svg_document, svg_text
 from alpha_terminal.reports.write import ReportError, write_named_page
+from alpha_terminal.setup_lab.controls import TRADES, kept_matches
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.page_lines import plain_note, setup_tables
 from alpha_terminal.setup_lab.report import (
     costs_line,
     day_text,
     market_line,
-    matches_line,
+    matches_of,
     percent,
 )
 from alpha_terminal.setup_lab.study import (
@@ -155,15 +156,21 @@ def place_charts(
     return placed, y + -(-len(charts) // COLUMNS) * (HEIGHT + GAP)
 
 
-def _rows(matches: list[int], after_twenty: dict[int, float]) -> list[tuple[str, list[int]]]:
+def _rows(
+    matches: list[int], after_twenty: dict[int, float], way: str
+) -> list[tuple[str, list[int]]]:
     """The heading and the matches of each part of the sheet."""
+    all_of, kind = "all of them", "matches"
+    if way == TRADES:
+        all_of = f"each at least {AFTER} bars after the one before"
+        kind = f"matches at least {AFTER} bars apart"
     newest = matches[::-1][:NEWEST]
     if len(matches) <= NEWEST:
-        return [(f"Matches drawn: {len(newest)}, all of them, newest first", newest)]
+        return [(f"Matches drawn: {len(newest)}, {all_of}, newest first", newest)]
     ranked = sorted(after_twenty, key=after_twenty.__getitem__, reverse=True)
-    among = f"by the 20-bar return, of all {len(ranked)} matches with 20 bars after them"
+    among = f"by the 20-bar return, of all {len(ranked)} {kind} with 20 bars after them"
     return [
-        (f"The newest {NEWEST} of {len(matches)} matches, newest first", newest),
+        (f"The newest {NEWEST} of {len(matches)} {kind}, newest first", newest),
         (f"The {EXTREMES} best {among}", ranked[:EXTREMES]),
         (f"The {EXTREMES} worst {among}, worst first", ranked[: -EXTREMES - 1 : -1]),
     ]
@@ -177,7 +184,7 @@ def _lines(result: SetupLabResult) -> list[Line]:
     recorded = result.text.rsplit("\n", 1)[-1]
     return [
         Line(market_line(data)),
-        Line(matches_line(data["match_days"], len(data["match_bars"]))),
+        Line(matches_of(data)),
         Line(costs_line(data["commission_pct"], data["commission_from"])),
         *setup_tables(data["horizons"], TABLE_SIZE),
         Line("\n".join([*map(plain_note, notes), recorded])),
@@ -190,7 +197,8 @@ def _document(
     """The blocks of the page and the number of charts on it."""
     data = result.data
     pct = data["commission_pct"]
-    matches = data["match_bars"]
+    # Neighbouring days would give the same chart again and again.
+    matches = kept_matches(data["match_bars"], data["counted"], AFTER)
     returns: dict[int, dict[int, float]] = {}
     for horizon in (5, 20):
         usable = forward_returns(df, data["warmup"], horizon, pct)
@@ -199,7 +207,7 @@ def _document(
     blocks, y = layout([*_lines(result), Line(LEGEND)])
     drawn = 0
     costs = "after costs" if pct > 0 else "not after costs"
-    for heading, chosen in _rows(matches, returns[20]):
+    for heading, chosen in _rows(matches, returns[20], data["counted"]):
         drawings = [
             (
                 f"{symbol} {day_text(int(df['ts'].iloc[match]))}",

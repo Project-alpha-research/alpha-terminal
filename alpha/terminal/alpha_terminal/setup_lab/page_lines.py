@@ -17,8 +17,9 @@ from alpha_terminal.reports.words import SPLIT_NOTE
 from alpha_terminal.setup_lab.report import count_bars, percent
 from alpha_terminal.text import table
 
-# The two forms in which `facts.horizon_facts` names a horizon.
+# The three forms in which `facts.horizon_facts` names a horizon.
 _ABOUT = re.compile(r"h=(\d+): ")
+_SHARE = re.compile(r"h=(\d+) (?=\d+%)")
 _TOO_RECENT = re.compile(r"(\d+) (match|matches) too recent for h=(\d+)")
 
 
@@ -28,6 +29,8 @@ def plain_note(note: str) -> str:
         count, word, bars = found.groups()
         verb = "is" if word == "match" else "are"
         return f"{count} {word} {verb} too recent for {count_bars(int(bars))}"
+    if note.startswith("Share of the days"):
+        return _SHARE.sub(lambda found: f"held {count_bars(int(found[1]))} ", note)
     return _ABOUT.sub(lambda found: f"After {count_bars(int(found[1]))}: ", note, count=1)
 
 
