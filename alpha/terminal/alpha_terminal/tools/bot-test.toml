@@ -1,0 +1,6 @@
+group = "Test it"
+name = "Learning bot beside simple rules"
+what = "Lets a bot learn to split money over eight funds from five seeds and shows all five on later years, beside holding SPY, equal weight and a trend rule; needs the lab."
+prompt = "Does a learning bot beat the simple rule? Print bot_test() from alpha_terminal.bot_test, with a run_python timeout of 600."
+call = "alpha_terminal.bot_test:bot_test"
+place = 557

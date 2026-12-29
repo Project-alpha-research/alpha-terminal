@@ -24,16 +24,16 @@ from alpha_terminal.ideas.records import notes_path, read_notes
 from alpha_terminal.launcher import build_app
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 SCRIPT = 'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(20, len(df) - 5, 25)]'
 SAID = "Breakouts on gold lost their gain after costs"
 NOW = datetime(2026, 12, 9, 12, tzinfo=UTC)
 
 
 @pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
+def fixed_clock(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(memory, "clock", lambda: NOW)
-    return tmp_path / "state"
 
 
 @pytest.fixture

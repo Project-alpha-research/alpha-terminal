@@ -8,5 +8,6 @@ from lse_terminal.backtest.contract import BacktestError
 
 # The built-in kinds: their reader of trades raises them on a bar or a price it cannot read (a
 # script that finds no entry on shuffled bars, or leaves no bar). SystemExit: a guard such as
-# `if len(df) < 100: sys.exit()` fires on a cut history, and their runner catches only Exception.
+# `if len(df) < 100: sys.exit()` fires when a rerun has fewer bars, and their runner
+# catches only Exception.
 FAILURES = (BacktestError, ValueError, TypeError, KeyError, IndexError, OverflowError, SystemExit)

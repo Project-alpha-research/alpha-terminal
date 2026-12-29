@@ -38,17 +38,12 @@ from alpha_terminal.reports.numbers import capture, lo_sharpe
 from alpha_terminal.reports.page import idea_document
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 
+pytestmark = pytest.mark.usefixtures("state")
+
 HOLD = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
 MANY = 'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(20, 390, 7)]'
 STOPS = """trades = [{"entry_i": i, "exit_i": i + 5, "stop": df.open[i] * 0.98}
           for i in range(20, 390, 7)]"""
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def backtest(frame: pd.DataFrame, script: str = HOLD, **options: object) -> int:

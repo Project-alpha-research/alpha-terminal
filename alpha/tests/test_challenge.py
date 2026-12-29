@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -23,16 +22,11 @@ from alpha_terminal.reports.words import FORBIDDEN_WORDS
 
 from alpha_validation.propfirm import PropFirmRules
 
+pytestmark = pytest.mark.usefixtures("state")
+
 NEEDED = {"account": 50_000, "target": 3_000, "max_loss": 2_000, "trailing": False, "fee": 165}
 FULL = {**NEEDED, "min_days": 2, "share": 0.9, "min_payout": 1_000, "min_funded_days": 5}
 MANY = 'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(20, 390, 7)]'
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture(scope="module")

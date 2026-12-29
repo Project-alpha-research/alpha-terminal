@@ -28,7 +28,8 @@ _MIN_SECONDS = 15.0
 # Kept back from one request's limit so the sweep can still print after the last answer.
 _MARGIN = 5.0
 HEADER = (
-    "market | return/yr % | Sharpe | trades | worst fall % | commission % | tries | "
+    "market | return/yr % | holding return/yr % | Sharpe | trades | "
+    "worst fall % | holding worst fall % | commission % | tries | "
     "earlier return/yr % | earlier Sharpe | recent return/yr % | recent Sharpe | flags"
 )
 SURVIVORS_LINE = (
@@ -73,9 +74,12 @@ def row_from_answer(symbol: str, answer: Mapping) -> dict:
         "ok": True,
         "symbol": symbol,
         "returnPerYearPct": stats.get("extended", {}).get("annualizedReturn", 0.0),
+        # None, never 0, when the answer has no such figure: 0 would read as a flat market.
+        "holdReturnPerYearPct": stats.get("alphaHoldReturnPerYearPct"),
         "sharpe": stats.get("sharpeRatio", 0.0),
         "trades": stats.get("totalTrades", 0),
         "maxDrawdownPct": stats.get("maxDrawdownPct", 0.0),
+        "holdMaxDrawdownPct": stats.get("alphaHoldMaxDrawdownPct"),
         "earlier": _part(stats, "Earlier"),
         "recent": _part(stats, "Recent"),
         "commissionPct": stats.get("alphaCostPct", 0.0),
@@ -91,7 +95,8 @@ def summarise(rows: Sequence[Mapping], markets: int | None = None) -> dict:
     tested = [row for row in rows if row["ok"]]
 
     def median(key: str) -> float | None:
-        return statistics.median(row[key] for row in tested) if tested else None
+        known = [row[key] for row in tested if row[key] is not None]
+        return statistics.median(known) if known else None
 
     return {
         "markets": len(rows) if markets is None else markets,
@@ -107,12 +112,17 @@ def summarise(rows: Sequence[Mapping], markets: int | None = None) -> dict:
         ),
         "flagged": sum(1 for r in tested if r["flags"]),
         "median_return_per_year_pct": median("returnPerYearPct"),
+        "median_hold_return_per_year_pct": median("holdReturnPerYearPct"),
         "median_sharpe": median("sharpe"),
     }
 
 
 def _one(value: float | None) -> str:
     return "none" if value is None else f"{value:.1f}"
+
+
+def _percent(value: float | None) -> str:
+    return _one(value) if value is None else f"{_one(value)}%"
 
 
 def _two(value: float | None) -> str:
@@ -126,9 +136,11 @@ def _row_line(row: Mapping) -> str:
     cells = [
         row["symbol"],
         _one(row["returnPerYearPct"]),
+        _one(row["holdReturnPerYearPct"]),
         _two(row["sharpe"]),
         str(row["trades"]),
         _one(row["maxDrawdownPct"]),
+        _one(row["holdMaxDrawdownPct"]),
         f"{row['commissionPct']:g}",
         str(row["trials"]),
         _one(earlier["returnPerYearPct"]),
@@ -141,13 +153,12 @@ def _row_line(row: Mapping) -> str:
 
 
 def _summary_line(summary: Mapping) -> str:
-    median = summary["median_return_per_year_pct"]
-    per_year = _one(median) if median is None else f"{_one(median)}%"
     return (
         f"Summary: markets {summary['markets']}, tested {summary['tested']}, "
         f"errors {summary['errors']}, gain after costs {summary['gain_after_costs']}, "
         f"gain in both parts {summary['gain_in_both_parts']}, flagged {summary['flagged']}, "
-        f"median return/yr {per_year}, "
+        f"median return/yr {_percent(summary['median_return_per_year_pct'])}, "
+        f"median holding return/yr {_percent(summary['median_hold_return_per_year_pct'])}, "
         f"median Sharpe {_two(summary['median_sharpe'])}."
     )
 

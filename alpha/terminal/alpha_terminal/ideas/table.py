@@ -25,7 +25,7 @@ from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_history import long_names
 from alpha_terminal.long_test import LongRun, long_run
 from alpha_terminal.reports.words import NOT_DEFINED
-from alpha_terminal.text import Reading, cut, day, fit
+from alpha_terminal.text import MAX_TEXT, Reading, cut, day, fit
 
 MAX_REASON = 160
 YEAR = pd.Timedelta(days=366)
@@ -153,15 +153,17 @@ def less_holding(rows: Sequence[dict]) -> dict:
     }
 
 
-def _idea_lines(idea: str, rows: Sequence[dict]) -> list[str]:
+def _idea_lines(idea: str, rows: Sequence[dict], named: bool) -> list[str]:
+    """The lines of one idea; `named` says in words what the two numbers less holding are."""
     good = [row for row in rows if row["ok"]]
     head = f"{idea}:"
     if len(good) > 1:
         middle = less_holding(good)
-        head += (
-            f" less holding {_signed(middle['earlier'])}, {_signed(middle['recent'])}; "
-            f"smaller fall {middle['smaller_falls']}/{middle['markets']}"
-        )
+        earlier, recent = _signed(middle["earlier"]), _signed(middle["recent"])
+        less = f"less holding {earlier}, {recent}"
+        if named:
+            less = f"less holding, middle of the markets: earlier {earlier}, recent {recent}"
+        head += f" {less}; smaller fall {middle['smaller_falls']}/{middle['markets']}"
     return [head, *(_market_line(row) for row in rows)]
 
 
@@ -197,13 +199,18 @@ def _no_rate_line(good: Sequence[dict]) -> list[str]:
 def _ends(rows: Sequence[dict], start: str | None, more: Sequence[str]) -> list[str]:
     good = [row for row in rows if row["ok"]]
     lost = sum(not row["run_id"] for row in good)
+    count = "1 test."
+    if len(good) != 1:
+        count = (
+            f"{len(good)} tests: the best is partly luck, and the markets move together, "
+            "so the rows are not separate proofs."
+        )
     return [
         *_late_starts(good, start),
         *more,
         *_no_rate_line(good),
         *([f"{lost} of the tests NOT RECORDED in the run ledger."] if lost else []),
-        f"{len(good)} test{'' if len(good) == 1 else 's'}: the best is partly luck, and the "
-        "markets move together, so the rows are not separate proofs.",
+        count,
         *WORDS,
     ]
 
@@ -224,26 +231,39 @@ def _render(
     start: str | None,
     more: Sequence[str],
 ) -> str:
-    """Whole ideas leave from the end when the text is too long, never a poor one from between."""
+    """Whole ideas leave from the end when the text is too long, never a poor one from between.
+
+    Each idea names its two numbers less holding. When that does not fit, only the first idea
+    that has them does, so that the words push out as few ideas as they can.
+    """
     ideas = list(dict.fromkeys(row["idea"] for row in rows))
 
-    def draw(shown: Sequence[str]) -> list[str]:
+    tested = [row["idea"] for row in rows if row["ok"]]
+    first = [idea for idea in ideas if tested.count(idea) > 1][:1]
+
+    def draw(shown: Sequence[str], named: Sequence[str] = first) -> list[str]:
         return [
             line
             for idea in shown
-            for line in _idea_lines(idea, [row for row in rows if row["idea"] == idea])
+            for line in _idea_lines(
+                idea, [row for row in rows if row["idea"] == idea], idea in named
+            )
         ]
 
     def left_out(count: int) -> str:
         if not count:
             return ""
         return (
-            f"Not shown, for room: {_call(family, ideas[-count:], symbols, start)} shows them. It "
-            "tests them again; the same test on the same bars counts as one try."
+            f"Not shown, for room: {_call(family, ideas[-count:], symbols, start)}. It "
+            "tests them again; the same test on the same bars is one try."
         )
 
     head = [_first_line(family, [row for row in rows if row["ok"]]), HEADER]
-    return fit(head, ideas, _ends(rows, start, more), left_out=left_out, draw=draw)
+    tail = _ends(rows, start, more)
+    whole = "\n".join([*head, *draw(ideas, ideas), *tail])
+    if len(whole) < MAX_TEXT:
+        return whole
+    return fit(head, ideas, tail, left_out=left_out, draw=draw)
 
 
 # --- the call --------------------------------------------------------------------------------
@@ -300,6 +320,8 @@ def idea_table(
     chosen = [r for r in of_family if asked is None or r.id in asked]
     markets = _asked(symbols)
     pairs, missing, without = _pairs(chosen, markets)
+    if markets:  # the caller's names are what is not there, so no idea is to blame
+        without = []
     more = [
         *([f"Not in the long files: {', '.join(missing)}."] if missing else []),
         *([f"{', '.join(without)}: not in the long files: use run_idea."] if without else []),

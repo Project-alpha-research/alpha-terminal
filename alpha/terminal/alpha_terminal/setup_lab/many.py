@@ -14,7 +14,8 @@ still trade alone, and all coins with a total loss where a coin left before the 
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import math
+from collections.abc import Callable, Sequence
 from functools import partial
 from typing import Any
 
@@ -231,6 +232,50 @@ def _coin_rows(panel: WidePanel) -> list[dict]:
     ]
 
 
+def pool_markets(
+    held: list[dict],
+    rule_for: Callable[[str], Rule],
+    *,
+    warmup: int,
+    horizons: Sequence[int],
+    pct: float,
+    seconds: float = math.inf,
+    load: Callable[[str], pd.DataFrame] = stored_bars,
+    state_of: Callable[[str], str] = lambda symbol: "",
+) -> dict:
+    """The figures of `setup_many` for these markets, each with its own rule; no ledger row.
+
+    The caller writes the row, because only it knows what was looked at side by side. `looks` holds
+    the matches of each market, for `library_look_key`. `load` gives the bars of a market, and
+    `state_of` the state of a coin in the wide group.
+    """
+    markets: list[dict] = []
+    most: dict[str, list[MarketRead]] = {}
+
+    def use(read: MarketRead) -> None:
+        markets.append(_market(read, warmup, horizons, pct, state_of(read.symbol)))
+        ranked = [*most.get(read.asset_class, []), read]
+        ranked.sort(key=lambda r: -len(r.matches))
+        most[read.asset_class] = ranked[:CHECKED_MARKETS]
+
+    data = read_library(held, rule_for, warmup, use, seconds, load)
+    groups = _classes(markets)
+    return data | {
+        "groups": {
+            g: _group([m for m in markets if m["asset_class"] == g], g, horizons, pct)
+            for g in groups
+        },
+        "lookahead": {
+            r.symbol: check_lookahead(r.df, rule_for(r.symbol), r.mask, r.matches)
+            for g in groups
+            for r in most[g]
+            if r.matches
+        },
+        "faults": _faults(markets),
+        "per_market": markets,
+    }
+
+
 def setup_many(
     rule: Rule,
     group: str = "all",
@@ -257,25 +302,26 @@ def setup_many(
         )
     panel = wide_panel() if str(group).strip().lower() == WIDE else None
     group, held = (WIDE, _coin_rows(panel)) if panel else markets_of(group, WIDE)
-    load = partial(load_coin, panel=panel) if panel else stored_bars
     if not held:
         return SetupLabResult(text=EMPTY, data={"markets": 0, "groups": {}})
     with call("setup_many") as state:
         pct, source = cost_pct({"commission_pct": commission_pct})
-    markets: list[dict] = []
-    most: dict[str, list[MarketRead]] = {}
-
-    def use(read: MarketRead) -> None:
-        state = panel.coins[read.symbol].state if panel else ""
-        markets.append(_market(read, warmup, horizons, pct, state))
-        ranked = [*most.get(read.asset_class, []), read]
-        ranked.sort(key=lambda r: -len(r.matches))
-        most[read.asset_class] = ranked[:CHECKED_MARKETS]
-
-    data = read_library(held, rule, warmup, use, seconds, load)
+    coins: dict[str, Any] = {}
+    if panel:
+        coins["load"] = partial(load_coin, panel=panel)
+        coins["state_of"] = lambda symbol: panel.coins[symbol].state
+    data = pool_markets(
+        held,
+        lambda symbol: rule,
+        warmup=warmup,
+        horizons=horizons,
+        pct=pct,
+        seconds=seconds,
+        **coins,
+    )
+    markets = data["per_market"]
     settings = [group, list(horizons), warmup, pct]
     key = library_look_key("setup_many", settings, data.pop("looks"))
-    groups = _classes(markets)
     data |= {
         "symbol": "library",
         "name": name,
@@ -289,18 +335,6 @@ def setup_many(
         # A question on coins or funds alone leaves no stock out.
         "small": len(listed(group=SMALL)) if group in ("all", "stock") else 0,
         "notes": list(state.notes),
-        "groups": {
-            g: _group([m for m in markets if m["asset_class"] == g], g, horizons, pct)
-            for g in groups
-        },
-        "lookahead": {
-            r.symbol: check_lookahead(r.df, rule, r.mask, r.matches)
-            for g in groups
-            for r in most[g]
-            if r.matches
-        },
-        "faults": _faults(markets),
-        "per_market": markets,
     }
     if panel and markets:
         data["groups"]["crypto"]["sides"] = _sides(markets, "crypto", horizons)

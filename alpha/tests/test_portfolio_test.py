@@ -26,7 +26,8 @@ DAYS = pd.bdate_range("2020-01-01", periods=300)
 SCRIPT = """trades = [{"entry_i": i, "exit_i": i + 5} for i in range(70, len(df) - 6, 20)]"""
 
 
-def fill_library(starts: dict[str, int], days: pd.DatetimeIndex = DAYS) -> None:
+def fill_library(starts: dict[str, int], days: pd.DatetimeIndex = DAYS, heavy: int = 0) -> None:
+    """`heavy`: each so many days, one has three times the volume."""
     rows = {}
     for number, (symbol, start) in enumerate(starts.items()):
         rng = np.random.default_rng(number)
@@ -37,6 +38,8 @@ def fill_library(starts: dict[str, int], days: pd.DatetimeIndex = DAYS) -> None:
              "volume": 1e6},
             index=days[start:],
         )  # fmt: skip
+        if heavy:
+            frame.iloc[::heavy, frame.columns.get_loc("volume")] *= 3
         bars_store._write_bars(symbol, frame)
         rows[symbol] = {
             "symbol": symbol, "asset_class": "stock", "rows": len(frame),
@@ -76,6 +79,21 @@ def test_a_script_that_reads_later_bars_is_flagged_and_not_refused() -> None:
 trades = [{"entry_i": i, "exit_i": i + 1} for i in range(1, len(df) - 2) if up[i]]"""
     found, _ = find_trades(peek, panel, {})
     assert found.flagged == ["A"] and found.trades
+
+
+def test_a_script_that_reads_the_volume_of_its_own_bar_is_named_on_each_market(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fill_library({"A": 0, "B": 0}, heavy=9)
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    script = """trades = [{"entry_i": i, "exit_i": i + 1}
+          for i in range(1, len(df) - 1) if df.volume[i] > 2 * df.volume[i - 1]]"""
+    got = portfolio_test(script, ["A", "B"])
+    assert "Look-ahead suspected on 2 markets (A, B): trades changed when later bars," in got.text
+    assert (
+        "A stop inside the bar, a trade that is still open or unseeded random numbers "
+        "can also cause this." in got.text
+    )
 
 
 def test_risk_shares_add_up_to_one_and_read_no_later_bar() -> None:

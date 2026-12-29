@@ -24,14 +24,11 @@ from alpha_terminal.setup_lab import SetupLabError
 from alpha_terminal.setup_lab.study import record
 from alpha_terminal.terminal_api import TerminalApi
 
+pytestmark = pytest.mark.usefixtures("state")
+
 DAYS = pd.bdate_range("2021-01-04", periods=700)
 NEED = "This needs at least two ideas with daily returns, and here the number is"
 WAYS = ["equal", "calm", "even risk", "family"]
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 @pytest.fixture(autouse=True)
