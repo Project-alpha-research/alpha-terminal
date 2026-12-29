@@ -17,7 +17,6 @@ from itertools import combinations
 from alpha_terminal.engine.lookahead import figures_in
 from alpha_terminal.engine.trials import OPTION_DEFAULTS
 from alpha_terminal.reports.labels import PERCENT_OF_ONE, READING_LABELS
-from alpha_terminal.text import day
 
 # The word an answer uses, to the part of a reading's name that carries it. The first that fits.
 TOPICS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -197,10 +196,3 @@ def differences(facts: Sequence[Fact]) -> list[Fact]:
         )
         for a, b, run in pairs
     ]
-
-
-def run_days(row: Mapping) -> set[str]:
-    """The days an answer about this run may name: its first and last bar, its split, its record."""
-    split = (row.get("readings") or {}).get("alphaSplitDate")
-    known = {day(row.get("bars_from")), day(row.get("bars_to")), str(split or "")}
-    return (known | {str(row.get("recorded_at") or "")[:10]}) - {""}
