@@ -25,7 +25,7 @@ def lookahead_facts(check: dict) -> list[str]:
     """What `check_lookahead` saw, in sentences; none when it saw nothing."""
     facts = [
         f"Look-ahead suspected at bar {t}: the rule gave a different answer when later bars "
-        "were removed (a rule that reads the clock or random numbers does this too)."
+        "were removed or changed (a rule that reads the clock or random numbers does this too)."
         for t in check["flags"]
     ]
     if check["errors"]:

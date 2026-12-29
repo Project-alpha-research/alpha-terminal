@@ -28,6 +28,7 @@ from alpha_terminal.home.universe import SMALL
 from alpha_terminal.research.bars_store import index, stored_bars
 from alpha_terminal.research.coins import load_coin
 from alpha_terminal.research.crypto_wide import LEFT, MERGED_WORD, TRADING, WidePanel, wide_panel
+from alpha_terminal.setup_lab.ahead import check_lookahead
 from alpha_terminal.setup_lab.blocks import DAY_SECONDS, block_days, mean_range
 from alpha_terminal.setup_lab.controls import sample_dates
 from alpha_terminal.setup_lab.facts import plain_facts
@@ -43,7 +44,6 @@ from alpha_terminal.setup_lab.scan import (
 from alpha_terminal.setup_lab.study import (
     Rule,
     SetupLabResult,
-    check_lookahead,
     complete_returns,
     each_horizon,
     forward_returns,

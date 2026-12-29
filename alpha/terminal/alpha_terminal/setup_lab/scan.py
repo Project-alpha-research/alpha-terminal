@@ -1,10 +1,10 @@
 """Which markets of the library's newest list show a setup now, each beside its own past.
 
 It reads the stored bars and never the terminal, so a scan of the whole list takes seconds. The
-past and the look-ahead check are those of `study.py`, and only for the markets the text can show. A
-market that cannot be read is counted and never stops the others. A market whose bars end before
-those of its class has no "now", so its match is named apart. The whole call is one ledger row that
-counts each market as one try.
+past is that of `study.py` and the look-ahead check that of `ahead.py`, both only for the markets
+the text can show. A market that cannot be read is counted and never stops the others. A market
+whose bars end before those of its class has no "now", so its match is named apart. The whole call
+is one ledger row that counts each market as one try.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.engine.data_flags import largest_faults
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research.bars_store import BarsStoreError, listed, stored_bars
+from alpha_terminal.setup_lab.ahead import check_lookahead
 from alpha_terminal.setup_lab.controls import separate_matches
 from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
@@ -32,7 +33,6 @@ from alpha_terminal.setup_lab.study import (
     Rule,
     SetupLabResult,
     answers,
-    check_lookahead,
     forward_returns,
     horizon_figures,
     match_spans,
