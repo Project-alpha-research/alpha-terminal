@@ -212,7 +212,7 @@ def _sides(markets: list[dict], group: str, horizons: Sequence[int]) -> dict:
     }
 
 
-def _faults(markets: list[dict]) -> dict[str, list[dict]]:
+def faults_by_size(markets: list[dict]) -> dict[str, list[dict]]:
     """The markets with a jump and those with a gap, the largest first."""
     return {
         kind: sorted(
@@ -270,7 +270,7 @@ def pool_markets(
             for r in most[g]
             if r.matches
         },
-        "faults": _faults(markets),
+        "faults": faults_by_size(markets),
         "per_market": markets,
     }
 

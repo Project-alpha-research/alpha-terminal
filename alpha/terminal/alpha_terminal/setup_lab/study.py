@@ -193,9 +193,10 @@ def record(
     `source` is the kind itself unless the caller names another. A setup scan, a setup on many
     markets, `after_report`, a setup trade, `when_it_works`, `compare_setup`, `event_days`,
     `take_apart`, `eye_score`, `candle_table`, `correlations`, `character`, `character_table`,
-    `two_markets`, `night_day`, `volatility_ahead` and `trade_filter` send no `readings`: they
-    cannot be saved as an idea, so no page is drawn from them. `variant_sharpes` holds the defined
-    Sharpe a bar of each try, and `result_sha256` names the stored result of a call that keeps one.
+    `two_markets`, `night_day`, `volatility_ahead`, `report_month` and `trade_filter` send no
+    `readings`: they cannot be saved as an idea, so no page is drawn from them. `variant_sharpes`
+    holds the defined Sharpe a bar of each try, and `result_sha256` names the stored result of a
+    call that keeps one.
     """
     pct, timeframe = data["commission_pct"], data.get("timeframe", "1d")
     row = {

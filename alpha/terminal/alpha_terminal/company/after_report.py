@@ -25,9 +25,14 @@ from collections.abc import Sequence
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.company.accepted import waiting_line
 from alpha_terminal.company.filings import Filings, is_earnings, match_bars
-from alpha_terminal.company.many import Times, reading_lines, timed_filings_of
+from alpha_terminal.company.many import (
+    Times,
+    left_out_lines,
+    reading_lines,
+    timed_filings_of,
+    times_lines,
+)
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.bars_store import BarsStoreError, index, stored_bars
@@ -107,7 +112,7 @@ def after_report(
         return _no_figures(["The bars library holds no stocks, and only companies file reports."])
     symbols = [row["symbol"] for row in held]
     found, unknown, left, times = timed_filings_of(symbols, _results, seconds)
-    reading = [*reading_lines(found, unknown, left), *_times_lines(times)]
+    reading = [*reading_lines(found, unknown, left), *times_lines(times)]
     reports, left_out, companies = _all_reports(found, times)
     counted = [*_left_out_lines(left_out, companies)]
     if not reports:
@@ -138,16 +143,6 @@ def _results(filings: Filings) -> pd.Series:
 
 def _no_figures(lines: Sequence[str]) -> SetupLabResult:
     return SetupLabResult("\n".join(lines), {"markets": 0, "groups": {}, "reports": {}})
-
-
-def _times_lines(times: Times) -> list[str]:
-    """How many companies wait for the times of their reports, and how long that takes."""
-    if not times.waiting:
-        return []
-    who = _count(len(times.waiting), "company waits and is", "companies wait and are")
-    still = waiting_line(sum(times.waiting.values()), "report")
-    lines = [f"{who} not in the figures yet: {still}"]
-    return [*lines, *([times.why] if times.why else [])]
 
 
 def _all_reports(
@@ -226,10 +221,6 @@ def _faults(pools: dict[str, dict], kind: str) -> list[dict]:
     return list(found.values())
 
 
-def _count(number: int, word: str, words: str) -> str:
-    return f"{number} {word if number == 1 else words}"
-
-
 def _left_out_lines(left_out: dict, companies: dict) -> list[str]:
     reasons = [
         (left_out["few_changes"], f"with fewer than {USUAL_CHANGES} daily changes before it"),
@@ -239,12 +230,7 @@ def _left_out_lines(left_out: dict, companies: dict) -> list[str]:
     ]
     said = ", ".join(f"{count} {why}" for count, why in reasons if count)
     lines = [f"Reports left out: {said}."] if said else []
-    if count := companies["no_results"]:
-        files = _count(count, "company files", "companies file")
-        lines.append(f"{files} no results as an 8-K with item 2.02, so its reports are unknown.")
-    if count := companies["no_bars"]:
-        lines.append(f"The bars of {_count(count, 'company', 'companies')} could not be read.")
-    return lines
+    return [*lines, *left_out_lines(**companies)]
 
 
 def _row(horizon: int, row: dict, with_parts: bool) -> str:

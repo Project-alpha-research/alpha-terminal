@@ -19,6 +19,7 @@ from time import monotonic
 
 import pandas as pd
 
+from alpha_terminal.company.accepted import waiting_line
 from alpha_terminal.company.filings import Filings, filings_on_disk, load_filings, read_times
 from alpha_terminal.company.sec import CompanyError, SecClient, SecUnavailable
 from alpha_terminal.owner_settings import SEC_CONTACT_MISSING, has_sec_contact
@@ -115,4 +116,29 @@ def reading_lines(found: Mapping[str, Filings], unknown: Sequence[str], left: Le
     if found:
         oldest = min(filings.read_at for filings in found.values())
         lines.append(f"The oldest copy of a list is from {oldest:%Y-%m-%d}.")
+    return lines
+
+
+def _count(number: int, word: str, words: str) -> str:
+    return f"{number} {word if number == 1 else words}"
+
+
+def times_lines(times: Times) -> list[str]:
+    """How many companies wait for the times of their reports, and how long that takes."""
+    if not times.waiting:
+        return []
+    who = _count(len(times.waiting), "company waits and is", "companies wait and are")
+    still = waiting_line(sum(times.waiting.values()), "report")
+    lines = [f"{who} not in the figures yet: {still}"]
+    return [*lines, *([times.why] if times.why else [])]
+
+
+def left_out_lines(no_results: int, no_bars: int) -> list[str]:
+    """How many companies a study of reports could not use, and why."""
+    lines = []
+    if no_results:
+        files = _count(no_results, "company files", "companies file")
+        lines.append(f"{files} no results as an 8-K with item 2.02, so its reports are unknown.")
+    if no_bars:
+        lines.append(f"The bars of {_count(no_bars, 'company', 'companies')} could not be read.")
     return lines
