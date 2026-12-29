@@ -213,8 +213,8 @@ def _lines(data: Mapping, notes: Sequence[str], most: int) -> list[str]:
         *fault_lines(data["faults"], data["markets"]),
         _holds_line(data, most),
         _table(data),
-        f"The rule made more than {data['more_than']} of {many} accounts by chance, which hold as "
-        "many seats and make as many changes on the same days."
+        f"The rule made more than {data['more_than']} of {many} accounts by chance: the same "
+        "rule, seats and days with the names swapped at random, so sleeves share names as often."
         + (" The accounts by chance keep no sector limit." if data["limited"] else ""),
         *_sector_lines(data),
         "Commission a year is in percent of the mean account.",

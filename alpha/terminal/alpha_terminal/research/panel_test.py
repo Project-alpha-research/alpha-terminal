@@ -82,7 +82,7 @@ def panel_test(
 
     looked, look_note = check_lookahead(factor, panel, values, first_seconds, lookahead)
     faults = panel_faults(panel.close)
-    notes = notes_of(call, whole, skipped, looked, look_note)
+    notes = notes_of(call, whole, skipped, look_note)
     notes += fault_lines(faults, call["markets"], with_names=not wide)
     readings = readings_of(call, whole, parts, per_year, skipped, split, looked)
     if asset_class == SMALL:
