@@ -525,6 +525,25 @@ def test_a_removed_line_is_reported(save: Save, bars: Bars, api: TerminalApi, st
     assert "Line 3 of the follow journal does not follow line 2" in followed()
 
 
+def test_a_day_cut_from_the_end_is_said_and_written_again(
+    save: Save, bars: Bars, api: TerminalApi, state: Path
+) -> None:
+    save()
+    follow(NAME, api=api)
+    grow(bars, api, 3)
+    rows = journal(state).read_bytes().splitlines(keepends=True)
+    old = lines(state, "day")[-1]
+    journal(state).write_bytes(b"".join(rows[:-1]))
+    bars.frame.loc[bars.shown - 1, "close"] += 0.5
+    cut = "1 line was cut from the end of the follow journal after line 3."
+    assert cut in update_follows(api)
+    assert followed().count(cut) == 1
+    new = lines(state, "day")[-1]
+    assert new["day"] == old["day"] == "2020-01-08"
+    assert new["return"] > old["return"]
+    assert cut in update_follows(api)
+
+
 def test_each_line_carries_the_hash_of_the_line_before_and_its_own(
     save: Save, bars: Bars, api: TerminalApi, state: Path
 ) -> None:
