@@ -86,45 +86,50 @@ def _decide(raw: bytes) -> bytes:
     return raw if chosen is body else json.dumps(chosen).encode()
 
 
+async def hand_on(
+    theirs: APIRoute, scope: Scope, receive: Receive, send: Send, body: bytes
+) -> None:
+    """Let their own route answer this request, with `body` in place of the body that came."""
+    # Their route is called by hand, so the scope is the one their own match would give.
+    _, child = theirs.matches(scope)
+    headers = [(k, v) for k, v in scope["headers"] if k != b"content-length"]
+    headers.append((b"content-length", str(len(body)).encode()))
+    scope = {**scope, **child, "headers": headers}
+    sent = False
+
+    async def replay() -> Message:
+        nonlocal sent
+        if sent:
+            return await receive()
+        sent = True
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    await theirs.handle(scope, replay, send)
+
+
+def their_post_route(app: FastAPI, path: str, so: str) -> APIRoute:
+    """Their POST route at `path`. When it is gone, `so` ends the sentence that says so."""
+    for route in app.routes:
+        if isinstance(route, APIRoute) and route.path == path and "POST" in route.methods:
+            return route
+    raise RuntimeError(
+        f"ALPHA Terminal did not start: their app has no POST route {path}, so {so}."
+    )
+
+
 class _Front:
     def __init__(self, theirs: APIRoute) -> None:
         self._theirs = theirs
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         body = await run_in_threadpool(_decide, await Request(scope, receive).body())
-        # Their route is called by hand, so the scope is the one their own match would give.
-        _, child = self._theirs.matches(scope)
-        headers = [(k, v) for k, v in scope["headers"] if k != b"content-length"]
-        headers.append((b"content-length", str(len(body)).encode()))
-        scope = {**scope, **child, "headers": headers}
-        sent = False
-
-        async def replay() -> Message:
-            nonlocal sent
-            if sent:
-                return await receive()
-            sent = True
-            return {"type": "http.request", "body": body, "more_body": False}
-
-        await self._theirs.handle(scope, replay, send)
+        await hand_on(self._theirs, scope, receive, send, body)
 
 
 def front_routes(app: FastAPI) -> list[Route]:
     """One front route for each of their test routes, to put at the front of the router."""
-    fronts = []
-    for path in TEST_PATHS:
-        theirs = next(
-            (
-                r
-                for r in app.routes
-                if isinstance(r, APIRoute) and r.path == path and "POST" in r.methods
-            ),
-            None,
-        )
-        if theirs is None:
-            raise RuntimeError(
-                f"ALPHA Terminal did not start: their app has no POST route {path}, "
-                "so a test on a market outside My Data cannot be moved to LSE market data."
-            )
-        fronts.append(Route(path, endpoint=_Front(theirs), methods=["POST"]))
-    return fronts
+    so = "a test on a market outside My Data cannot be moved to LSE market data"
+    return [
+        Route(path, endpoint=_Front(their_post_route(app, path, so)), methods=["POST"])
+        for path in TEST_PATHS
+    ]
