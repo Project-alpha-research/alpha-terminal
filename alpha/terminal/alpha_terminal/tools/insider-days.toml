@@ -1,5 +1,5 @@
 group = "Test it"
-name = "After insiders buy, one stock"
+name = "Insider buys"
 what = "Shows what a stock did after its own directors and officers bought it, from the day the form was public, beside random dates."
 prompt = "What happens after insiders buy NVDA? Use event_days from alpha_terminal.setup_lab with the event insiders, with a run_python timeout of 600."
 call = "alpha_terminal.setup_lab:event_days"

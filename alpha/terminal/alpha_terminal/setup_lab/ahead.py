@@ -11,7 +11,7 @@ whole bar. The check only flags; it never withholds a result.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 import numpy as np
@@ -37,6 +37,11 @@ def _same(rule: Rule, bars: pd.DataFrame, before: np.ndarray) -> bool | None:
     except RULE_ERRORS:
         return None
     return again.shape == (len(bars),) and np.array_equal(again[: len(before)], before)
+
+
+def cut_counts(*checks: Mapping) -> tuple[int, int]:
+    """The cut points that these answers of `check_lookahead` looked at, and the flagged ones."""
+    return sum(c["checked"] for c in checks), sum(len(c["flags"]) for c in checks)
 
 
 def check_lookahead(df: pd.DataFrame, rule: Rule, mask: np.ndarray, matches: list[int]) -> dict:

@@ -23,6 +23,12 @@ import pandas as pd
 
 from alpha_terminal.home.bars import Panel, bars_per_year
 
+# The table names as the owner reads them in My Data.
+TITLES = {
+    "alpha_vol_ann": "Home: volatility a year",
+    "alpha_vol_pct": "Home: volatility percentile",
+    "alpha_vol_state": "Home: volatility state",
+}
 RV_BARS = 21
 HISTORY_YEARS = 3
 # Percentiles where the state steps up: below 20 low, 20 to 80 normal, 80 to 95 high, 95 up extreme.

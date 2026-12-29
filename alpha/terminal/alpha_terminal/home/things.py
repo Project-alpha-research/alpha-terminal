@@ -24,6 +24,8 @@ import pandas as pd
 from alpha_terminal.home.bars import Panel
 from alpha_terminal.home.universe import WEEKDAY_CLASSES
 
+# The table names as the owner reads them in My Data.
+TITLES = {"alpha_things": "Home: things to know"}
 CRASH_ON = 1
 CRASH_NEW = 2
 VOL_UP = 4

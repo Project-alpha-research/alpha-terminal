@@ -24,7 +24,7 @@ const tables = (await lse.mydata.list())
   .filter((d) => String(d.name).startsWith("alpha_"))
   .filter((d) => !NOT_LISTED.includes(d.name))
   .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-const listed = tables.map((d) => ({ table: d.name, rows: d.rows, last: alphaDay(d.last) }));
+const listed = tables.map((d) => ({ table: d.title, rows: d.rows, last: alphaDay(d.last) }));
 alphaRows(ui, listed, {
   columns: alphaColumns(listed, [
     { key: "table", label: "Table" },

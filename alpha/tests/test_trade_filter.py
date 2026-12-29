@@ -352,6 +352,9 @@ def test_a_rule_that_reads_the_next_bar_is_flagged(lab: Lab) -> None:
     text = str(trade_filter(rule=lambda df: df.close.shift(-1) > df.close * 1.01, group="stock"))
     assert "Look-ahead suspected at bar " in text
     assert len(text) < 3000
+    (row,) = read_rows()
+    assert row["labels"] == ["lookahead-suspected"]
+    assert row["readings"]["alphaLookaheadFlags"] > 0
 
 
 def test_what_cannot_be_asked_of_a_rule_is_one_sentence(lab: Lab) -> None:

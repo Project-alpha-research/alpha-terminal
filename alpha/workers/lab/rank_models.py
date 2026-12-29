@@ -23,7 +23,7 @@ from collections.abc import Callable
 import numpy as np
 from alpha158 import BAR_FIELDS, alpha158, alpha158_config
 from lab_io import serve
-from rank_labels import handed_on, labels, rings
+from rank_labels import label_sets
 from rank_markets import MODEL, PATIENCE, ROUNDS, _table
 
 PLAIN_ROWS = 100_000
@@ -230,10 +230,7 @@ def main(request: dict) -> dict:
     features = np.empty((markets, days, len(alpha158_config()[1])), dtype=np.float32)
     for m in range(markets):
         features[m] = alpha158({name: bars[name][:, m] for name in BAR_FIELDS})
-    real = labels(bars["open"], int(request["horizon"]))
-    real[~np.isfinite(bars["close"])] = np.nan
-    circles = rings(markets, int(request["deals"]), np.random.default_rng(seed))
-    sets = [real, *(handed_on(real, circle) for circle in circles)]
+    sets = label_sets(bars, int(request["horizon"]), int(request["deals"]), seed)
     answers, longest = [], 0.0
     for name in request["models"]:
         needs = FITS[name][1]

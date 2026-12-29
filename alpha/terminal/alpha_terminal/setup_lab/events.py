@@ -22,6 +22,7 @@ from difflib import get_close_matches
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.setup_lab.ahead import cut_counts
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS
 from alpha_terminal.setup_lab.load import SetupLabError, read_bars
 from alpha_terminal.setup_lab.report import day_text, render
@@ -259,7 +260,8 @@ def event_days(
     settings = [KIND, symbol, event, data["match_bars"], list(HORIZONS), data["commission_pct"]]
     options = {"event": event, "horizons": list(HORIZONS)}
     key = look_key(cut, [*settings, seed])
-    again = record(KIND, data, len(HORIZONS), options, key, source="setup_lab")
+    seen = cut_counts(data["lookahead"])
+    again = record(KIND, data, len(HORIZONS), options, key, source="setup_lab", lookahead=seen)
     about = _about(event, symbol, releases, placed, data["bars_from"])
     text = "\n".join([*about, *_move_lines(data["moves"]), render(data, again)])
     return SetupLabResult(text=text, data=data)

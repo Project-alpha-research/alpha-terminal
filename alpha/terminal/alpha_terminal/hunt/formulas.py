@@ -1,20 +1,25 @@
-"""Qlib's 158 published formulas as ideas of the hunt, worked out in the lab.
+"""Published formulas as ideas of the hunt, worked out in the lab: Qlib's 158 and Alpha101.
 
-Each formula is one number a market and day, made by Qlib's own code (`Alpha158`), and gives a
-ranking with its highest or its lowest third, held 5, 20 or 60 days. The terminal never loads Qlib:
-the lab program `hunt_features` answers with tables, and the tables of the search stand in one file
-until the second looks are chosen, so that a step that was killed does not start them again. The
-name of the file holds the hash of the bars, so bars that changed are asked for again.
+Each formula is one number a market and day, made by Qlib's own code (`Alpha158`), or by a copied
+file for those that Kakushadze published in 2015: 71 of the 101, because the file leaves out those
+that need an industry. Many of these rank by the price itself, which knows later splits; the lab
+finds them, and they are left out by name.
+
+A formula gives a ranking with its highest or its lowest third, held 5, 20 or 60 days. The terminal
+never loads Qlib: the lab program `hunt_features` answers with tables, and the tables of the search
+stand in one file until the second looks are chosen, so that a step that was killed does not start
+them again. The name of the file holds the hash of the bars, so bars that changed are asked for
+again.
 
 The reasons are by the front of the name, one sentence for a family. They are what such a number is
-said to show; nobody wrote a reason for each of the 158.
+said to show; nobody wrote a reason for each one.
 """
 
 from __future__ import annotations
 
 import hashlib
 import io
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from functools import cache
 from itertools import product
 from pathlib import Path
@@ -30,8 +35,10 @@ from alpha_terminal.lab import LabError, run_lab
 
 MAKER, MIN_MARKETS = "known formulas", 60
 PROGRAM = "hunt_features"
+type Ask = Callable[[object, Sequence[str]], list[np.ndarray]]
 _FIELDS = ("open", "high", "low", "close", "volume")
 _NAMES_LIMIT, _TABLES_LIMIT = 120, 3600  # seconds
+_PUBLISHED = "published 2015"
 # Each family: the fronts of its names, and one sentence.
 _FAMILIES = {
     "bar shape": (
@@ -62,6 +69,10 @@ _FAMILIES = {
         ("CNTP", "CNTN", "CNTD", "SUMP", "SUMN", "SUMD"),
         "Many small gains are said to be noticed late, and many small losses too.",
     ),
+    _PUBLISHED: (
+        ("alpha",),
+        "One of the 101 formulas of Kakushadze, without a reason given.",
+    ),
     "volume formulas": (
         ("VMA", "VSTD", "WVMA", "VSUMP", "VSUMN", "VSUMD"),
         "Volume that changes is said to show new buyers or tired ones.",
@@ -86,8 +97,14 @@ def _asked() -> tuple[tuple[str, ...], tuple[str, ...]]:
 
 
 def names() -> tuple[str, ...]:
-    """Qlib's names in Qlib's order; a formula keeps its place in this list."""
+    """All names, those of Qlib first; the lab knows a formula by its place in this list."""
     return _asked()[0]
+
+
+def in_use() -> list[str]:
+    """The names that become ideas: all but those that rank by the price itself."""
+    every, prices = _asked()
+    return [name for name in every if name not in prices]
 
 
 def said(markets: int) -> str:
@@ -101,7 +118,12 @@ def said(markets: int) -> str:
         prices = _asked()[1]
     except LabError as error:
         return f"The known formulas are left out. {error}"
-    return f"Left out, because their value is a price: {', '.join(prices)}." if prices else ""
+    if not prices:
+        return ""
+    return (
+        f"{len(prices)} known {'formula is' if len(prices) == 1 else 'formulas are'} left out: a "
+        f"ranking by the price itself knows later splits. Left out: {', '.join(prices)}."
+    )
 
 
 def needs(markets: int) -> str:
@@ -121,12 +143,10 @@ def formula_ideas(ground: object, view: pd.DataFrame) -> Iterator[Idea]:
     if len(ground.symbols()) < MIN_MARKETS:
         return
     try:
-        every, prices = _asked()
+        kept = in_use()
     except LabError:
         return  # `said` tells it, and the hunt goes on with the other makers
-    for name in every:
-        if name in prices:
-            continue
+    for name in kept:
         family, why = family_of(name)
         for side, hold in product(SIDES, HOLDS):
             yield Idea(
@@ -138,7 +158,7 @@ def formula_ideas(ground: object, view: pd.DataFrame) -> Iterator[Idea]:
                 hold=hold,
                 against=ground.against["rank"],
                 cost=ground.cost,
-                why=f"{why} A published formula of Qlib.",
+                why=why if family == _PUBLISHED else f"{why} A published formula of Qlib.",
                 other_side=NONE,
                 maker=MAKER,
             )
@@ -152,15 +172,22 @@ def _hash(panel: object) -> str:
     return digest.hexdigest()[:12]
 
 
+def _ask(panel: object, wanted: Sequence[str]) -> list[np.ndarray]:
+    bars = {name: getattr(panel, name).to_numpy(dtype=float) for name in _FIELDS}
+    numbers = [names().index(name) for name in wanted]
+    answer = run_lab(PROGRAM, {"bars": bars, "numbers": numbers}, _TABLES_LIMIT)
+    return [block[:, :, at] for block in answer["blocks"] for at in range(block.shape[2])]
+
+
 class Tables:
     """The tables of one part, each asked from the lab once.
 
     With `file`, all tables that are asked for stay in that file and only the one in use is read
-    from it; without it they stay in memory.
+    from it; without it they stay in memory. `ask` puts the question to the lab.
     """
 
-    def __init__(self, panel: object, file: Path | None = None) -> None:
-        self.panel = panel
+    def __init__(self, panel: object, file: Path | None = None, ask: Ask = _ask) -> None:
+        self.panel, self._ask = panel, ask
         self._held: dict[str, np.ndarray] = {}
         self._file = file.with_name(f"{file.stem}-{_hash(panel)}.npz") if file else None
 
@@ -177,17 +204,18 @@ class Tables:
         missing = [name for name in dict.fromkeys(wanted) if not self._there(name)]
         if not missing:
             return
-        bars = {name: getattr(self.panel, name).to_numpy(dtype=float) for name in _FIELDS}
-        numbers = [names().index(name) for name in missing]
-        answer = run_lab(PROGRAM, {"bars": bars, "numbers": numbers}, _TABLES_LIMIT)
-        columns = (block[:, :, at] for block in answer["blocks"] for at in range(block.shape[2]))
-        found = dict(zip(missing, columns, strict=True))
+        found = dict(zip(missing, self._ask(self.panel, missing), strict=True))
         if self._file is None:
             self._held |= found
             return
         packed = io.BytesIO()
         np.savez(packed, **found)
         write_whole(self._file, packed.getvalue())
+
+    def only(self, wanted: Sequence[str]) -> None:
+        """The same, and forget the others: many tables of many markets do not fit in memory."""
+        self._held = {name: table for name, table in self._held.items() if name in wanted}
+        self.want(wanted)
 
     def of(self, name: str) -> pd.DataFrame:
         self.want([name])
