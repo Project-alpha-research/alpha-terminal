@@ -12,17 +12,20 @@ share count is not, so price times shares would be wrong by the split. The repor
 themselves: the next one tells last year's average share count again, on the new basis. `splits`
 finds these jumps, and `shares` is given on today's basis, like the price. That uses later reports,
 but it changes price and shares by the same factor, so the company's value on a day stays the same.
+A corrected share count jumps too, and the price does not follow it. The count of shares on the
+first page of a report tells the two apart; without it, `splits` asks that the whole report agrees.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.company.facts import known_days
+from alpha_terminal.company.facts import COVER, known_days
 
 YEAR = (350, 380)  # days in a fiscal year of 52 or 53 weeks, or of 12 months
 PARTS = {
@@ -164,23 +167,80 @@ _NEEDED = (
 )  # fmt: skip
 
 
+def basis(jumps: Sequence[tuple[str, float]], after: str, until: str = "9999") -> float:
+    """What one share of day `after` counts as on day `until`, by the splits between them."""
+    return float(np.prod([factor for day, factor in jumps if after < day <= until]))
+
+
+def _factor(ratio: float) -> float | None:
+    """The split that a change of a share count looks like."""
+    size = ratio if ratio > 1 else 1 / ratio
+    near = next((r for r in RATIOS if abs(size / r - 1) <= NEAR), None)
+    if near is None:
+        return None
+    return float(near) if ratio > 1 else 1 / near
+
+
+def _cover_change(
+    covers: pd.DataFrame, before: str, after: str, found: list[tuple[str, float]]
+) -> float | None:
+    """The change of the cover count between two filing days, or None when one has no count.
+
+    The later filing must tell a count of its own: a company that stopped giving one would else
+    show an old count twice, which looks like no change.
+    """
+    then, now = covers[covers["filed"] <= before], covers[covers["filed"] == after]
+    if then.empty or now.empty:
+        return None
+    old, new = then.iloc[-1], now.iloc[-1]
+    return new["value"] / old["value"] / basis(found, old["filed"], after)
+
+
+def _split_in(
+    changes: list[tuple[str, float]],
+    covers: pd.DataFrame,
+    after: str,
+    form: str,
+    found: list[tuple[str, float]],
+) -> float | None:
+    """The split that one filing shows, from (earlier filing day, change) of each period in it."""
+    factors, fits, has_cover = [], [], False
+    for before, ratio in changes:
+        factor = _factor(ratio / basis(found, before, after))
+        factors.append(factor)
+        cover = _cover_change(covers, before, after, found)
+        has_cover |= cover is not None
+        if factor is None or cover is None:
+            continue
+        apart = abs(np.log(cover / factor))
+        if apart < abs(np.log(cover)):
+            fits.append((apart, factor))
+    if has_cover:
+        return min(fits)[1] if fits else None
+    return factors[0] if len(set(factors)) == 1 and not form.endswith("/A") else None
+
+
 def splits(facts: pd.DataFrame) -> list[tuple[str, float]]:
-    """(filing day, factor): from that filing on, share counts are told on a new basis."""
-    table = facts[facts["name"].eq("shares") & facts["value"].gt(0)]
-    jumps = []
-    for _, told in table.groupby(["order", "start", "end"]):
-        told = told.drop_duplicates("filed", keep="last").sort_values("filed")
-        days, values = told["filed"].tolist(), told["value"].tolist()
-        jumps += [(days[i + 1], days[i], values[i + 1] / values[i]) for i in range(len(values) - 1)]
+    """(filing day, factor): from that filing on, share counts are told on a new basis.
+
+    A change that no split explains is a correction. The count on the cover decides; without one, a
+    report that is no amendment must tell all its periods with the same change.
+    """
+    told = facts[facts["value"].gt(0)].sort_values(["filed", "form"])
+    covers = told[told["name"].eq(COVER)].sort_values(["end", "filed"])
+    changes: dict[tuple[str, str], list[tuple[str, float]]] = defaultdict(list)
+    for _, period in told[told["name"].eq("shares")].groupby(["order", "start", "end"]):
+        rows = period.drop_duplicates("filed", keep="last")
+        days, values, forms = (rows[name].tolist() for name in ("filed", "value", "form"))
+        for i in range(1, len(rows)):
+            changes[days[i], forms[i]].append((days[i - 1], values[i] / values[i - 1]))
     found: list[tuple[str, float]] = []
-    for after, before, ratio in sorted(jumps):
-        for day, factor in found:
-            if before < day <= after:
-                ratio /= factor
-        size = ratio if ratio > 1 else 1 / ratio
-        near = next((r for r in RATIOS if abs(size / r - 1) <= NEAR), None)
-        if near is not None:
-            found.append((after, float(near) if ratio > 1 else 1 / near))
+    for after, form in sorted(changes):
+        if found and found[-1][0] == after:
+            continue
+        factor = _split_in(changes[after, form], covers, after, form, found)
+        if factor is not None:
+            found.append((after, factor))
     return found
 
 
@@ -194,7 +254,7 @@ def history(facts: pd.DataFrame) -> pd.DataFrame:
     """
     known, rows = _Known(), {}
     jumps = splits(facts)
-    ordered = facts.sort_values(["filed", "form"])
+    ordered = facts[facts["name"].ne(COVER)].sort_values(["filed", "form"])
     for day, new in ordered.groupby(known_days(ordered["filed"]), sort=True):
         for fact in new.itertuples():
             known.add(fact.name, fact.order, (fact.start, fact.end), fact.value)
@@ -208,8 +268,7 @@ def history(facts: pd.DataFrame) -> pd.DataFrame:
             row[name] = last_year(known.periods(name))[0]
         for name in ("assets", "equity"):
             row[name] = _newest(known.periods(name))[0]
-        basis = np.prod([factor for when, factor in jumps if when > filed])
-        row["shares"] = _newest(known.periods("shares"))[0] * basis
+        row["shares"] = _newest(known.periods("shares"))[0] * basis(jumps, filed)
         parts = f_parts(known)
         told = [v for v in parts.values() if not np.isnan(v)]
         row |= parts | {"f_score": sum(told) if told else np.nan, "f_known": len(told)}
