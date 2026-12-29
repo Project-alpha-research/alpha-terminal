@@ -304,7 +304,7 @@ def test_a_rule_that_reads_the_next_bar_shows_the_look_ahead_sentences_first(
     for horizon in BARS_IN_WORDS:
         assert [note for note in others if note.startswith(horizon)]
     assert all(shown.index(on_the_page(note)) > first for note in others)
-    assert read_rows()[0]["labels"] == []
+    assert read_rows()[0]["labels"] == ["lookahead-suspected"]
 
 
 def test_a_horizon_with_no_match_and_a_free_run_are_said_on_the_page(api: TerminalApi) -> None:
