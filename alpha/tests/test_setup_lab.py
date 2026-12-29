@@ -24,6 +24,7 @@ from alpha_terminal.setup_lab import (
     setup_many,
     study,
 )
+from alpha_terminal.setup_lab.ahead import check_lookahead
 from alpha_terminal.setup_lab.controls import (
     CLUSTER_GAP_BARS,
     eligible_returns,
@@ -410,9 +411,19 @@ def test_16_a_rule_that_reads_tomorrow_in_a_not_form_is_flagged(rule, days: int,
 
 
 def test_16_a_not_form_that_compares_two_prices_of_one_later_bar_is_flagged() -> None:
-    # Both prices of that bar move together, so another price level alone would not find it.
-    seen = one_day(seeded(300), lambda d: ~(d.close.shift(-3) <= d.open.shift(-3)))
-    assert seen.data["lookahead"]["flags"]
+    # Every day is an up day, so the rule is true on each bar, and also where the later bar is
+    # missing. Both prices of a bar move together, so another price level would not find it either.
+    opens = 100.0 + np.arange(60)
+    prices = {"open": opens, "high": opens + 1, "low": opens, "close": opens + 1}
+    df = pd.DataFrame({**prices, "volume": 1000})
+
+    def up_in_three_days(d: pd.DataFrame) -> pd.Series:
+        return ~(d.close.shift(-3) <= d.open.shift(-3))
+
+    mask = up_in_three_days(df).to_numpy()
+    assert mask.all()
+    seen = check_lookahead(df, up_in_three_days, mask, [5, 20, 40])
+    assert seen == {"checked": 3, "flags": [5, 20, 40], "errors": 0}
 
 
 def test_16_a_difference_on_one_copy_counts_before_an_error_on_another() -> None:
