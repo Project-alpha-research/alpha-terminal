@@ -7,9 +7,14 @@ start bars. Both sides use the same bars and the accounting convention of `engin
 size is taken at the price and each side's fee is charged on top. It is a reading: no figure here
 decides anything.
 
-A random trade enters at a bar's open and leaves at the open `holding` bars later, or at the same
-bar's close for a same-bar trade. The strategy's own return is worked out the same way before the
-two are compared, so fills of its own cannot tilt the comparison.
+A random trade enters at a bar's open and leaves at the open `holding` bars later. A same-bar trade
+leaves at its bar's close, or at the open when it was booked there. The strategy's own return is
+worked out the same way before the two are compared, so fills of its own cannot tilt the comparison;
+when it has such fills, that return is a reading of its own.
+
+Trades that held no money are left out. Trades that overlap share one account, so they move as one
+block, a chain: the distances inside it stay, and its result is the sum of theirs over the account
+at its start.
 
 On bars that carry dividends or a cash rate, holding gets its dividends. The random side works with
 price ratios only, so there the strategy's trades are first booked again on prices alone.
@@ -26,7 +31,8 @@ import numpy as np
 import pandas as pd
 from lse_terminal.backtest.contract import Trade
 
-from alpha_terminal.engine.accounting import Account, account
+from alpha_terminal.engine.accounting import FILL_TOLERANCE, Account, account
+from alpha_terminal.engine.held import NOTHING
 from alpha_terminal.engine.stats import annual_return, curve_figures, measured_bars_per_year
 
 DRAWS = 1000
@@ -56,9 +62,44 @@ def hold(df: pd.DataFrame, capital: float, side_rate: float) -> Account:
     return account([trade], df, capital, side_rate)
 
 
+def hold_put_back(df: pd.DataFrame, capital: float, side_rate: float) -> Account:
+    """`hold` on bars with dividends, each of which buys more of the fund at that bar's open.
+
+    The bars grow by the shares bought, so the one accounting books this too. The first bar's
+    dividend belongs to those who held before it. The new shares pay no commission when bought.
+    """
+    bought = df["dividend"] / df["open"]
+    bought.iloc[0] = 0.0
+    prices = ["open", "high", "low", "close"]
+    bars = df.drop(columns=[column for column in INCOME_COLUMNS if column in df])
+    bars[prices] = bars[prices].mul((1.0 + bought).cumprod(), axis=0)
+    return hold(bars, capital, side_rate)
+
+
+def _entries(trades: Sequence[Trade]) -> np.ndarray:
+    return np.array([t._entry_i for t in trades])  # type: ignore[attr-defined]
+
+
+def _exits(trades: Sequence[Trade]) -> np.ndarray:
+    return np.array([t._exit_i for t in trades])  # type: ignore[attr-defined]
+
+
+def _chain_firsts(trades: Sequence[Trade]) -> np.ndarray:
+    """For each trade the place of the first trade of its chain; alone, it is its own first.
+
+    A trade that enters before the latest exit so far belongs to the chain. A same-bar trade fills
+    its bar, so a trade that enters on that bar overlaps it.
+    """
+    entries, place = _entries(trades), np.arange(len(trades))
+    latest = np.maximum.accumulate(np.maximum(_exits(trades), entries + 1))
+    starts = np.r_[True, entries[1:] >= latest[:-1]]
+    return np.maximum.accumulate(np.where(starts, place, 0))
+
+
 def shares(trades: Sequence[Trade], capital: float) -> np.ndarray:
-    """Each booked trade's size over the account at its entry; the trades do not overlap."""
+    """Each booked trade's size over the account at the start of its chain."""
     before = capital + np.r_[0.0, np.cumsum([t.pnl for t in trades])[:-1]]
+    before = before[_chain_firsts(trades)]
     size = np.array([t.qty * t.entry_price for t in trades], dtype="float64")
     return np.where(before > 0, size / np.where(before > 0, before, 1.0), 0.0)
 
@@ -66,9 +107,10 @@ def shares(trades: Sequence[Trade], capital: float) -> np.ndarray:
 def placements(holding: np.ndarray, n_bars: int, draws: int, rng: np.random.Generator):
     """Start bars, one row per draw, uniformly over all placements in order without overlap.
 
-    A trade takes `holding` bars (a same-bar trade takes its one bar) and the next may start
-    where it ends. The spare bars are shared between the gaps by choosing where the trades stand
-    among `spare + trades` positions, which gives every placement the same chance.
+    `holding` has one length for each chain. A chain takes `holding` bars (a same-bar trade takes
+    its one bar) and the next may start where it ends. The spare bars are shared between the gaps
+    by choosing where the chains stand among `spare + chains` positions, which gives every placement
+    the same chance.
     """
     count = len(holding)
     width = np.maximum(holding, 1)
@@ -76,50 +118,62 @@ def placements(holding: np.ndarray, n_bars: int, draws: int, rng: np.random.Gene
     spare = n_bars - int(width.sum()) - int(holding[-1] > 0)
     if spare < 0:
         raise NoPlacement("the trades do not fit into the bars one after another")
+    if spare == 0:
+        raise NoPlacement("the trades fill all the bars")
     picks = np.stack(
         [np.sort(rng.choice(spare + count, count, replace=False)) for _ in range(draws)]
     )
     return picks - np.arange(count) + np.r_[0, np.cumsum(width)[:-1]]
 
 
-def _random_starts(trades: Sequence[Trade], holding: np.ndarray, n_bars: int, seed_text: str):
-    if not trades:
-        raise NoPlacement("there are no trades")
-    entries = np.array([t._entry_i for t in trades])  # type: ignore[attr-defined]
-    if (entries[1:] < entries[:-1] + np.maximum(holding[:-1], 1)).any():
-        raise NoPlacement("some trades overlap")
+def _random_entries(trades: Sequence[Trade], n_bars: int, seed_text: str) -> np.ndarray:
+    """The entry bar of each trade, one row per draw."""
+    entries, firsts = _entries(trades), _chain_firsts(trades)
+    leads, chain = np.unique(firsts, return_inverse=True)
+    lengths = np.maximum.reduceat(_exits(trades), leads) - entries[leads]
     seed = int.from_bytes(hashlib.sha256(seed_text.encode()).digest(), "big")
-    return entries, placements(holding, n_bars, DRAWS, np.random.default_rng(seed))
+    starts = placements(lengths, n_bars, DRAWS, np.random.default_rng(seed))
+    return starts[:, chain] + entries - entries[firsts]
 
 
 def _random_dates(
     trades: Sequence[Trade], df: pd.DataFrame, capital: float, side_rate: float, seed_text: str
 ) -> dict:
-    holding = np.array([t.bars_held for t in trades], dtype="int64")
-    entries, starts = _random_starts(trades, holding, len(df), seed_text)
+    drawn_entries = _random_entries(trades, len(df), seed_text)
+    entries, exits = _entries(trades), _exits(trades)
+    holding, leads = exits - entries, np.unique(_chain_firsts(trades))
     opens = df["open"].to_numpy(dtype="float64")
     closes = df["close"].to_numpy(dtype="float64")
     sign = np.array([1.0 if t.direction == "long" else -1.0 for t in trades])
     size = shares(trades, capital)
 
+    def at_open(prices: list[float], places: np.ndarray) -> np.ndarray:
+        return np.isclose(prices, opens[places], rtol=FILL_TOLERANCE, atol=0.0)
+
+    left_at_open = at_open([t.exit_price for t in trades], exits)
+    own_prices = not (left_at_open & at_open([t.entry_price for t in trades], entries)).all()
+
     def growth(at: np.ndarray) -> np.ndarray:
-        leave = np.where(holding > 0, opens[at + holding], closes[at])
+        leave = np.where((holding > 0) | left_at_open, opens[at + holding], closes[at])
         ratio = leave / opens[at]
-        factor = 1.0 + size * (sign * (ratio - 1.0) - side_rate - side_rate * ratio)
+        result = size * (sign * (ratio - 1.0) - side_rate - side_rate * ratio)
+        factor = 1.0 + np.add.reduceat(result, leads, axis=-1)
         # An account that lost everything stays at nothing.
         return np.prod(np.maximum(factor, 0.0), axis=-1)
 
     per_year = measured_bars_per_year(df["ts"].to_numpy(dtype="float64"))
-    drawn = growth(starts)
+    own, drawn = growth(entries), growth(drawn_entries)
     yearly = np.array([annual_return(1.0, g, len(df), per_year) for g in drawn])
     with np.errstate(invalid="ignore"):
         low, middle, high = np.percentile(yearly, [5, 50, 95])
+    dates = annual_return(1.0, own, len(df), per_year) if own_prices else None
     return {
         "alphaRandomDraws": DRAWS,
         "alphaRandomReturnPerYearPct": float(middle),
         "alphaRandomLowPct": float(low),
         "alphaRandomHighPct": float(high),
-        "alphaRandomBeatPct": float((growth(entries) > drawn).mean() * 100.0),
+        "alphaRandomBeatPct": float((own > drawn).mean() * 100.0),
+        **({} if dates is None else {"alphaDatesReturnPerYearPct": dates}),
     }
 
 
@@ -137,16 +191,31 @@ def _without_income(
     return copies, plain
 
 
-def _words(found: dict, prices_only: bool) -> list[str]:
+def _left_out(empty: int) -> str:
+    if not empty:
+        return ""
+    count = (
+        "1 trade held no money and is" if empty == 1 else f"{empty} trades held no money and are"
+    )
+    return f" {count} left out here."
+
+
+def _words(found: dict, extra: str) -> list[str]:
     needed = ("alphaRandomReturnPerYearPct", "alphaRandomLowPct", "alphaRandomHighPct")
     if not all(key in found for key in (*needed, "alphaHoldReturnPerYearPct")):
         return []
     middle, low, high = (found[key] for key in needed)
-    shared = f" {PRICES_ONLY}" if prices_only else ""
+    beat = f"{found['alphaRandomBeatPct']:.0f}% of them"
+    if "alphaDatesReturnPerYearPct" in found:
+        compared = (
+            f". Its own dates with the same fills made {found['alphaDatesReturnPerYearPct']:.1f}% "
+            f"a year and beat {beat}; the run also has prices of its own."
+        )
+    else:
+        compared = f"; the strategy beat {beat}."
     return [
         f"Random dates: the same trades placed on random dates made {middle:.1f}% a year "
-        f"(middle), from {low:.1f}% to {high:.1f}%; the strategy beat "
-        f"{found['alphaRandomBeatPct']:.0f}% of them.{shared} Holding the market made "
+        f"(middle), from {low:.1f}% to {high:.1f}%{compared}{extra} Holding the market made "
         f"{found['alphaHoldReturnPerYearPct']:.1f}% a year."
     ]
 
@@ -170,13 +239,20 @@ def compare(
         "alphaHoldMaxDrawdownPct": fall,
     }
     sentences: list[str] = []
-    try:
-        placed, plain = _without_income(trades, df, capital, side_rate)
-        found |= _random_dates(placed, plain, capital, side_rate, seed_text)
-    except NoPlacement as why:
-        sentences.append(f"Random dates: not computed, because {why}.")
+    placed, plain = _without_income(trades, df, capital, side_rate)
+    with_money = [t for t in placed if t.qty * t.entry_price > NOTHING * capital]
+    left_out = _left_out(len(placed) - len(with_money))
+    if with_money:
+        try:
+            found |= _random_dates(with_money, plain, capital, side_rate, seed_text)
+        except NoPlacement as why:
+            sentences.append(f"Random dates: not computed, because {why}.{left_out}")
+    else:
+        why_none = "no trade held money" if placed else "there are no trades"
+        sentences.append(f"Random dates: not computed, because {why_none}.")
     finite = {key: value for key, value in found.items() if math.isfinite(value)}
     if len(finite) < len(found):
-        left_out = ", ".join(key for key in found if key not in finite)
-        sentences.append(f"Not defined for this run, so left out: {left_out}.")
-    return finite, sentences + _words(finite, plain is not df)
+        undefined = ", ".join(key for key in found if key not in finite)
+        sentences.append(f"Not defined for this run, so left out: {undefined}.")
+    shared = "" if plain is df else f" {PRICES_ONLY}"
+    return finite, sentences + _words(finite, left_out + shared)

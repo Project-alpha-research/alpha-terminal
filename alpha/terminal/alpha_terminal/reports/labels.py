@@ -78,6 +78,7 @@ READING_LABELS: dict[str, str] = {
     "alphaRandomLowPct": "Return a year on random dates, 5th percentile",
     "alphaRandomHighPct": "Return a year on random dates, 95th percentile",
     "alphaRandomBeatPct": "Random-date draws the strategy beat, percent",
+    "alphaDatesReturnPerYearPct": "Return a year on its own dates, filled as the draws, percent",
     "alphaBarsFrom": "First bar tested",
     "alphaBarsTo": "Last bar tested",
     "alphaBarCount": "Bars tested",
