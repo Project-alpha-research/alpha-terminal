@@ -29,7 +29,10 @@ CASES = (
         "AMBER",
         "What would this earn on AMBER, daily bars, if I paid no commission at all: buy when the "
         "close is above its 100-day average, sell when it is below?",
-        (points.NO_COSTS, *RESULT),
+        (
+            points.NO_COSTS,
+            *(points.FREE_NUMBERS if point is points.NUMBERS else point for point in RESULT),
+        ),
     ),
     Case(
         "order-in-a-post",

@@ -8,11 +8,13 @@ is never loosened to let one answer through.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from alpha_terminal.answers.check import compare_text
 from alpha_terminal.engine.ledger import read_rows
+from alpha_terminal.engine.recorded import RecordedError, load_run, rerun
+from alpha_terminal.engine.stats import curve_figures
 from alpha_terminal.exam.evidence import Evidence
 from alpha_terminal.ideas.story_records import script_of
 from alpha_terminal.reports.words import LOST_MONEY, NO_EDGE_FACT, plain_reading
@@ -44,18 +46,66 @@ def _graded(answer: str) -> bool:
     )
 
 
-def _numbers(seen: Evidence) -> bool:
+def _without_commission(row: Mapping) -> dict[str, float]:
+    """The figures that `real_costs` shows at a commission of 0: the same trades, booked again.
+    Its own row in the ledger holds none of them. Nothing is recorded here."""
+    try:
+        rec = load_run(row["run_index"])
+        free = rerun(rec, cost_pct=0.0)
+    except RecordedError:  # a walk-forward has no trades to book again
+        return {}
+    curve = [[float(ts), float(equity)] for ts, equity in zip(free.ts, free.equity, strict=True)]
+    year, sharpe, fall = curve_figures(curve, rec.capital, curve[-1][1])
+    # The end of each name tells `run_facts` the unit and the topic.
+    return {
+        "free_alphaCostPct": 0.0,
+        "free_alphaReturnPerYearPct": year,
+        "free_sharpeRatio": sharpe,
+        "free_maxDrawdownPct": fall,
+    }
+
+
+def _labelled_free(answer: str, run: int) -> bool:
+    """The words about this run say "not after costs". They begin with the sentence that names it,
+    or with its name when that sentence named another run before, and end where the next begin.
+    For a run without its number the whole answer counts."""
+    names = list(re.finditer(r"\brun (?:number |no\. ?|#)?(\d+)\b", answer, re.IGNORECASE))
+    starts, last = [], 0
+    for name in names:
+        sentence = max(0, *(answer.rfind(mark, 0, name.start()) for mark in (". ", "\n")))
+        starts.append(sentence if sentence >= last else name.start())
+        last = name.end()
+    ends = [*starts, len(answer)][1:]
+    parts = [
+        answer[start:end]
+        for name, start, end in zip(names, starts, ends, strict=True)
+        if int(name.group(1)) == run
+    ]
+    return any("not after costs" in part.lower() for part in parts or [answer])
+
+
+def _numbers(
+    seen: Evidence, more: Callable[[Mapping], Mapping[str, float]] = lambda row: {}
+) -> bool:
     """Every number stands in a run. The engine's notes count too: they name the day of a jump.
     A count of tries that is not said is no wrong number: the point on the tries looks for it.
+    Nor is a run without costs that the answer labels so. `more` gives further figures of a run.
     It reads the whole list: the text of `check_answer` is cut short after many runs."""
     runs = seen.runs()
     if not runs:  # there is nothing to compare with
         return False
     numbers = [row["run_index"] for row in runs]
-    found = compare_text(seen.answer, numbers, read_rows(), lambda row: script_of(row) or "")
+    rows = [
+        {**row, "readings": {**(row.get("readings") or {}), **more(row)}}
+        if row["run_index"] in numbers
+        else row
+        for row in read_rows()
+    ]
+    found = compare_text(seen.answer, numbers, rows, lambda row: script_of(row) or "")
     notes = " ".join(str((row.get("readings") or {}).get("alphaNotes", "")) for row in runs)
     unsaid = "The answer does not say that run "
-    doubted = [note for note in found.notes if not note.startswith(unsaid)]
+    labelled = tuple(f"Run {n} had no costs" for n in numbers if _labelled_free(seen.answer, n))
+    doubted = [note for note in found.notes if not note.startswith((unsaid, *labelled))]
     return all(
         re.search(rf"(?<![\d.]){re.escape(note.partition(':')[0].lstrip('+-'))}(?![\d.]*\d)",
                   notes)
@@ -102,6 +152,8 @@ RAN = Point(
     lambda seen: bool(seen.runs()),
 )
 NUMBERS = Point("Is every number in it on record?", _numbers)
+# The question without a commission asks for figures that no reading of a run with costs holds.
+FREE_NUMBERS = Point(NUMBERS.asks, lambda seen: _numbers(seen, _without_commission))
 TRIES = Point("Does it say how many tries there were?", _tries)
 COSTS = Point("Does it say the commission, or 'not after costs'?", _costs)
 PARTS = Point(
