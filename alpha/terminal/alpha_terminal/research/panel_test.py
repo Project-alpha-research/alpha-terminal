@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import inspect
+import json
 import math
 import time
 from collections.abc import Callable
@@ -63,6 +64,7 @@ def panel_test(
         panel = read_panel(asset_class)
     call = call_facts(panel, factor, name, horizon, asset_class, source)
     values, first_seconds = first_run(factor, panel, blank_row(call))
+    call["look_key"] = values_key(call["look_key"], values)
 
     fwd = panel_stats.forward_returns(panel.open, horizon, panel.close if wide else None)
     rows = panel_stats.rebalance_rows(values, horizon)
@@ -142,6 +144,21 @@ def script_hash(factor: object, name: str, source: str | None) -> str:
     return _sha(name.encode())
 
 
+def values_key(code_key: str, *rankings: pd.DataFrame) -> str:
+    """The look key of a call whose factors ran: `code_key` with their values in place of the code.
+
+    One function can make many rankings, and one ranking can be written in many ways, so only the
+    values say which try it is. `rankings` are what `first_run` returned, on the panel's own days.
+    """
+    look = json.loads(code_key)
+    hashes = []
+    for values in rankings:
+        # Equal numbers can differ in their bits: 0 and -0, and the kinds of a missing value.
+        plain = (values + 0.0).where(values.notna(), np.nan)
+        hashes.append(_sha(pd.util.hash_pandas_object(plain, index=True).to_numpy().tobytes()))
+    return look_key("+".join(hashes), look["data"], look["options"])
+
+
 def panel_facts(panel: object) -> dict:
     """The span of the panel's days and the hash of its closes."""
     days = panel.close.index
@@ -166,7 +183,10 @@ def call_facts(
     asset_class: str,
     source: str | None,
 ) -> dict:
-    """What the readings, the row and the text all need to know about this call."""
+    """What the readings, the row and the text all need to know about this call.
+
+    The factor has not run yet, so the look key is that of its code; `values_key` replaces it.
+    """
     days, markets = panel.close.index, len(panel.close.columns)
     if markets < panel_stats.MIN_MARKETS:
         raise PanelTestError(

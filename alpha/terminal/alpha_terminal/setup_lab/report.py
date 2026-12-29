@@ -31,6 +31,10 @@ def percent(value: float | None) -> str:
     return "none" if value is None else f"{value * 100:+.2f}%"
 
 
+def count_bars(count: int) -> str:
+    return f"{count} bar{'' if count == 1 else 's'}"
+
+
 def range_words(
     limits: tuple[float, float] | None, form: Callable[[float | None], str] = percent
 ) -> str:
@@ -116,7 +120,7 @@ def _r(value: float | None) -> str:
     return "none" if value is None else f"{value:+.2f}R"
 
 
-def _exit_words(exits: dict) -> str:
+def exit_words(exits: dict) -> str:
     if exits["stop_pct"] is not None:
         stop = f"{exits['stop_pct']:g}% from the entry"
     else:
@@ -150,7 +154,7 @@ def _trade_lines(row: dict, after: str) -> list[str]:
 def render_trade(data: dict, again: bool) -> str:
     lines = _head("Setup trade", data)
     lines.append(
-        f"{_exit_words(data['exits'])} "
+        f"{exit_words(data['exits'])} "
         f"Costs: {costs_words(data['commission_pct'], data['commission_from'])}."
     )
     if data["exits"]["direction"] == "short":
