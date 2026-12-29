@@ -7,13 +7,18 @@ the calls before they named a fault: a sentence never moves a figure.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.forecast import forecast
+from alpha_terminal.forecast import study as forecast_study
 from alpha_terminal.ideas import find, run
 from alpha_terminal.launcher import build_app
+from alpha_terminal.options.expected import expected_move
 from alpha_terminal.portfolio_test import portfolio_test
 from alpha_terminal.portfolio_test import study as portfolio_study
 from alpha_terminal.rank_markets import race, rank_markets
@@ -21,11 +26,15 @@ from alpha_terminal.rank_markets import study as rank_study
 from alpha_terminal.reports.page import idea_document
 from alpha_terminal.research import bars_store
 from alpha_terminal.research.bars_store import ResearchPanel, load_panel
+from alpha_terminal.research.character import character_table
 from alpha_terminal.research.pair_trade import pair_trade
 from alpha_terminal.research.panel_test import panel_test
 from alpha_terminal.research.rank_account import rank_account
+from alpha_terminal.shapes import find_shape
 from alpha_terminal.sweep import row_from_answer, summarise, sweep
 from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.trade_filter import study as filter_study
+from alpha_terminal.trade_filter.study import trade_filter
 from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.usefixtures("state")
@@ -71,6 +80,11 @@ def fill_library(*, bad: bool = True) -> list[str]:
     held = {name: bars(seed=n) for n, name in enumerate(PLAIN)}
     held |= {"LATE": bars(seed=50, start=LATE_AT), "EDGE": edge(51)}
     held |= {"BADUP": badup(52)} if bad else {}
+    return hold(held)
+
+
+def hold(held: dict[str, pd.DataFrame]) -> list[str]:
+    """Make these markets the whole library."""
     rows = {}
     for symbol, frame in held.items():
         bars_store._write_bars(symbol, frame)
@@ -269,6 +283,8 @@ BEFORE = {
     "pair_trade": [12.277702333392227, 11.852484370645787],
     "rank_markets": [-0.002297768460658251, -0.000777848936194376],
     "race": [-0.007802623732856296, -0.00039758097557756125],
+    "trade_filter": [0.8979563876389406, 1.2031681426821876],
+    "characters": [-1.5759171933491716, -0.6963452509910413],
 }
 
 
@@ -330,3 +346,234 @@ def test_a_coin_beside_stocks_is_judged_on_its_own_days() -> None:
     got = rank_account(rise, name="rise", buy=1, hold=2, symbols=["COIN", "EDGE", "M00"])
     assert got.data["faults"] == {"jump": [], "gap": []}
     assert pair_trade("COIN", "M00").data["faults"] == {"jump": [], "gap": []}
+
+
+# --- six answers that read bars and named no fault of them ------------------------------------
+
+JUMP_WORDS = "has a one-day move over 50% up or 30% down"
+CONTRACTS = "How LSE joins one contract to the next is not known"
+
+
+def fault_lines_in(text: str) -> list[str]:
+    return [line for line in text.splitlines() if "one-day move" in line or "gap over" in line]
+
+
+def bad_lines(markets: str, more: str = "") -> list[str]:
+    """The two lines that name BADUP; `more` is what was open on the day of the jump."""
+    return [
+        f"{markets} {JUMP_WORDS}: BADUP (+60% on {JUMP_DAY}{more}).",
+        f"{markets} has a gap over 7 days: BADUP (10 days, from {FRIDAY}).",
+    ]
+
+
+@pytest.fixture
+def idea_bars(monkeypatch: pytest.MonkeyPatch) -> dict[str, pd.DataFrame]:
+    """The bars that an idea reads, by market; a test may change them."""
+    held = {"BADUP": badup(), "EDGE": edge()}
+    monkeypatch.setattr(run, "load_bars", lambda symbol, **_: candles(held[symbol]))
+    return held
+
+
+@pytest.mark.parametrize(("true_on", "more"), [(699, ", a match was open"), (599, "")])
+def test_the_table_of_an_idea_names_the_bad_market(
+    idea_bars: dict[str, pd.DataFrame], true_on: int, more: str
+) -> None:
+    """The rule is true on a day of large volume, and reads the 20 days after it."""
+    idea_bars["BADUP"].loc[DAYS[true_on], "volume"] = 9000.0
+    text = find.run_idea("high-volume-premium", symbol=["BADUP", "EDGE"])
+    assert fault_lines_in(text) == bad_lines("1 of 2 markets", more)
+    # Here the open is the close of the same day, so the entry is after the jump: only the costs.
+    [shown] = [line for line in text.splitlines() if line.startswith("BADUP ")]
+    assert "-0.20" in shown
+
+
+def test_an_idea_of_five_versions_names_its_one_market_once(
+    idea_bars: dict[str, pd.DataFrame],
+) -> None:
+    """A fall of 12% ten days before the jump is a match of two versions, and not of the others."""
+    text = find.run_idea("bounce-after-a-fall", symbol="BADUP")
+    assert fault_lines_in(text) == bad_lines("1 of 1 market")
+    idea_bars["BADUP"] = bars({690: -0.12, JUMP_AT: 0.60}, hole=5)
+    text = find.run_idea("bounce-after-a-fall", symbol="BADUP")
+    assert fault_lines_in(text) == bad_lines("1 of 1 market", ", a match was open")
+
+
+def test_a_market_without_a_line_in_the_table_is_not_counted(
+    idea_bars: dict[str, pd.DataFrame],
+) -> None:
+    idea_bars["SHORT"] = badup().tail(15)
+    text = find.run_idea("bounce-after-a-fall", symbol=["BADUP", "SHORT"])
+    assert "No result for SHORT" in text
+    assert fault_lines_in(text) == bad_lines("1 of 1 market")
+    assert fault_lines_in(find.run_idea("bounce-after-a-fall", symbol="EDGE")) == []
+
+
+def filter_lab(program: str, payload: dict, timeout: float) -> dict:
+    """Every second trade is kept."""
+    count = len(payload["gained"])
+    kept = np.full(count, np.nan)
+    for _, read in payload["folds"]:
+        kept[read] = np.array(read) % 2
+    return {"kept": kept, "kept_dealt": np.tile(kept, (payload["deals"], 1)), "use": np.ones(13)}
+
+
+def filtered(held: dict[str, pd.DataFrame], monkeypatch: pytest.MonkeyPatch, first: int = 0):
+    """`trade_filter` on these markets: a trade of ten days begins on every 13th bar."""
+    monkeypatch.setattr(filter_study, "run_lab", filter_lab)
+    hold(held)
+
+    def rule(df: pd.DataFrame) -> pd.Series:
+        at = pd.Series(np.arange(len(df)))
+        return (at % 13 == 0) & (at >= first)
+
+    return trade_filter(rule=rule, stop_atr=None, stop_pct=90.0)
+
+
+def test_a_trade_filter_names_the_bad_market(monkeypatch: pytest.MonkeyPatch) -> None:
+    held = {"EDGE": edge(51), "BADUP": badup(52)}
+    got = filtered(held, monkeypatch)
+    assert fault_lines_in(got.text) == bad_lines("1 of 2 markets", ", a trade was open")
+    assert [f["symbol"] for f in got.data["faults"]["jump"]] == ["BADUP"]
+    assert CONTRACTS not in got.text
+    figures = [got.data[k]["mean"] for k in ("all", "kept")]
+    assert figures == pytest.approx(BEFORE["trade_filter"], rel=1e-9)
+    futures = filtered({"GC.F": edge(51), "ES.F": edge(53)}, monkeypatch)
+    assert fault_lines_in(futures.text) == [] and futures.text.count(CONTRACTS) == 1
+    assert futures.data["faults"] == {"jump": [], "gap": []}
+
+
+def test_a_trade_that_was_left_out_was_not_open_on_the_jump(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """In the first 252 bars a trade has no whole row, so the filter does not read it."""
+    held = {"EDGE": edge(51), "BADUP": bars({100: 0.60}, seed=52)}
+    got = filtered(held, monkeypatch)
+    said = f"1 of 2 markets {JUMP_WORDS}: BADUP (+60% on {DAYS[100]:%Y-%m-%d})."
+    assert got.data["left_out"] > 0 and fault_lines_in(got.text) == [said]
+
+
+SHAPE = np.random.default_rng(4).normal(0, 0.02, 20)
+
+
+def shaped(*starts: int, bad: bool) -> pd.DataFrame:
+    """Flat bars, each opened at the close before, with one shape of 20 days at these places."""
+    moves = {start + n: move for start in starts for n, move in enumerate(SHAPE)}
+    moves |= {JUMP_AT: 0.60} if bad else {}
+    frame = bars(moves, hole=5 if bad else 0)
+    opened = frame["close"].shift(1).fillna(100.0)
+    high, low = (getattr(np, name)(opened, frame["close"]) for name in ("maximum", "minimum"))
+    return frame.assign(open=opened, high=high, low=low)
+
+
+def look(symbol: str, start: int, **more):
+    days = (f"{DAYS[at]:%Y-%m-%d}" for at in (start, start + 19))
+    return find_shape(symbol, *days, commission_pct=0, **more)
+
+
+def test_a_shape_search_names_another_market_with_a_find(api: TerminalApi) -> None:
+    hold({"EDGE": shaped(600, bad=False), "BADUP": shaped(680, bad=True), "FLAT": bars()})
+    got = look("EDGE", 600, top=1, as_page=True, api=api)
+    [found] = got.data["finds"]
+    # The find ends on the evening before the jump, so its entry is the open of that day.
+    assert (found["symbol"], found["to"]) == ("BADUP", int(DAYS[699].timestamp()))
+    assert found["after"][5] == pytest.approx(0.60)
+    assert got.data["rows"][5]["mean"] == pytest.approx(0.60)
+    said = bad_lines("1 of 1 market", ", a find was open")
+    assert fault_lines_in(got.text) == said
+    assert [f["symbol"] for f in got.data["faults"]["jump"]] == ["BADUP"]
+    [page] = api._client.get("/api/notebooks").json()
+    blocks = api._client.get(f"/api/notebooks/{page['id']}").json()["blocks"]
+    page_text = " ".join(" ".join(block.get("text", "") for block in blocks).split())
+    assert all(line in page_text for line in said)
+
+
+def test_a_find_that_was_over_before_the_jump_was_not_open_then() -> None:
+    hold({"EDGE": shaped(600, bad=False), "BADUP": shaped(300, bad=True), "FLAT": bars()})
+    assert fault_lines_in(look("EDGE", 600, top=1).text) == bad_lines("1 of 1 market")
+
+
+def test_the_market_that_was_asked_for_is_not_named_twice() -> None:
+    hold({"EDGE": shaped(600, bad=False), "BADUP": shaped(100, 680, bad=True)})
+    got = look("BADUP", 680, top=2)
+    assert {find["symbol"] for find in got.data["finds"]} == {"BADUP", "EDGE"}
+    assert fault_lines_in(got.text) == [
+        f"1 one-day move over 50% up or 30% down (largest +60% on {JUMP_DAY}): check that it is a "
+        "real price.",
+        f"1 gap over 7 days (longest 10 days, from {FRIDAY}).",
+    ]
+    assert got.data["faults"] == {"jump": [], "gap": []}
+
+
+def forecast_lab(program: str, payload: dict, timeout: float) -> dict:
+    """Every path rises by 1% a day."""
+    close, days = payload["bars"]["close"], payload["days"]
+    path = 1.01 ** np.arange(1, days + 1)
+    closes = [np.tile(close[at] * path, (payload["paths"], 1)) for at in payload["days_asked"]]
+    dates = [int(DAYS[-1].timestamp()) + 86400 * n for n in range(1, days + 1)]
+    return {"done": payload["days_asked"], "skipped": [], "closes": np.array(closes),
+            "dates": dates, "seconds": 1.0}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("before_last", "earlier", "named"),
+    [(500, 0, False), (500, 20, True), (13, 0, True), (13, 20, True), (600, 20, False)],
+)
+def test_a_forecast_names_a_jump_in_the_bars_it_read(
+    monkeypatch: pytest.MonkeyPatch, before_last: int, earlier: int, named: bool
+) -> None:
+    """400 bars for each day; with 20 earlier days the oldest bar is 599 before the last."""
+    monkeypatch.setattr(forecast_study, "run_lab", forecast_lab)
+    at = len(DAYS) - 1 - before_last
+    df = candles(bars({at: 0.60}))
+    got = forecast("X", days=10, earlier=earlier, weights="fake", df=df)
+    said = (
+        f"1 one-day move over 50% up or 30% down (largest +60% on {DAYS[at]:%Y-%m-%d}): check that "
+        "it is a real price."
+    )
+    assert fault_lines_in(got.text) == ([said] if named else [])
+    assert got.data["bars_faults"] == ([said] if named else [])
+    assert "Day: middle" in got.text.partition(said)[2] if named else True
+    assert got.data["range"]["middle"][0] == pytest.approx(161.6)
+
+
+class Options:
+    """The routes of the terminal that `expected_move` asks, with one pair of options or none."""
+
+    def __init__(self, priced: bool) -> None:
+        pair = {"strike": 160, "expiry": "2026-06-22", "last_price": 4.0, "iv": 0.3}
+        seen = {"last_trade_at": "2026-06-12T17:00:00Z", "updated_at": "2026-06-12T17:30:00Z"}
+        kinds = ("call", "put") if priced else ()
+        self.rows = [
+            {"contract_type": kind, "underlying_price": 160.0, **pair, **seen} for kind in kinds
+        ]
+
+    def get(self, path: str, params: dict | None = None) -> list[dict]:
+        return self.rows if path == "/api/options/chain" else []
+
+
+@pytest.mark.parametrize("priced", [True, False])
+def test_the_expected_move_names_the_jump_in_the_past_of_the_stock(priced: bool) -> None:
+    """Five of the 247 windows of the last 252 bars hold the jump: 300 / 247 = 1.21%."""
+    hold({"BADUP": bars({774: 0.60}).tail(300), "EDGE": edge(51)})
+    now = datetime(2026, 6, 12, 22, tzinfo=UTC)
+    got = expected_move("BADUP", "2026-06-22", api=Options(priced), now=now)
+    assert ("priced" in got.data) == priced
+    assert got.data["past"]["last_year_windows"] == 247
+    assert "Mean size in the last 252 bars: 1.21% (247 windows)." in got.text
+    said = (
+        f"1 one-day move over 50% up or 30% down (largest +60% on {DAYS[774]:%Y-%m-%d}): check "
+        "that it is a real price."
+    )
+    assert fault_lines_in(got.text) == got.data["past"]["bars_faults"] == [said]
+    assert got.text.index("The stock's own past") < got.text.index(said)
+    clean = expected_move("EDGE", "2026-06-22", api=Options(priced), now=now)
+    assert "The stock's own past" in clean.text and fault_lines_in(clean.text) == []
+
+
+def test_the_table_of_characters_names_the_bad_market() -> None:
+    hold({"EDGE": edge(51), "BADUP": badup(52), "FLAT": bars()})
+    got = character_table()
+    assert fault_lines_in(got.text) == bad_lines("1 of 2 markets")  # FLAT never moved
+    assert [f["symbol"] for f in got.data["faults"]["gap"]] == ["BADUP"]
+    strength = {market["symbol"]: market["strength"] for market in got.data["markets"]}
+    assert [strength["BADUP"], strength["EDGE"]] == pytest.approx(BEFORE["characters"], rel=1e-9)

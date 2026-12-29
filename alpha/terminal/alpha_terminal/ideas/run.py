@@ -29,6 +29,7 @@ from alpha_terminal.ideas.library import DATA_NOTE, LibraryError, Record, Run, f
 from alpha_terminal.ideas.run_asked import Asked, no_market, not_possible
 from alpha_terminal.ideas.run_table import (
     Table,
+    bar_fault_lines,
     cell_lines,
     lookahead_lines,
     names_of,
@@ -191,6 +192,7 @@ def _run_table(
         *cell_lines(made),
         *source_lines,
         costs_line(first["commission_pct"], first["commission_from"]),
+        *bar_fault_lines(made),
         *lookahead_lines(made),
         *repeat_lines(made),
         *([f"Not recorded; not in the try count: {names_of(unwritten)}."] if unwritten else []),

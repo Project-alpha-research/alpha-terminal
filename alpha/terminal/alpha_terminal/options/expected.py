@@ -25,6 +25,7 @@ from datetime import UTC, date, datetime, timedelta
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.kept import KeptError
 from alpha_terminal.kept.read import _read
 from alpha_terminal.options.chain import Chain, OptionsError, straddle
@@ -166,6 +167,7 @@ def _past(symbol: str, bars: pd.DataFrame, expiry: str, priced: float | None) ->
         "last_year_windows": len(year),
         "reports": None if reports is None else _by_report(moves, reports),
         "moves": moves,
+        "bars_faults": data_flags(bars, ())[1],
     }
 
 
@@ -333,6 +335,7 @@ def expected_move(
     try:
         data["past"] = _past(symbol, _bars(symbol, api, now), expiry, priced)
         lines += _past_lines(data["past"], expiry, priced)
+        lines += data["past"]["bars_faults"]
         lines += _report_lines(symbol, expiry, data["past"]["reports"])
         if priced is not None:
             lines.append(f"Priced {priced:.2f}%, past mean {data['past']['mean']:.2f}%.")

@@ -10,10 +10,13 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+import numpy as np
 import pandas as pd
 
-from alpha_terminal.setup_lab.controls import FEW_MATCHES, TRADES
+from alpha_terminal.engine.data_flags import Span, by_kind, fault_lines, largest_faults
+from alpha_terminal.setup_lab.controls import FEW_MATCHES, TRADES, kept_matches
 from alpha_terminal.setup_lab.report import percent
+from alpha_terminal.setup_lab.study import match_spans
 from alpha_terminal.text import table
 
 STAR = (
@@ -105,6 +108,21 @@ def table_text(made: Table) -> str:
     over = " over h bars" if _has_star(made) else ", h bars after each separate match"
     title = f"Setup Lab, daily bars. Mean % {after}{over}."
     return f"{title}\n{table([head, *rows])}"
+
+
+def bar_fault_lines(made: Table) -> list[str]:
+    """The faults in the bars of each market with a line, once however many versions it has.
+
+    A match is open on a jump when one of the runs on that market had it open.
+    """
+    spans: dict[str, list[Span]] = {}
+    for symbol, _, data in made.done:
+        ts, matches = made.bars[symbol]["ts"].to_numpy(dtype=np.int64), data["match_bars"]
+        own = spans.setdefault(symbol, [])
+        for horizon in data["horizons"]:
+            own += match_spans(ts, kept_matches(matches, data["counted"], horizon), [horizon])
+    found = {symbol: largest_faults(made.bars[symbol], own) for symbol, own in spans.items()}
+    return fault_lines(by_kind(found), len(found))
 
 
 def repeat_lines(made: Table) -> list[str]:
