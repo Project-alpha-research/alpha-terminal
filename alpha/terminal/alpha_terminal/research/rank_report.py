@@ -15,7 +15,7 @@ from alpha_terminal.engine.data_flags import fault_lines
 from alpha_terminal.engine.split import MIN_BARS
 from alpha_terminal.home.bars import DAY_DEFINITION
 from alpha_terminal.reports.words import NOT_DEFINED
-from alpha_terminal.research.panel_report import class_sentences
+from alpha_terminal.research.panel_report import CHOSEN, sentences_of, winners_sentence
 from alpha_terminal.research.rank_book import GONE_BARS
 from alpha_terminal.research.sectors import NO_WORDS
 from alpha_terminal.text import cut, fit, table
@@ -34,6 +34,7 @@ _FILLS = (
     "Orders fill at the first price of the UTC day. For stocks that is a trade outside New York "
     "hours."
 )
+_SAME_LIST = "The accounts by chance use the same list, so they do not take this out."
 _COMPARE = "The settings are there to compare; they are not best values."
 
 
@@ -181,13 +182,14 @@ def _split_lines(data: Mapping) -> list[str]:
 
 
 def _market_lines(data: Mapping) -> list[str]:
-    listed = {"first_list_day": data["first_list_day"]}
-    known = [s for c in data["classes"] for s in class_sentences({"asset_class": c, **listed})]
-    if data["settings"]["symbols"] is None:
-        chosen = "The markets are those of today's list, not of the list of each past day."
+    known = sentences_of(data["classes"], data["first_list_day"])
+    if data["settings"]["symbols"] is not None:
+        chosen = CHOSEN
+    elif flattered := winners_sentence(data["classes"][0]):
+        chosen = f"{flattered} {_SAME_LIST}"
     else:
-        chosen = "You chose these markets knowing how they did."
-    return [" ".join([*dict.fromkeys(known), chosen]), f"{DAY_DEFINITION} {_FILLS}"]
+        chosen = "The markets are those of today's list, not of the list of each past day."
+    return [" ".join([*known, chosen]), f"{DAY_DEFINITION} {_FILLS}"]
 
 
 def _counted(data: Mapping) -> str:

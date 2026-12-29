@@ -115,6 +115,7 @@ def summarise(table: pd.DataFrame, per_year: float) -> dict:
         **{name: _mean(table[name]) * 100 for name in ("top", "mid", "bottom", "all")},
         "turnover": _mean(table["turnover"].iloc[1:]),
         "top_year": top_year,
+        "top_year_before_costs": _year(table["top"], per_year),
         "all_year": all_year,
         "spread_year": None if top_year is None or all_year is None else top_year - all_year,
         "sharpe": 0.0 if sharpe is None else sharpe * math.sqrt(per_year),

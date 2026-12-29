@@ -315,6 +315,7 @@ def test_without_a_panel_the_files_are_read(monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(panel_coins, "wide_panel", lambda: panel)
     found = panel_test(fixed(panel), name="made up", asset_class="crypto-wide")
     assert "30 crypto-wide markets" in found["text"]
+    assert "past winners" not in found["text"]
 
 
 def test_a_panel_without_its_coins_is_one_sentence() -> None:
@@ -327,19 +328,22 @@ def test_a_panel_without_its_coins_is_one_sentence() -> None:
     assert read_rows() == []
 
 
-# Printed by the code before the coins that left could be ranked; the line on luck came later.
+# Printed by the code before the coins that left could be ranked. The line on luck, the sentence on
+# today's list and the return a year before costs came later.
 STOCK_TEXT = (
     "Panel test: made up. 30 stock markets, 100 UTC days (2021-01-01 to 2021-04-10). Stock "
-    "lists hold survivors only: delisted names are absent. Prices leave dividends out.\n"
+    "lists hold survivors only: delisted names are absent. Prices leave dividends out. "
+    "The markets are today's list. This flatters a rule that buys past winners, because many names "
+    "are on the list because they rose.\n"
     "Rule: rank by the factor at the close of day t; buy at the next open; sell at the open "
     "5 days later. Every 5 bars, so periods do not overlap. Commission 0.10% a side.\n"
     "Rank correlation of factor with the next return: mean 0.000, spread 0.000, above 0 on "
     "0% of 0 days.\n"
     "Return per period before costs: top third +0.00%, middle third +0.00%, bottom third "
     "+0.00%, all markets +0.00%.\n"
-    "Top third replaces 3% of its names each period. After costs: top third -1.1% a year; "
-    "top third minus all markets -1.1% a year; the same markets held equally +0.0% a year, "
-    "without costs.\n"
+    "Top third replaces 3% of its names each period. After costs: top third -1.1% a year "
+    "(+0.0% before costs); top third minus all markets -1.1% a year; the same "
+    "markets held equally +0.0% a year, without costs.\n"
     "Luck: the chance that the top third less all markets is above 0 is under 1%.\n"
     "Earlier part (2021-01-02 to 2021-03-03): rank correlation 0.000, top third -1.8% a "
     "year, top minus all -1.8% a year (12 periods). Recent part (2021-03-03 to 2021-04-10): "
