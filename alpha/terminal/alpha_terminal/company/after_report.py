@@ -27,8 +27,8 @@ import pandas as pd
 
 from alpha_terminal.company.filings import Filings, is_earnings, match_bars
 from alpha_terminal.company.grouped import (
-    count_of,
     groups_text,
+    left_out_lines,
     stocks_held,
     study_groups,
     times_lines,
@@ -178,9 +178,4 @@ def _left_out_lines(left_out: dict, companies: dict) -> list[str]:
     ]
     said = ", ".join(f"{count} {why}" for count, why in reasons if count)
     lines = [f"Reports left out: {said}."] if said else []
-    if count := companies["no_results"]:
-        files = count_of(count, "company files", "companies file")
-        lines.append(f"{files} no results as an 8-K with item 2.02, so its reports are unknown.")
-    if count := companies["no_bars"]:
-        lines.append(f"The bars of {count_of(count, 'company', 'companies')} could not be read.")
-    return lines
+    return [*lines, *left_out_lines(**companies)]

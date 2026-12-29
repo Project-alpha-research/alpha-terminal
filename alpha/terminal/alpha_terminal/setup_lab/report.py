@@ -12,12 +12,14 @@ from collections.abc import Callable, Mapping
 
 from alpha_terminal.engine.costs import SHORT_COST
 from alpha_terminal.engine.held import empty_line
-from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, RANDOM_DRAWS
+from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS, EVENTS, RANDOM_DRAWS, TRADES
 from alpha_terminal.text import MAX_TEXT
 from alpha_terminal.text import day as day_text
 
 RECORD_LINE_CHARS = 100  # room for the ledger line that `when_trades` adds
 DAYS_AND_SURVIVORS = "UTC days with extended hours; survivors only."
+SINCE_LEFT_OUT = "Bars since the last match is left out: the days of the rule lie close together."
+DRAWN_OVERLAP = "The trades never overlap and the drawn bars can, so the p values can be too large."
 # The questions of a slice in as few letters as keep it clear: 27 lines must fit in one answer.
 SHORT_NAMES = {
     "weekday": "",
@@ -36,11 +38,13 @@ def count_bars(count: int) -> str:
 
 
 def range_words(
-    limits: tuple[float, float] | None, form: Callable[[float | None], str] = percent
+    limits: tuple[float, float] | None,
+    n: int,
+    form: Callable[[float | None], str] = percent,
 ) -> str:
-    """The range of a row that has a match, each end as `form` writes it."""
+    """The range of a row of `n` matches, one or more, each end as `form` writes it."""
     if limits is None:
-        return "no range: one match"
+        return "no range: one match" if n == 1 else "no range: too few matches"
     low, high = limits
     return f"{form(low)} to {form(high)}"
 
@@ -52,7 +56,7 @@ def row_lines(horizon: int, row: dict) -> list[str]:
     return [
         f"h={horizon} n={row['n']} mean {percent(row['mean'])} median {percent(row['median'])} "
         f"random {percent(row['random_mean'])} diff {percent(row['diff'])} "
-        f"({range_words(row['range'])}) gains {row['share_gain']:.0%}",
+        f"({range_words(row['range'], row['n'])}) gains {row['share_gain']:.0%}",
         f"  earlier {percent(earlier['mean'])} (n={earlier['n']}) | "
         f"recent {percent(recent['mean'])} (n={recent['n']})",
     ]
@@ -67,11 +71,40 @@ def market_line(facts: Mapping, title: str = "Setup Lab") -> str:
     )
 
 
-def matches_line(match_days: int, matches: int) -> str:
+def matches_line(
+    match_days: int,
+    matches: int,
+    way: str = EVENTS,
+    runs: int = 0,
+    next_counts: str = "from h bars after the last one counted",
+) -> str:
+    """How many bars met the rule and how they are counted.
+
+    `matches` is the number of separate matches in both ways to count, and `runs` that of the runs
+    of days without a break. `next_counts` says when the next match counts, for trades.
+    """
+    if way == TRADES:
+        return (
+            f"Matches: {match_days} bars met the rule, in {runs} separate "
+            f"run{'' if runs == 1 else 's'} of days. The days lie close together: as separate "
+            f"matches (a bar within {CLUSTER_GAP_BARS} bars of the previous one joins it) only "
+            f"{matches} would be left. So trades that do not overlap are counted: the next match "
+            f"counts {next_counts}."
+        )
     return (
         f"Matches: {match_days} bars met the rule; {matches} separate "
         f"matches (a bar within {CLUSTER_GAP_BARS} bars of the previous one joins it)."
     )
+
+
+def matches_of(data: Mapping, **words: str) -> str:
+    """`matches_line` for the data of a result."""
+    way, runs = data["counted"], data["match_runs"]
+    return matches_line(data["match_days"], data["separate"], way, runs, **words)
+
+
+def trades_words(count: int) -> str:
+    return f"{count:,} trade{' that does' if count == 1 else 's that do'} not overlap"
 
 
 def costs_words(pct: float, came_from: str) -> str:
@@ -83,11 +116,11 @@ def costs_line(pct: float, came_from: str) -> str:
     return f"Entry: next bar's open. Costs: {costs_words(pct, came_from)}."
 
 
-def random_dates_line(seed: int, alike: str = "same market, same count") -> str:
-    return (
-        f"Random dates: {alike}, more than {CLUSTER_GAP_BARS} bars "
-        f"apart, {RANDOM_DRAWS} draws, seed {seed}."
-    )
+def random_dates_line(seed: int, alike: str = "same market, same count", way: str = EVENTS) -> str:
+    spaced = f"more than {CLUSTER_GAP_BARS} bars apart"
+    if way == TRADES:
+        spaced = "spaced as the trades are"
+    return f"Random dates: {alike}, {spaced}, {RANDOM_DRAWS} draws, seed {seed}."
 
 
 def _head(title: str, data: dict) -> list[str]:
@@ -106,13 +139,13 @@ def render(data: dict, again: bool) -> str:
     """`again` is the answer of `record`: the same look was recorded before."""
     lines = _head("Setup Lab", data)
     lines.append(
-        f"{matches_line(data['match_days'], len(data['match_bars']))} "
-        f"{costs_line(data['commission_pct'], data['commission_from'])}"
+        f"{matches_of(data)} {costs_line(data['commission_pct'], data['commission_from'])}"
     )
     for horizon, row in data["horizons"].items():
         lines += row_lines(horizon, row)
     lines += data["notes"]
-    lines.append(f"{_recorded('Each horizon', data, again)} {random_dates_line(data['seed'])}")
+    dates = random_dates_line(data["seed"], way=data["counted"])
+    lines.append(f"{_recorded('Each horizon', data, again)} {dates}")
     return "\n".join(lines)
 
 
@@ -135,7 +168,7 @@ def exit_words(exits: dict) -> str:
 def _trade_lines(row: dict, after: str) -> list[str]:
     if not row["n"]:
         return ["n=0 no complete trades"]
-    limits = range_words(row["range"], _r)
+    limits = range_words(row["range"], row["n"], _r)
     if row["range"] is not None:
         limits = f"95% range {limits}"
     earlier, recent, ended = row["earlier"], row["recent"], row["ended"]
@@ -160,13 +193,14 @@ def render_trade(data: dict, again: bool) -> str:
     if data["exits"]["direction"] == "short":
         lines.append(SHORT_COST)
     lines.append(
-        f"{matches_line(data['match_days'], len(data['match_bars']))} "
+        f"{matches_of(data, next_counts='when the trade before has ended')} "
         f"{data['dropped_open']} dropped because a trade was still open."
     )
     after = "after costs" if data["commission_pct"] > 0 else "not after costs"
     lines += _trade_lines(data["trades"], after)
     lines += data["notes"]
-    dates = random_dates_line(data["seed"], "same market, same count, same exits")
+    alike = "same market, same count, same exits"
+    dates = random_dates_line(data["seed"], alike, data["counted"])
     lines.append(f"{_recorded('This call', data, again)} {dates}")
     return "\n".join(lines)
 
@@ -239,7 +273,7 @@ def render_when(data: dict) -> str:
         ),
         *data["notes"],
         *([data["bars_note"]] if data["bars_note"] else []),
-        matches_line(data["match_days"], len(data["match_bars"])),
+        matches_of(data),
         "slice | n, mean %, ordinary % | earlier % n, recent % n | p, corrected p",
         *(
             _slice_line(row, f"{row['n']} {bare(row['mean'])} {bare(row['ordinary'])}")
@@ -248,7 +282,11 @@ def render_when(data: dict) -> str:
         *_label_lines(data),
         *_luck_lines(len(data["slices"])),
     ]
-    if horizon > CLUSTER_GAP_BARS:
+    if data["counted"] == TRADES:
+        lines.append(SINCE_LEFT_OUT)
+        if horizon > 1:
+            lines.append(DRAWN_OVERLAP)
+    elif horizon > CLUSTER_GAP_BARS:
         lines.append("Matches can overlap at this horizon, so the p values are too small.")
     lines.append(
         "Ordinary: all usable bars of the slice. Recent: the last third of the time. "

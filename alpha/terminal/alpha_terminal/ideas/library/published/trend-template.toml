@@ -21,7 +21,7 @@ url = "https://openlibrary.org/isbn/9780071807227"
 
 [run]
 family = "setups"
-rule = "All true at once: the close is above the 50-bar average, that is above the 150-bar one, that is above the 200-bar one; the 200-bar average is higher than 21 bars ago; the close is at least 30% above the low and at most 25% under the high of 252 bars. The match is the first such bar after more than 10 without."
+rule = "All true at once: the close is above the 50-bar average, that is above the 150-bar one, that is above the 200-bar one; the 200-bar average is higher than 21 bars ago; the close is at least 30% above the low and at most 25% under the high of 252 bars. The match is the first such bar after more than 10 without. When the answer says so, trades that do not overlap are counted instead."
 differs = "Our version. The author's condition on relative strength needs all stocks at once and is left out. He uses the list as a filter for other setups, not as a signal."
 run_with = "setup_lab"
 data_held = "yes"

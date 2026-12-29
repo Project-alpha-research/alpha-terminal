@@ -18,6 +18,7 @@ import statistics
 import time
 from collections.abc import Callable, Mapping, Sequence
 
+from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
 from alpha_terminal.home.bars import DAY_DEFINITION, GAP_DAYS, JUMP_WORDS, Pacer
 from alpha_terminal.home.universe import build_universe
@@ -70,7 +71,10 @@ def _flags(stats: Mapping) -> list[str]:
     cuts, trades = suspected_cuts(stats) or 0, stats.get("totalTrades", 0)
     if cuts > 0:
         found.append(f"look-ahead suspected at {cuts} cut points")
-    if cuts == UNCHECKED and trades:
+    elif stats.get("alphaBestPriceFlag"):
+        fills = stats["alphaBestPriceFills"]
+        found.append(f"look-ahead suspected: {fills} fills at the best price of their bar")
+    elif cuts == UNCHECKED and trades:
         found.append("not checked for look-ahead")
     if stats.get("alphaCostsOn") == 0:
         found.append("not after costs")
@@ -203,7 +207,8 @@ def render(
     if any(JUMP in flag for row in rows if row["ok"] for flag in row["flags"]):
         lines.append(JUMP_LINE)
     files = [r["symbol"] for r in rows if r["ok"] and r["source"].startswith("My Data file")]
-    lines += [line for line in (file_line(files), hint) if line]
+    contracts = contracts_note(r["symbol"] for r in rows if r["ok"] and r["symbol"] not in files)
+    lines += [line for line in (file_line(files), hint, contracts) if line]
     lines += [*skipped, SURVIVORS_LINE]
     if timeframe == "1d":
         lines.append(DAY_DEFINITION)

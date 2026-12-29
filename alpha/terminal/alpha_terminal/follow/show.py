@@ -23,6 +23,7 @@ from alpha_terminal.follow.book import (
     changed_days,
     cost_words,
     journal,
+    late_days,
     newest_seen,
     paper_returns,
     tested_as,
@@ -62,6 +63,21 @@ def _days(count: int) -> str:
     return f"{count} day{'' if count == 1 else 's'}"
 
 
+def _late(days: Sequence[str]) -> list[str]:
+    """The sentence on the days that the source sent after a later day."""
+    if not days:
+        return []
+    if len(days) == 1:
+        return [
+            f"1 day came late, {days[0]}. The day after it held its move already, so it is not "
+            "counted twice."
+        ]
+    return [
+        f"{len(days)} days came late, the newest {days[-1]}. The day after a hole held its move "
+        "already, so they are not counted twice."
+    ]
+
+
 def _beside(plan: Mapping, returns: list[float]) -> list[str]:
     """The Sharpe so far and the backtest's own range; both need the stored result."""
     hunted = plan.get("kind") == HUNT
@@ -91,13 +107,20 @@ def _figures(rows: Sequence[Mapping], plan: Mapping) -> list[str]:
     paid = plan["options"]["commission_pct"] > 0
     few = ": too few days to tell" if len(returns) < FEW_DAYS else ""
     made = math.prod(1 + ret for ret in returns) - 1
-    group = ", beside the same money in its whole group" if plan.get("kind") == HUNT else ""
+    group = ""
+    if plan.get("kind") == HUNT:
+        from alpha_terminal.hunt.paper import less_group
+
+        group = ", beside the same money in its whole group"
+        if less := less_group(plan):
+            group = f", {less} its whole group earned"
     hides = plan.get("hides_open")
     finished = " Finished trades only, and not all of their days." if hides else ""
     lines = [
         f"{_days(len(returns))} followed{few}.",
         f"Paper return {_pct(made)} {'after costs' if paid else '(not after costs)'}{group}."
         f"{finished}",
+        *_late(late_days(rows, plan["follow"])),
         *_beside(plan, returns),
     ]
     if hides:
@@ -128,7 +151,7 @@ def _block(rows: Sequence[Mapping], plan: Mapping, noted: Sequence[Mapping]) -> 
     lines += [
         f"{_days(len(days))} read differently later, the newest {days[-1]}: {reason}. "
         "The figures use what was written first."
-        for reason, days in changed_days(mine)
+        for reason, days in changed_days(mine, plan)
     ]
     last = mine[-1]
     if last["type"] == "error":

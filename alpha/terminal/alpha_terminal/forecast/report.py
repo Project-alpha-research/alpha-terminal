@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from alpha_terminal.engine.clean import contract_note, file_source
 from alpha_terminal.research.reading import pct, price
 from alpha_terminal.text import day
 
@@ -100,5 +101,7 @@ def render(data: dict) -> str:
         "A range is not a trade: no entry, no exit, and no commission in these figures. Dates skip "
         "weekends for stocks but not holidays."
     )
+    if contracts := contract_note(data["symbol"], None, file_source(data["bars_note"])):
+        lines.append(contracts)
     lines.append(f"{data['recorded']} Seed {data['seed']}, {data['seconds']:.0f} s.")
     return "\n".join(lines)

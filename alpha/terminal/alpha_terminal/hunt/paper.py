@@ -19,6 +19,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Container, Mapping
 from dataclasses import asdict
+from decimal import ROUND_HALF_UP, Decimal
 from typing import NamedTuple
 
 import numpy as np
@@ -99,6 +100,15 @@ def plan_of(
         "markets": [str(market) for market in panel.close.columns],
         "slope": slope,
     }
+
+
+def less_group(plan: Mapping) -> str:
+    """What `_of` takes off each day of a timing idea, in words; nothing for any other idea."""
+    if plan["of_hunt"]["against"] != "average":
+        return ""
+    # From its digits: as a float 0.145 lies under its own half and would be shown as 0.14.
+    slope = Decimal(str(plan["slope"])).quantize(Decimal("0.01"), ROUND_HALF_UP) + 0
+    return f"less {slope} times what"
 
 
 def _of(plan: Mapping, run: _Whole) -> dict[str, PaperDay]:

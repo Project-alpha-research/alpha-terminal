@@ -17,6 +17,7 @@ result; nothing here refuses or withholds a number.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -99,8 +100,9 @@ def _profit_factor(gross_profit: float, gross_loss: float) -> tuple[float, int]:
     return 0.0, 0
 
 
-def _trade_stats(trades: list[Trade], dd_abs: float, dd_pct: float, sharpe: float) -> dict:
-    pnls = [t.pnl for t in trades]
+def profit_stats(pnls: Sequence[float]) -> dict:
+    """The figures that need only the profits of the trades. `answers/trades.py` works them out
+    again from the stored trades. The profit factor is not here: it writes a note on the run."""
     wins = [p for p in pnls if p > 0]
     losses = [p for p in pnls if p < 0]
     flat = [p for p in pnls if p == 0.0]  # a trade of zero is neither a win nor a loss
@@ -110,18 +112,13 @@ def _trade_stats(trades: list[Trade], dd_abs: float, dd_pct: float, sharpe: floa
         run_w = run_w + 1 if p > 0 else 0
         run_l = run_l + 1 if p < 0 else 0
         most_wins, most_losses = max(most_wins, run_w), max(most_losses, run_l)
-    profit_factor, capped = _profit_factor(gross_profit, gross_loss)
     return {
         "grossProfit": gross_profit,
         "grossLoss": gross_loss,
-        "totalTrades": len(trades),
+        "totalTrades": len(pnls),
         "winningTrades": len(wins),
         "losingTrades": len(losses),
-        "winRate": (len(wins) / len(trades) * 100.0) if trades else 0.0,
-        "profitFactor": profit_factor,
-        "maxDrawdown": dd_abs,
-        "maxDrawdownPct": dd_pct,
-        "sharpeRatio": sharpe,
+        "winRate": (len(wins) / len(pnls) * 100.0) if pnls else 0.0,
         "avgTrade": (sum(pnls) / len(pnls)) if pnls else 0.0,
         "avgWin": (gross_profit / len(wins)) if wins else 0.0,
         "avgLoss": (gross_loss / len(losses)) if losses else 0.0,
@@ -130,6 +127,21 @@ def _trade_stats(trades: list[Trade], dd_abs: float, dd_pct: float, sharpe: floa
         "maxConsecWins": most_wins,
         "maxConsecLosses": most_losses,
         "alphaFlatTrades": len(flat),
+    }
+
+
+def _trade_stats(trades: list[Trade], dd_abs: float, dd_pct: float, sharpe: float) -> dict:
+    figures = profit_stats([t.pnl for t in trades])
+    profit_factor, capped = _profit_factor(figures["grossProfit"], figures["grossLoss"])
+    names = list(figures)
+    place = names.index("winRate") + 1  # their page's order: these four stand after the win rate
+    return {
+        **{name: figures[name] for name in names[:place]},
+        "profitFactor": profit_factor,
+        "maxDrawdown": dd_abs,
+        "maxDrawdownPct": dd_pct,
+        "sharpeRatio": sharpe,
+        **{name: figures[name] for name in names[place:]},
         "alphaProfitFactorCapped": capped,
     }
 

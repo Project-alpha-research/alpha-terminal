@@ -26,7 +26,7 @@ from datetime import UTC, datetime
 import pandas as pd
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
-from alpha_terminal.engine.lookahead import suspected_cuts
+from alpha_terminal.engine.lookahead import suspected, suspected_cuts
 from alpha_terminal.engine.trials import SUSPECT
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
 from alpha_terminal.reports.words import kind_words, market_parts
@@ -120,10 +120,15 @@ def _market(row: Mapping) -> tuple[str, float]:
 
 
 def _suspected(row: Mapping) -> float:
-    """What the look-ahead check counted. An older row can have the label alone: it counts as 1."""
-    count = suspected_cuts(row.get("readings") or {})
-    if count is None and SUSPECT in (row.get("labels") or []):
-        return 1.0
+    """What the look-ahead check counted; at least 1 for a run suspected without a flagged cut.
+
+    That is a run suspected by the price of its fills, or an older row that has the label alone.
+    """
+    readings = row.get("readings") or {}
+    count = suspected_cuts(readings)
+    label_alone = count is None and SUSPECT in (row.get("labels") or [])
+    if suspected(readings) or label_alone:
+        return float(max(1, count or 0))
     return _num(count)
 
 

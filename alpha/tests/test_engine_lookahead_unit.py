@@ -78,8 +78,8 @@ def test_the_flag_note_says_to_check_the_script_not_that_it_cheats(
     stats = run(lookahead_scripts["SHIFT"], walk400)
     assert stats["alphaLookaheadFlags"] >= 1
     assert (
-        "may read future bars; a stop inside the bar or unseeded random numbers can also cause this"
-        in stats["alphaNotes"]
+        "may read future bars; a stop or limit order inside the bar, a purchase at the same close "
+        "that the rule reads, or unseeded random numbers can also cause this" in stats["alphaNotes"]
     )
     assert (
         "changed when later bars, or that bar's high, low, close and volume, were changed."
@@ -140,8 +140,9 @@ def test_walk_forward_checks_its_best_variant_and_says_so(walk400, state, execut
         script, walk400, {"k": "1,2"}, folds=2, options={"commission_pct": 0}
     )
     # Each variant runs once over the whole window, whatever the number of folds. The best one runs
-    # once more, and then twice for its one entry bar and twice for its one exit bar.
-    assert len(executions) == 7
+    # once more, and then four times for its one entry bar and four times for its one exit bar: a
+    # bar that has no other beside it is checked on both pairs of copies.
+    assert len(executions) == 11
     assert "Look-ahead was checked on one variant, the best over all bars" in answer["alphaNotes"]
 
 

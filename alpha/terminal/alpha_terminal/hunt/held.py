@@ -9,6 +9,11 @@ find does not have goes into the next day that it has. A script has returns from
 which lie across two rows, so it gives two columns: the day a row begins, and the day it ends.
 
 An idea with few days in the look would be a column of nothing, so it is left out and named.
+
+An idea can have returns for a part of the look only. On the other days nobody knows what it earned,
+and with a 0 there a copy of it would look like a new find. So each idea is first set beside the
+find alone, on its covered days: from its first known return to its last one. When it is a
+look-alike there, what is left of the find is read on those days only.
 """
 
 from __future__ import annotations
@@ -37,14 +42,48 @@ LEAST_DAYS = 60
 _WHY = 200  # characters of an error
 
 
+class Covered(NamedTuple):
+    """A held idea beside the find alone, before costs, on the days that it covers."""
+
+    name: str
+    rows: range  # the places of these days in the look
+    line: correct.Line
+
+
 class Beside(NamedTuple):
     """The held ideas on the days of one look."""
 
     columns: dict[str, pd.DataFrame]  # by the key of the plan; a script has two columns
     missing: list[tuple[str, str]]  # the name of an idea that is no column, and why
+    covered: dict[str, Covered]  # by the key of the plan, for each idea in `columns`
+    days: int  # of the look
 
     def frame(self, days: pd.Index) -> pd.DataFrame:
         return pd.concat([pd.DataFrame(index=days), *self.columns.values()], axis=1)
+
+    def read_on(self) -> tuple[range, list[str]]:
+        """The rows on which what is left is read, and the look-alikes that ask for these rows."""
+        alike = {
+            key: idea
+            for key, idea in self.covered.items()
+            if len(idea.rows) < self.days and idea.line.explained > correct.ALIKE_FROM**2
+        }
+        if not alike:
+            return range(self.days), []
+        rows = [idea.rows for idea in alike.values()]
+        shared = range(max(r.start for r in rows), min(r.stop for r in rows))
+        if len(shared) >= LEAST_DAYS:
+            return shared, list(alike)
+        strongest = max(alike, key=lambda key: alike[key].line.explained)
+        return alike[strongest].rows, [strongest]
+
+    def parts(self, asked: Sequence[str]) -> list[tuple[str, int, bool]]:
+        """Each idea that covers a part: its name, its days, and if it is one of `asked`."""
+        return [
+            (idea.name, len(idea.rows), key in asked)
+            for key, idea in self.covered.items()
+            if len(idea.rows) < self.days
+        ]
 
 
 def label(plan: Mapping) -> str:
@@ -63,6 +102,24 @@ def onto(earned: pd.Series, days: pd.DatetimeIndex, before: pd.Timestamp) -> pd.
     place = days.searchsorted(earned.index)
     inside = place < len(days)
     return earned[inside].groupby(days[place[inside]]).sum().reindex(days)
+
+
+def _covered(name: str, gross: pd.Series, known: pd.DataFrame) -> Covered:
+    """The idea on its covered days. An inner day without a return is one on which it earned 0.
+
+    The two columns of a script can begin and end a row apart. The longer one gives the days; when
+    they are equally long it is the one that is closer to the find, because its days fit.
+    """
+    places = [np.flatnonzero(known[column].notna()) for column in known]
+    spans = [range(int(there[0]), int(there[-1]) + 1) for there in places if len(there)]
+    longest = max(len(rows) for rows in spans)
+    filled = known.fillna(0.0)
+    found = [
+        Covered(name, rows, correct.line(gross.iloc[rows], filled.iloc[rows]))
+        for rows in spans
+        if len(rows) == longest
+    ]
+    return max(found, key=lambda idea: idea.line.explained)
 
 
 def script_days(plan: Mapping, rows: Sequence[Mapping]) -> pd.Series:
@@ -134,13 +191,17 @@ class HeldIdeas:
                 continue
             self._earned[key] = gross.set_axis(calendar[calendar.get_indexer(gross.index) + 2])
 
-    def beside(self, days: pd.Index, own: str = "") -> Beside:
-        """The held ideas on the rows `days` of a find; `own` is its key, no column of itself."""
+    def beside(self, gross: pd.Series, own: str = "") -> Beside:
+        """The held ideas on the rows of a find that earned `gross` before costs.
+
+        `own` is its key: it is no column of itself.
+        """
         self.make()
+        days = gross.index
         calendar = self._scores.panel.close.index
         at = calendar.get_indexer(days)
         rows, begins, ends = (calendar[at + more] for more in range(3))
-        found = Beside({}, [])
+        found = Beside({}, [], {}, len(days))
         for key, plan in self._plans.items():
             if key == own:
                 continue
@@ -163,7 +224,9 @@ class HeldIdeas:
                 found.missing.append((plan["name"], why))
                 continue
             columns = {column: series.to_numpy() for column, series in made.items()}
-            found.columns[key] = pd.DataFrame(columns, index=days).fillna(0.0)
+            known = pd.DataFrame(columns, index=days)
+            found.columns[key] = known.fillna(0.0)
+            found.covered[key] = _covered(plan["name"], gross, known)
         return found
 
 
@@ -187,14 +250,16 @@ def share_line(idea: Idea, panel: object, cut: pd.Timestamp, known: Sequence[str
         held = HeldIdeas(plans, rows, ground, scores)
         held.make([idea])
         gross = try_idea(idea, scores, after=cut, cost=0.0).reading.gross
-        shares = {
-            plans[key]["name"]: correct.line(gross, columns).explained
-            for key, columns in held.beside(gross.index).columns.items()
-        }
+        found = held.beside(gross)
     except (*FAILURES, OSError):  # the pick and the text go on without the line
         return ""
-    if not shares:
+    if not found.covered:
         return ""
-    most = max(shares, key=shares.get)
-    share = max(0.0, shares[most]) * 100
-    return f'It shares {share:.0f}% of its moves with "{most}", which you follow already.'
+    most = max(found.covered, key=lambda key: found.covered[key].line.explained)
+    name, rows, line = found.covered[most]
+    share = f"{max(0.0, line.explained) * 100:.0f}% of its moves"
+    # The name of a column alone says that the link is up; without a link there is no name.
+    against = line.by and line.by not in found.columns[most].columns
+    said = f"{share} are the opposite of" if against else f"It shares {share} with"
+    part_of = f" (on the {len(rows):,} of {found.days:,} days that both have)"
+    return f'{said} "{name}", which you follow already{part_of if len(rows) < found.days else ""}.'

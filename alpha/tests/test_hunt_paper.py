@@ -207,10 +207,13 @@ def test_a_timing_idea_is_read_less_its_own_part_of_the_group(
     library = Library(monkeypatch, folder, panel_of(close, np.full_like(close, 1e6)), hidden=2)
     code = "def rule(df):\n    return (df.close < df.close.shift(3)).to_numpy()\n"
     number = searched("a dip", code, hold=5, kind="when")
-    hunt.pick(number)
+    said = hunt.pick(number)
     (plan,) = lines("start")
     assert 0.1 < plan["slope"] < 1.5
+    less = f"less {plan['slope']:.2f} times what"
+    assert f"Each daily scan adds the new days, {less} the whole group earned: so much" in said
     library.add_days()
+    assert f"after costs, {less} its whole group earned." in followed()
     idea, shown = idea_of(Store().idea(number)), library.shown()
     whole = paper._run(idea, shown)
     gross, traded = book(whole.money, shown.open, prices(shown.open, shown.close), 5)

@@ -6,6 +6,8 @@ random dates. A sentence states what the figures show and never withholds a resu
 
 from __future__ import annotations
 
+from alpha_terminal.setup_lab.controls import FEW_MATCHES
+
 
 def plain_facts(row: dict, commission_pct: float) -> list[str]:
     """The plain facts about the figures of one horizon, where they hold."""
@@ -16,6 +18,8 @@ def plain_facts(row: dict, commission_pct: float) -> list[str]:
         )
     if row["n"] == 1:
         facts.append("one match says nothing about random dates")
+    elif 1 < row["n"] < FEW_MATCHES:
+        facts.append(f"{row['n']} matches are too few for a range")
     if row["range"] is not None and row["range"][0] <= 0 <= row["range"][1]:
         facts.append("cannot be told apart from random dates")
     return facts
@@ -46,4 +50,15 @@ def horizon_facts(data: dict) -> list[str]:
             facts.append(f"{row['too_recent']} {word} too recent for h={h}")
         if row["overlap"]:
             facts.append(f"h={h}: matches overlap, so they are not independent")
+    # Only a rule that is counted as trades has these shares.
+    shares = [
+        f"h={h} {row['held_share']:.0%}"
+        for h, row in data["horizons"].items()
+        if "held_share" in row
+    ]
+    if shares:
+        facts.append(
+            f"Share of the days in the market: {', '.join(shares)}. Near 100% the trades are "
+            "nearly the same as holding, so they cannot differ much from random dates."
+        )
     return facts

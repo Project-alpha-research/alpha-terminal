@@ -7,7 +7,9 @@ each clash cost a build and a review. The assistant reads the same list (`tool_l
 what the panel knows. The jobs themselves belong to the program named by `ALPHA_OPS`, outside this
 repository: we only start it with one of two fixed words, never through a shell, and we read the
 status file it keeps. How a job ended is known only for one started here, and only until the
-terminal restarts.
+terminal restarts. Exit code 0 does not say that the work was done (a scan that finds another one
+running ends so too), so the panel shows what the job itself printed. That goes to a file and not
+through a pipe, because the job goes on when the terminal restarts.
 Who may use a route of ours that writes is decided in one place, `write_guards`, with their own rule
 for a request from the terminal's window, taken from their app and not copied, so that it changes
 when theirs does.
@@ -20,6 +22,7 @@ import json
 import os
 import subprocess
 import tomllib
+from collections import deque
 from collections.abc import Callable
 from html import escape
 from pathlib import Path
@@ -42,6 +45,7 @@ Group = Literal[
 GROUPS = get_args(Group)
 ACTIONS = ("scan", "backup")
 PROMPT_LIMIT = 200
+SAID_LINES, SAID_WIDTH = 3, 200  # what the panel shows of the output of a job
 _LINES_LIMIT = 15_000  # characters of tool lines; as JSON they stay under the 20,000 below
 SETTINGS = "/api/alpha/owner-settings"
 NOT_SET_UP = "System status is not set up here."
@@ -235,6 +239,22 @@ def _hunt_page() -> HTMLResponse:
         raise HTTPException(500, f"The page of the hunt cannot be read: {error}.") from error
 
 
+def _output(action: str) -> Path:
+    return state_dir() / f"system-{action}.txt"
+
+
+def _said(action: str) -> list[str]:
+    """The last lines a job printed; a file that cannot be read says so in their place."""
+    path = _output(action)
+    try:
+        with path.open(encoding="utf-8", errors="replace") as printed:
+            filled = (line.strip() for line in printed)
+            last = deque((line for line in filled if line), maxlen=SAID_LINES)
+    except OSError as error:
+        last = [f"{path.name} cannot be read: {error.strerror}."]
+    return [line[:SAID_WIDTH] for line in last]
+
+
 class _Runs:
     """Starts a job, one run of each at a time. It runs on the server's one event loop, with no
     wait between the look and the start, so two clicks cannot both start it."""
@@ -252,16 +272,30 @@ class _Runs:
         running = self._started.get(action)
         if running is not None and running.poll() is None:
             raise HTTPException(409, f"A {action} is already running.")
+        path = _output(action)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            # Removed and not emptied: a run from before a restart may still print into the old one.
+            path.unlink(missing_ok=True)
+            output = path.open("wb")
+        except OSError as error:
+            raise HTTPException(
+                503,
+                f"The {action} could not be started: {path} cannot be written ({error.strerror}).",
+            ) from error
+        # The output of the last run is gone, so nothing is said of that run any more.
+        self._started.pop(action, None)
         try:
             # A session of its own is a process group of its own, which a stop of the terminal
             # does not reach.
-            self._started[action] = subprocess.Popen(
-                [program, action],
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
+            with output:
+                self._started[action] = subprocess.Popen(
+                    [program, action],
+                    stdin=subprocess.DEVNULL,
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
         except OSError as error:
             raise HTTPException(
                 503,
@@ -270,13 +304,15 @@ class _Runs:
         return {"started": action}
 
     def system(self) -> dict:
-        """The status file, and for each job started here how its last run goes or ended."""
+        """The status file, and for each job started here how its last run goes or ended,
+        with the last lines it printed."""
         status, started = system_status(), {}
         for action in ACTIONS:
             run = self._started.get(action)
             if run is not None:
                 code = run.poll()
-                started[action] = "running" if code is None else "failed" if code else "done"
+                state = "running" if code is None else "failed" if code else "ended"
+                started[action] = {"state": state, "lines": _said(action)}
         return {**status, "started": started} if started else status
 
 

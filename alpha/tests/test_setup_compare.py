@@ -156,17 +156,20 @@ def test_plain_drift_is_every_usable_bar_held_as_long() -> None:
 
 @pytest.mark.parametrize(("commission", "mean"), [(0, 0.05), (0.1, 0.048)])
 def test_random_exits_are_held_from_1_to_twice_the_horizon_less_1(commission, mean) -> None:
-    # The close is 1% higher for each bar held after bar 30; the opens stay at 100.
-    close = np.full(90, 100.0)
-    close[31:] = 100.0 + np.arange(1, 60)
-    df = frame(np.full(90, 100.0), close)
-    result = compare_setup(df, at(30), symbol="SPY", horizon=5, commission_pct=commission)
+    # The close is 1% higher for each bar held after each of ten matches; the opens stay at 100.
+    matches = range(30, 1030, 100)
+    close = np.full(1090, 100.0)
+    for bar in matches:
+        close[bar + 1 : bar + 60] = 100.0 + np.arange(1, 60)
+    df = frame(np.full(1090, 100.0), close)
+    result = compare_setup(df, at(*matches), symbol="SPY", horizon=5, commission_pct=commission)
     row = result.data["lines"]["random_exits"]
     assert row["setup"] == pytest.approx(mean)
     assert row["mean"] == pytest.approx(mean, abs=0.0015)
-    # One match: each draw is one exit, so the range runs from the longest hold to the shortest.
-    # Both sides pay the commission, so it leaves the range where it was.
-    assert row["range"] == pytest.approx((-0.04, 0.04))
+    # A hold of 1 to 9 bars has a spread of 2.58%, and both the holds and the matches are drawn:
+    # 1.96 * 2.58% * root(1.9 / 10) = 2.2%. Both sides pay the commission, so it leaves the range
+    # where it was.
+    assert row["range"] == pytest.approx((-0.022, 0.022), abs=0.0025)
 
 
 def test_a_match_without_room_for_a_random_exit_is_left_out_and_counted() -> None:
@@ -230,14 +233,16 @@ def test_matched_dates_share_the_side_of_the_average_and_the_volatility_third() 
 
 
 def test_a_matched_date_is_drawn_anew_in_each_draw() -> None:
-    # One match returns 10%; every other date returns 1% or 3%, by turns.
+    # Ten matches return 10%; every other date returns 1% or 3%, by turns.
+    matches = range(300, 1500, 120)
     wanted = np.where(np.arange(1500) % 2 == 0, 0.01, 0.03)
-    wanted[700] = 0.10
+    wanted[matches] = 0.10
     df = returning(walk(5, 1500).close, wanted, 5)
-    result = compare_setup(df, at(700), symbol="SPY", horizon=5, commission_pct=0, seconds=0)
+    result = compare_setup(df, at(*matches), symbol="SPY", horizon=5, commission_pct=0, seconds=0)
     row = result.data["lines"]["same_kind"]
     assert row["mean"] == pytest.approx(0.02, abs=0.002)
-    assert row["range"] == pytest.approx((0.07, 0.09))
+    # The spread of 1% of the dates and the draw of the matches: 8% less and plus 0.85%.
+    assert row["range"] == pytest.approx((0.0715, 0.0885), abs=0.003)
 
 
 # The shuffled histories
@@ -344,7 +349,7 @@ def test_prices_that_cannot_be_shuffled_leave_the_other_lines() -> None:
     result = compare_setup(df, at(30, 65), symbol="SPY")
     assert "2. The same rule on shuffled histories: no figure" in result.text
     assert "OHLC prices must be finite and positive" in result.text
-    assert result.data["lines"]["mirror"]["range"] is not None
+    assert result.data["lines"]["mirror"]["diff"] is not None
 
 
 def test_copies_without_a_match_and_copies_that_raise_are_counted_and_the_others_go_on() -> None:

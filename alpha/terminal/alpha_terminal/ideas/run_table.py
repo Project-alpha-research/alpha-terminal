@@ -12,9 +12,15 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
+from alpha_terminal.setup_lab.controls import FEW_MATCHES, TRADES
 from alpha_terminal.setup_lab.report import percent
 from alpha_terminal.text import table
 
+STAR = (
+    "* The days of the rule lie close together, so trades that do not overlap are counted, for "
+    "each h in turn."
+)
+FEW = f"No range: fewer than {FEW_MATCHES} matches."
 NAMED = 20  # runs named in one sentence before the rest is only counted
 
 
@@ -59,6 +65,27 @@ def _cells(row: dict) -> list[str]:
     ]
 
 
+def _matches_cell(data: dict) -> str:
+    """The separate matches; as trades, those of each horizon in the order of the table."""
+    if data["counted"] != TRADES:
+        return str(len(data["match_bars"]))
+    return "/".join(str(row["n"]) for row in data["horizons"].values()) + "*"
+
+
+def _has_star(made: Table) -> bool:
+    return any(data["counted"] == TRADES for *_, data in made.done)
+
+
+def cell_lines(made: Table) -> list[str]:
+    """What stands once under the table: the star, and why a cell has no range."""
+    counts = [row["n"] for *_, data in made.done for row in data["horizons"].values()]
+    return [
+        *([STAR] if _has_star(made) else []),
+        *(["No range: one match."] if 1 in counts else []),
+        *([FEW] if any(1 < n < FEW_MATCHES for n in counts) else []),
+    ]
+
+
 def table_text(made: Table) -> str:
     first = made.done[0][2]
     head = ["market", "version", "matches"]
@@ -68,13 +95,15 @@ def table_text(made: Table) -> str:
         [
             symbol,
             "-" if version is None else str(version),
-            str(len(data["match_bars"])),
+            _matches_cell(data),
             *(cell for row in data["horizons"].values() for cell in _cells(row)),
         ]
         for symbol, version, data in made.done
     ]
     after = "after costs" if first["commission_pct"] > 0 else "not after costs"
-    title = f"Setup Lab, daily bars. Mean % {after}, h bars after each separate match."
+    # A run with a star does not count separate matches.
+    over = " over h bars" if _has_star(made) else ", h bars after each separate match"
+    title = f"Setup Lab, daily bars. Mean % {after}{over}."
     return f"{title}\n{table([head, *rows])}"
 
 

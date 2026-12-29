@@ -209,10 +209,8 @@ def test_7_two_matches_beside_random_dates() -> None:
     assert (row["n"], row["too_recent"], row["share_gain"]) == (2, 0, 0.5)
     for key, value in (("mean", 0.023), ("median", 0.023), ("random_mean", 0.023), ("diff", 0)):
         assert row[key] == pytest.approx(value, abs=1e-9)
-    # By hand: twelve bars hold one spaced pair, bars 0 and 11, so every random mean is 0.023. Two
-    # draws from (0.098, -0.052) have the mean 0.098, 0.023 or -0.052, one, two and one time in
-    # four, so the outer 2.5% on each side are the ends: 0.098 - 0.023 and -0.052 - 0.023.
-    assert row["range"] == pytest.approx((-0.075, 0.075), abs=1e-9)
+    # By hand: twelve bars hold one spaced pair, bars 0 and 11, so every random mean is 0.023.
+    assert row["range"] is None
     assert (row["earlier"]["n"], row["recent"]["n"]) == (1, 1)
     assert row["earlier"]["mean"] == pytest.approx(0.098)
     assert row["recent"]["mean"] == pytest.approx(-0.052)
@@ -221,7 +219,8 @@ def test_7_two_matches_beside_random_dates() -> None:
     assert "Setup Lab: SPY daily bars 2020-01-01 to 2020-01-13 (13 bars)." in text
     assert "UTC days; stock lists hold survivors only." in text
     assert "mean +2.30%" in text
-    assert "cannot be told apart from random dates" in text
+    assert "2 matches are too few for a range" in text
+    assert "cannot be told apart" not in text
     assert "lost money" not in text
 
 

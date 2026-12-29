@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.home.bars import CleanBars, Pacer
+from alpha_terminal.home.universe import Market
+from alpha_terminal.research.bars_store import refresh, stored_bars
+from alpha_terminal.setup_lab import trade_setup
+from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.trade_filter import study
 from alpha_terminal.trade_filter.table import FEATURES, features, past_folds, uniqueness
 
 
@@ -57,3 +65,29 @@ def test_two_columns_by_hand() -> None:
 def test_a_market_without_volume_keeps_its_rows() -> None:
     found = features(bars().assign(volume=0.0))
     assert (found["volume now"].iloc[19:] == 1.0).all() and found.iloc[260:].notna().all().all()
+
+
+def keep_all(program: str, payload: dict, timeout: float) -> dict:
+    """A stand-in for the lab: it keeps each trade it reads."""
+    kept = np.full(len(payload["gained"]), np.nan)
+    kept[np.concatenate([read for _, read in payload["folds"]])] = 1.0
+    dealt = np.tile(kept, (payload["deals"], 1))
+    return {"chance": kept, "kept": kept, "kept_dealt": dealt, "use": np.zeros(len(FEATURES))}
+
+
+@pytest.mark.usefixtures("state")
+def test_a_rule_that_is_true_often_gives_the_trades_of_the_setup_trade(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def often(df: pd.DataFrame) -> pd.Series:
+        return pd.Series(df.index % 5 == 0)
+
+    days = pd.date_range("2015-01-01", periods=1500)
+    known = {Market("S0", "stock"): CleanBars(bars(1500).set_index(days), 0, {})}
+    refresh(TerminalApi(), list(known), Pacer(), today=date(2019, 2, 9), known=known)
+    monkeypatch.setattr(study, "run_lab", keep_all)
+    exits = {"stop_atr": 2.0, "target_r": 2.0, "max_bars": 10}
+    result = study.trade_filter(rule=often, group="stock", **exits)
+    single = trade_setup(stored_bars("S0"), often, symbol="S0", **exits)
+    trades = single.data["trades"]["n"]
+    assert result.data["trades"] + result.data["left_out"] == trades > 100

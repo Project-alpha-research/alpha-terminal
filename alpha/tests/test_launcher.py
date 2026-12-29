@@ -120,7 +120,9 @@ def test_root_redirects_to_the_view_from_the_environment(
 def test_root_with_a_view_or_window_is_their_page(client: TestClient, query: str) -> None:
     res = client.get(f"/?{query}", follow_redirects=False)
     assert res.status_code == 200
-    ours = b'<script src="/api/alpha/ui.js"></script>\n'
+    ours = b"".join(
+        b'<script src="/api/alpha/%s"></script>\n' % name for name in (b"assistant.js", b"ui.js")
+    )
     theirs = b'<script src="./app.js"></script>'
     after = b'\n<script src="/api/alpha/after.js"></script>'
     assert res.content == INDEX.replace(theirs, ours + theirs + after)

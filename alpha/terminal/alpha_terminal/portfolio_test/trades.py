@@ -23,6 +23,7 @@ from lse_terminal.backtest.runner import PythonRunner
 
 from alpha_terminal.engine import lookahead
 from alpha_terminal.engine.accounting import FILL_TOLERANCE, check_fills
+from alpha_terminal.engine.best_price import BestPrice, count
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.bars_store import ResearchPanel
@@ -63,6 +64,11 @@ class Found:
     check_errors: int = 0  # reruns that stopped with an error, which is no evidence either way
     flagged: list[str] = field(default_factory=list)  # markets whose trades moved
     unchecked: int = 0  # markets the time for checks did not reach
+    best_price: BestPrice = field(default_factory=BestPrice)  # over all the markets
+
+    @property
+    def suspected(self) -> bool:
+        return bool(self.flagged or self.best_price.sentences)
 
 
 def market_bars(panel: ResearchPanel, symbol: str) -> pd.DataFrame:
@@ -98,6 +104,7 @@ def _first_run(found: Found, script: str, params: Mapping, run: Run, seconds: fl
     # A state of its own: the sentence names no market, so only the count is kept.
     with call("portfolio_test"):
         found.fills_outside += check_fills(run.made, run.fed)
+    found.best_price += count(run.made, run.fed)
     return run
 
 
@@ -105,8 +112,8 @@ def _check(found: Found, script: str, params: Mapping, runs: list[Run], until: f
     """Look for look-ahead on each market while there is time."""
     cuts = min(lookahead.DEFAULT_CHECKS, max(2, CUTS // max(1, len(runs))))
     for run in runs:
-        # A check runs the script twice a cut point; together they stay inside the time.
-        each = min(SCRIPT_SECONDS, (until - time.monotonic()) / (2 * cuts))
+        # The script runs of one check together stay inside the time.
+        each = min(SCRIPT_SECONDS, (until - time.monotonic()) / lookahead.most_reruns(cuts))
         if run.took > each or each <= 0:
             found.unchecked += 1
             continue

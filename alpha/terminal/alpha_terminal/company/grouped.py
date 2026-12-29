@@ -3,7 +3,7 @@
 Why it is built this way: `after_report` and `big_moves` both sort days by facts that were known on
 them, and read what followed over the stocks of the bars library. What a group is differs; the
 pooling, the one ledger row for all groups and the way a long text gets shorter are the same, so
-they live here once.
+they live here once. `report_month` compares months and uses only the lines on what was left out.
 """
 
 from __future__ import annotations
@@ -55,6 +55,17 @@ def times_lines(times: Times, word: str) -> list[str]:
     still = waiting_line(sum(times.waiting.values()), word)
     lines = [f"{who} not in the figures yet: {still}"]
     return [*lines, *([times.why] if times.why else [])]
+
+
+def left_out_lines(no_results: int, no_bars: int) -> list[str]:
+    """How many companies a study of reports could not use, and why."""
+    lines = []
+    if no_results:
+        files = count_of(no_results, "company files", "companies file")
+        lines.append(f"{files} no results as an 8-K with item 2.02, so its reports are unknown.")
+    if no_bars:
+        lines.append(f"The bars of {count_of(no_bars, 'company', 'companies')} could not be read.")
+    return lines
 
 
 def study_groups(
@@ -122,10 +133,10 @@ def _faults(pools: dict[str, dict], kind: str) -> list[dict]:
     return list(found.values())
 
 
-def _row(horizon: int, row: dict, with_parts: bool) -> str:
+def _row(horizon: int, row: dict, word: str, with_parts: bool) -> str:
     if not row["n"]:
         return f"  h={horizon} n=0"
-    limits = "no range, one block of days"
+    limits = f"no range, {'one block of days' if row['blocks'] < 2 else f'too few {word}'}"
     if row["range"]:
         limits = f"{percent(row['range'][0])} to {percent(row['range'][1])}"
     line = (
@@ -137,11 +148,11 @@ def _row(horizon: int, row: dict, with_parts: bool) -> str:
     return f"{line} | {part_text(row['earlier'])} | {part_text(row['recent'])}"
 
 
-def _table(data: dict, with_parts: bool) -> list[str]:
+def _table(data: dict, word: str, with_parts: bool) -> list[str]:
     return [
         line
         for group, rows in data["groups"].items()
-        for line in (f"{group}:", *(_row(h, row, with_parts) for h, row in rows.items()))
+        for line in (f"{group}:", *(_row(h, row, word, with_parts) for h, row in rows.items()))
     ]
 
 
@@ -190,10 +201,12 @@ def groups_text(
             *_tail(data, about, entry, with_names),
         ]
 
-    full = "\n".join([*head(" | earlier diff | recent diff"), *_table(data, True), *tail(True)])
+    full = "\n".join(
+        [*head(" | earlier diff | recent diff"), *_table(data, word.lower(), True), *tail(True)]
+    )
     if len(full) < MAX_TEXT:
         return full
-    rows = _table(data, False)
+    rows = _table(data, word.lower(), False)
     short = "\n".join([*head(""), *rows, NO_PARTS, *tail(True)])
     if len(short) < MAX_TEXT:
         return short

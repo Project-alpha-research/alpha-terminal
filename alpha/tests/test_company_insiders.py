@@ -327,7 +327,7 @@ def test_weekly_purchases_are_spaced_and_not_joined_into_one(sec) -> None:
     assert got.data["per_market"][0]["match_bars"] == [100, 112, 124]
     assert "The figures use 3 of these events;" in str(got)
     assert "The option commission_pct was -1" in str(got)
-    assert "cannot be told apart from random dates: stocks h=5" in str(got)
+    assert "3 matches are too few for a range: stocks h=5" in str(got)
     assert "lookahead" not in got.data
 
 
