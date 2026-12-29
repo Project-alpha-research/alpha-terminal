@@ -291,7 +291,8 @@ def test_a_scan_runs_each_rule_once_and_leaves_the_ledger_as_it_was(
     monkeypatch.setattr(AlphaEngine, "run", counting)
     api = Bars({"SPY": bars_until(FRIDAY, 320)})
     report = run_scan(api)
-    assert inner == ["brief"] * 3
+    # The first scan also runs the lessons, on made-up prices; they are no rule of the owner's.
+    assert [kind for kind in inner if kind != "lesson"] == ["brief"] * 3
     assert not ledger_path().exists()
     assert not [note for note in report.unwritten if "atches" in note]
     rows = api.get(f"/api/data/{TABLE}/rows")["rows"]
