@@ -21,14 +21,14 @@ import pandas as pd
 
 from alpha_terminal.engine.run_store import RunStoreError
 from alpha_terminal.follow.book import active, journal, tested_as
-from alpha_terminal.hunt import correct, formulas
+from alpha_terminal.hunt import correct
 from alpha_terminal.hunt.makers import GROUNDS, Ground
 from alpha_terminal.hunt.paper import KIND, followed_now
 from alpha_terminal.hunt.reading import part
 from alpha_terminal.hunt.signals import Scores
 from alpha_terminal.hunt.store import Idea
 from alpha_terminal.hunt.summary import HELD
-from alpha_terminal.hunt.tried import FAILURES, try_idea
+from alpha_terminal.hunt.tried import FAILURES, ask_for, try_idea
 from alpha_terminal.ideas.daily import DAY, compounded, paper_returns, stored_returns
 from alpha_terminal.research.bars_store import BarsStoreError
 from alpha_terminal.text import cut as shortened
@@ -123,8 +123,7 @@ class HeldIdeas:
         self._run(ideas, Scores(part(panel, "look", ground.split_markets)))
 
     def _run(self, ideas: dict[str, Idea], scores: Scores, looked_at: Sequence[Idea] = ()) -> None:
-        asked = [idea for idea in (*looked_at, *ideas.values()) if idea.maker == formulas.MAKER]
-        formulas.tables_of(scores).want([formulas.formula_of(idea) for idea in asked])
+        ask_for([*looked_at, *ideas.values()], scores)
         calendar = scores.panel.close.index
         for key, idea in ideas.items():
             # An idea whose code fails now is named, and the look still counts.

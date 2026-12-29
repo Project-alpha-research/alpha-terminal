@@ -25,7 +25,7 @@ rule = "As forecast-ladder, but the forecast has its own change over the last 10
 differs = "Our version, not the author's exact system. The paper ranks US stocks by the change of their momentum. Ours adds the change to one market's forecast. The change is made from the same prices, so it is no second source. Read it beside forecast-ladder: only the difference says what the change adds."
 run_with = "sweep"
 data_held = "yes"
-data_note = "Prices leave dividends and the interest on idle cash out, unless the test runs on the long files. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large and random dates cannot be worked out."
+data_note = "Prices leave dividends and the interest on idle cash out, unless the test runs on the long files. Idle cash and dividends are left out of the sizes. Each step is a trade of its own, so the number of trades is large, and random dates move the steps that overlap as one block."
 markets = ["SPY", "QQQ", "GLD", "TLT"]
 code = '''
 from alpha_terminal.home.trend import combined_forecast

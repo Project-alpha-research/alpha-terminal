@@ -18,11 +18,12 @@ from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.research.bars_store import refresh
-from alpha_terminal.research.reading import ResearchError
+from alpha_terminal.research.reading import ResearchError, pct
 from alpha_terminal.setup_lab import SetupLabError
 from alpha_terminal.setup_lab.scan import EMPTY
 from alpha_terminal.shapes import find_shape
 from alpha_terminal.shapes.alike import closest, likeness, likeness_to, shared_level
+from alpha_terminal.shapes.find_report import _difference
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import day
 from fastapi.testclient import TestClient
@@ -180,6 +181,53 @@ def test_the_difference_by_hand() -> None:
     assert row["known"]["difference"] == pytest.approx(0.05)
     assert row["later"]["difference"] == pytest.approx(0)
     assert (row["up"], row["usual_up"], row["mean"]) == (1, 0.25, pytest.approx(0.094 / 3))
+
+
+def with_finds_in(blocks: int, asked_at: int = 25) -> dict:
+    """The figures of one find in each of `blocks` blocks of 14 days, on one random walk.
+
+    The asked stretch ends in the block of the number `asked_at`; its last day splits the finds.
+    """
+    bars = {"A": frame(walk(8, 0, 420)), "Q": frame(walk(8, 1, 420))}
+    ts = bars["A"]["ts"].to_numpy()
+    block = ts // (14 * 86400)
+    firsts = [int(np.flatnonzero(block == b)[0]) for b in np.unique(block)[2 : 2 + blocks]]
+    # A find on the third day of a block; its five days are over inside the same block.
+    finds = [{"symbol": "A", "end": at + 2, "to": int(ts[at + 2])} for at in firsts]
+    end = int(np.flatnonzero(block == np.unique(block)[asked_at])[0])
+    stretch = module.Stretch("Q", bars["Q"], end - 9, end)
+    return module.follow(finds, stretch, bars.__getitem__, (5,), 0.002)[5]
+
+
+def test_a_range_needs_ten_blocks_of_days() -> None:
+    nine, ten = with_finds_in(9), with_finds_in(10)
+    assert (nine["whole"]["n"], nine["whole"]["blocks"], nine["whole"]["range"]) == (9, 9, None)
+    assert nine["whole"]["difference"] is not None and nine["mean"] is not None
+    assert ten["whole"]["blocks"] == 10
+    low, high = ten["whole"]["range"]
+    assert low < ten["whole"]["difference"] < high
+
+
+def test_each_part_needs_its_own_ten_blocks() -> None:
+    # Blocks 2 to 13 hold a find, and the asked stretch ends at the start of block 11.
+    row = with_finds_in(12, asked_at=11)
+    parts = {name: row[name] for name in ("whole", "known", "later")}
+    assert {name: part["blocks"] for name, part in parts.items()} == {
+        "whole": 12,
+        "known": 9,
+        "later": 3,
+    }
+    assert [name for name, part in parts.items() if part["range"]] == ["whole"]
+
+
+@pytest.mark.parametrize(
+    ("blocks", "said"),
+    [(1, "no range: one block of days"), (4, "no range: only 4 blocks of days")],
+)
+def test_a_part_without_a_range_says_why(blocks: int, said: str) -> None:
+    part = with_finds_in(blocks)["whole"]
+    assert part["blocks"] == blocks
+    assert _difference(part) == f"difference {pct(part['difference'])} ({said})"
 
 
 def test_on_random_prices_the_range_holds_zero() -> None:
@@ -378,6 +426,11 @@ def test_nothing_alike_is_said_and_makes_no_figure() -> None:
     assert "Went up" not in text
 
 
+def flat(text: str) -> str:
+    """The text of a page without its line breaks."""
+    return " ".join(text.split())
+
+
 @pytest.mark.parametrize("top", [2, 30])
 def test_the_page_shows_every_find_in_the_order_of_its_days(top: int) -> None:
     fill(planted(("M03", 300, 0.10), ("M07", 1200, -0.10)))
@@ -400,6 +453,9 @@ def test_the_page_shows_every_find_in_the_order_of_its_days(top: int) -> None:
         assert "5 days later +9.80%" in pictures[1] and "5 days later -10.20%" in pictures[2]
         assert all('class="after"' in picture for picture in pictures)
         assert all(picture.count('class="body"') == COUNT + 20 for picture in pictures)
+    why = r"no range: (?:one block|only \d blocks) of days"
+    assert re.findall(why, flat(said)) == re.findall(why, str(found))
+    assert (top == 2) <= ("no range: only 2 blocks of days" in flat(said))
     left = len(found.data["finds"]) - len(drawn)
     assert (f"{left} older finds not drawn" in said) == (left > 0)
 

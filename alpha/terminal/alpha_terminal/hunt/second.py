@@ -21,13 +21,13 @@ import pandas as pd
 
 from alpha_terminal.files import locked, write_whole
 from alpha_terminal.follow.book import journal
-from alpha_terminal.hunt import correct, formulas
+from alpha_terminal.hunt import correct
 from alpha_terminal.hunt.held import HeldIdeas, held_plans
 from alpha_terminal.hunt.makers import TOSS, Ground
 from alpha_terminal.hunt.reading import Reading, days_a_year, part
 from alpha_terminal.hunt.signals import Scores
 from alpha_terminal.hunt.store import Store, StoreError, hunt_folder
-from alpha_terminal.hunt.tried import Tried, beside, idea_of, known_columns, try_idea
+from alpha_terminal.hunt.tried import Tried, ask_for, beside, idea_of, known_columns, try_idea
 
 SHARE, AT_LEAST = 0.04, 4
 # The end of each known effect that is said to pay, and the words for it.
@@ -136,8 +136,7 @@ class Looker:
             return
         ideas = [idea_of(row) for row in rows]
         self._held.make(ideas)
-        wanted = [formulas.formula_of(idea) for idea in ideas if idea.maker == formulas.MAKER]
-        formulas.tables_of(self.searched).want(wanted)
+        ask_for(ideas, self.searched)
 
     def _known_at(self, hold: int) -> pd.DataFrame:
         if hold not in self._known:

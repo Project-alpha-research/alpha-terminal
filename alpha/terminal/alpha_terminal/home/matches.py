@@ -21,6 +21,7 @@ from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.state import call
 from alpha_terminal.follow.book import PROBLEMS, error_words
 from alpha_terminal.follow.replay import with_flat_bar
+from alpha_terminal.home.bars import last_day_traded
 from alpha_terminal.ideas.saved import SETUP_LAB, load_ideas
 from alpha_terminal.notes.market import class_of
 from alpha_terminal.research.bars_store import BarsStoreError, rows_or_copy, stored_bars
@@ -49,7 +50,7 @@ class SetupToday:
     match: bool = False
     stale: bool = False  # its market has traded since the newest bar
     error: str = ""
-    enter_day: str = ""  # the day after `bar_day` on which the rule enters
+    enter_day: str = ""  # the next day after `bar_day` that its market is planned to trade
 
 
 def bars_of(api: TerminalApi, symbol: str, now: datetime) -> pd.DataFrame:
@@ -83,8 +84,7 @@ def _read(api: TerminalApi, idea: Mapping, day: pd.Timestamp, now: datetime) -> 
         said = " ".join(error_words(error).split()) or type(error).__name__
         return SetupToday(**who, error=said)
     newest = day_text(int(bars["ts"].iloc[-1]))
-    trades = day.day_of_week < 5 or asset_class == "crypto"
-    stale = trades and newest < f"{day:%Y-%m-%d}"
+    stale = newest < f"{last_day_traded(day, asset_class):%Y-%m-%d}"
     enter = day_text(int(with_flat["ts"].iloc[-1]))
     return SetupToday(**who, bar_day=newest, match=match, stale=stale, enter_day=enter)
 
