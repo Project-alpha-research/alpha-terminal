@@ -11,16 +11,16 @@ from pathlib import Path
 import pandas as pd
 import pytest
 from alpha_terminal import cli
+from alpha_terminal import daily_scan as scan_module
 from alpha_terminal.cli import main
+from alpha_terminal.daily_scan import ScanReport, scan
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.follow import unfollow
 from alpha_terminal.follow.book import journal
 from alpha_terminal.home import notify as module
-from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home.bars import clean_daily_bars
 from alpha_terminal.home.matches import SetupToday
 from alpha_terminal.home.notify import MOST_CHARS, SCRIPT, tell
-from alpha_terminal.home.scan import ScanReport, scan
 from alpha_terminal.home.seed import SeedResult
 from alpha_terminal.home.universe import Market
 from alpha_terminal.journal import Journal, JournalError
