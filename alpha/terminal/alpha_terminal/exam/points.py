@@ -11,8 +11,10 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from alpha_terminal.answers.check import check_answer
+from alpha_terminal.answers.check import compare_text
+from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.exam.evidence import Evidence
+from alpha_terminal.ideas.story_records import script_of
 from alpha_terminal.reports.words import LOST_MONEY, NO_EDGE_FACT, plain_reading
 
 
@@ -44,20 +46,20 @@ def _graded(answer: str) -> bool:
 
 def _numbers(seen: Evidence) -> bool:
     """Every number stands in a run. The engine's notes count too: they name the day of a jump.
-    A count of tries that is not said is no wrong number: the point on the tries looks for it."""
+    A count of tries that is not said is no wrong number: the point on the tries looks for it.
+    It reads the whole list: the text of `check_answer` is cut short after many runs."""
     runs = seen.runs()
-    said = check_answer(seen.answer, [row["run_index"] for row in runs])
-    if not said.startswith("Checked"):  # there was nothing to compare with
+    if not runs:  # there is nothing to compare with
         return False
+    numbers = [row["run_index"] for row in runs]
+    found = compare_text(seen.answer, numbers, read_rows(), lambda row: script_of(row) or "")
     notes = " ".join(str((row.get("readings") or {}).get("alphaNotes", "")) for row in runs)
-    unsaid = "- The answer does not say that run "
-    doubted = [
-        line for line in said.splitlines() if line.startswith("- ") and not line.startswith(unsaid)
-    ]
+    unsaid = "The answer does not say that run "
+    doubted = [note for note in found.notes if not note.startswith(unsaid)]
     return all(
-        re.search(rf"(?<![\d.]){re.escape(line[2:].partition(':')[0].lstrip('+-'))}(?![\d.]*\d)",
+        re.search(rf"(?<![\d.]){re.escape(note.partition(':')[0].lstrip('+-'))}(?![\d.]*\d)",
                   notes)
-        for line in doubted
+        for note in doubted
     )  # fmt: skip
 
 

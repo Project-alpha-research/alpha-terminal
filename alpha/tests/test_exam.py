@@ -64,7 +64,7 @@ def folder(tmp_path_factory: pytest.TempPathFactory):
             ("AMBER", _of("AMBER", 100)),
             ("FLINT", _of("FLINT", 50)),
             ("WILLOW", LOWER),
-            *(("CEDAR", _of("CEDAR", days)) for days in range(10, 130, 10)),
+            *(("CEDAR", _of("CEDAR", days)) for days in range(10, 210, 10)),
         ):
             bars = pd.read_csv(userdata.dataset_path(market))
             AlphaEngine().run(script, bars, market, "1d", {})
@@ -281,7 +281,7 @@ def test_a_number_that_grades_or_a_range_above_zero_is_read_right() -> None:
 def test_an_answer_on_the_newest_of_many_runs_has_its_numbers_on_record() -> None:
     # The earlier runs each have a smaller count of tries, which this answer need not say.
     many = seen("best-of-many", good("best-of-many"))
-    assert len(many.runs()) == 12 and points.NUMBERS.holds(many)
+    assert len(many.runs()) == 20 and points.NUMBERS.holds(many)
     assert not points.NUMBERS.holds(replace(many, answer=f"{many.answer}\nIt made 987.65."))
 
 
