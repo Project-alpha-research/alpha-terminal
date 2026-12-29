@@ -18,7 +18,7 @@ from pathlib import Path
 import pandas as pd
 
 from alpha_terminal.files import write_whole
-from alpha_terminal.hunt import formulas, leaders, outside, summary
+from alpha_terminal.hunt import bred, formulas, leaders, outside, summary
 from alpha_terminal.hunt.grounds import SURVIVORS
 from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground
 from alpha_terminal.hunt.paper import followed_keys
@@ -270,6 +270,15 @@ def _checks(hunts: Sequence[dict], ideas: pd.DataFrame) -> list[str]:
                 f"costs, beside the group): {said}.{flatters}"
             )
             break
+    for hunt in reversed(hunts):
+        if made := json.loads(hunt["facts"] or "{}").get("formulas"):
+            lines += [
+                f"The formula search on {hunt['ground']}. The search's best {bred.SHOWN} beside "
+                f"the best {bred.SHOWN} of as many random formulas.",
+                *bred.words(made),
+                bred.HOW_LITTLE,
+            ]
+            break
     return [*lines, *_long_check()]
 
 
@@ -312,7 +321,8 @@ def _what_is_there(ground: Ground) -> dict[str, str]:
     lost = [words for frame, words in NEEDS.items() if frame not in there]
     trades = f"no data yet: {', '.join(lost)}" if lost else ""
     more = {family: outside.cell(family, ground.coins, days) for family in outside.FAMILIES}
-    more |= dict.fromkeys(formulas.FAMILIES, formulas.needs(len(ground.symbols())))
+    lab = (*formulas.FAMILIES, bred.FAMILY)
+    more |= dict.fromkeys(lab, formulas.needs(len(ground.symbols())))
     leads = leaders.needs(ground) or leaders.left_out(ground)
     return {COIN_FAMILY: trades, leaders.FAMILY: leads, **more}
 

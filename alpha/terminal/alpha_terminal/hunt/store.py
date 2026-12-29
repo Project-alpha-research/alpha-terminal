@@ -20,7 +20,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -205,13 +205,14 @@ class Store:
             row = base.execute("SELECT * FROM ideas WHERE number = ?", (int(number),)).fetchone()
         return None if row is None else dict(row)
 
-    def waiting(self, hunt: int, most: int, without: str = "") -> list[dict]:
-        """The next ideas to search, but none of the maker `without`."""
+    def waiting(self, hunt: int, most: int, without: Collection[str] = ()) -> list[dict]:
+        """The next ideas to search, but none of the makers in `without`."""
+        marks = ", ".join("?" * len(without))
         with self._open() as base:
             rows = base.execute(
-                "SELECT * FROM ideas WHERE hunt = ? AND state = ? AND maker != ? "
+                f"SELECT * FROM ideas WHERE hunt = ? AND state = ? AND maker NOT IN ({marks}) "
                 "ORDER BY number LIMIT ?",
-                (hunt, WAITING, without, most),
+                (hunt, WAITING, *without, most),
             )
             return [dict(row) for row in rows]
 

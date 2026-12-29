@@ -20,7 +20,7 @@ from collections.abc import Sequence
 import pandas as pd
 
 from alpha_terminal.files import locked, write_whole
-from alpha_terminal.hunt import correct, formulas
+from alpha_terminal.hunt import bred, correct, formulas
 from alpha_terminal.hunt.makers import TOSS, Ground
 from alpha_terminal.hunt.paper import followed_now
 from alpha_terminal.hunt.reading import Reading, days_a_year, part
@@ -132,8 +132,9 @@ class Looker:
         ideas = [idea_of(row) for row in rows]
         held = [Idea(**plan["of_hunt"]) for plan in self._held.values()]
         for scores, asked in ((self.scores, [*ideas, *held]), (self.searched, ideas)):
-            wanted = [formulas.formula_of(idea) for idea in asked if idea.maker == formulas.MAKER]
-            formulas.tables_of(scores).want(wanted)
+            for source in (formulas, bred):
+                wanted = [source.formula_of(idea) for idea in asked if idea.maker == source.MAKER]
+                source.tables_of(scores).want(wanted)
 
     def _known_at(self, hold: int) -> pd.DataFrame:
         if hold not in self._known:

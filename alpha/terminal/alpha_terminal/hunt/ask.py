@@ -16,10 +16,10 @@ from datetime import date, datetime
 
 import pandas as pd
 
-from alpha_terminal.hunt import outside, summary
+from alpha_terminal.hunt import bred, outside, summary
 from alpha_terminal.hunt.makers import FAMILIES, GROUNDS, MORE, TOSS, Ground, left_out, make_ideas
 from alpha_terminal.hunt.paper import followed_keys
-from alpha_terminal.hunt.reading import CUT, MIN_MARKETS, half
+from alpha_terminal.hunt.reading import CUT, HOLDS, MIN_MARKETS, half
 from alpha_terminal.hunt.store import (
     DONE,
     SEARCHING,
@@ -87,6 +87,9 @@ def _start(
         return _all_searched(store, place, left_out(place, chosen))
     waiting = len(store.waiting(hunt, 1_000_000))
     minutes = (waiting * parts[0] * days * _SECONDS_A_CELL + _SECONDS_TO_BEGIN) / 60
+    if bred.asked(chosen) and len(symbols) >= bred.MIN_MARKETS:
+        ideas = (bred.KEPT + bred.KEPT_RANDOM) * len(HOLDS)
+        minutes += ideas * parts[0] * days * _SECONDS_A_CELL / 60 + bred.minutes(parts[0], days)
     at_once = now or minutes < AT_ONCE_MINUTES
     store.set_hunt(hunt, state=SEARCHING, night=int(not at_once), until=until)
     if at_once:
@@ -143,11 +146,15 @@ def _hunt_for(
         for h in store.hunts()
         if h["ground"] == ground.name and h["chosen"] is not None and store.waiting(h["hunt"], 1)
     ]
-    if going is None and (fresh or left):
+    breeds = bred.asked(families) and len(ground.symbols()) >= bred.MIN_MARKETS
+    if going is None and (fresh or left or breeds):
         going = _new_hunt(store, ground, families, until, cut, SEARCHING)
+    elif breeds:  # an open hunt takes the search in
+        asked = json.loads(store.hunt(going)["families"] or "null") or FAMILIES
+        store.set_hunt(going, families=json.dumps(list(dict.fromkeys([*asked, *families]))))
     for old in left:
         store.hand_over(old, going)
-    if fresh or left:
+    if fresh or left or breeds:
         return going, store.put(fresh, going)
     return (open_ones[0]["hunt"] if open_ones else None), 0
 

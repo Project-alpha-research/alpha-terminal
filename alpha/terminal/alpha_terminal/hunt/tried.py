@@ -14,7 +14,7 @@ from dataclasses import dataclass, fields
 import pandas as pd
 from scipy.stats import t as student
 
-from alpha_terminal.hunt import correct, formulas, leaders, shapes
+from alpha_terminal.hunt import bred, correct, formulas, leaders, shapes
 from alpha_terminal.hunt.makers import TOSS, toss_table
 from alpha_terminal.hunt.published import WITH_CODE, library_table
 from alpha_terminal.hunt.reading import Reading, days_a_year, match_money, rank_money, read
@@ -24,7 +24,7 @@ from alpha_terminal.owner_code import RULE_ERRORS
 
 GROUP = "the group"
 # These carry their code too, for the panel test and the Setup Lab; here many of them share work.
-_TABLES = {module.MAKER: module.idea_table for module in (formulas, shapes, leaders)}
+_TABLES = {module.MAKER: module.idea_table for module in (formulas, bred, shapes, leaders)}
 # What the code of an idea can raise; the idea then keeps the error and stays in the list.
 FAILURES = (*RULE_ERRORS, SyntaxError)
 
