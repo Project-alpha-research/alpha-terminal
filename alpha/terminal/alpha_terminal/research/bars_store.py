@@ -57,6 +57,7 @@ from alpha_terminal.research.market_lists import (
     group_field,
     in_group,
     refreshed_on,
+    refused_again,
     whole_due,
     write_list,
 )
@@ -287,7 +288,9 @@ def _ended(days: pd.DatetimeIndex, today: date) -> str:
 
 def _mark_ended(row: dict | None, held: pd.DataFrame | None, today: date) -> None:
     """For a market LSE gave no bars of: one such answer alone ends no market that still trades."""
-    if row is not None and held is not None and (last := _ended(held.index, today)):
+    if row is None or not refused_again(row, today) or held is None:
+        return
+    if last := _ended(held.index, today):
         row["ended"] = last
 
 
@@ -304,6 +307,7 @@ def _index_row(market: Market, cleaned: CleanBars, today: date, before: Mapping 
         # A market without a row is new, and only the list of today brings one.
         "listed": before["listed"] if before else today.isoformat(),
         "ended": _ended(days, today),
+        "refused": "",  # the day of the first refusal since this good answer
         **group_field(market),
     }
 
