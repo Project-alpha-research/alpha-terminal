@@ -112,6 +112,24 @@ def test_the_percentile_of_a_crypto_market_uses_365_bars_a_year() -> None:
     assert pct.iloc[364] == 100.0
 
 
+@pytest.mark.parametrize(("asset_class", "year"), [("stock", 252), ("crypto", 365)])
+def test_the_percentile_equals_a_plain_count_with_ties_and_gaps(
+    asset_class: str, year: int
+) -> None:
+    rng = np.random.default_rng(7)
+    values = np.round(rng.random(1800), 2)
+    values[rng.choice(1800, 180, replace=False)] = np.nan
+    want = np.full(1800, np.nan)
+    for t, today in enumerate(values):
+        window = values[max(0, t + 1 - 3 * year) : t + 1]
+        known = window[~np.isnan(window)]
+        if not np.isnan(today) and known.size >= year:
+            want[t] = 100 * np.sum(known <= today) / known.size
+    got = vol_percentile(series_of(values), asset_class).to_numpy()
+    assert np.isfinite(want).sum() > 1000
+    np.testing.assert_allclose(got, want, rtol=0, atol=1e-9, equal_nan=True)
+
+
 # --- case 6: the state words -------------------------------------------------------------------
 
 
