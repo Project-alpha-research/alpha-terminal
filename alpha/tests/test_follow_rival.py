@@ -198,7 +198,8 @@ def test_a_challenger_that_cannot_be_followed_is_a_sentence_and_the_idea_goes_on
     elif wrong == "hourly":
         from alpha_terminal.engine.ledger import append_row
 
-        wrong = append_row({**read_rows()[0], "market": "BTC/USD|1h"})["run_index"]
+        hourly = {"timeframe": "1h", "market": "BTC/USD|1h"}
+        wrong = append_row({**read_rows()[0], **hourly})["run_index"]
     said = follow(NAME, challenger=wrong, api=api)
     assert "is followed on paper after 2020-01-10" in said
     assert len([row for row in rows() if row["type"] == "start"]) == 1

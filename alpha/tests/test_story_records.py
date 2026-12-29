@@ -90,11 +90,13 @@ def test_the_days_seen_hold_the_old_name_of_a_market_and_the_edge_hunt(
     AlphaEngine().run(EVERY, walk400, "SPY", "1d", {})
     add_run(NAME, 1)
     row = {**read_rows()[0], "script_hash": "other", "variants": 1}
-    day = 86400
-    append_row({**row, "market": "SPY_LONG|1d", "look_key": "a", "bars_from": 0})
+    day, old = 86400, {"symbol": "SPY_LONG", "market": "SPY_LONG|1d"}
+    append_row({**row, **old, "look_key": "a", "bars_from": 0})
     late = {"look_key": "b", "bars_to": 20000 * day, "variants": 5}
-    append_row({**row, **late, "kind": "hunt", "market": "GROUP|1d", "symbols": ["SPY", "QQQ"]})
-    append_row({**row, "market": "QQQ|1d", "look_key": "c", "bars_to": 30000 * day})
+    group = {"kind": "hunt", "symbol": "", "market": "GROUP|1d", "symbols": ["SPY", "QQQ"]}
+    append_row({**row, **late, **group})
+    other = {"symbol": "QQQ", "market": "QQQ|1d"}
+    append_row({**row, **other, "look_key": "c", "bars_to": 30000 * day})
     assert "the days from 1970-01-01 to 2024-10-04 (7 tries)." in part("Days already seen")[0]
 
 

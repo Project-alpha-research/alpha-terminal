@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.clean import lookup
+from alpha_terminal.engine.ledger import tested_on
 from alpha_terminal.engine.recorded import Recorded
 from alpha_terminal.ideas.published_returns import read_newest
 from alpha_terminal.local_data import LocalDataError
@@ -82,7 +83,7 @@ def _stored_or_loaded(symbol: str) -> pd.DataFrame:
 
 def tested_name(rec: Recorded) -> str:
     """The symbol the run was made on, with `_LONG` when it has it (the row's market drops it)."""
-    return str((rec.row.get("pin") or {}).get("symbol") or rec.row.get("symbol") or "").upper()
+    return tested_on(rec.row)[0].upper()
 
 
 def told_source(rec: Recorded) -> str:

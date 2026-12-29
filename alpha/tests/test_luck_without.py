@@ -107,7 +107,7 @@ def test_each_market_left_out(walk400: pd.DataFrame) -> None:
     make_row(row, "FFF", 7.0, script_hash="another")
     make_row(row, "GGG", 7.0, kind="montecarlo")
     make_row(row, "HHH", 7.0, options={**row["options"], "from": "2010-06-01"})
-    make_row(row, "III", 7.0, market="III|1h")
+    make_row(row, "III", 7.0, market="III|1h", timeframe="1h")
     make_row(row, "JJJ", 7.0, options={**row["options"], "to": "2011-01-01"})
     reading = luck_check(run)
     text, found = str(reading), reading.data["without"]["markets"]
