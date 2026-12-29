@@ -8,27 +8,25 @@ This module only formats: every figure is worked out before it gets here.
 
 from __future__ import annotations
 
-import textwrap
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING
 
 import httpx
 import pandas as pd
 
-from alpha_terminal.notebook import REPORT_FOLDER, Line, layout
+from alpha_terminal.notebook import EVEN_LETTERS, EVEN_SIZE, Line, layout
 from alpha_terminal.reports.svg import svg_text
 from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.research.reading import pct
 from alpha_terminal.setup_lab.many_report import GROUP_WORDS
 from alpha_terminal.setup_lab.pictures import (
     LEFT,
-    PAGE_WIDTH,
     WIDTH,
     chart_svg,
     place_charts,
 )
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
-from alpha_terminal.text import day, fit
+from alpha_terminal.text import broken, day, fit
 
 if TYPE_CHECKING:
     from alpha_terminal.shapes.find_shape import Stretch
@@ -36,7 +34,6 @@ if TYPE_CHECKING:
 Read = Callable[[str], pd.DataFrame]
 LISTED = 12
 DRAWN = 24
-WRAP = 125  # characters of the answer's font that fit in the page's width
 ANY = "Any stretch has lookalikes, also in random prices. Read the difference, not the likeness."
 LEGEND = (
     "The orange band is the last day of a stretch, and the bars on the light blue background came "
@@ -155,9 +152,8 @@ def _head(data: Mapping) -> list[str]:
     ]
 
 
-def render(data: Mapping) -> str:
-    """The text; when it is too long the list gives up its oldest lines, and says how many."""
-    newest = data["finds"][::-1][:LISTED]
+def _around(data: Mapping, newest: Sequence[Mapping]) -> tuple[list[str], list[str]]:
+    """The lines above the list of the `newest` finds, and those below it."""
     head, tail = [*_head(data), *_which(data)], []
     if newest:
         head += [_cost_words(data), *_figure_lines(data), _list_head(data)]
@@ -168,6 +164,13 @@ def render(data: Mapping) -> str:
         *([data["page"]] if data["page"] else []),
         data["recorded"],
     ]
+    return head, tail
+
+
+def render(data: Mapping) -> str:
+    """The text; when it is too long the list gives up its oldest lines, and says how many."""
+    newest = data["finds"][::-1][:LISTED]
+    head, tail = _around(data, newest)
     more = len(data["finds"]) - len(newest)
     return fit(
         head, [_find_line(find) for find in newest], tail, left_out=lambda n: _older(more + n)
@@ -202,13 +205,25 @@ def _days(row: Mapping) -> str:
     return f"{row['symbol']} {day(row['from'])} to {day(row['to'])}"
 
 
+def _text_lines(data: Mapping) -> list[Line]:
+    """The text of the answer, for a reader: a sentence is wrapped by their page, a list is not."""
+    newest = data["finds"][::-1][:LISTED]
+    head, tail = _around(data, newest)
+    lines = [Line("\n".join(head))]
+    if newest:
+        rows = [broken(_find_line(find), EVEN_LETTERS, "  ") for find in newest]
+        lines.append(Line("\n".join(rows), EVEN_SIZE, mono=True))
+    if left := len(data["finds"]) - len(newest):
+        verb = "is" if left == 1 else "are"
+        tail = [f"{_count(left, 'older find')} {verb} not in this list.", *tail]
+    return [*lines, Line("\n".join(tail))]
+
+
 def _page_blocks(data: Mapping, title: str, stretch: Stretch, read: Read) -> list[dict]:
     drawn = data["finds"][-DRAWN:]
     left = len(data["finds"]) - len(drawn)
-    text = "\n".join(textwrap.fill(line, WRAP) for line in render(data).split("\n"))
     legend = LEGEND + (f" {_count(left, 'older find')} not drawn." if left else "")
-    lines = [Line(title, 28, bold=True), Line(text, 14, mono=True), Line(legend)]
-    blocks, y = layout(lines, w=PAGE_WIDTH)
+    blocks, y = layout([Line(title, 28, bold=True), *_text_lines(data), Line(legend)])
     asked = f"{data['symbol']} {data['from']} to {data['to']}"
     heading = "The stretch you asked for"
     own = _picture(stretch.bars, stretch.last, asked, [], data)
@@ -232,4 +247,4 @@ def write_page(api: TerminalApi | None, data: Mapping, stretch: Stretch, read: R
         page = write_named_page(key, title, _page_blocks(data, title, stretch, read), api).name
     except (ReportError, TerminalApiError, httpx.HTTPError, OSError) as error:
         return f"The page was not written. {error}"
-    return f"Open Workspace, Notebook, {REPORT_FOLDER}, {page}."
+    return f"Open Workspace, Notebook, {page}."

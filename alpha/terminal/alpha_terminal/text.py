@@ -7,6 +7,7 @@ other packages, so every one of them can import it.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -15,6 +16,7 @@ from difflib import get_close_matches
 # Our choice, so that the assistant can quote a text whole. The terminal itself keeps the last
 # 20,000 characters of what a call prints.
 MAX_TEXT = 3000
+_ONE_WORD = re.compile(r"from alpha_terminal\S* import .*$|[^\s`]*`[^`]*`\S*|\S+")
 MAX_NAMES = 5  # markets named in one line of a text on many markets
 
 
@@ -49,6 +51,19 @@ def cut(text: object, size: int) -> str:
     """The text on one line of at most `size` characters, with "..." where it was cut."""
     line = " ".join(str(text).split())
     return line if len(line) <= size else line[: size - 3] + "..."
+
+
+def broken(line: str, width: int, indent: str = "") -> str:
+    """The line in lines of at most `width` letters, broken between words; `indent` starts the
+    lines after the first. An address, a call and code between backticks are never broken."""
+    start = line[: len(line) - len(line.lstrip())]
+    lines: list[str] = []
+    for word in _ONE_WORD.findall(line):
+        if lines and len(lines[-1]) + 1 + len(word) <= width:
+            lines[-1] += f" {word}"
+        else:
+            lines.append((indent if lines else start) + word)
+    return "\n".join(lines)
 
 
 def first_names(names: Sequence[str], between: str = ", ") -> str:

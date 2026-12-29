@@ -35,7 +35,7 @@ def learn_pages(api: TerminalApi) -> list[dict]:
 
 
 def test_two_writings_make_one_page_with_every_card(api: TerminalApi) -> None:
-    said = "It stands in your Notebook, in the folder Learn, as Reading a result."
+    said = "Open Workspace, Notebook, Reading a result."
     assert write_cards(api) == write_cards(api) == said
     (page,) = learn_pages(api)
     assert page["name"] == CARDS_PAGE

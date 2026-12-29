@@ -14,7 +14,7 @@ from collections.abc import Mapping, Sequence
 import httpx
 import numpy as np
 
-from alpha_terminal.notebook import REPORT_FOLDER, Line, ink_line, layout
+from alpha_terminal.notebook import Line, ink_line, layout
 from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.research.reading import pct
 from alpha_terminal.setup_lab.many_report import GROUP_WORDS, WIDE
@@ -170,9 +170,8 @@ def _tail(data: Mapping, all_shown: bool) -> list[str]:
     ]
 
 
-def render(data: Mapping) -> str:
-    """The text; groups that do not fit are counted, those with the fewest unseen matches first."""
-    head = [
+def _head(data: Mapping) -> list[str]:
+    return [
         f"Shapes that repeat in {_group_word(data)}: windows of {data['window']} daily bars, "
         f"{day(data['bars_from'])} to {day(data['bars_to'])}, cut down to 5 turning points.",
         f"Each part: matches, difference (95% range), blocks of days. Difference: the return over "
@@ -182,19 +181,30 @@ def render(data: Mapping) -> str:
         "figure.",
         "Group | training | unseen",
     ]
-    lines = [_group_line(row) for row in data["rows"]]
-    full = "\n".join([*head, *lines, *_tail(data, True)])
-    if len(full) < MAX_TEXT:
+
+
+def _whole(data: Mapping) -> str:
+    """The text with every group."""
+    return "\n".join([*_head(data), *map(_group_line, data["rows"]), *_tail(data, True)])
+
+
+def render(data: Mapping) -> str:
+    """The text; groups that do not fit are counted, those with the fewest unseen matches first."""
+    if len(full := _whole(data)) < MAX_TEXT:
         return full
-    return fit(head, lines, _tail(data, False), left_out=lambda n: f"and {n} more in .data")
+    lines = [_group_line(row) for row in data["rows"]]
+    return fit(_head(data), lines, _tail(data, False), left_out=lambda n: f"and {n} more in .data")
 
 
 # --- the page ---
 
 
 def page_blocks(data: Mapping, title: str) -> list[dict]:
-    """The text of the answer, then each group's centre as a line with its two rows of figures."""
-    answer = "\n".join(textwrap.fill(line, WRAP) for line in render(data).split("\n"))
+    """The text with every group, then each group's centre as a line with its two rows of figures.
+
+    A page has room for all, so it never sends the owner to `.data`.
+    """
+    answer = "\n".join(textwrap.fill(line, WRAP) for line in _whole(data).split("\n"))
     blocks, y = layout([Line(title, 28, bold=True), Line(answer, 13)])
     for row in data["rows"]:
         heading, y = layout(
@@ -222,4 +232,4 @@ def write_page(api: TerminalApi | None, data: Mapping) -> str:
         page = write_named_page(key, title, page_blocks(data, title), api).name
     except (ReportError, TerminalApiError, httpx.HTTPError, OSError) as error:
         return f"The page was not written. {error}"
-    return f"Open Workspace, Notebook, {REPORT_FOLDER}, {page}."
+    return f"Open Workspace, Notebook, {page}."

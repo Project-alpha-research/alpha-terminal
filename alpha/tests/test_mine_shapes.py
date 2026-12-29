@@ -387,7 +387,7 @@ def test_a_page_has_one_chart_for_each_group() -> None:
     [page] = client.get("/api/notebooks").json()
     blocks = client.get(f"/api/notebooks/{page['id']}").json()["blocks"]
     assert sum(block["type"] == "ink" for block in blocks) == len(found.data["rows"])
-    assert f"Open Workspace, Notebook, {page['folder']}, {page['name']}." in str(found)
+    assert f"Open Workspace, Notebook, {page['name']}." in str(found)
     said = "\n".join(block.get("text", "") for block in blocks)
     assert counts_from(24) in " ".join(said.split())
     # The page gives a block room by its line breaks, so a longer line would run into the next one.

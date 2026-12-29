@@ -105,7 +105,7 @@ def middle(box: dict[str, float]) -> float:
 
 def test_twenty_matches_give_the_newest_twelve_the_three_best_and_the_three_worst(api) -> None:
     said = show(api, TWENTY)
-    assert f"Open Workspace, Notebook, ALPHA reports, {PAGE}." in said
+    assert f"Open Workspace, Notebook, {PAGE}." in said
     page = pages(api)[PAGE]
     assert page["folder"] == "ALPHA reports"
     drawn = charts(page)
@@ -150,7 +150,8 @@ def test_each_chart_stands_alone_on_the_page(api) -> None:
 
 def test_the_page_starts_with_the_lines_and_the_tables_of_a_saved_setup(api) -> None:
     said = show(api, TWENTY)
-    shown = texts(pages(api)[PAGE])
+    title, *shown = texts(pages(api)[PAGE])
+    assert title == PAGE
     assert shown[0].startswith("Setup Lab: SPY daily bars 2020-01-01 to ")
     assert "survivors only" in shown[0]
     assert shown[1].startswith("Matches: 20 bars met the rule; 20 separate matches")

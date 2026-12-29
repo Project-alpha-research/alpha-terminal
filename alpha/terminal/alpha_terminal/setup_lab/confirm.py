@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.files import locked, write_whole
-from alpha_terminal.notebook import REPORT_FOLDER, Line, layout
+from alpha_terminal.notebook import Line, layout
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.svg import one_line, svg_text
 from alpha_terminal.reports.write import ReportError, write_named_page
@@ -45,7 +45,6 @@ from alpha_terminal.setup_lab.facts import lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.pictures import (
     LEFT,
-    PAGE_WIDTH,
     chart_svg,
     place_charts,
 )
@@ -225,7 +224,7 @@ def _document(
     """The blocks of the page. It holds no count of all bars, because later bars change those."""
     head = [Line(f"Is this what you meant? {name} on {symbol}", 28, bold=True)]
     head += [Line(line) for line in (*stated, LEGEND)]
-    blocks, y = layout(head, w=PAGE_WIDTH)
+    blocks, y = layout(head)
     numbered = list(enumerate(marks, start=1))
     for group in groups:
         drawings = [
@@ -236,7 +235,7 @@ def _document(
         heading = HEADINGS[group] + ("" if drawings else ". None to draw")
         placed, y = place_charts(blocks, heading, drawings, y)
         blocks += placed
-    last, _ = layout([Line(LAST_LINE)], y=y, w=PAGE_WIDTH, first_id=len(blocks) + 1)
+    last, _ = layout([Line(LAST_LINE)], y=y, first_id=len(blocks) + 1)
     return blocks + last
 
 
@@ -349,7 +348,7 @@ def confirm_setup(
         trouble = _keep(shown, name, _entry(df, marks, list(conditions), page))
         end = [
             f"Charts drawn: {len(marks)} ({_per_group(marks, groups)}). "
-            f"Open Workspace, Notebook, {REPORT_FOLDER}, {page}.",
+            f"Open Workspace, Notebook, {page}.",
             *([trouble] if trouble else []),
             QUESTION,
         ]

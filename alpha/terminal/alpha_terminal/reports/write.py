@@ -21,13 +21,14 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.files import locked, write_whole
 from alpha_terminal.notebook import REPORT_FOLDER, create_page, page_sha256, replace_own_page
 from alpha_terminal.paths import state_dir
-from alpha_terminal.reports.ideas import group_ideas, page_name
+from alpha_terminal.reports.ideas import group_ideas, page_name, tried_names
 from alpha_terminal.reports.page import idea_document
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
@@ -125,18 +126,21 @@ def _write_page(
 
 
 def _write_idea(
-    api: TerminalApi, path: Path, index: Index, idea: str, rows: list[dict]
+    api: TerminalApi,
+    path: Path,
+    index: Index,
+    idea: str,
+    rows: list[dict],
+    name_of: Callable[[int], str],
 ) -> ReportReceipt:
     blocks = idea_document(idea, rows)
     entries = index.get(idea, [])
     if entries and entries[-1]["sha256"] == page_sha256(blocks):
-        last, wanted = entries[-1], page_name(idea, rows, len(entries))
+        last, wanted = entries[-1], name_of(len(entries))
         # Only a page that is still ours gets a new name; one the owner changed is left alone.
         if last["name"] == wanted or _name_to_have(api, last, wanted) != wanted:
             return ReportReceipt(idea, "unchanged", last["id"], last["name"])
-    return _write_page(
-        api, path, index, idea, REPORT_FOLDER, blocks, lambda copy: page_name(idea, rows, copy)
-    )
+    return _write_page(api, path, index, idea, REPORT_FOLDER, blocks, name_of)
 
 
 def _write_ideas(api: TerminalApi, path: Path, idea: str | None) -> list[ReportReceipt]:
@@ -148,8 +152,11 @@ def _write_ideas(api: TerminalApi, path: Path, idea: str | None) -> list[ReportR
         if idea not in ideas:
             raise ReportError(f"No idea named {idea} in the run ledger.")
         ideas = {idea: ideas[idea]}
-    index = _load(path)
-    return [_write_idea(api, path, index, name, rows) for name, rows in ideas.items()]
+    index, tried = _load(path), tried_names() if ideas else {}
+    return [
+        _write_idea(api, path, index, name, rows, partial(page_name, name, rows, tried=tried))
+        for name, rows in ideas.items()
+    ]
 
 
 def _locked[T](work: Callable[[Path], T]) -> T:
