@@ -1,6 +1,8 @@
-# The cards of the table "More numbers" (`reports/more_numbers.py`). `readings` are the names of its
-# lines as the table prints them; each line stands on exactly one card. The other fields are those
-# of `cards.toml`. The text is general: no result of anybody stands here.
+# The cards of what a run's row does not hold. First those of the table "More numbers"
+# (`reports/more_numbers.py`): `readings` are the names of its lines as the table prints them, and
+# each line stands on exactly one card. Then those of the checks and of the part "Where the return
+# comes from": they have no `readings`, and `page_lines.py` finds their lines on the page of the
+# run. A part of that page has the title of its card. The other fields are those of `cards.toml`. The text is general: no result of anybody stands here.
 
 [[card]]
 id = "trade-worth"
@@ -71,3 +73,73 @@ asks = "How large is the Sharpe a year when one bar tends to follow the bar befo
 read = "Read the corrected one beside the plain one. When it is much lower, gains came in runs, and the plain figure for a year is too high."
 fools = "Only ties over the last 10 bars are counted. In a short test the correction itself is uncertain."
 next = ["start-date", "few-trades"]
+
+[[card]]
+id = "track-record"
+title = "Track record needed"
+words = ["track record", "minimum track record", "how long a test must be"]
+readings = []
+asks = "How many bars must a test have before a Sharpe of this size is unlikely to be luck?"
+read = "Compare it with the bars of the run, which stand beside it. When it needs more bars than the run has, the test is too short for its Sharpe."
+fools = "It takes the measured Sharpe as the true one and counts one test only. After many tries the best Sharpe is too high, so more bars are needed."
+next = ["few-trades", "many-tries"]
+
+[[card]]
+id = "trade-streaks"
+title = "Trade streaks"
+words = ["streaks", "winning streak", "losing streak", "losses in a row"]
+readings = []
+asks = "Do wins and losses come in clumps, or in turn, more than chance would give?"
+read = "A run is a row of wins or of losses. Fewer runs than expected means clumps, so expect longer rows of losses. A p near 1 is what chance gives; a small p is seldom chance."
+fools = "It counts wins and losses, not their size. Trades that overlap share the same days, and that alone makes clumps."
+next = ["deep-fall", "bet-size"]
+
+[[card]]
+id = "market-move"
+title = "The market's own move"
+words = ["slope", "beta", "share explained", "left over"]
+readings = []
+asks = "How much of the return is the market's own move, and what is left without it?"
+read = "A slope of 0.50 moves half as much as the market. The share explained says how closely the two go together. Left over is the return a year without the market; read its range first."
+fools = "The slope is an average over the whole time. A rule that is in the market now and then has another slope on each day. What is left over can also be luck."
+next = ["just-the-market"]
+
+[[card]]
+id = "calm-wild"
+title = "Calm and wild markets"
+words = ["calm", "wild", "stormy", "calm market", "wild market"]
+readings = []
+asks = "Did the return come from days on which the market moved little, or from days on which it moved a lot?"
+read = "Compare the market's daily move first: the two states differ only when it does. A market that moved the same all the time has one state, and then there is no table."
+fools = "The states were fitted on the whole time, later days included. They describe the past and are no signal. A few wild weeks can hold most of the return."
+next = ["bull-or-bear"]
+
+[[card]]
+id = "when-changed"
+title = "When it changed"
+words = ["change point", "faded"]
+readings = []
+asks = "Is there a day after which the average return was clearly another one?"
+read = "Each date stands with the average return a year before and after it. The line below sets the earlier part beside the recent part, also when no change was found."
+fools = "Only very large changes are seen, so a slow fading does not show. The dates were found with hindsight, and a wild stretch can look like a change."
+next = ["start-date", "bull-or-bear"]
+
+[[card]]
+id = "years"
+title = "Years"
+words = ["calendar year", "each year", "best year", "worst year"]
+readings = []
+asks = "What did the account make in each calendar year?"
+read = "Look at how many years gained, and if one year made most of the sum. The first and the last year can be shorter than the others."
+fools = "A year is one stretch of the market and not a test of its own. With few trades a year, one trade decides its sign."
+next = ["start-date"]
+
+[[card]]
+id = "best-days"
+title = "The best 5 days"
+words = ["best 5 days", "best days", "few best days"]
+readings = []
+asks = "How much of the whole return was made on the five best days?"
+read = "Above 100% means that all other days together lost. A high share means that missing a few days would have changed the result."
+fools = "A few large days carry nearly every rule that holds for long, and the market itself. In a short test five days are a large part of the time."
+next = ["lucky-trades", "start-date"]

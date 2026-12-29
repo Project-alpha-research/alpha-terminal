@@ -10,7 +10,10 @@ import pytest
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.intraday import load
 from alpha_terminal.intraday.report import day_sessions
-from alpha_terminal.terminal_api import TerminalApiError
+from alpha_terminal.launcher import build_app
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
+from fastapi.testclient import TestClient
+from lse_terminal.providers import userdata
 
 pytestmark = pytest.mark.usefixtures("state")
 
@@ -166,3 +169,37 @@ def test_errors_are_one_sentence_and_the_text_stays_short() -> None:
     assert "all are in" not in usual and "from 09:30" in usual
     late = day_sessions("LATE", opening=420, api=Api(three_days()), now=NOW)
     assert "No session is long enough for an opening range of 420 minutes." in late.text
+
+
+def test_a_file_of_half_hours_gives_the_figures_of_the_same_bars_from_lse(tmp_path) -> None:
+    bars = three_days()
+    wanted = day_sessions("SPY", api=Api(bars), now=NOW)
+    folder = tmp_path / "state" / "intraday"
+    (folder / "SPY-30m.parquet").unlink()
+    api = TerminalApi(client=TestClient(build_app(), base_url="http://127.0.0.1"))
+    userdata.import_csv("SPY", bars.rename(columns={"ts": "time"}).to_csv(index=False))
+    # 11:00 in New York on a later day: LSE's bars would have a running session.
+    later = datetime(2024, 3, 13, 15, tzinfo=UTC)
+    found = day_sessions("SPY", my_data=True, api=api, now=later)
+    pd.testing.assert_frame_equal(found.data["days"], wanted.data["days"])
+    line = " Data: My Data file 'SPY', a local file and not LSE market data."
+    assert found.text.replace(line, "") == wanted.text.replace(
+        " LSE has none before 2024-03-07.", ""
+    )
+    assert line in found.text and "still running" not in found.text
+    assert not list(folder.iterdir())
+    assert "still running" in day_sessions("SPY", api=Api(bars), now=later).text
+    # A session of the file itself that is not over is told.
+    inside = datetime(2024, 3, 11, 15, tzinfo=UTC)
+    assert "2024-03-11 is still running" in (
+        day_sessions("SPY", my_data=True, api=api, now=inside).text
+    )
+
+
+def test_a_daily_file_cannot_serve_half_hours() -> None:
+    days = pd.DataFrame({"time": pd.bdate_range("2024-01-01", periods=5), "close": 100.0})
+    days = days.assign(open=100.0, high=100.0, low=100.0, volume=1.0)
+    userdata.import_csv("RIVER", days.to_csv(index=False))
+    api = TerminalApi(client=TestClient(build_app(), base_url="http://127.0.0.1"))
+    text = day_sessions("RIVER", my_data=True, api=api, now=NOW).text
+    assert "RIVER was imported as 1d; cannot serve 30m" in text

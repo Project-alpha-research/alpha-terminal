@@ -21,6 +21,8 @@ from lse_terminal.engine.server import create_app
 
 from alpha_patterns import (
     OHLCV,
+    FlagPattern,
+    detect_flags_trendline,
     detect_wedges,
     geometric_brownian_series,
     inject_head_shoulders,
@@ -153,6 +155,83 @@ def test_a_flag_draws_its_breakout_close():
     assert out["flag_bearish"].isna().all()
     out = check_level("alpha_flags", mirrored(up), "flag_bearish", 29, 1 / 1.25, order=3)
     assert out["flag_bullish"].isna().all()
+
+
+def beyond(flag: FlagPattern, closes: np.ndarray, bar: int) -> bool:
+    """The close of `bar` has left the flag, by the flag's own line at that bar."""
+    since, log_close = bar - flag.tip_index, np.log(closes[bar])
+    if flag.bullish:
+        return bool(log_close > flag.resist_intercept + flag.resist_slope * since)
+    return bool(log_close < flag.support_intercept + flag.support_slope * since)
+
+
+def test_each_flag_mark_stands_on_a_close_beyond_the_line():
+    marks = too_early = 0
+    for seed in range(20):
+        bars = walk(1000, seed=seed)
+        closes = bars["close"].to_numpy()
+        flags = detect_flags_trendline(np.log(closes), order=10)
+        too_early += sum(not beyond(flag, closes, flag.confirmed_index) for flag in flags)
+        out = compute("alpha_flags", bars)
+        for column, bullish in (("flag_bullish", True), ("flag_bearish", False)):
+            level = out[column].to_numpy()
+            starts = np.flatnonzero(np.isfinite(level) & (level != np.r_[NAN, level[:-1]]))
+            for bar in starts:
+                marks += 1
+                assert level[bar] == closes[bar]
+                assert any(
+                    flag.bullish == bullish
+                    and 0 <= bar - flag.confirmed_index <= 10
+                    and beyond(flag, closes, bar)
+                    for flag in flags
+                ), (seed, bar)
+    assert marks > 100
+    assert too_early > 0  # the detector's own bar is not always beyond the line
+
+
+@pytest.mark.parametrize("bullish", [True, False])
+@pytest.mark.parametrize(("leaves_at", "marked"), [(15, True), (17, True), (25, True), (26, False)])
+def test_a_flag_waits_ten_bars_for_the_close_that_leaves_it(
+    monkeypatch, bullish, leaves_at, marked
+):
+    # Tip at bar 10 and a level line at 100: the detector says bar 15, whatever the closes do.
+    level = np.log(100.0)
+    flag = FlagPattern(
+        bullish=bullish,
+        pennant=False,
+        base_index=0,
+        base_price=level - 0.1,
+        tip_index=10,
+        tip_price=level,
+        confirmed_index=15,
+        confirmed_price=level,
+        flag_width=5,
+        flag_height=0.01,
+        pole_width=10,
+        pole_height=0.1,
+        support_slope=0.0,
+        support_intercept=level,
+        resist_slope=0.0,
+        resist_intercept=level,
+    )
+    monkeypatch.setattr(
+        chart_patterns_more,
+        "detect_flags_trendline",
+        lambda values, order: [flag] if len(values) > flag.confirmed_index else [],
+    )
+    closes = np.full(100, 99.0)
+    closes[16] = 99.5
+    closes[leaves_at:] = 101.0
+    if not bullish:
+        closes = 10000.0 / closes
+    column = "flag_bullish" if bullish else "flag_bearish"
+    df = closes_only(closes)
+    if marked:
+        check_level("alpha_flags", df, column, leaves_at, closes[leaves_at])
+    else:
+        assert compute("alpha_flags", df).isna().all().all()
+    # The bars end before the close that leaves the flag: nothing is drawn yet.
+    assert compute("alpha_flags", df.iloc[:leaves_at]).isna().all().all()
 
 
 @pytest.mark.parametrize("direction", ["bullish", "bearish"])

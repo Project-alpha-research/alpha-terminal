@@ -20,6 +20,7 @@ from alpha_terminal.engine.run_store import load_result
 from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.home.bars import CleanBars, Pacer
 from alpha_terminal.home.universe import Market
+from alpha_terminal.rank_markets import rank_markets
 from alpha_terminal.reports.words import FORBIDDEN_WORDS, run_line
 from alpha_terminal.research import bars_store
 from alpha_terminal.research.panel_test import panel_test
@@ -31,6 +32,8 @@ from alpha_terminal.research.rank_book import (
     seats,
     swap_names,
 )
+from alpha_terminal.research.reading import ResearchError
+from lse_terminal.providers import userdata
 
 pytestmark = pytest.mark.usefixtures("state")
 
@@ -520,3 +523,20 @@ def test_a_symbol_with_one_bar_has_too_few_bars_and_is_not_missing() -> None:
         assert "Not in the bars library: ZZZ." in text
         assert "Too few bars (fewer than 2): NEW." in text
     assert (result.data["missing"], result.data["short"]) == (["ZZZ"], ["NEW"])
+
+
+def test_a_named_market_that_only_my_data_has_is_said_and_not_read() -> None:
+    days = pd.bdate_range("2024-01-01", "2025-06-30")
+    fill_library({Market(name, "etf"): days for name in ("AAA", "BBB", "CCC")})
+    said = "My Data has a file named RIVER, but a ranking reads the bars library only."
+
+    def texts() -> list[str]:
+        asked = {"name": "own", "symbols": ["AAA", "BBB", "CCC", "RIVER"], "hold": 3}
+        with pytest.raises(ResearchError) as few:
+            rank_markets(symbols=["AAA", "RIVER"])
+        return [*(str(rank_account(by_name, buy=n, **asked)) for n in (1, 3)), str(few.value)]
+
+    assert not any("My Data" in text for text in texts())
+    flat = dict.fromkeys(("open", "high", "low", "close", "volume"), 1.0)
+    userdata.import_csv("RIVER", pd.DataFrame({"time": days, **flat}).to_csv(index=False))
+    assert all(text.count(said) == 1 for text in texts())

@@ -156,6 +156,14 @@ def test_bars_without_a_move_against_the_trade_say_so(closes: list[float]) -> No
     assert "A worse day can come." in text
 
 
+def test_the_worst_day_of_the_owners_own_file(closes: list[float]) -> None:
+    closes += [100, 100, 90, 99]
+    text = str(position_size(10_000, entry=100, stop=95, symbol="RIVER", my_data=True))
+    assert text.startswith("20 shares, long.") and "Total value: 2,000.00" in text
+    assert "close to close: 10.00% on 2020-01-08. On this position that costs 200.00." in text
+    assert "Data: My Data file 'RIVER', a local file and not LSE market data." in text
+
+
 def test_no_answer_from_the_terminal_still_gives_the_size(monkeypatch: pytest.MonkeyPatch) -> None:
     def gone(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("gone", request=request)

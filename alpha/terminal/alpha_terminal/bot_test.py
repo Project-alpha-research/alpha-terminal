@@ -23,6 +23,7 @@ import pandas as pd
 
 from alpha_terminal.engine.costs import cost_note, cost_pct
 from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.split import last_third
 from alpha_terminal.engine.state import call
 from alpha_terminal.lab import LAB_FOLDER, LabError, install_command, run_lab
 from alpha_terminal.local_data import LocalDataError
@@ -123,7 +124,7 @@ def _compared(data: dict, days: pd.DatetimeIndex) -> dict:
     seeds = sorted(data["ran"], key=lambda seed: data["rows"][_bot(seed)]["year_pct"])
     middle = seeds[(len(seeds) - 1) // 2]
     own, weights = data["returns"][_bot(middle)], data["weights"]
-    recent = np.asarray(days >= days[0] + (days[-1] - days[0]) * 2 / 3)
+    recent = np.asarray(days >= last_third(days[0], days[-1]))
     others = {"equal weight": EQUAL, "the trend rule": TREND}
     series = {
         words: Series((own - data["returns"][name]) * PER_YEAR * 100, recent)

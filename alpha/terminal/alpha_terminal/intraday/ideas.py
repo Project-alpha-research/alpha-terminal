@@ -31,6 +31,7 @@ import pandas as pd
 
 from alpha_terminal.engine.costs import cost_note
 from alpha_terminal.engine.ledger import LedgerError, market_key, read_rows
+from alpha_terminal.engine.split import last_third
 from alpha_terminal.intraday.day_ideas import SCRIPTS, night_and_day
 from alpha_terminal.intraday.load import MINUTES, IntradayError, load_intraday
 from alpha_terminal.intraday.report import (
@@ -149,7 +150,7 @@ def _half(moves: pd.Series) -> dict:
 
 def _parts(moves: pd.DataFrame, ts: pd.Series) -> dict[str, dict]:
     """The figures over all sessions, the split reading, and each calendar year, newest first."""
-    early = ts < ts.iloc[0] + (ts.iloc[-1] - ts.iloc[0]) * 2 / 3
+    early = ts < last_third(ts.iloc[0], ts.iloc[-1])
     years = pd.Series([date.year for date in moves.index], index=moves.index)
     chosen = {"All": moves, "Earlier part": moves[early], "Last third": moves[~early]}
     chosen |= {str(year): moves[years == year] for year in sorted(years.unique(), reverse=True)}

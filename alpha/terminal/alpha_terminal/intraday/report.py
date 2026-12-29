@@ -20,6 +20,7 @@ import pandas as pd
 from alpha_terminal.intraday.hours import NEW_YORK, OPEN, close_of, is_session
 from alpha_terminal.intraday.load import COLUMNS, IntradayError, load_intraday
 from alpha_terminal.intraday.sessions import day_table, sessions
+from alpha_terminal.setup_lab.load import call_text, from_file, with_hint
 from alpha_terminal.sizing.position import _price
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import Reading
@@ -127,6 +128,7 @@ def day_sessions(
     opening: int = 30,
     days: int = 5,
     *,
+    my_data: bool = False,
     api: TerminalApi | None = None,
     now: datetime | None = None,
 ) -> Reading:
@@ -135,16 +137,24 @@ def day_sessions(
     `opening` is the length of the opening range in minutes and `days` the number of sessions with
     a line of their own. `data["bars"]` holds the marked bars and `data["days"]` one row a session.
     Bars can be 5m, 15m, 30m or 1h long; the first read of a market takes up to 20 seconds.
+    With `my_data=True` they are those of the owner's file of that name in My Data.
     """
     now = now or datetime.now(UTC)
     try:
         # A length that does not fit is told before ten years of bars are read for it.
         sessions(pd.DataFrame([[0, 1.0, 1.0, 1.0, 1.0, 0.0]], columns=COLUMNS), timeframe, opening)
-        bars = load_intraday(symbol, timeframe, api=api, now=now)
-        marked = sessions(bars, timeframe, opening)
-    except (IntradayError, TerminalApiError) as error:
+    except IntradayError as error:
         return Reading(str(error), {})
+    try:
+        bars = load_intraday(symbol, timeframe, my_data=my_data, api=api, now=now)
+    except (IntradayError, TerminalApiError) as error:
+        asked = {"timeframe": timeframe, "opening": opening, "days": days}
+        own_call = call_text(day_sessions, symbol, **asked, my_data=True)
+        return Reading(with_hint(error, symbol, my_data, own_call), {})
+    marked = sessions(bars, timeframe, opening)
     running = running_session(now)
+    if from_file(symbol, my_data) and running not in set(marked["day"]):
+        running = None  # a file can end long ago, and then no session of it is running
     table = _table(marked[marked["day"] != running], timeframe)
     figures = _figures(table)
     lines = [f"{symbol}: {bars.attrs['note']}", *hours_lines(symbol, timeframe)]

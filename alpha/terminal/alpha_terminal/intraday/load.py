@@ -5,6 +5,9 @@ hours are about 80,000. So the pages go forward from the start, inside the same 
 daily scan, and the answer is kept: the next question reads the newest bars only. When the newest
 bars do not agree with the kept ones, a split moved the old prices, and all of it is read again.
 The bar that is still forming is left out.
+
+A file in My Data is read whole with one request, which its own route allows. It is not kept: the
+names in the folder are those of LSE's markets, and one of them can be the name of a file.
 """
 
 from __future__ import annotations
@@ -19,7 +22,15 @@ import pandas as pd
 from alpha_terminal.files import write_whole
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.paths import state_dir
-from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.setup_lab.load import (
+    MyData,
+    file_line,
+    from_file,
+    in_my_data,
+    no_file,
+    silent,
+)
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import day
 
 FOLDER = "intraday"
@@ -56,15 +67,41 @@ def _pages(
         pacer.wait()
         asked = {"provider": "lse", "symbol": symbol, "timeframe": timeframe, "limit": PAGE}
         rows = api.get("/api/candles", {**asked, "start": start}).get("candles") or []
-        page = pd.DataFrame(rows, columns=COLUMNS).astype({"ts": "int64"})
+        page = _table(rows)
         page = page[page["ts"] >= start]
         parts.append(page)
         if len(rows) < PAGE or page.empty:
             break
         start = int(page["ts"].max()) + 1
-    table = pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=COLUMNS)
+    return _tidy(pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=COLUMNS))
+
+
+def _table(rows: list) -> pd.DataFrame:
+    return pd.DataFrame(rows, columns=COLUMNS).astype({"ts": "int64"})
+
+
+def _tidy(table: pd.DataFrame) -> pd.DataFrame:
     table = table.drop_duplicates("ts", keep="last").sort_values("ts", ignore_index=True)
     return table[table["close"] > 0].reset_index(drop=True)
+
+
+def _completed(table: pd.DataFrame, timeframe: str, until: int) -> pd.DataFrame:
+    return table[table["ts"] + MINUTES[timeframe] * 60 <= until].reset_index(drop=True)
+
+
+def _file_bars(api: TerminalApi, symbol: str, timeframe: str, until: int) -> pd.DataFrame:
+    asked = {"provider": "userdata", "symbol": symbol, "timeframe": timeframe, "limit": 0}
+    try:
+        rows = api.get("/api/candles", asked).get("candles") or []
+    except TerminalApiError as error:
+        if silent(error) or in_my_data(symbol):
+            raise
+        raise IntradayError(no_file(symbol)) from error
+    table = _completed(_tidy(_table(rows)), timeframe, until)
+    if table.empty:
+        raise IntradayError(f"My Data file '{symbol}' gives no completed {timeframe} bar.")
+    table.attrs["note"] = f"{_span(table, timeframe)} {file_line([symbol])}"
+    return table
 
 
 def _agrees(held: pd.DataFrame, newest: pd.DataFrame) -> bool:
@@ -76,15 +113,21 @@ def load_intraday(
     symbol: str,
     timeframe: str = "30m",
     *,
+    my_data: MyData = False,
     api: TerminalApi | None = None,
     pacer: Pacer | None = None,
     now: datetime | None = None,
 ) -> pd.DataFrame:
-    """Completed bars, `ts` the UTC second each began at; `attrs["note"]` says the span."""
+    """Completed bars, `ts` the UTC second each began at; `attrs["note"]` says the span.
+
+    With `my_data` they come from the file of that name in My Data, and the note says so.
+    """
     if timeframe not in MINUTES:
         raise IntradayError(f"Bars can be {', '.join(MINUTES)} long, not {timeframe}.")
     api, pacer, now = api or TerminalApi(), pacer or Pacer(), now or datetime.now(UTC)
     until = int(now.timestamp())
+    if from_file(symbol, my_data):
+        return _file_bars(api, symbol, timeframe, until)
     first = int((now - timedelta(days=365.25 * YEARS[timeframe])).timestamp())
     held = _held(symbol, timeframe)
     table = None
@@ -96,7 +139,7 @@ def load_intraday(
             table = table.sort_values("ts", ignore_index=True)
     if table is None:
         table = _pages(api, symbol, timeframe, first, pacer, until)
-    table = table[table["ts"] + MINUTES[timeframe] * 60 <= until].reset_index(drop=True)
+    table = _completed(table, timeframe, until)
     if table.empty:
         raise IntradayError(f"LSE sent no {timeframe} bars for {symbol}.")
     buffer = io.BytesIO()
@@ -106,8 +149,12 @@ def load_intraday(
     return table
 
 
-def _note(table: pd.DataFrame, timeframe: str, asked: int) -> str:
+def _span(table: pd.DataFrame, timeframe: str) -> str:
     begun, ended = (day(int(table["ts"].iloc[i])) for i in (0, -1))
-    text = f"{timeframe} bars from {begun} to {ended} ({len(table):,} bars)."
-    late = int(table["ts"].iloc[0]) - asked > _LATE
-    return text + (f" LSE has none before {begun}." if late else "")
+    return f"{timeframe} bars from {begun} to {ended} ({len(table):,} bars)."
+
+
+def _note(table: pd.DataFrame, timeframe: str, asked: int) -> str:
+    first = int(table["ts"].iloc[0])
+    none_before = f" LSE has none before {day(first)}." if first - asked > _LATE else ""
+    return _span(table, timeframe) + none_before

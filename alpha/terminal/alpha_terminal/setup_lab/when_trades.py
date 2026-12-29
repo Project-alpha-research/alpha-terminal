@@ -24,6 +24,7 @@ from alpha_terminal.engine.recorded import (
     load_run,
     record_look,
 )
+from alpha_terminal.engine.split import last_third
 from alpha_terminal.setup_lab.report import day_text, render_when_trades
 from alpha_terminal.setup_lab.states import QUESTIONS, states
 from alpha_terminal.setup_lab.study import generator, part
@@ -42,7 +43,7 @@ def recent_entries(ts: np.ndarray, entries: np.ndarray, split_day: str | None) -
     """Which entries are in the recent part: from the run's own split day, or the last third."""
     if split_day:
         return np.array([day_text(int(entry)) >= split_day for entry in entries], dtype=bool)
-    return entries >= ts[0] + (ts[-1] - ts[0]) * 2 / 3
+    return entries >= last_third(ts[0], ts[-1])
 
 
 def _figures(returns: np.ndarray, pnl: np.ndarray, recent: np.ndarray) -> dict:

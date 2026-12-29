@@ -20,6 +20,7 @@ from pathlib import Path
 import numpy as np
 from lse_terminal.backtest.contract import Trade
 
+from alpha_terminal.engine.stats import until_gone
 from alpha_terminal.files import put_by_hash
 from alpha_terminal.paths import state_dir
 
@@ -106,11 +107,7 @@ def result_payload(
     bars_per_year: float | None,
 ) -> dict:
     """The result as the file holds it: the return into each bar after the first, and the trades."""
-    eq = np.asarray(equity, dtype="float64")
-    # The rule of `stats._returns`: stop at the first equity at or below zero. Not noted again:
-    # `honest_stats` has said so.
-    gone = np.flatnonzero(eq <= 0)
-    eq = eq[: gone[0] + 1] if len(gone) else eq
+    eq = until_gone(np.asarray(equity, dtype="float64"))  # `honest_stats` has noted a cut
     with np.errstate(divide="ignore", invalid="ignore"):
         returns = np.diff(eq) / eq[:-1] if len(eq) > 1 else np.array([])
     keep = np.isfinite(returns)
