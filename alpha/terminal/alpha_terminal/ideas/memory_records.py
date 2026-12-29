@@ -81,7 +81,8 @@ def _run_words(run: Mapping) -> str:
     paid = "commission not on record" if pct is None else f"{pct:.2f}% a side"
     paid = "not after costs" if pct == 0 else paid
     if run.get("sharpe") is not None:
-        return f"run {run['run']} (Sharpe {run['sharpe']:.2f}, {paid})"
+        name = run.get("sharpe_name", "Sharpe")  # kept only when it is another one
+        return f"run {run['run']} ({name} {run['sharpe']:.2f}, {paid})"
     if run.get("net_profit") is not None:
         return f"run {run['run']} (net profit {run['net_profit']:,.0f}, {paid})"
     return f"run {run['run']}"

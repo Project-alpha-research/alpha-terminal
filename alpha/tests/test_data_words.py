@@ -208,8 +208,8 @@ def test_a_table_of_ideas_marks_the_row_of_the_bad_market_alone() -> None:
     lines = idea_table("trend").text.splitlines()
     [bad] = [line for line in lines if line.startswith("BADUP ")]
     [good] = [line for line in lines if line.startswith("EDGE ")]
-    assert bad.endswith("|1 1 price jump, 1 gap")
-    assert good.endswith("|1")
+    assert "|1 1 price jump, 1 gap|beat " in bad
+    assert "|1|beat " in good and good.endswith("% of random dates")
 
 
 @pytest.mark.usefixtures("store")

@@ -26,6 +26,7 @@ from alpha_terminal.engine.checks import (
     sharpe_kit,
     trade_streaks,
 )
+from alpha_terminal.engine.ledger import main_sharpe
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
 from alpha_terminal.engine.recorded import RERUN_KINDS
 from alpha_terminal.engine.run_store import RunStoreError, load_result
@@ -116,7 +117,7 @@ def _bad_data_cell(readings: Mapping) -> str:
 def _run_cells(row: Mapping) -> list[str]:
     readings, costs = row.get("readings") or {}, row.get("costs") or {}
     failed = not _finished(row)
-    sharpe = readings.get("sharpeRatio", readings.get("alphaOosSharpe"))
+    sharpe = main_sharpe(row)[0]
     if costs.get("on") is None:
         paid = ""
     else:

@@ -293,6 +293,11 @@ def test_one_call_gives_a_short_text_and_one_ledger_row(monkeypatch: pytest.Monk
     assert len(got.text) < 3000 and "holding the same markets equally" in got.text
     assert got.text.count("survivors only") == 1 and "0.10% a side (default)" in got.text
     assert "Not in the bars library: NONE." in got.text
+    said = (
+        "Random dates are not worked out for an account of several markets; sweep shows them for "
+        "each market alone."
+    )
+    assert got.text.splitlines().count(said) == 1
     rows = read_rows()
     assert [(row["kind"], row["variants"]) for row in rows] == [("portfolio_test", 1)]
     assert rows[0]["readings"]["totalTrades"] == len(got.trades)

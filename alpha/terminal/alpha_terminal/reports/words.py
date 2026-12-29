@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from alpha_terminal.engine.ledger import main_sharpe
 from alpha_terminal.engine.lookahead import OTHER_CAUSES
 from alpha_terminal.home.bars import NO_EDGE_LINE
 from alpha_terminal.reports.labels import PERCENT_OF_ONE, READING_LABELS
@@ -111,12 +112,8 @@ def _readings(row: Mapping) -> Mapping:
 
 
 def _sharpe_sentence(row: Mapping) -> str | None:
-    readings = _readings(row)
-    if readings.get("sharpeRatio") is not None:
-        name, value = "Sharpe", readings["sharpeRatio"]
-    elif readings.get("alphaOosSharpe") is not None:
-        name, value = "Out-of-sample Sharpe", readings["alphaOosSharpe"]
-    else:
+    value, name = main_sharpe(row)
+    if value is None:
         return None
     costs = row.get("costs") or {}
     pct = costs.get("pct")

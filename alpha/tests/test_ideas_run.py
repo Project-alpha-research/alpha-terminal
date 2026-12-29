@@ -290,13 +290,16 @@ def test_settings_and_a_list_of_markets_reach_a_sweep(idea, monkeypatch) -> None
 
     def post(path: str, body: dict, *, timeout: float | None = None) -> dict:
         sent.append(body)
-        return {"stats": {"alphaRunId": len(sent), "totalTrades": 3}}
+        random = {"alphaRandomReturnPerYearPct": 8.61, "alphaRandomBeatPct": 37.2}
+        return {"stats": {"alphaRunId": len(sent), "totalTrades": 3, **random}}
 
     fake = SimpleNamespace(post=post, close=lambda: None)
     monkeypatch.setattr(sweep_module, "TerminalApi", lambda url: fake)
     monkeypatch.setattr(sweep_module, "Pacer", lambda: SimpleNamespace(wait=lambda: None))
     made = idea("trades = []", "", way="sweep")
-    run_idea(made, symbol=["AA", "BB"], params={"average_bars": 50})
+    text = run_idea(made, symbol=["AA", "BB"], params={"average_bars": 50})
+    assert "| random dates return/yr % | beat % of random dates |" in text
+    assert "\nAA | 0.0 | none | 8.6 | 37 |" in text
     assert [body["symbol"] for body in sent] == ["AA", "BB"]
     assert [body["options"]["params"] for body in sent] == [{"average_bars": 50}] * 2
     run_idea(made)

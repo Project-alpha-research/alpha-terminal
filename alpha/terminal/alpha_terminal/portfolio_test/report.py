@@ -12,6 +12,10 @@ from alpha_terminal.portfolio_test.trades import Found, days_with_both
 from alpha_terminal.reports.words import LOST_MONEY, NO_EDGE_FACT, NOT_DEFINED
 from alpha_terminal.text import day, fit
 
+NO_RANDOM_DATES = (
+    "Random dates are not worked out for an account of several markets; sweep shows them for each "
+    "market alone."
+)
 SHOWN = 3
 NAMED = 5
 ROWS = (
@@ -88,6 +92,7 @@ def render(data: dict) -> str:
     ]
     for words, key, shape in ROWS:
         lines.append(f"{words} | {_show(shape, data[key])} | {_show(shape, data['hold'][key])}")
+    lines.append(NO_RANDOM_DATES)
     if data["sharpe_range"]:
         low, high = data["sharpe_range"]
         lines.append(f"The account's Sharpe range: {low:.2f} to {high:.2f}.")

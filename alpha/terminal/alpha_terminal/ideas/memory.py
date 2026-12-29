@@ -16,7 +16,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from functools import partial
 
-from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.ledger import LESS_ALL_MARKETS, LedgerError, main_sharpe, read_rows
 from alpha_terminal.ideas.memory_records import (
     LESSONS,
     OWN_VIEW,
@@ -80,6 +80,7 @@ def _not_shown(what: str, older: int) -> Callable[[int], str]:
 def _run_note(row: Mapping) -> dict:
     """What is kept of a run, so that a later reading can tell whether its ground has moved."""
     readings, costs = row.get("readings") or {}, row.get("costs") or {}
+    sharpe, name = main_sharpe(row)
     kept = {
         "run": int(row["run_index"]),
         "market": market_parts(row)[0].upper(),
@@ -87,7 +88,8 @@ def _run_note(row: Mapping) -> dict:
         "candles": next(
             (d.get("sha256") for d in row.get("data") or [] if d.get("name") == "candles"), None
         ),
-        "sharpe": readings.get("sharpeRatio", readings.get("alphaOosSharpe")),
+        "sharpe": sharpe,
+        "sharpe_name": name if name == LESS_ALL_MARKETS and sharpe is not None else None,
         "net_profit": readings.get("netProfit"),
         "commission_pct": costs.get("pct"),
     }

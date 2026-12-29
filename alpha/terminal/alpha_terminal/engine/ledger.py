@@ -23,6 +23,7 @@ from alpha_terminal.files import append_whole, locked
 from alpha_terminal.paths import state_dir
 
 SCHEMA = "AlphaRunV1"
+LESS_ALL_MARKETS = "Sharpe less all markets"
 
 
 class LedgerError(RuntimeError):
@@ -52,6 +53,20 @@ def tested_on(row: Mapping) -> tuple[str, str]:
         row.get("symbol") or pin.get("symbol") or "",
         row.get("timeframe") or pin.get("timeframe") or "",
     )
+
+
+def main_sharpe(row: Mapping) -> tuple[float | None, str]:
+    """The one Sharpe that speaks for a row, and its name; None when the row has none.
+
+    A ranking is read less all markets, also when that is not known: the top third's own Sharpe,
+    which its row keeps as `sharpeRatio`, is high in any rising market.
+    """
+    readings = row.get("readings") or {}
+    if "alphaPanelSpreadSharpe" in readings:
+        return readings["alphaPanelSpreadSharpe"], LESS_ALL_MARKETS
+    if readings.get("sharpeRatio") is None and readings.get("alphaOosSharpe") is not None:
+        return readings["alphaOosSharpe"], "Out-of-sample Sharpe"
+    return readings.get("sharpeRatio"), "Sharpe"
 
 
 def _with_true_market(row: dict) -> dict:
