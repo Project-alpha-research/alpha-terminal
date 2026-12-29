@@ -57,6 +57,7 @@ class Market:
         self.gap = np.ones(before + days)  # each open over the close before
         self.today = before  # the bar that is not complete yet
         self.at: datetime | None = None  # a clock set by the test
+        self.gone: list[int] = []  # bars that the source does not send
 
     @property
     def bars(self) -> pd.DataFrame:
@@ -78,7 +79,8 @@ class Market:
         return True
 
     def candles(self, symbol: str, timeframe: str, **kwargs: object) -> pd.DataFrame:
-        return self.bars.iloc[: self.today + 1].reset_index(drop=True)
+        sent = self.bars.iloc[: self.today + 1]
+        return sent[~sent.index.isin(self.gone)].reset_index(drop=True)
 
     def now(self) -> datetime:
         found = self.at or self.days[self.today].to_pydatetime().replace(hour=12)
@@ -146,7 +148,8 @@ def note_an_error() -> None:
 def four(text: str) -> dict[str, str]:
     """What each of the four lines begins with, by its name, in the order printed."""
     found = re.findall(
-        rf"^(Unknown|Unknown since [\d-]+|Unusual since [\d-]+|Nothing unusual): "
+        rf"^(Unknown|Unknown since [\d-]+|Unusual since [\d-]+|"
+        rf"Unusual in an earlier watch, since [\d-]+|Nothing unusual): "
         rf"({'|'.join(NAMES)})\. ",
         text,
         re.MULTILINE,
@@ -158,6 +161,17 @@ def four(text: str) -> dict[str, str]:
 def since(word: str) -> str:
     assert word.startswith("Unusual since "), word
     return word.removeprefix("Unusual since ")
+
+
+def line_of(text: str, name: str) -> str:
+    return next(line for line in text.split("\n") if f": {name}. " in line)
+
+
+def losing(monkeypatch: pytest.MonkeyPatch, first: int, last: int) -> Desk:
+    """A follow whose market falls 0.9% a day, usual in size, from paper day `first` to `last`."""
+    market = Market(600, days=520)
+    market.moves[599 + first : 600 + last] = -0.009
+    return Desk(market, monkeypatch)
 
 
 def test_unchanged_days_are_four_quiet_lines(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -179,6 +193,7 @@ def test_unchanged_days_are_four_quiet_lines(monkeypatch: pytest.MonkeyPatch) ->
     assert "Entry price from the close before: 0.00% (test 0.00%)." in text
     assert "About 5 in 100 ideas that did not change reach at least one of them" in text
     assert "nearer 10 in 100" in text and "about 1 of 3 watches" in text
+    assert "Each watch of" not in text  # there is one
     assert text.endswith(f"{SURVIVORS}\nPaper only. Nothing was stopped or changed.")
     words = set(re.findall(r"[a-z]+", text.casefold()))
     assert not words & {*FORBIDDEN_WORDS, "healthy", "sick", "safe", "broken"}
@@ -323,6 +338,128 @@ def test_day_251_is_day_1_of_watch_2(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Day 250 of watch 1." in desk.text()
     desk.come(1)
     assert "Day 1 of watch 2." in desk.text()
+
+
+# --- a watch after the first one -----------------------------------------------------------------
+
+
+def test_a_finding_of_an_earlier_watch_stays_in_sight(monkeypatch: pytest.MonkeyPatch) -> None:
+    desk = losing(monkeypatch, 60, 250)
+    desk.come(250)
+    found = since(four(desk.text())["result"])
+    assert desk.market.day(60) < found < desk.market.day(250)
+    for more in (1, 49):  # day 251 and day 300
+        desk.come(more)
+        text = desk.text()
+        assert four(text)["result"] == f"Unusual in an earlier watch, since {found}"
+        assert line_of(text, "result").startswith(
+            f"Unusual in an earlier watch, since {found}: result. The result lies below the "
+            f"test's average. The present watch began at 0 on {desk.market.day(251)} and has "
+            "reached no limit so far. Paper return so far "
+        )
+        assert "Nothing unusual: result" not in text
+        assert len(text) < 2500
+    desk.come(201)  # day 501, after a whole watch without a finding
+    text = desk.text()
+    assert "Day 1 of watch 3." in text
+    assert four(text)["result"] == f"Unusual in an earlier watch, since {found}"
+    assert f"The present watch began at 0 on {desk.market.day(501)} and has" in text
+    assert "so over 3 watches about 14 in 100 unchanged ideas had an alarm at least once." in text
+
+
+def test_a_finding_of_the_present_watch_stands_before_an_earlier_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    desk = losing(monkeypatch, 60, 400)
+    desk.come(400)
+    text = desk.text()
+    assert since(four(text)["result"]) > desk.market.day(250)
+    assert "in an earlier watch, since" not in line_of(text, "result")
+
+
+def test_a_second_watch_without_any_finding_is_quiet(monkeypatch: pytest.MonkeyPatch) -> None:
+    desk = Desk(Market(600), monkeypatch)
+    desk.come(251)
+    text = desk.text()
+    assert set(four(text).values()) == {"Nothing unusual"}
+    assert "Day 1 of watch 2." in text
+    assert (
+        "Each watch of 250 days has its own 5 in 100, so over 2 watches about 10 in 100 unchanged "
+        "ideas had an alarm at least once."
+    ) in text
+
+
+def test_a_measure_without_a_limit_keeps_its_earlier_finding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # In on every bar of the test, out from paper day 200 to 250, in again from day 251 on.
+    script = """n = len(df)
+trades = [{"entry_i": 0, "exit_i": min(n - 1, 799)}]
+if n > 851:
+    trades.append({"entry_i": 850, "exit_i": n - 1})"""
+    market = Market(600)
+    market.moves[600:] *= 0.8  # so that the size of the moves is no finding of its own
+    desk = Desk(market, monkeypatch, script)
+    desk.come(250)
+    found = since(four(desk.text())["exposure and market"])
+    assert found == desk.market.day(200)
+    desk.come(1)
+    line = line_of(desk.text(), "exposure and market")
+    assert line.startswith(
+        f"Unusual in an earlier watch, since {found}: exposure and market. Fewer days in the "
+        "market than in the test. The present watch began at 0 on "
+    )
+    assert "No limit" not in line
+
+
+def test_an_earlier_finding_is_named_behind_the_missing_days(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    desk = losing(monkeypatch, 60, 250)
+    desk.come(251)
+    found = four(desk.text())["result"].removeprefix("Unusual in an earlier watch, since ")
+    market = desk.market
+    market.at = datetime.fromisoformat(market.day(253)) + timedelta(hours=12)
+    assert line_of(desk.text(), "result").startswith(
+        f"Unknown since {market.day(252)}: result. Up to {market.day(251)}: unusual in an earlier "
+        f"watch, since {found}. The result lies below the test's average. The present watch began "
+    )
+
+
+def test_the_text_stays_short_when_an_earlier_watch_found_everything(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    market = Market(600)
+    market.moves[599 + 5 : 599 + 250] *= 5
+    market.moves[599 + 5 : 599 + 40] = -0.05
+    market.moves[599 + 41] = 0.9
+    script = """n = len(df)
+def held(i):
+    return 9 if 600 < i < 700 else 1 if 700 < i < 840 else 5
+trades = [{"entry_i": i, "exit_i": min(i + held(i), n - 1)} for i in range(1, n - 1, 10)]
+trades += [{"entry_i": i, "exit_i": i + 1} for i in range(708, 840, 2) if i % 10 > 2 and i < n - 1]
+"""
+    desk = Desk(market, monkeypatch, script)
+    market.gone = list(range(720, 729))
+    market.today += len(market.gone)
+    desk.come(251)
+    market.factor[599 + 244] = 1.05  # inside the trade of bar 841
+    desk.come(1)
+    note_an_error()
+    market.at = datetime.fromisoformat(market.day(270)) + timedelta(hours=12)
+    text = desk.text()
+    assert text.count("unusual in an earlier watch, since ") == 3
+    for said in (
+        "another value now",
+        "ended with an error",
+        "one-day move",
+        "larger daily moves",
+        "and 4 more",
+    ):
+        assert said in text, said
+    assert "Each watch of 250 days" in text
+    assert "About 5 in 100 ideas that did not change" in text
+    assert len(text) < 2500, len(text)
 
 
 def test_no_followed_idea_an_unknown_name_and_no_day_are_one_sentence_each(
