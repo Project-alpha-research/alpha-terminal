@@ -33,7 +33,7 @@ test('with no Home table it says how to make one', async () => {
   assert.equal(error, null);
   assert.equal(draws.filter((d) => d.kind === 'table').length, 0);
   assert.equal(draws[0].kind, 'text');
-  assert.equal(draws[0].args[0], 'No Home tables yet. Run: alpha-terminal scan');
+  assert.equal(draws[0].args[0], 'No Home tables yet. The daily scan makes it. To start one now: ALPHA, System, Scan now.');
 });
 
 test('with the honest engine off it says so first, and the tables still follow', async () => {
@@ -127,9 +127,11 @@ test('a repeat on another engine names the versions; a value that is not there i
     'The engine changed from version 18 to 19.');
 });
 
-test('a repeat that failed says so', async () => {
-  const line = await repeatLine({});
-  assert.equal(line.args[0], 'Repeat check: run 12 could not be repeated. The scan prints the reason.');
+test('a repeat that failed gives its reason letter for letter; an older table has none', async () => {
+  // The hex is the UTF-8 of the reason, as `test_home_repeat.py` reads it back from the real library.
+  const line = await repeatLine({ x_4772c3b6c39f653a206e6f20626172732c2035302064617973: 1 });
+  assert.equal(line.args[0], 'Repeat check: run 12 could not be repeated. Größe: no bars, 50 days');
+  assert.equal((await repeatLine({})).args[0], 'Repeat check: run 12 could not be repeated.');
 });
 
 const older = (run, now, more = 0) => ({ time: `2000-01-0${run + 1}`, run, same: 0, figure: 1, digits: 2, now,

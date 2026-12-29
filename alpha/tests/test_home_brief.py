@@ -63,13 +63,13 @@ def test_a_data_finding_is_a_sentence() -> None:
 def test_a_market_with_too_few_bars_says_how_many_it_has() -> None:
     findings = {"BRK.B": 16 | 32, "NVDA": 16}
     lines = brief_lines(tables(), findings, DAY, short={"BRK.B": 120})
-    assert "BRK_B: needs 300 bars, has 120." in lines
-    assert "BRK_B: a one-day move over 50% up or 30% down." in " ".join(lines)
+    assert "BRK.B: needs 300 bars, has 120." in lines
+    assert "BRK.B: a one-day move over 50% up or 30% down." in " ".join(lines)
     # A market without a count keeps the general sentence, as all do without the mapping.
     assert "NVDA: fewer than 300 completed bars, so it has no readings." in lines
     plain = brief_lines(tables(), findings, DAY)
     assert plain == brief_lines(tables(), findings, DAY, short={})
-    assert "BRK_B: fewer than 300 completed bars, so it has no readings." in plain
+    assert "BRK.B: fewer than 300 completed bars, so it has no readings." in plain
 
 
 def test_a_missing_table_drops_its_line() -> None:
@@ -102,11 +102,28 @@ def test_a_stocks_friday_value_still_counts_on_a_crypto_only_sunday() -> None:
         index=index,
     )
     lines = brief_lines({"alpha_trend": trend}, {}, pd.Timestamp("2026-12-06"))
-    assert "Strongest trend: AAPL (12.5), BTC_USD (2.0)." in lines
+    assert "Strongest trend: AAPL (12.5), BTC/USD (2.0)." in lines
 
 
-def test_a_market_is_named_by_its_stored_column_name() -> None:
-    # A scan's tables still hold the raw symbol; the board and the stored table say BTC_USD.
+@pytest.mark.parametrize(
+    ("name", "shown"),
+    [
+        ("BTC/USD", "BTC/USD"),
+        ("btc_usd", "BTC/USD"),
+        ("BRK.B", "BRK.B"),
+        ("brk_b", "BRK.B"),
+        ("spy", "SPY"),
+        ("eth_usdt", "ETH/USDT"),
+        ("a_b_usd", "A_B/USD"),
+    ],
+)
+def test_a_market_has_the_name_the_owner_knows(name: str, shown: str) -> None:
+    done = {"alpha_trend": one_row(**{name: 1.0})}
+    assert f"Strongest trend: {shown} (1.0)." in brief_lines(done, {}, DAY)
+
+
+def test_every_line_names_a_market_as_the_board_does() -> None:
+    # A scan's tables still hold the raw symbol.
     done = {
         "alpha_things": one_row(**{"BTC/USD": 16.0}),
         "alpha_trend": one_row(**{"BTC/USD": 4.3, "BRK.B": 1.0}),
@@ -114,18 +131,19 @@ def test_a_market_is_named_by_its_stored_column_name() -> None:
         "alpha_crash": one_row(**{"BTC/USD": 1.0}),
     }
     lines = brief_lines(done, {"BRK.B": 32}, DAY)
-    assert "Strongest trend: BTC_USD (4.3), BRK_B (1.0)." in lines
-    assert "Volatility high or extreme: BTC_USD." in lines
-    assert "Crash flag on: BTC_USD." in lines
-    assert "BRK_B: a one-day move over 50% up or 30% down." in " ".join(lines)
-    assert not [line for line in lines if "/" in line.split(":")[0]]
+    assert "Strongest trend: BTC/USD (4.3), BRK.B (1.0)." in lines
+    assert "Volatility high or extreme: BTC/USD." in lines
+    assert "Crash flag on: BTC/USD." in lines
+    assert "BRK.B: a one-day move over 50% up or 30% down." in " ".join(lines)
+    assert [line for line in lines if line.startswith("BTC/USD: ")]
+    assert "_" not in " ".join(lines)
 
 
 def test_a_value_older_than_four_rows_does_not_count() -> None:
     index = pd.date_range("2026-12-01", periods=6)
     trend = pd.DataFrame({"aapl": [9.0, *[float("nan")] * 5], "btc_usd": [1.0] * 6}, index=index)
     lines = brief_lines({"alpha_trend": trend}, {}, index[-1])
-    assert "Strongest trend: BTC_USD (1.0)." in lines
+    assert "Strongest trend: BTC/USD (1.0)." in lines
 
 
 @pytest.fixture()

@@ -28,7 +28,7 @@ from alpha_terminal.home.bars import (
     SHORT_SENTENCE,
     footer_line,
 )
-from alpha_terminal.home.tables import column_name
+from alpha_terminal.home.tables import market_name
 from alpha_terminal.home.things import CRASH_NEW, CRASH_ON, THING_SENTENCES
 from alpha_terminal.home.trend import HOLD_ROWS
 from alpha_terminal.notebook import Line, layout
@@ -63,18 +63,13 @@ def _sentences(code: int, table: Mapping[int, str], symbol: str, *, things: bool
     return [table[b].format(symbol=symbol) for b in bits if not (drop_on and b == CRASH_ON)]
 
 
-def _symbol(name: object) -> str:
-    # The stored column name in capitals: a scan's tables still hold the raw symbol.
-    return column_name(name).upper()
-
-
 def _names(values: pd.Series) -> str:
-    return ", ".join(_symbol(name) for name in values.index) if len(values) else "None"
+    return ", ".join(market_name(name) for name in values.index) if len(values) else "None"
 
 
 def _ranked(trend: pd.Series, label: str, *, strongest: bool) -> str:
     ordered = trend.sort_values(ascending=not strongest, kind="stable").head(TOP)
-    listed = ", ".join(f"{_symbol(name)} ({value:.1f})" for name, value in ordered.items())
+    listed = ", ".join(f"{market_name(name)} ({value:.1f})" for name, value in ordered.items())
     return f"{label}: {listed}."
 
 
@@ -96,10 +91,10 @@ def _thing_lines(
     lines: list[str] = []
     if codes is not None:
         for name, code in codes.items():
-            lines += _sentences(int(code), THING_SENTENCES, _symbol(name), things=True)
+            lines += _sentences(int(code), THING_SENTENCES, market_name(name), things=True)
     for symbol, code in findings.items():
         words = _finding_words(short.get(symbol))
-        lines += _sentences(code, words, _symbol(symbol), things=False)
+        lines += _sentences(code, words, market_name(symbol), things=False)
     return lines
 
 

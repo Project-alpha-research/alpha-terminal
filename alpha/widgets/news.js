@@ -8,7 +8,7 @@ const STORIES = 12;
 const mine = await alphaUniverse(lse);
 ui.text("Your markets", { small: true });
 if (!mine.size) {
-  ui.text("Your markets show here after the first scan: alpha-terminal scan", { dim: true, small: true });
+  ui.text("Your markets show here after the first scan. " + ALPHA_START_SCAN, { dim: true, small: true });
 } else {
   const answer = await alphaSource(ui, "The stories of your markets",
     () => alphaScreener({ sort: "latest_headline_at", desc: true, limit: 5000 }));

@@ -42,7 +42,7 @@ for (const [id, table, newest] of WIDGETS) {
     const r = await runWidget(loadDash(gone), codeOf(id), { now: '2027-06-01T00:00:00Z' });
     assert.equal(r.error, null);
     assert.equal(r.draws[0].kind, 'text');
-    assert.match(r.draws[0].args[0], / yet\. Run: alpha-terminal scan$/);
+    assert.match(r.draws[0].args[0], / yet\. The daily scan makes it\. To start one now: ALPHA, System, Scan now\.$/);
     assert.equal(ages(r).length, 0);
   });
 }

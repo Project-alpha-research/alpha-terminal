@@ -3,7 +3,7 @@
 // The maths is done by the scan; this widget only draws the table it wrote.
 const changes = await alphaTable(lse, "alpha_small_charts");
 if (!changes) {
-  ui.text("No small charts yet. Run: alpha-terminal scan", { dim: true });
+  ui.text("No small charts yet. " + ALPHA_START_SCAN, { dim: true });
   return;
 }
 alphaAge(ui, changes.rows.at(-1)?.time);

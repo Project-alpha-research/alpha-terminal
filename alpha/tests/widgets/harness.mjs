@@ -152,11 +152,15 @@ export async function runWidget(dash, code, { now = '2026-12-08T14:30:00Z' } = {
   return { draws: seen, calls, asked, error, rec };
 }
 
-// `_common.js` alone, in a fresh context, with every `__ALPHA_*__` token filled with `{}`.
+// `_common.js` alone, in a fresh context, with every other `__ALPHA_*__` token filled with `{}`.
 // Why: its helpers (alphaColumns, alphaRows, alphaFooter) are plain functions, so a test can call
 // them without a board; the words the board builder puts in the tokens do not matter to them.
 export function loadCommon(more = {}) {
+  // The one list a helper needs as it is: the board holds it filled.
+  const [, currencies] = /const ALPHA_CURRENCIES = (\[.*?\]);/.exec(fs.readFileSync(process.env.ALPHA_BOARD_JSON, 'utf8')
+    .replaceAll('\\"', '"'));
   const src = fs.readFileSync(new URL('../../widgets/_common.js', import.meta.url), 'utf8')
+    .replace('__ALPHA_CURRENCIES__', currencies)
     .replace(/__ALPHA_[A-Z_]+__/g, '{}');
   const ctx = vm.createContext({ ResizeObserver, ...more });
   vm.runInContext(src + '\n;globalThis.__f = { alphaColumns, alphaRows, alphaFooter, alphaMarket };', ctx);
