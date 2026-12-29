@@ -25,7 +25,7 @@ rule = "Hold in a month when the mean return of the same calendar month in all e
 differs = "This is our version. The paper compares many markets with each other in one month; ours looks at one market alone, which is a weaker test."
 run_with = "sweep"
 data_held = "partly"
-data_note = "Each calendar month has one episode a year, so its mean rests on few numbers. With LSE's ten years half of them are used up before the first trade: use the long files. Sessions come from a fixed calendar of the US exchanges, not from later bars. LSE holds a thin bar on about two closed days a year; the long files do not."
+data_note = "Each calendar month has one episode a year, so its mean rests on few numbers. With LSE's ten years half of them are used up before the first trade: use the long files. Sessions come from a fixed calendar of the US exchanges, not from later bars. A bar of LSE on a day the exchange was closed is left out. After a closing at short notice, such as October 2012, a rule still counts the planned day."
 markets = ["SPY", "GLD"]
 code = '''
 import pandas as pd

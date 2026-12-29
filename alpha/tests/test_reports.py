@@ -355,6 +355,7 @@ LABELLED = [
     "profitFactor",
     "alphaBarCount",
     "alphaBarsDroppedBadClose",
+    "alphaBarsDroppedClosedDay",
     "alphaBarsDroppedDuplicate",
     "alphaBarsDroppedForming",
     "alphaBarsDroppedMisplaced",
