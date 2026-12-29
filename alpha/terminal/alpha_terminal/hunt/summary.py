@@ -23,7 +23,8 @@ from alpha_terminal.text import fit
 
 SIZES = (0.5, 0.8, 1.2)
 NONE_YET = 'No edge hunt was started yet. Say: "Hunt for edges in stocks."'
-HELD = ", followed)"  # in the name of each column of an idea that was followed at the look
+# How a stored error begins when a file is missing. The third is a kind of the first.
+_NO_DATA = ("LocalDataError", "BarsStoreError", "MissingFileError")
 KNOWN_YEARS = "These years are known to whoever wrote the rule, so only paper days are clean."
 
 
@@ -122,13 +123,31 @@ def behind_words(row: Mapping) -> str:
     return said
 
 
-def error_words(listed: pd.DataFrame) -> str:
-    wrong = listed.loc[listed["error"] != "", "number"]
-    if len(wrong) == 1:
-        return f"Idea {wrong.iloc[0]} has an error in its code."
-    if len(wrong):
-        return f"{len(wrong)} ideas have an error in their code; they are at the end of the page."
-    return ""
+def missing_data(error: object) -> bool:
+    """Whether the stored error of an idea says that a file is missing: its code is right then."""
+    return isinstance(error, str) and error.startswith(_NO_DATA)
+
+
+def why_no_number(error: str) -> tuple[str, str]:
+    """What is wrong with an idea without a number, and the words that say more."""
+    if missing_data(error):
+        return "Its data is missing", error.partition(": ")[2]
+    return "Its code raised an error", error
+
+
+def error_words(listed: pd.DataFrame) -> list[str]:
+    """One sentence on the ideas without data, and one on those with an error in their code."""
+    wrong = listed[listed["error"] != ""]
+    lost = wrong["error"].map(missing_data).astype(bool)
+    no_data = "has no number: its data is missing", "have no number: their data is missing"
+    in_code = "has an error in its code", "have an error in their code"
+    said = []
+    for ideas, (one, more) in ((wrong[lost], no_data), (wrong[~lost], in_code)):
+        if len(ideas) == 1:
+            said.append(f"Idea {ideas['number'].iloc[0]} {one}.")
+        elif len(ideas):
+            said.append(f"{len(ideas)} ideas {more}; they are at the end of the page.")
+    return said
 
 
 def funnel(
@@ -255,77 +274,12 @@ def compared(idea: Mapping) -> str:
     return "beside the same money in the whole group on the same days"
 
 
-def known_words(idea: Mapping) -> str:
-    """What the known effects explain of the second look."""
-    if idea["look_explained"] >= 1:
-        return f"fully explained by {idea['look_by']}"
-    ideas = " and the ideas you followed" if any(HELD in name for name in columns_of(idea)) else ""
-    share = (
-        f"known effects{ideas} explain {max(0.0, idea['look_explained']) * 100:.0f}% of its moves"
-    )
-    return f"{share}, most of it {idea['look_by']}" if idea["look_by"] else share
-
-
-def left_words(idea: Mapping) -> str:
-    """Why a good sum can have a bad corrected number, or the other way round; two sentences."""
-    known = known_words(idea)
-    if idea["look_explained"] >= 1:
-        return f"It is {known}."
-    left = idea["look_left"] * (365 if GROUNDS[idea["ground"]].coins else 252)
-    return (
-        f"{known[0].upper()}{known[1:]}. What they leave earned {percent(left)} a year; "
-        "the corrected number reads only this."
-    )
-
-
-def columns_of(idea: Mapping) -> list[str]:
-    """What the second look was set against, by name; empty without a look."""
-    return json.loads(idea["look_known"]) if pd.notna(idea["look_known"]) else []
-
-
-def _part_words(held: Mapping, days: int) -> list[str]:
-    """The followed ideas with returns for a part of the look, and on which days it was read."""
-    said, asked, told = [], [], False
-    for name, count, asks in held.get("parts", []):  # a look from before has no such field
-        said.append(f'"{name}" has returns for {count:,} of these {days:,} days.')
-        if asks:
-            asked.append(f'"{name}"')
-            if count == held["read_on"]:
-                said[-1] += " What is left is read on those days only."
-                told = True
-    if asked and not told:
-        only = f"What is left is read only on the {held['read_on']:,} days that"
-        said.append(f"{only} {' and '.join(asked)} share.")
-    return said
-
-
-def held_words(idea: Mapping) -> str:
-    """Which followed ideas the second look was compared with; nothing for an older look."""
-    if pd.isna(idea["look_held"]):
-        return ""
-    held = json.loads(idea["look_held"])
-    there, missing = held["compared"], held["missing"]
-    every, other = there + len(missing), "other " if held["itself"] else ""
-    said = "Compared with four known effects"
-    if not every:
-        return f"{said}; you followed no {other}idea then."
-    ideas = f"{every} {other}{'idea' if every == 1 else 'ideas'} you followed then"
-    parts = _part_words(held, int(idea["look_days"]))
-    if not missing:
-        return " ".join([f"{said} and the {ideas}.", *parts])
-    said += f" and {there} of the {ideas}." if there else " only."
-    names: dict[str, list[str]] = {}
-    for name, why in missing:  # one lost ground is one reason for all its ideas
-        names.setdefault(why, []).append(f'"{name}"')
-    lost = [f"Not compared with {', '.join(n)}: {w}." for w, n in names.items()]
-    return " ".join([said, *parts, *lost])
-
-
 def standing(idea: Mapping, ideas: int) -> str:
     """One sentence on why the idea stands where it stands, made from its own numbers."""
     place = f"Place {int(idea['place'])} of {ideas}."
     if pd.notna(idea["error"]) and idea["error"]:
-        return f"{place} Its code raised an error, so there is no number: {idea['error']}"
+        why, more = why_no_number(idea["error"])
+        return f"{place} {why}, so there is no number: {more}"
     if idea["state"] == WAITING:
         return f"{place} It is not searched yet."
     if pd.notna(idea["look_p"]):

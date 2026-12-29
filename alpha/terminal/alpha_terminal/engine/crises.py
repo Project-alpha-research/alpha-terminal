@@ -8,6 +8,7 @@ each text that uses them must say so.
 
 The figures come from the stored returns, trades and bars; nothing is rerun. A window runs from the
 close of its first day to the close of its last day, so no bar after it can change its figures.
+The market is holding it, so on bars with dividends each one is put back, as in `benchmarks`.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from datetime import UTC, datetime
 
 import numpy as np
 
+from alpha_terminal.engine.benchmarks import dividends_put_back
 from alpha_terminal.engine.recorded import Recorded
 from alpha_terminal.text import day
 
@@ -141,7 +143,7 @@ def _figures(
     trades = rec.result["trades"]
     for trade in trades:
         held |= (ts >= trade["entry_ts"]) & (ts < trade["exit_ts"])
-    close = rec.bars["close"].to_numpy(dtype="float64")
+    close = dividends_put_back(rec.bars)["close"].to_numpy(dtype="float64")
     return Replay(
         window,
         part=part,

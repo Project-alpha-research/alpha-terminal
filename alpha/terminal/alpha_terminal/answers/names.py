@@ -13,6 +13,11 @@ import re
 from alpha_terminal.answers.owners import sentence_before
 from alpha_terminal.answers.trades import TRADE_TOPICS
 
+# What an amount of money can never be.
+_NO_MONEY = (
+    *("sharpe", "deflated", "fall", "factor", "return", "winrate"),
+    *("trades", "tries", "bars"),
+)
 EXPOSURE = "exposure"  # a name without a fact: the ledger does not keep the time in the market
 _AFTER = (
     (r"\s*trades?\b", "trades"),
@@ -54,7 +59,7 @@ _JOINED = re.compile(r"[\s,/&]*(?:and|or)?\s*(?:the\s+)?", re.IGNORECASE)
 # Read on the words before and after a number with "#" in its place.
 _WON = r"\b(?:won|made money|made a profit)"
 _LOST = r"\b(?:lost|lost money)"
-_ABOUT = r"(?:\s+(?:on|in|only|just|about|all))*"
+_ABOUT = r"(?:\s+(?:on|in|only|just|about|all|(?:no\s+)?more\s+than|at\s+most|up\s+to))*"
 _NOT_OF = r"(?<!\bof )(?<!\bof the )(?<!\bof its )"
 _CLAUSE_END = r"(?=\s*(?:[,.;)]|and\b|$))"
 _OF = r"of\s+(?:\w+\s+)?(?:\d+\s+)?trades?\b"
@@ -125,8 +130,14 @@ def _name_before(before: str, percent: bool) -> str:
     return topic
 
 
-def topic_of(text: str, start: int, end: int, written: str) -> str:
-    """The topic the words give this number, or "" when they give none."""
+def topic_of(text: str, start: int, end: int, written: str, money: bool = False) -> str:
+    """The topic the words give this number, or "" when they give none. `money`: a "$" stands
+    before it, so a name such as "worst fall" belongs to an earlier number."""
+    topic = _topic_in_words(text, start, end, written)
+    return "" if money and topic in _NO_MONEY else topic
+
+
+def _topic_in_words(text: str, start: int, end: int, written: str) -> str:
     before, after = sentence_before(text, start)[-60:], text[end:]
     percent = written.endswith("%")
     around = f"{before}#{after[:60].partition(chr(10))[0]}"

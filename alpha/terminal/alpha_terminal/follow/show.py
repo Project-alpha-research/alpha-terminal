@@ -23,9 +23,8 @@ from alpha_terminal.follow.book import (
     changed_days,
     cost_words,
     journal,
-    late_days,
     newest_seen,
-    paper_returns,
+    paper_days,
     tested_as,
 )
 from alpha_terminal.journal import JournalError
@@ -64,17 +63,29 @@ def _days(count: int) -> str:
 
 
 def _late(days: Sequence[str]) -> list[str]:
-    """The sentence on the days that the source sent after a later day."""
+    """The sentence on the days whose bar came after that of a later day."""
     if not days:
         return []
     if len(days) == 1:
         return [
-            f"1 day came late, {days[0]}. The day after it held its move already, so it is not "
-            "counted twice."
+            f"1 day came late, {days[0]}. It and the days after it count as they read when it "
+            "came, so no move is missing or counted twice."
         ]
     return [
-        f"{len(days)} days came late, the newest {days[-1]}. The day after a hole held its move "
-        "already, so they are not counted twice."
+        f"{len(days)} days came late, the newest {days[-1]}. They and the days after them count as "
+        "they read when they came, so no move is missing or counted twice."
+    ]
+
+
+def _gone(days: Sequence[str]) -> list[str]:
+    """The sentence on the days whose bar the source took away."""
+    if not days:
+        return []
+    if len(days) == 1:
+        return [f"1 day has no bar any more, {days[0]}. The days after it hold its move."]
+    return [
+        f"{len(days)} days have no bar any more, the newest {days[-1]}. The days after them hold "
+        "their moves."
     ]
 
 
@@ -101,7 +112,8 @@ def _beside(plan: Mapping, returns: list[float]) -> list[str]:
 
 
 def _figures(rows: Sequence[Mapping], plan: Mapping) -> list[str]:
-    returns = paper_returns(rows, plan["follow"])
+    paper = paper_days(rows, plan["follow"])
+    returns = list(paper.returns.values())
     if not returns:
         return ["No completed day yet since the start."]
     paid = plan["options"]["commission_pct"] > 0
@@ -120,7 +132,8 @@ def _figures(rows: Sequence[Mapping], plan: Mapping) -> list[str]:
         f"{_days(len(returns))} followed{few}.",
         f"Paper return {_pct(made)} {'after costs' if paid else '(not after costs)'}{group}."
         f"{finished}",
-        *_late(late_days(rows, plan["follow"])),
+        *_late(paper.late),
+        *_gone(paper.gone),
         *_beside(plan, returns),
     ]
     if hides:
@@ -148,10 +161,13 @@ def _block(rows: Sequence[Mapping], plan: Mapping, noted: Sequence[Mapping]) -> 
     ]
     end = next((row for row in mine if row["type"] == "end"), None)
     lines += plan_from_start(noted, plan, end)
+    # A day that counts with a later reading has its own sentence in `_figures`.
+    reread = paper_days(rows, plan["follow"]).reread
+    first_read = [row for row in mine if row.get("day") not in reread]
     lines += [
         f"{_days(len(days))} read differently later, the newest {days[-1]}: {reason}. "
         "The figures use what was written first."
-        for reason, days in changed_days(mine, plan)
+        for reason, days in changed_days(first_read, plan)
     ]
     last = mine[-1]
     if last["type"] == "error":

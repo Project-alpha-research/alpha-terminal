@@ -9,7 +9,7 @@ from __future__ import annotations
 import gzip
 import json
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -20,7 +20,7 @@ import pytest
 from alpha_terminal import cli
 from alpha_terminal.daily_scan import ScanReport
 from alpha_terminal.home import bars as home_bars
-from alpha_terminal.home.bars import Pacer
+from alpha_terminal.home.bars import Pacer, clean_daily_bars
 from alpha_terminal.home.universe import Market
 from alpha_terminal.research.bars_store import RefreshSummary, index, refresh, stored_bars
 from alpha_terminal.research.us_calendar import sessions
@@ -31,6 +31,7 @@ TUESDAY = date(2026, 12, 8)
 FIVE = [Market(name, "stock") for name in ("AAPL", "MSFT", "NVDA", "KO", "XOM")]
 KO = Market("KO", "stock")
 DAY = 86400
+FIELDS = ("open", "high", "low", "close", "volume")
 
 
 class Clock:
@@ -165,6 +166,45 @@ def test_a_currency_stored_without_its_sundays_is_read_whole_once(new_state) -> 
     fake = Fake(lambda _s: history(wednesday, 5))
     fake.refresh([euro], wednesday)
     assert fake.calls == [("GBP/USD", 40)]
+
+
+def test_a_second_read_of_the_day_brings_a_bar_that_came_in_between(new_state) -> None:
+    euro, ended = Market("EUR/USD", "forex"), Market("OLD/USD", "forex")
+    friday = date(2026, 10, 16)
+    last = {"EUR/USD": "2026-10-14", "OLD/USD": "2026-09-01"}
+    fake = Fake(lambda symbol: bars(date.fromisoformat(last[symbol])))
+    new_state("daily")
+    fake.refresh([euro, ended], friday)
+    fake.calls.clear()
+    last["EUR/USD"] = "2026-10-15"
+
+    summary = fake.refresh([euro, ended], friday)
+
+    assert fake.calls == [("EUR/USD", 40)]
+    assert (summary.extended, summary.skipped) == (("EUR/USD",), ("OLD/USD",))
+    assert {row["symbol"]: row["last"] for row in index()} == last
+
+    summary = fake.refresh([euro, ended], friday)
+
+    assert len(fake.calls) == 1
+    assert summary.skipped == ("EUR/USD", "OLD/USD")
+
+
+def test_a_second_read_of_the_day_uses_the_bars_that_home_read_already(new_state) -> None:
+    friday = date(2026, 10, 16)
+    euro = Market("EUR/USD", "forex")
+    fake = Fake(lambda _s: bars(date(2026, 10, 14)))
+    new_state("daily")
+    fake.refresh([euro], friday)
+    raw = pd.DataFrame(bars(date(2026, 10, 15)), columns=["ts", *FIELDS]).set_index("ts")
+    raw.index = pd.to_datetime(raw.index, unit="s")
+    now = datetime(2026, 10, 16, 1, 30, tzinfo=UTC)
+    known = {euro: clean_daily_bars(raw, "forex", now)}
+
+    refresh(fake.api, [euro], Pacer(), today=friday, known=known)
+
+    assert len(fake.calls) == 1  # that of the first read
+    assert index()[0]["last"] == "2026-10-15"
 
 
 @pytest.mark.parametrize("field", [1, 2, 3, 4, 5])

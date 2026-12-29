@@ -196,6 +196,14 @@ class Store:
                 "UPDATE ideas SET hunt = ? WHERE hunt = ? AND state = ?", (new, old, WAITING)
             )
 
+    def search_again(self, numbers: Sequence[int], hunt: int | None) -> None:
+        """Let ideas that got an error wait once more, in this hunt."""
+        with self._open() as base:
+            base.executemany(
+                "UPDATE ideas SET hunt = ?, state = ?, error = NULL WHERE number = ?",
+                [(hunt, WAITING, int(number)) for number in numbers],
+            )
+
     def ideas(self, hunt: int | None = None) -> pd.DataFrame:
         """All ideas, or those of one hunt, in the order they were made."""
         where, given = ("", ()) if hunt is None else (" WHERE hunt = ?", (hunt,))

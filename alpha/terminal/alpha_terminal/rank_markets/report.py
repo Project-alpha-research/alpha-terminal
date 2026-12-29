@@ -7,6 +7,8 @@ from alpha_terminal.research.universe import UNIVERSE_NOTE
 from alpha_terminal.text import day, fit
 
 SHOWN = 10
+OWN_LIST = "PANEL:list"  # the ledger's market of a list that the caller chose
+OWN_LIST_NOTE = "The markets are your own list; stocks, funds and coins are survivors only."
 ROWS = (
     ("rank_corr", "rank correlation"),
     ("top", "top third"),
@@ -71,9 +73,10 @@ def left_out(count: int) -> str:
 
 
 def library_line(title: str, data: dict) -> str:
+    note = OWN_LIST_NOTE if data["market"] == OWN_LIST else UNIVERSE_NOTE
     return (
         f"{title}: {len(data['symbols'])} markets, daily bars {day(data['bars_from'])} to "
-        f"{day(data['bars_to'])} ({data['bar_count']} days). UTC days. {UNIVERSE_NOTE}"
+        f"{day(data['bars_to'])} ({data['bar_count']} days). UTC days. {note}"
     )
 
 

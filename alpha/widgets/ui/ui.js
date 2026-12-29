@@ -102,7 +102,10 @@
       const state = jobs[job] ?? 'missing';
       lines.push([`${JOBS[job] ?? job}: ${state}`, !WORKING.includes(state)]);
     }
-    lines.push([`Last day scanned: ${status.last_scan_day ?? 'not known'}`,
+    // An update empties the day, because new code may write other tables; that is no fault.
+    if (status.last_scan_day === null) {
+      lines.push(['Last day scanned: none since the last update; it runs by itself', false]);
+    } else lines.push([`Last day scanned: ${status.last_scan_day ?? 'not known'}`,
       oldWork(Date.parse(status.last_scan_day) + DAY_MS)]); // a day is as old as its end
     lines.push([`Last backup: ${minute(status.last_backup)}`, oldWork(Date.parse(status.last_backup))]);
     for (const [action, { state, lines: said }] of Object.entries(status.started ?? {})) {
@@ -277,7 +280,12 @@
     dialog.append(top, note, place);
 
     const system = systemPart(dialog);
-    let groups = [];
+    // Without the whole list nobody can say that no tool holds the words.
+    let groups = [], whole = false, newest = 0;
+    const look = () => {
+      const any = filterGroups(groups, filter.value);
+      if (whole) note.textContent = any ? '' : 'No tool holds these words.';
+    };
     const choose = (tool) => {
       if (!tool.call.startsWith('page:')) {
         dialog.close();
@@ -290,6 +298,8 @@
       else note.textContent = `The page ${tool.name} could not be opened in this window.`;
     };
     const open = async () => {
+      const mine = ++newest; // the answer for an older opening counts no more
+      whole = false;
       filter.value = '';
       note.textContent = '';
       groups = drawGroups(place, [], system, choose);
@@ -297,15 +307,17 @@
       filter.focus();
       system.refresh();
       try {
-        groups = drawGroups(place, await ask('/api/alpha/tools'), system, choose);
-        filterGroups(groups, filter.value);
+        const tools = await ask('/api/alpha/tools');
+        if (mine !== newest) return;
+        groups = drawGroups(place, tools, system, choose);
+        whole = true;
+        look();
       } catch (error) {
+        if (mine !== newest) return;
         note.textContent = `The list of tools could not be read: ${error.message}`;
       }
     };
-    filter.addEventListener('input', () => {
-      note.textContent = filterGroups(groups, filter.value) ? '' : 'No tool holds these words.';
-    });
+    filter.addEventListener('input', look);
     dialog.addEventListener('keydown', (event) => {
       if (event.key !== 'Escape') return;
       // Stopped here, or their own Escape would also close what lies under the panel.

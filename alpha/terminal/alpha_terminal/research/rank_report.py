@@ -49,6 +49,13 @@ def _names(size: str, now: int) -> str:
     return f"{size} of the ranked names ({now} at the last ranking)" if "%" in size else size
 
 
+def _band(hold: str, used: int) -> str:
+    """The hold band of the last ranking; a hold given as a number can be below buy."""
+    if "%" in hold or int(hold) == used:
+        return _names(hold, used)
+    return f"{used} (hold {hold} is read as buy)"
+
+
 def left_out(missing: Sequence[str], short: Sequence[str], size: int = LISTED) -> list[str]:
     """A sentence for the symbols the library lacks, and one for those with too few bars."""
     found = {
@@ -77,7 +84,7 @@ def _first_line(data: Mapping, size: int) -> str:
     return (
         f'Rank account "{cut(s["name"], 80)}": {what}, {data["first"]} to {data["last"]} '
         f"({data['days']:,} days). Seats: {_names(s['buy'], data['seats'])}; a name leaves when "
-        f"its place is below {_names(s['hold'], data['band'])}; {_plural(s['every'], 'day')} "
+        f"its place is below {_band(s['hold'], data['band'])}; {_plural(s['every'], 'day')} "
         f"between rankings{apart}; {paid}."
     )
 

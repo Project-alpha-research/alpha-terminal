@@ -220,6 +220,15 @@ def test_holding_is_its_own_line_and_pays_the_commission(api) -> None:
         assert ends == {"#6b7280": 178.6, "#2563eb": 205.0}
 
 
+def test_the_line_of_holding_puts_its_dividends_back(api) -> None:
+    paid = np.zeros(20)
+    paid[[5, 10]] = 10.0
+    show_result(backtest(bars(np.zeros(20), "2021-01-01").assign(dividend=paid)), api=api)
+    # 1,000 shares become 1,100 and 1,210. The run keeps its 20,000 as cash in its one trade.
+    account = notes(pictures(pages(api)[PAGE])[1])
+    assert "Holding ended at 121,000." in account and "Run 1 ended at 120,000." in account
+
+
 def test_the_years_and_the_best_three_months_are_told(api) -> None:
     show_result(backtest(two_years(), LEFT), api=api)
     said = notes(pictures(pages(api)[PAGE])[5])

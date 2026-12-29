@@ -80,7 +80,4 @@ def fall_lines(run: Drawn) -> list[Line]:
         if not fall.why_not:
             cells = [_pct(fall.strategy), _pct(fall.market), f"{fall.held:.0%}"]
         rows.append([_full_name(fall), *cells])
-    said = "The dates are known only afterwards."
-    if "dividend" in run.rec.bars:
-        said += " Holding is the price alone here, without dividends."
-    return [Line(table(rows), mono=True), Line(said)]
+    return [Line(table(rows), mono=True), Line("The dates are known only afterwards.")]

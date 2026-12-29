@@ -89,14 +89,19 @@ def _setup_lines(setups: Setups, last_day: pd.Timestamp) -> list[str]:
     matched: list[str] = []
     looked_at = 0
     old: dict[str, str] = {}
+    old_matches: list[str] = []
     for one in found:
         name = cut(one.name, NAME_CHARS)
         if one.error:
             errors.append(cut(f"{name} on {one.symbol}: {one.error}", ERROR_CHARS))
             continue
-        looked_at += 1
         if one.stale:
+            # The open after an old bar is over, so a match on it is no news and has no entry day.
             old[one.symbol] = one.bar_day
+            if one.match:
+                old_matches.append(f"{name} on {one.symbol}, bar of {one.bar_day}")
+            continue
+        looked_at += 1
         if one.match:
             said = (
                 f"{name} matches on {one.symbol} on the bar of {one.bar_day}. "
@@ -111,6 +116,8 @@ def _setup_lines(setups: Setups, last_day: pd.Timestamp) -> list[str]:
     if old:
         dated = ", ".join(f"{symbol} {newest}" for symbol, newest in old.items())
         lines.append(f"Newest bar older than {last_day:%Y-%m-%d}: {dated}.")
+    if old_matches:
+        lines.append(f"Old matches, not for the next trading day: {'; '.join(old_matches)}.")
     if older:
         lines.append(
             f"{older} older saved {'setup is' if older == 1 else 'setups are'} not looked at."

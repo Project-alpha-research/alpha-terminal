@@ -9,8 +9,9 @@ because the right number beside the wrong run is as wrong as an invented one. So
 holding the market under the name of the rule. In a table the names stand in the row and in the head
 of the column (`tables`). Whose figure a number is stands in `owners`, what the words call it in
 `names`, the figures of the stored trades in `trades`, the direction of a difference in `direction`,
-and `values` compares two numbers. The number and word patterns are ported from Project-ALPHA's
-`alpha results check`; its citation tags and its old labels are not carried.
+a gain that is called a loss in `losses`, the days and years in `days`, and `values` compares two
+numbers. The number and word patterns are ported from Project-ALPHA's `alpha results check`; its
+citation tags and its old labels are not carried.
 """
 
 from __future__ import annotations
@@ -19,15 +20,16 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
+from alpha_terminal.answers.days import DAY, day_notes
 from alpha_terminal.answers.direction import wrong_direction
 from alpha_terminal.answers.facts import (
     TOPIC_WORDS,
     Fact,
     differences,
     has_readings,
-    run_days,
     run_facts,
 )
+from alpha_terminal.answers.losses import gain_told_as_loss, may_be_loss
 from alpha_terminal.answers.names import EXPOSURE, has_other_unit, topic_of
 from alpha_terminal.answers.owners import (
     NUMBER,
@@ -52,7 +54,6 @@ from alpha_terminal.text import fit
 SHOWN = 12
 LIMITS = "This compares numbers, names, days and markets. It does not check the reasoning."
 _CODE = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
-_DAY = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 # Not a measured figure: a clock time, a list number, a name such as `run 12`, `h=5` or an index,
 # and the 95% that names a range.
 _SKIPPED = re.compile(
@@ -71,12 +72,13 @@ _WORD = (
     r"sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
     r"hundred|thousand|million)"
 )
+# "One trade in four" and "one trade at a time" are ordinary language.
 _SPELLED = re.compile(
-    rf"\b{_WORD}(?:[\s-]+(?:and[\s-]+)?{_WORD})*(?=\s+(?:trades?|tries|percent)\b)", re.IGNORECASE
+    rf"\b(?!one\s+trade\b){_WORD}(?:[\s-]+(?:and[\s-]+)?{_WORD})*(?=\s+(?:trades?|tries|percent)\b)",
+    re.IGNORECASE,
 )
 _TRIES = r"\b(?:tries|trials|try count)\b"
 _OF_TRADES = re.compile(r"\b(?:trades?|won|win(?:s|ners?|ning)?)\b", re.IGNORECASE)
-_LOSS = re.compile(r"\b(?:fall|fell|lost|loss|drawdown|down|dropped)\b", re.IGNORECASE)
 
 
 @dataclass
@@ -94,6 +96,7 @@ class _Facts:
     gaps: Sequence[Fact]  # the differences between two of them
     failed: set[int]  # the runs that ended with an error
     unread: set[int]  # the runs whose stored trades cannot be read
+    only: int | None  # the run, when the answer is about one run
 
 
 def _blank(match: re.Match[str]) -> str:
@@ -152,7 +155,7 @@ def _fits(
         # A difference has no name of its own to correct: under another name it is no fit.
         fits = [f for f in fits if _answers_to(f, topic)]
     else:
-        loss = bool(_LOSS.search(sentence_before(scanned, match.start())))
+        loss = may_be_loss(scanned, match.start())
         fits = [f for f in facts.known if equals(written, f, loss, topic)]
     # Every stored return is a return a year.
     yearly = not has_other_unit(scanned, match.end())
@@ -166,7 +169,8 @@ def _check_numbers(scanned: str, visible: str, facts: _Facts, out: Findings) -> 
     for match in NUMBER.finditer(scanned):
         written, (start, end) = match.group(), match.span()
         gap = _DIFFERENCE.match(scanned, end)
-        topic = topic_of(scanned, start, gap.end() if gap else end, written)
+        money = visible[:start].endswith("$")
+        topic = topic_of(scanned, start, gap.end() if gap else end, written, money)
         plain = re.fullmatch(r"\d+", written)
         # A bare count up to 10 or a year is ordinary language unless a word makes it a figure.
         if plain and not topic and (int(written) <= 10 or 1900 <= int(written) <= 2100):
@@ -196,22 +200,12 @@ def _check_numbers(scanned: str, visible: str, facts: _Facts, out: Findings) -> 
             note = _not_kept(written, unread)
         elif gap and not note:
             size = f"{written} points" if gap.group(1) else written
-            note = wrong_direction(visible, start, end, size, fits)
+            note = wrong_direction(visible, start, end, size, fits, facts.only)
+        elif not note:
+            own = [f for f in fits if not named or f.run in named]
+            note = gain_told_as_loss(written, scanned, start, own, sides)
         if note:
             out.notes.append(note)
-
-
-def _check_days(text: str, rows: Sequence[Mapping], out: Findings) -> None:
-    known = set().union(*(run_days(row) for row in rows))
-    first, last = min(known, default=""), max(known, default="")
-    for found in dict.fromkeys(_DAY.findall(text)):
-        out.checked += 1
-        if found not in known:
-            where = "inside" if first <= found <= last else "outside"
-            out.notes.append(f"{found}: not a day on record for these runs ({where} their period).")
-    for year in dict.fromkeys(re.findall(r"\b(?:19|20)\d{2}\b", _DAY.sub(" ", text))):
-        if known and not first[:4] <= year <= last[:4]:
-            out.notes.append(f"{year}: outside the period of these runs ({first} to {last}).")
 
 
 def _check_markets(text: str, rows: Sequence[Mapping], markets: set[str], out: Findings) -> None:
@@ -283,6 +277,7 @@ def _pick_rows(text: str, runs: Sequence[int], rows: Sequence[Mapping], out: Fin
 
 
 def _facts_of(
+    runs: Sequence[int],
     kept: Sequence[Mapping],
     rows: Sequence[Mapping],
     script_of: Callable[[Mapping], str],
@@ -297,7 +292,8 @@ def _facts_of(
         elif profits_of and "totalTrades" in (row.get("readings") or {}):
             unread.add(row["run_index"])
     failed = {number for number, row in enumerate(rows, 1) if _ended_with_error(row)}
-    return _Facts(known, differences(known), failed, unread)
+    only = runs[0] if len(set(runs)) == 1 else None
+    return _Facts(known, differences(known), failed, unread, only)
 
 
 def compare_text(
@@ -315,14 +311,16 @@ def compare_text(
     # "-$30" is the number -30; every place in the text stays where it is.
     visible = re.sub(r"(?<![\w.,%])-\$(?=\d)", "$-", visible)
     kept = _pick_rows(visible, runs, rows, out)
-    scanned = _DAY.sub(_blank, _SKIPPED.sub(_blank, visible)).replace("$", " ")
-    _check_numbers(scanned, visible, _facts_of(kept, rows, script_of, profits_of), out)
+    scanned = DAY.sub(_blank, _SKIPPED.sub(_blank, visible)).replace("$", " ")
+    _check_numbers(scanned, visible, _facts_of(runs, kept, rows, script_of, profits_of), out)
     for spelled in _SPELLED.finditer(scanned):
         out.notes.append(
             f'"{spelled.group()}" is written in words: write it in digits to check it.'
         )
     if kept:
-        _check_days(visible, kept, out)
+        days, beside = day_notes(visible, kept)
+        out.checked += days
+        out.notes += beside
         asked = [rows[number - 1] for number in runs if 1 <= number <= len(rows)]
         _check_markets(visible, asked, {market_parts(row)[0] for row in rows}, out)
         _check_said(visible, kept, out)

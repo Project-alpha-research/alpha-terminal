@@ -41,6 +41,7 @@ from alpha_terminal.engine.settings_read import name_list, reads_line, recording
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import curve_figures, sharpe_per_bar
 from alpha_terminal.engine.walkforward import returns_of
+from alpha_terminal.engine.walkforward_inputs import lists_as_text
 from alpha_terminal.engine.walkforward_window import on_bars
 from alpha_terminal.reports.words import NOT_DEFINED, text_table
 from alpha_terminal.text import cut
@@ -356,11 +357,15 @@ def all_versions(
 ) -> Reading:
     """Run the recorded test `run` again with every setting of `grid` and show all results.
 
-    `grid` maps a setting to its values: "5,10,20", "50:200:50" (from, to, step) or one value.
-    `run_python` stops after 120 s and then returns nothing at all: for a long grid, send `timeout`
-    600 and `seconds=540`. `clock` is for tests.
+    `grid` maps a setting to its values: "5,10,20", [5, 10, 20], "50:200:50" (from, to, step) or
+    one value. `run_python` stops after 120 s and then returns nothing at all: for a long grid, send
+    `timeout` 600 and `seconds=540`. `clock` is for tests.
     """
     began = clock()
+    try:
+        grid = lists_as_text(grid)
+    except ValueError as error:
+        return Reading(str(error), {})
     # A script that prints would bury the one page of this call under 200 copies.
     with redirect_stdout(io.StringIO()):
         try:

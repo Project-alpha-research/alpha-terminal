@@ -85,6 +85,17 @@ def test_without_models_the_text_is_the_one_of_before(monkeypatch: pytest.Monkey
     assert "models" not in read_rows()[0]["options"]
 
 
+def test_the_race_of_an_own_list_is_not_called_the_research_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lab(monkeypatch)
+    group = rank_markets(models=["linear"]).text
+    own = rank_markets(models=["linear"], symbols=["S00", "S01", "S02"]).text
+    assert UNIVERSE_NOTE in group.split("\n")[0] and "your own list" not in group
+    assert "The markets are your own list; " in own.split("\n")[0]
+    assert "Home" not in own and "1,000 stocks" not in own
+
+
 def test_right_scores_have_a_rank_correlation_of_1_and_their_twin_near_0(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

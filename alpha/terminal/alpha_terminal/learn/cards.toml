@@ -148,7 +148,7 @@ title = "Beside simply holding"
 words = ["buy and hold", "holding", "benchmark", "beat the market"]
 readings = ["alphaHoldReturnPerYearPct", "alphaHoldSharpe", "alphaHoldMaxDrawdownPct"]
 asks = "What did the same market give someone who bought once and did nothing?"
-read = "A rule can earn less than holding and still be of use when its falls are much smaller. Read both lines."
+read = "A rule can earn less than holding and still be of use when its falls are much smaller. Read both lines. Where the bars hold dividends, each one buys more of the market."
 fools = "Today's well-known stocks are the ones that rose. Holding them looks better than it was for a person who chose then."
 next = ["just-the-market"]
 

@@ -16,8 +16,10 @@ Trades that held no money are left out. Trades that overlap share one account, s
 block, a chain: the distances inside it stay, and its result is the sum of theirs over the account
 at its start.
 
-On bars that carry dividends or a cash rate, holding gets its dividends. The random side works with
-price ratios only, so there the strategy's trades are first booked again on prices alone.
+On bars that carry dividends, holding puts each one back into the fund, because a strategy puts its
+dividends into its next trade: kept as cash, they would make each strategy on a long history look
+better beside holding than it is. The random side works with price ratios only, so there the
+strategy's trades are first booked again on prices alone.
 """
 
 from __future__ import annotations
@@ -38,14 +40,36 @@ from alpha_terminal.engine.stats import annual_return, curve_figures, measured_b
 DRAWS = 1000
 INCOME_COLUMNS = ("dividend", "cash_rate")
 PRICES_ONLY = "Both sides of this comparison leave dividends and interest out."
+PUTS_BACK = "Holding puts each dividend back into the fund at the open of its ex-date."
 
 
 class NoPlacement(ValueError):
     """The trades cannot be placed on random dates; the message says why in plain words."""
 
 
+def dividends_put_back(df: pd.DataFrame) -> pd.DataFrame:
+    """The bars of a holder whose dividends each buy more of the fund at the open of the ex-date.
+
+    The prices grow by the shares bought, so the one accounting books this too. The first bar's
+    dividend belongs to those who held before it. The new shares pay no commission when bought.
+    All the money stays invested, so a cash rate has nothing to add and goes with the dividends.
+    """
+    if "dividend" not in df:
+        return df
+    bought = df["dividend"] / df["open"]
+    bought.iloc[0] = 0.0
+    prices = ["open", "high", "low", "close"]
+    bars = df.drop(columns=[column for column in INCOME_COLUMNS if column in df])
+    bars[prices] = bars[prices].mul((1.0 + bought).cumprod(), axis=0)
+    return bars
+
+
 def hold(df: pd.DataFrame, capital: float, side_rate: float) -> Account:
-    """Buy at the first bar's open, sell at the last bar's close, with the whole account."""
+    """Buy at the first bar's open, sell at the last bar's close, with the whole account.
+
+    Each dividend on the bars is put back into the fund.
+    """
+    df = dividends_put_back(df)
     ts, last = df["ts"].to_numpy(dtype="int64"), len(df) - 1
     trade = Trade(
         entry_ts=int(ts[0]),
@@ -60,20 +84,6 @@ def hold(df: pd.DataFrame, capital: float, side_rate: float) -> Account:
     )
     trade._entry_i, trade._exit_i = 0, last  # type: ignore[attr-defined]
     return account([trade], df, capital, side_rate)
-
-
-def hold_put_back(df: pd.DataFrame, capital: float, side_rate: float) -> Account:
-    """`hold` on bars with dividends, each of which buys more of the fund at that bar's open.
-
-    The bars grow by the shares bought, so the one accounting books this too. The first bar's
-    dividend belongs to those who held before it. The new shares pay no commission when bought.
-    """
-    bought = df["dividend"] / df["open"]
-    bought.iloc[0] = 0.0
-    prices = ["open", "high", "low", "close"]
-    bars = df.drop(columns=[column for column in INCOME_COLUMNS if column in df])
-    bars[prices] = bars[prices].mul((1.0 + bought).cumprod(), axis=0)
-    return hold(bars, capital, side_rate)
 
 
 def _entries(trades: Sequence[Trade]) -> np.ndarray:

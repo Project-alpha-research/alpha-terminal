@@ -83,7 +83,7 @@ FLAGS = ("alphaDataJumps", "alphaDataGaps")
 def _claim(records: Records) -> list[Item]:
     rivals = f"{LABELS['rivals']}: "
     said = [line for line in records.stated if not line.startswith(rivals)]
-    return [*([] if records.has_card else [NO_CARD]), *said, *records.source]
+    return [*([] if records.has_card else [NO_CARD]), *said]
 
 
 def _rule_text(records: Records) -> tuple[str, str | None]:
