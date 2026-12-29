@@ -23,6 +23,10 @@ UNKNOWN, REPORTED, REPEATED, CHANGED = "unknown", "reported", "repeated here", "
 # The whole text of a row that gives no answer. "none" is not here: costs can be none.
 NO_ANSWER = {NOT_STATED, UNKNOWN, "not known", "not given", "none stated", "none given", "not said"}
 NO_ANSWER |= {"not mentioned", "unclear", "unsure", "n/a", "na", "tbd"}
+NO_ANSWER |= {"not specified", "not reported", "not disclosed", "not clear", "not available"}
+NO_ANSWER |= {"unspecified", "undisclosed", "no information", "no idea", "missing", "see paper"}
+# What says so of a passage or a link only.
+NO_TEXT = {"none", "no", "no passage", "no passage is kept", "no quote", "no text", "no link"}
 RESULTS = (REPORTED, REPEATED, CHANGED, UNKNOWN)
 NEEDS_RUN = (REPEATED, CHANGED)
 TEXTS = ("name", "source", "link", "passage", "asked", "result", "reason", "facts")
@@ -169,8 +173,14 @@ def bare_link(link: str) -> str:
 
 def is_stated(side: Mapping[str, str], row: str) -> bool:
     # "unknown" on both sides would otherwise read as the same text, and so as a copy.
-    text = side.get(row, "").casefold().rstrip(".")
-    return any(sign.isalnum() for sign in text) and text not in NO_ANSWER
+    return is_answer(row, side.get(row, ""))
+
+
+def is_answer(part: str, text: str) -> bool:
+    """Whether the whole text of a row, a passage or a link says something."""
+    text = key_of(text).rstrip(".")
+    no_answer = NO_ANSWER | NO_TEXT if part in ("passage", "link") else NO_ANSWER
+    return any(sign.isalnum() for sign in text) and text not in no_answer
 
 
 def listed(rows: list[str]) -> str:
@@ -197,13 +207,21 @@ def is_source_note(row: Mapping) -> bool:
 
 
 def with_line(old: Source, row: Mapping) -> Source:
-    """The source after one more line: the newest value of each field."""
+    """The source after one more line: the newest value of each field.
+
+    A passage or a link that gives no answer is left out, so the one before it stays.
+    """
     sides = {
         side: {**getattr(old, side), **{part: clean(text) for part, text in row[side].items()}}
         for side in ("original", "ours")
         if side in row
     }
-    return replace(old, **{part: row[part] for part in (*TEXTS, "run") if part in row}, **sides)
+    fields = {
+        part: row[part]
+        for part in (*TEXTS, "run")
+        if part in row and (part not in ("passage", "link") or is_answer(part, row[part]))
+    }
+    return replace(old, **fields, **sides)
 
 
 def read_sources() -> tuple[dict[str, Source], int]:

@@ -39,6 +39,7 @@ from alpha_terminal.ideas.source import (
     WHOLE_LINK,
     Source,
     bare_link,
+    is_answer,
     is_stated,
     listed,
     read_sources,
@@ -164,13 +165,15 @@ def idea_source(
     `source` is needed once: author and title, or who posted it and when. `original` and `ours` take
     the rows market, dates, signal and costs; read them from the source's own text and write "not
     stated" for what it does not say. `result` is reported, repeated here, changed or unknown. What
-    is left out keeps its last value, and a call that changes nothing writes nothing.
+    is left out keeps its last value, and a call that changes nothing writes nothing. A `link` or a
+    `passage` that gives no answer ("not stated", "none") counts as left out.
     """
     title, key = clean(name), key_of(name)
     if not title:
         return NO_NAME
-    texts = {"source": clean(source), "link": clean(link), "passage": clean(passage)}
-    given: dict = {part: text for part, text in texts.items() if text}
+    given: dict = {"source": clean(source)} if clean(source) else {}
+    texts = {"link": clean(link), "passage": clean(passage)}
+    given |= {part: text for part, text in texts.items() if is_answer(part, text)}
     if "passage" in given:
         given["passage"] = given["passage"][:KEPT_PASSAGE]
     try:
