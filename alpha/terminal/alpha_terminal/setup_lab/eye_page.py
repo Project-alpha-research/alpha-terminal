@@ -9,6 +9,7 @@ asks for the page again, so it goes on by itself where the owner stopped.
 from __future__ import annotations
 
 import json
+from html import escape
 from pathlib import Path
 from typing import Literal
 
@@ -32,14 +33,20 @@ class Answer(BaseModel):
     side: Literal["L", "R"]
 
 
+def _sentence(status: int, said: str) -> HTMLResponse:
+    """A page with one sentence, because the owner reads this address; it has the test's style."""
+    head = PAGE_FILE.read_text(encoding="utf-8").partition("</style>")[0]
+    return HTMLResponse(f"{head}</style>\n<p>{escape(said)}</p>\n</html>\n", status)
+
+
 def _page(test_id: str) -> HTMLResponse:
     try:
         key = read_key(test_id)
         if key is None:
-            raise HTTPException(404, _NOT_FOUND)
+            return _sentence(404, _NOT_FOUND)
         test = {"of": len(key["pairs"]), "pairs": open_pairs(test_id, key)}
     except SetupLabError as error:
-        raise HTTPException(500, str(error)) from error
+        return _sentence(500, str(error))
     # "<" is written as an escape, so that no text in the data can end the script element.
     held = json.dumps(test).replace("<", "\\u003c")
     return HTMLResponse(PAGE_FILE.read_text(encoding="utf-8").replace("__TEST__", held))
