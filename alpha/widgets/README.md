@@ -47,7 +47,7 @@ two lines.
 
 ## How old the data is
 
-Trend, momentum, volatility, things to know and breadth call `alphaAge(ui, time)` of `_common.js`
+Trend, momentum, volatility, things to know, breadth and the small charts call `alphaAge(ui, time)` of `_common.js`
 before they draw a reading, with the newest time of the table they read. It draws a red number of
 days when the data is more than 5 days old, and nothing before that: a long weekend is normal. In
 the tests the clock stands on 2026-12-08, in the week of the fixtures (`now` of `runWidget` moves it).

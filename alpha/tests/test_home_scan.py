@@ -348,6 +348,31 @@ def test_a_scan_counts_the_bars_of_a_market_that_has_too_few(
     assert not [line for line in lines(report.brief_id) if line.startswith("ANT: needs")]
 
 
+def test_a_scan_adds_the_chart_template_and_goes_on_when_it_cannot(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    api_put = api.put
+
+    def refuse(path: str, body: object, *, window: str | None = None) -> object:
+        if path == "/api/workspace/layouts":
+            raise TerminalApiError("The disk is full.", 507)
+        return api_put(path, body, window=window)
+
+    monkeypatch.setattr(api, "put", refuse)
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    (note,) = [text for text in report.unwritten if "template" in text]
+    assert note == "Chart template ALPHA Classic: not added. The disk is full."
+    assert "alpha_things" in report.tables
+
+    monkeypatch.setattr(api, "put", api_put)
+    report = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
+    assert not [text for text in report.unwritten if "template" in text]
+    (row,) = api.get("/api/workspace/layouts")["value"]
+    assert row["name"] == "ALPHA Classic"
+
+
 def test_a_scan_writes_the_last_500_rows_of_a_reading_table(
     http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
