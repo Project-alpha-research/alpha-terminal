@@ -287,4 +287,5 @@ def _left_out(data: dict) -> str:
 def _counted(data: dict) -> str:
     if not data["run_id"]:
         return ""  # the notes say that it is not recorded
-    return f"Recorded as run {data['run_id']}; it adds no try, because no rule was tested."
+    said = f"Recorded as run {data['run_id']}; it adds no try, because no rule was tested."
+    return data["repeat"].before(said)

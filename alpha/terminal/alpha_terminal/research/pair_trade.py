@@ -207,7 +207,8 @@ def _text(data: Mapping) -> str:
         *data["notes"],
     ]
     if data["run_id"]:
-        lines.append(f"Recorded as run {data['run_id']}; {TRIES}")
+        said = f"Recorded as run {data['run_id']}; {TRIES}"
+        lines.append(data["repeat"].counted(data["run_id"], said))
     return "\n".join(lines)
 
 

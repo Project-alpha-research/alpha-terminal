@@ -40,6 +40,7 @@ from alpha_validation.dsr import expected_max_sharpe, probabilistic_sharpe_ratio
 
 SUSPECT = "lookahead-suspected"
 HUNT = "hunt"
+TESTED_BEFORE = "The same script, settings and market were tested before: "
 TRIAL_NOTE = "lower bound: only the tests recorded in this terminal are counted"
 # The options that change the strategy's returns. Monte Carlo draws, folds and the like do not.
 LOOK_OPTIONS = ("from", "to", "params", "commission_pct", "capital")
@@ -126,25 +127,29 @@ def earlier_looks(rows: list[dict], market: str, own_key: str) -> tuple[int, lis
     return variants, sharpes, suspect
 
 
-def is_repeat(rows: list[dict], market: str, own_key: str | None) -> bool:
-    """Whether an equal look is in the count of this market, so that one more adds no try."""
-    own_key = _compared(own_key)
-    return any(
-        is_at_market(row, market)
-        and "error" not in row.get("labels", [])
-        and _compared(row.get("look_key")) == own_key
-        for row in rows
-    )
+def is_error(row: Mapping) -> bool:
+    return bool(row.get("error")) or "error" in (row.get("labels") or [])
 
 
 def _settings(kind: str, script_hash: str, market: str, pct: object, options: Mapping) -> tuple:
-    """What makes two tests the same: a commission that was typed equals the same default."""
-    kept = {k: v for k, v in _plain(options).items() if k != "commission_pct"}
+    """What makes two tests the same: an option that was typed equals the same default.
+
+    The commission stands apart as `pct`, because the default itself can be another one.
+    """
+    kept = {
+        k: v for k, v in _plain(options).items() if k != "commission_pct" and not _is_default(k, v)
+    }
     return kind, script_hash, market, pct, kept
 
 
-def repeated_note(rows: Sequence[Mapping], **asked: object) -> str:
-    """The sentence that names the newest earlier run of the same test; empty when there is none.
+def run_words(row: Mapping) -> str:
+    """The run, its day and its last bar, as a sentence names an earlier test."""
+    last = f", on bars to {day(row['bars_to'])}" if row.get("bars_to") is not None else ""
+    return f"run {row['run_index']} on {str(row.get('recorded_at'))[:10]}{last}"
+
+
+def repeated_run(rows: Sequence[Mapping], **asked: object) -> tuple[int, str]:
+    """The newest earlier run of the same test and the sentence that names it; 0 and "" for none.
 
     `asked` holds the arguments of `_settings`, as the ledger row that is about to be written.
     """
@@ -152,14 +157,9 @@ def repeated_note(rows: Sequence[Mapping], **asked: object) -> str:
     for row in reversed(rows):
         found = (row.get("kind"), row.get("script_hash"), row.get("market"))
         found += ((row.get("costs") or {}).get("pct"), row.get("options") or {})
-        if row.get("error") or "error" in (row.get("labels") or []) or _settings(*found) != wanted:
-            continue
-        last = f", on bars to {day(row['bars_to'])}" if row.get("bars_to") is not None else ""
-        return (
-            "The same script, settings and market were tested before: "
-            f"run {row['run_index']} on {str(row.get('recorded_at'))[:10]}{last}."
-        )
-    return ""
+        if not is_error(row) and _settings(*found) == wanted:
+            return row["run_index"], f"{TESTED_BEFORE}{run_words(row)}."
+    return 0, ""
 
 
 def _suspect_note(n: int) -> str:

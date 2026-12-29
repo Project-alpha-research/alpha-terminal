@@ -33,6 +33,7 @@ from alpha_terminal.engine.recorded import load_run, warnings_of
 from alpha_terminal.engine.runner import AlphaEngine, AlphaResult
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import curve_figures
+from alpha_terminal.engine.trials import TESTED_BEFORE
 from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_history import load_long
 from alpha_terminal.reports.labels import READING_LABELS
@@ -217,7 +218,10 @@ def _income_lines(stats: Mapping) -> list[str]:
 
 def _record_words(stats: Mapping) -> str:
     tries = stats["alphaTrialCount"]
-    return f"Run {stats['alphaRunId']}; {tries} {'try' if tries == 1 else 'tries'} on this market."
+    said = f"Run {stats['alphaRunId']}; {tries} {'try' if tries == 1 else 'tries'} on this market."
+    # The engine keeps its notes in one text; none of them holds the mark between them.
+    notes = stats["alphaNotes"].split("; ")
+    return "\n".join([said, *(one for one in notes if one.startswith(TESTED_BEFORE))])
 
 
 def _text(

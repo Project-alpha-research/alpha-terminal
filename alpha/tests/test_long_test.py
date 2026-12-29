@@ -267,6 +267,16 @@ def test_a_ledger_that_cannot_be_written_is_said_loudly(store) -> None:
     assert len(text) < 3000
 
 
+def test_the_same_long_test_again_names_the_first_run(store) -> None:
+    first, second = long_test(HOLD_ON, "AAA"), long_test(HOLD_ON, "AAA")
+    said = "The same script, settings and market were tested before: run 1 on "
+    assert said not in first.text and "alphaRepeatOfRun" not in first.data["stats"]
+    lines = second.text.splitlines()
+    assert lines[lines.index("Run 2; 1 try on this market.") + 1].startswith(said)
+    assert second.text.count(said) == 1
+    assert second.data["stats"]["alphaRepeatOfRun"] == 1
+
+
 def test_bars_without_a_known_rate_are_named(store, tmp_path: Path) -> None:
     path = tmp_path / "data/main/context/fred/DFF.parquet"
     table = pd.read_parquet(path)

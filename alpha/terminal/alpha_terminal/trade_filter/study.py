@@ -221,14 +221,10 @@ def _of_rule(
     ]
     data["headline"] = rule_line(data)
     seen = cut_counts(*data["lookahead"].values())
-    again = record(KIND, data, 1, {"group": group, **exits}, key, lookahead=seen)
+    record(KIND, data, 1, {"group": group, **exits}, key, lookahead=seen)
     if data["run_id"]:
-        tries = (
-            "the same look was made before, so it adds no try"
-            if again
-            else "it adds 1 try on the library"
-        )
-        data["recorded"] = f"Recorded as run {data['run_id']}; {tries}."
+        said = f"Recorded as run {data['run_id']}; it adds 1 try on the library."
+        data["recorded"] = data["repeat"].counted(data["run_id"], said)
     else:
         data["recorded"] = data["notes"].pop(0)
     return Reading(render(data), data)

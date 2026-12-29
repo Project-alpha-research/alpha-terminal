@@ -199,10 +199,11 @@ def _tail(data: dict) -> list[str]:
     if data["run_id"]:
         horizons = len(next(iter(data["groups"].values()))["horizons"])
         tries = "1 try" if data["tries"] == 1 else f"{data['tries']} tries"
-        lines.append(
+        said = (
             f"Recorded as run {data['run_id']}, {tries} "
             f"({_count(data['markets'], 'market')}, {_count(horizons, 'horizon')})."
         )
+        lines.append(data["repeat"].counted(data["run_id"], said))
     return lines
 
 

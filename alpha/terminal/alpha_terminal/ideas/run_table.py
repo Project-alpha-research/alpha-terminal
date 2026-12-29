@@ -107,6 +107,16 @@ def table_text(made: Table) -> str:
     return f"{title}\n{table([head, *rows])}"
 
 
+def repeat_lines(made: Table) -> list[str]:
+    """The sentence that names the earlier run of each line of the table that is no new test."""
+    old = [(s, v, data["repeat"].run) for s, v, data in made.done if data["repeat"].run]
+    named = ", ".join(
+        f"{_name(symbol, version)} (run {run})" for symbol, version, run in old[:NAMED]
+    )
+    more = f" and {len(old) - NAMED} more" if len(old) > NAMED else ""
+    return [f"Made before with the same matches and settings: {named}{more}."] if old else []
+
+
 def lookahead_lines(made: Table) -> list[str]:
     """The two sentences of the look-ahead check, each with every run it is true for."""
     flagged, unchecked = [], []

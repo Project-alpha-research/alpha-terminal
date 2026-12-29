@@ -216,7 +216,7 @@ def _record(
         "readings": {"alphaTrialCount": so_far, "alphaLookaheadFlags": flags},
         "labels": [trials.SUSPECT] if flags else [],
     }
-    run_id, lost = write_look(row)
+    run_id, lost, call["repeat"] = write_look(row)
     return run_id, so_far, lost
 
 

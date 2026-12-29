@@ -184,13 +184,13 @@ def test_an_equal_look_says_that_it_adds_no_try() -> None:
     row = {"run_index": 1, "market": "TEST|1d", "look_key": "run", "labels": []}
     said, tries = [], []
     for n in (1, 1, 2, 2):
-        said.append(record_look(row, "settings", {"n": n}, variants=4))
+        said.append(record_look(row, "settings", {"n": n}, variants=4).split(". ")[-1])
         tries.append(earlier_looks(read_rows(), "TEST|1d", "none")[0])
     assert said == [
         "Recorded as run 1; it adds 4 tries on this market.",
-        "Recorded as run 2; the same look was made before, so it adds no try.",
+        "The same look as run 1, so no new try (run 2).",
         "Recorded as run 3; it adds 4 tries on this market.",
-        "Recorded as run 4; the same look was made before, so it adds no try.",
+        "The same look as run 3, so no new try (run 4).",
     ]
     assert tries == [4, 4, 8, 8]
     assert [r["variants"] for r in read_rows()] == [4, 4, 4, 4]

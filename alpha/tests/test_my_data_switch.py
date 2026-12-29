@@ -354,7 +354,8 @@ def figures(text: str) -> str:
     """The answer without what must differ: the source, the class that was not known, the run."""
     source = r"Data: My Data .*? market data\."
     of_class = r"(RIVER: )?The market's class .*? were kept\."
-    text = re.sub(rf"{source}|{of_class}|Recorded as run \d+", "", text)
+    before = r"The same (test was made before|look as run)"
+    text = re.sub(rf"{source}|{of_class}|({before}.*|Recorded as run \d+.*)", "", text)
     return "\n".join(line.rstrip() for line in text.splitlines() if line.strip())
 
 

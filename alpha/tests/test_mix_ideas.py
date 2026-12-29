@@ -228,14 +228,16 @@ def test_too_little_is_one_sentence_and_no_row(case: str) -> None:
     assert "mix" not in {row["kind"] for row in read_rows()}
 
 
-def test_the_row_and_the_same_look_again() -> None:
+def test_the_row_and_the_same_look_again(without_repeat) -> None:
     runs = three()
     before = read_rows()
     texts = [str(mix_ideas(runs=order)) for order in (runs, runs, runs[::-1])]
     rows = read_rows()
     assert rows[:3] == before
     first, again, turned = rows[3:]
-    assert texts[0].replace("run 4;", "run 5;") == texts[1]
+    fresh = "Recorded as run 4; it counts as 4 tries at MIX|1d (4 tries so far)."
+    no_new = "The same look as run 4, so no new try (run 5; 4 tries so far)."
+    assert texts[0].replace(fresh, no_new) == without_repeat(texts[1])
     assert first["look_key"] == again["look_key"] == turned["look_key"]
     assert (first["kind"], first["market"], first["variants"]) == ("mix", "MIX|1d", 4)
     assert len(first["variant_sharpes"]) == 4

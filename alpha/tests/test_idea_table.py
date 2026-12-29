@@ -287,6 +287,15 @@ def test_an_unknown_market_that_was_named_is_all_that_is_said(idea: Write, store
     assert "use run_idea" not in both
 
 
+def test_a_test_that_was_made_before_is_named(idea: Write, store: Write) -> None:
+    store("AAA", walk(1))
+    store("BBB", walk(2))
+    idea("one", markets=("AAA",))
+    assert "Made before" not in str(idea_table("trend"))
+    text = str(idea_table("trend", ["AAA", "BBB"]))
+    assert "Made before with the same settings: one AAA (run 1)." in text
+
+
 def test_one_test_is_not_the_best_of_several(idea: Write, store: Write) -> None:
     idea("average", markets=("AAA",))
     store("AAA", walk(1))

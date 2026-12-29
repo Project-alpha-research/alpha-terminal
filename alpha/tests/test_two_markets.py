@@ -175,7 +175,7 @@ def test_nothing_to_compare_is_one_sentence_and_no_row(asked: tuple[str, str], s
     assert read_rows() == []
 
 
-def test_one_ledger_row_that_is_no_try_and_the_same_text_again() -> None:
+def test_one_ledger_row_that_is_no_try_and_the_same_text_again(without_repeat) -> None:
     fill(planted())
     first = str(two_markets("LEAD", "FOLLOW"))
     (row,) = read_rows()
@@ -183,7 +183,7 @@ def test_one_ledger_row_that_is_no_try_and_the_same_text_again() -> None:
     assert row["bar_count"] == BARS
     assert "Recorded as run 1;" in first
     again = str(two_markets("LEAD", "FOLLOW"))
-    assert again == first.replace("run 1;", "run 2;")
+    assert without_repeat(again) == first.replace("run 1;", "run 2;")
     two_markets("LEAD", "SPY")
     keys = [r["look_key"] for r in read_rows()]
     assert keys[0] == keys[1] != keys[2]

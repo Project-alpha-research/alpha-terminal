@@ -21,7 +21,7 @@ from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.ledger import market_key
-from alpha_terminal.engine.looks import made_before, write_look
+from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.split import last_third
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.trials import SUSPECT
@@ -46,6 +46,7 @@ from alpha_terminal.setup_lab.facts import horizon_facts, lookahead_facts
 from alpha_terminal.setup_lab.load import SetupLabError
 from alpha_terminal.setup_lab.report import render
 from alpha_terminal.text import Reading as SetupLabResult
+from alpha_terminal.text import day
 
 
 def answers(df: pd.DataFrame, rule: Rule) -> np.ndarray:
@@ -216,10 +217,11 @@ def record(
     variant_sharpes: Sequence[float] = (),
     result_sha256: str | None = None,
     lookahead: tuple[int, int] | None = None,
-) -> bool:
+) -> None:
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
-    The answer is True when the same look was recorded before, so that this one adds no try.
+    `data` gets the number as `run_id` and the earlier run of the same test as `repeat`, which each
+    text prints with the number.
 
     The bars are daily unless `data` names another `timeframe`, and its `bars_note` tells the row
     when they came from a My Data file.
@@ -267,11 +269,11 @@ def record(
         row["readings"] = readings
     if result_sha256 is not None:
         row["result_sha256"] = result_sha256
-    again = made_before(row["market"], look_key)
-    data["run_id"], problem = write_look(row)
+    # The days of the matches, so that the same setup is known again on newer bars.
+    row |= {name: data[name] for name in ("match_dates", "usable_from") if name in data}
+    data["run_id"], problem, data["repeat"] = write_look(row)
     if problem:
         data["notes"].insert(0, problem)
-    return again
 
 
 def read_market(
@@ -306,12 +308,13 @@ def read_matches(
     """The matches from bar `first` on, the cost, and what the look-ahead check saw.
 
     `match_bars` holds the separate matches, or every true bar when the rule is counted as trades:
-    each horizon then takes its own `kept_matches`.
+    each horizon then takes its own `kept_matches`. `match_dates` are their days.
     """
     mask = answers(df, rule)
     true_bars = [int(p) for p in np.flatnonzero(mask) if p >= first]
     way = counted_as(true_bars)
     matches = match_list(true_bars, way)
+    days = [day(ts) for ts in df["ts"].iloc[[first, *matches]]]
     return {
         **read_market(df, symbol, warmup, commission_pct, seed),
         "match_days": len(true_bars),
@@ -319,6 +322,8 @@ def read_matches(
         "counted": way,
         "separate": len(separate_matches(true_bars)),
         "match_bars": matches,
+        "usable_from": days[0],
+        "match_dates": days[1:],
         "lookahead": check_lookahead(df, rule, mask, matches),
     }
 
@@ -388,5 +393,5 @@ def setup_lab(
     key = look_key(df, [symbol, matches, list(horizons), data["commission_pct"], warmup, seed])
     options = {"horizons": list(horizons)}
     seen, kept = cut_counts(data["lookahead"]), _readings(data)
-    again = record("setup_lab", data, len(horizons), options, key, readings=kept, lookahead=seen)
-    return SetupLabResult(text=render(data, again), data=data)
+    record("setup_lab", data, len(horizons), options, key, readings=kept, lookahead=seen)
+    return SetupLabResult(text=render(data), data=data)

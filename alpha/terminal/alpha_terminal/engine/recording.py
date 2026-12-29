@@ -35,7 +35,7 @@ from alpha_terminal.engine.looks import not_recorded
 from alpha_terminal.engine.state import CallState, note
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.tested_runs import record_tested_run
-from alpha_terminal.engine.trials import look_key, repeated_note, trial_readings
+from alpha_terminal.engine.trials import look_key, repeated_run, trial_readings
 from alpha_terminal.paths import state_dir
 
 # The options that change a number; the row keeps these and no others.
@@ -233,7 +233,7 @@ def _add_trials(
 ) -> None:
     """Put the trial readings on the answer, and name an earlier run of the same test.
 
-    `asked` says what was tested, in the terms of `trials.repeated_note`.
+    `asked` says what was tested, in the terms of `trials.repeated_run`.
     """
     try:
         rows = read_rows()
@@ -252,8 +252,10 @@ def _add_trials(
     shown = flat(answer)
     shown.update(readings)
     shown.update(_sharpe_range(state))
-    if repeated := repeated_note(rows, **asked):
-        note(repeated)
+    run, said = repeated_run(rows, **asked)
+    if run:
+        shown["alphaRepeatOfRun"] = run
+        note(said)
     shown["alphaNotes"] = "; ".join(state.notes)
 
 

@@ -150,7 +150,8 @@ def render_scan(data: dict) -> str:
         *data["notes"],
     ]
     if data["run_id"]:
-        tail.append(f"Recorded as run {data['run_id']}, a look at {read} markets.")
+        said = f"Recorded as run {data['run_id']}, a look at {read} markets."
+        tail.append(data["repeat"].counted(data["run_id"], said))
     shown = [_match_lines(match) for match in matches[:MAX_MARKETS]]
 
     def left_out(count: int) -> str:

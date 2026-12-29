@@ -275,5 +275,5 @@ def trade_setup(
         data["notes"].append(sentence)
     key = look_key(df, [symbol, data["match_bars"], exits, pct, warmup, seed])
     seen = cut_counts(data["lookahead"])
-    again = record("setup_trade", data, 1, exits, key, source="setup_lab", lookahead=seen)
-    return SetupLabResult(text=render_trade(data, again), data=data)
+    record("setup_trade", data, 1, exits, key, source="setup_lab", lookahead=seen)
+    return SetupLabResult(text=render_trade(data), data=data)

@@ -389,7 +389,7 @@ def test_one_row_for_a_rule_and_another_stop_is_another_try(lab: Lab) -> None:
     assert first["look_key"] == same["look_key"] != other["look_key"]
     assert (first["options"]["group"], other["options"]["stop_atr"]) == ("stock", 3.0)
     assert texts[0].endswith("Recorded as run 1; it adds 1 try on the library.")
-    assert texts[1].endswith("Recorded as run 2; the same look was made before, so it adds no try.")
+    assert texts[1].endswith("The same look as run 1, so no new try (run 2).")
     assert texts[2].endswith("Recorded as run 3; it adds 1 try on the library.")
     assert runs_frame([first])["k_trade_filter"].tolist() == [1.0]
 

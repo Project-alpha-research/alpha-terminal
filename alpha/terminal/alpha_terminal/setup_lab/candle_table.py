@@ -134,7 +134,8 @@ def _render(data: dict) -> str:
         f"Recent: the last third of the time. {SURVIVORS}",
     ]
     if data["run_id"]:
-        lines.append(f"Recorded as run {data['run_id']}; each candle tested counts as one try.")
+        said = f"Recorded as run {data['run_id']}; each candle tested counts as one try."
+        lines.append(data["repeat"].counted(data["run_id"], said))
     return "\n".join(lines)
 
 

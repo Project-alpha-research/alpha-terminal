@@ -443,6 +443,31 @@ def test_two_markets_through_the_app_are_two_rows_in_the_ledger(
     json.dumps(result)
 
 
+def test_a_market_that_was_swept_before_names_its_run_and_is_no_doubt(
+    walk400: pd.DataFrame, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
+    app = build_app()
+    app.state.registry.register(Bars(walk400))
+    api = TerminalApi(client=TestClient(app, base_url="http://127.0.0.1"))
+    first, second = (
+        sweep(ONE_TRADE, markets, api=api, pacer=Counter([]))
+        for markets in (["AAA", "BBB"], ["AAA", "CCC"])
+    )
+    assert "same test as run" not in first["text"]
+    repeated, new = (row["flags"] for row in second["rows"])
+    assert repeated == [*new, "same test as run 1"]
+    assert second["summary"]["flagged"] == first["summary"]["flagged"]
+    assert "same test as run 1" in second["text"].splitlines()[1]
+
+
+def test_only_a_doubt_counts_as_flagged() -> None:
+    rows = [row_from_answer("A", answer(alphaRepeatOfRun=2))]
+    rows.append(row_from_answer("B", answer(alphaRepeatOfRun=2, alphaCostsOn=0)))
+    assert [row["flags"][-1] for row in rows] == ["same test as run 2"] * 2
+    assert summarise(rows)["flagged"] == 1
+
+
 def test_holding_through_the_app_is_that_of_the_ledger_and_of_the_hand(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

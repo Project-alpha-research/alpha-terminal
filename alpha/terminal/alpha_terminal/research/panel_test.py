@@ -393,4 +393,5 @@ def _record(call: dict, readings: dict, own: list[float], notes: list[str]) -> i
         "readings": readings | shown,
         "labels": [trials.SUSPECT] if flags else [],
     }
-    return record_result(row, notes)
+    run_id, call["repeat"] = record_result(row, notes)
+    return run_id

@@ -32,6 +32,7 @@ from alpha_terminal.ideas.run_table import (
     cell_lines,
     lookahead_lines,
     names_of,
+    repeat_lines,
     table_text,
 )
 from alpha_terminal.ideas.run_text import Answer, whole_text
@@ -191,6 +192,7 @@ def _run_table(
         *source_lines,
         costs_line(first["commission_pct"], first["commission_from"]),
         *lookahead_lines(made),
+        *repeat_lines(made),
         *([f"Not recorded; not in the try count: {names_of(unwritten)}."] if unwritten else []),
         f"{count} runs were made. The best of several is partly luck."
         if count > 1

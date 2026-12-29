@@ -252,14 +252,13 @@ def event_days(
     data |= {
         "event": event,
         "release_days": len(releases),
-        "match_dates": [day_text(ts) for ts in matched],
         "moves": _moves(df, bar_days, placed.inside),
     }
     settings = [KIND, symbol, event, data["match_bars"], list(HORIZONS), data["commission_pct"]]
     options = {"event": event, "horizons": list(HORIZONS)}
     key = look_key(cut, [*settings, seed])
     seen = cut_counts(data["lookahead"])
-    again = record(KIND, data, len(HORIZONS), options, key, source="setup_lab", lookahead=seen)
+    record(KIND, data, len(HORIZONS), options, key, source="setup_lab", lookahead=seen)
     about = _about(event, symbol, releases, placed, data["bars_from"])
-    text = "\n".join([*about, *_move_lines(data["moves"]), render(data, again)])
+    text = "\n".join([*about, *_move_lines(data["moves"]), render(data)])
     return SetupLabResult(text=text, data=data)
