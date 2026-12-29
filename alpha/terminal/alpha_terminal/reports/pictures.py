@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from alpha_terminal.engine.benchmarks import hold
+from alpha_terminal.engine.benchmarks import PUTS_BACK, hold
 from alpha_terminal.engine.recorded import RecordedError, load_run
 from alpha_terminal.engine.run_series import equity_by_bar
 from alpha_terminal.notebook import Line, layout
@@ -61,7 +61,8 @@ def _open(run: int) -> Drawn:
 def _account_lines(run: Drawn) -> list[str]:
     return [
         f"Holding buys at the open of {day(run.rec.bars['ts'].iloc[0])} and sells at the last "
-        f"close, with the same start of {money(run.rec.capital)} and the same commission."
+        f"close, with the same start of {money(run.rec.capital)} and the same commission.",
+        *([PUTS_BACK] if "dividend" in run.rec.bars else []),
     ]
 
 

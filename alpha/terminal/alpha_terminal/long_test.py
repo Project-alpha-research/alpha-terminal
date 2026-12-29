@@ -11,9 +11,7 @@ and the same strategy stands beside itself on prices alone and beside holding wi
 The run with the income is the one ledger row and the one try. The run on prices alone is inner
 work: it is the same trades booked again, which chooses nothing. When its trades or its days differ,
 the script read the new columns, and the text says so instead of showing two different strategies
-side by side. A strategy puts its dividends into its next trade and plain holding keeps them as
-cash, so one more row holds with the dividends put back into the fund. A script may
-drop bars, such as warm-up rows, so holding covers only the bars it kept.
+side by side. A script may drop bars, such as warm-up rows, so holding covers only the bars it kept.
 """
 
 from __future__ import annotations
@@ -26,7 +24,7 @@ from lse_terminal.backtest.contract import BacktestError, Trade, parse_run_pin
 
 from alpha_terminal.context import known_on
 from alpha_terminal.engine.accounting import Account
-from alpha_terminal.engine.benchmarks import hold, hold_put_back
+from alpha_terminal.engine.benchmarks import PUTS_BACK, hold
 from alpha_terminal.engine.clean import prepare
 from alpha_terminal.engine.lookahead import suspected
 from alpha_terminal.engine.recorded import load_run, warnings_of
@@ -45,10 +43,6 @@ INCOME = {"dividend": "dividends", "cash_rate": "interest"}
 READS_THEM = (
     "The script reads the dividends or the rate: without them its trades or its days differ, "
     "or it stops, so there are no rows on prices alone."
-)
-PUT_BACK = (
-    "A strategy puts its dividends into its next trade. The first holding row keeps them as cash; "
-    "the row 'put back' buys more of the fund at the open of the ex-date, without a commission."
 )
 SURVIVOR = "This name exists today; names that failed are not in these files."
 
@@ -139,15 +133,6 @@ def _with_rows(window: pd.DataFrame, result: AlphaResult) -> dict[str, dict]:
     }
 
 
-def _put_back_row(kept: pd.DataFrame, result: AlphaResult) -> dict[str, dict]:
-    """Holding with its dividends put back into the fund; no row when the fund paid none."""
-    if "dividend" not in kept or not kept["dividend"].any():
-        return {}
-    capital = result.initial_capital
-    held = hold_put_back(kept, capital, result.stats["alphaCostPct"] / 100)
-    return {"holding put back": _figures_of(held, capital)}
-
-
 def _window(test: _Test) -> pd.DataFrame:
     """The bars as an outside run cleans and cuts them; an inner run cleans nothing itself."""
     with call("run"):
@@ -175,7 +160,7 @@ def _on_prices(test: _Test, window: pd.DataFrame, first: AlphaResult) -> dict[st
 
 
 def _table(rows: Mapping[str, dict], words: str) -> str:
-    said = {"with": words, "without": "on prices alone", "put back": "dividends put back"}
+    said = {"with": words, "without": "on prices alone"}
     lines = [["", "Return a year", "Sharpe", "Worst fall"]]
     for name, row in rows.items():
         who, _, income = name.partition(" ")
@@ -235,18 +220,13 @@ def _text(
     first, last = curve[0][0], curve[-1][0]
     split = split_table({"readings": stats, "bars_from": first, "bars_to": last})
     pct = stats["alphaCostPct"]
-    put_back = "holding put back" in rows
-    holding_earns = (
-        "Holding earns it too, on the dividends that it keeps as cash."
-        if put_back
-        else "Holding earns none, because all its money is invested."
-    )
     limits = [
         "Dividends are paid on the ex-date here; in life they come some weeks later."
         if "dividend" in income
         else "",
         "Taxes are left out.",
-        "Idle cash earns the Fed funds rate, which a broker may not pay in full. " + holding_earns
+        "Idle cash earns the Fed funds rate, which a broker may not pay in full. Holding earns "
+        "none, because all its money is invested."
         if "cash_rate" in income
         else "",
     ]
@@ -258,7 +238,7 @@ def _text(
             *_doubts(_kept(window, result), stats),
             "",
             _table(rows, _income_words(income)),
-            *([PUT_BACK] if put_back else []),
+            *([PUTS_BACK] if "dividend" in income else []),
             "",
             f"The strategy {_income_words(income)}, its earlier part beside its recent part:",
             split or "",
@@ -352,7 +332,6 @@ def long_test(
     window = _window(test)
     kind = "with" if income else "without"
     rows = {f"{who} {kind}": row for who, row in _with_rows(window, result).items()}
-    rows |= _put_back_row(_kept(window, result), result)
     plain = _on_prices(test, window, result) if income else {}
     rows |= {f"{who} without": row for who, row in (plain or {}).items()}
     data = {

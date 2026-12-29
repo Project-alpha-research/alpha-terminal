@@ -23,6 +23,7 @@ from alpha_terminal.engine.state import call
 from alpha_terminal.local_data import LocalDataError
 from alpha_terminal.long_test import long_test
 from alpha_terminal.luck import luck_check
+from alpha_terminal.reports.page import idea_document
 from alpha_terminal.sizing import bet_size, compare_sizes
 from alpha_terminal.split_by import split_by
 
@@ -76,7 +77,6 @@ def test_a_dividend_is_in_both_rows_with_it_and_in_no_row_without(store) -> None
     assert finals(found.data) == {
         "strategy with": 101_000.0,
         "holding with": 101_000.0,
-        "holding put back": 101_000.0,
         "strategy without": 100_000.0,
         "holding without": 100_000.0,
     }
@@ -125,11 +125,7 @@ def test_idle_cash_earns_the_rate_and_holding_earns_none(store) -> None:
 
 
 EARNS_NONE = "Holding earns none, because all its money is invested."
-EARNS_TOO = "Holding earns it too, on the dividends that it keeps as cash."
-PUT_BACK = (
-    "A strategy puts its dividends into its next trade. The first holding row keeps them as cash; "
-    "the row 'put back' buys more of the fund at the open of the ex-date, without a commission."
-)
+PUTS_BACK = "Holding puts each dividend back into the fund at the open of its ex-date."
 FIVE = np.array([100.0, 100.0, 50.0, 50.0, 50.0])
 
 
@@ -138,36 +134,57 @@ def test_dividends_put_back_buy_more_of_the_fund(store) -> None:
     found = long_test("trades = []", "AAA", cash=False, commission_pct=0)
     ends = finals(found.data)
     # 1,000 shares grow to 1,020 and to 1,040.4, each worth 60 at the end.
-    assert ends["holding put back"] == pytest.approx(62_424)
-    assert ends["holding with"] == pytest.approx(62_000)
+    assert ends["holding with"] == pytest.approx(62_424)
     assert ends["holding without"] == pytest.approx(60_000)
-    assert "Holding, dividends put back" in found.text and PUT_BACK in found.text
+    assert found.text.count(PUTS_BACK) == 1
     assert [row["variants"] for row in read_rows()] == [1]
+
+
+def test_every_place_shows_the_one_holding(store) -> None:
+    prices, paid_on = np.linspace(100.0, 200.0, len(DAYS)), tuple(range(5, 105, 10))
+    store(rate=5.0, prices=prices, paid_on=paid_on)
+    found = long_test(HOLD_ON, "AAA", commission_pct=0)
+    held, stats = found.data["rows"]["holding with"], found.data["stats"]
+    # 1,000 shares, and each dividend of 1.00 a share buys at the open of its day.
+    shares = 1_000 * np.prod(1 + 1 / prices[list(paid_on)])
+    assert held["final_equity"] == pytest.approx(shares * 200)
+    assert held["return_per_year_pct"] == stats["alphaHoldReturnPerYearPct"]
+    days = (DAYS[-1] - DAYS[0]).days * len(DAYS) / (len(DAYS) - 1)
+    yearly = ((shares * 200 / 100_000) ** (365.25 / days) - 1) * 100
+    assert held["return_per_year_pct"] == pytest.approx(yearly)
+    shown = f"{yearly:.1f}%"
+    assert f"Holding the market made {shown} a year." in stats["alphaNotes"]
+    [row] = [line for line in found.text.splitlines() if line.startswith("Holding, with")]
+    assert shown in row
+    page = [block.get("text", "") for block in idea_document("idea", read_rows())]
+    [beside] = [text for text in page if text.startswith("Beside")]
+    assert beside.splitlines()[1].split()[4] == shown  # after "Return a year" and the strategy
 
 
 def test_a_dividend_on_the_first_bar_goes_to_no_holder(store) -> None:
     store(prices=FIVE, last_close=60.0, paid_on=(0,))
     ends = finals(long_test("trades = []", "AAA", cash=False, commission_pct=0).data)
-    assert ends["holding put back"] == ends["holding with"] == pytest.approx(60_000)
+    assert ends["holding with"] == pytest.approx(60_000)
 
 
-def test_the_dividends_that_holding_keeps_earn_the_rate(store) -> None:
+def test_a_rate_adds_nothing_to_holding_that_keeps_no_cash(store) -> None:
     store(rate=5.0)
     rated = long_test("trades = []", "AAA", commission_pct=0)
     bare = long_test("trades = []", "AAA", cash=False, commission_pct=0)
     ends, without = finals(rated.data), finals(bare.data)
-    assert ends["holding with"] > without["holding with"]
-    assert ends["holding put back"] == without["holding put back"]
-    assert EARNS_TOO in rated.text and "Holding earns none" not in rated.text
+    assert ends["holding with"] == without["holding with"]
+    assert EARNS_NONE in rated.text
     assert "Holding earns" not in bare.text
 
 
 @pytest.mark.parametrize("dividends", [False, True], ids=["switched-off", "none-paid"])
-def test_without_dividends_nothing_is_put_back(store, dividends: bool) -> None:
+def test_without_dividends_holding_is_the_price_alone(store, dividends: bool) -> None:
     store(rate=5.0, paid_on=())
     found = long_test("trades = []", "AAA", dividends=dividends, commission_pct=0)
-    assert EARNS_NONE in found.text and EARNS_TOO not in found.text
-    assert "put back" not in found.text + str(list(found.data["rows"]))
+    assert EARNS_NONE in found.text
+    ends = finals(found.data)
+    assert ends["holding with"] == ends["holding without"] == 100_000
+    assert (PUTS_BACK in found.text) == dividends
 
 
 def test_both_switches_off_is_one_run_on_prices(store) -> None:
@@ -187,7 +204,7 @@ def test_the_switch_changes_no_trade_and_a_window_holds_for_both(store) -> None:
     found = long_test(script, "AAA", **window)
     assert found.text.startswith("AAA")
     ends = finals(found.data)
-    assert len(ends) == 5
+    assert len(ends) == 4
     # The same window on prices alone, as a run of its own, gives the rows without the income.
     alone = long_test(script, "AAA", dividends=False, cash=False, **window)
     assert finals(alone.data) == {k: v for k, v in ends.items() if k.endswith("without")}
@@ -206,7 +223,7 @@ def test_the_switch_changes_no_trade_and_a_window_holds_for_both(store) -> None:
 def test_a_script_that_reads_the_new_columns_is_named_first(store, script: str) -> None:
     found = long_test(script, "AAA")
     assert "The script reads the dividends or the rate" in found.text.splitlines()[0]
-    assert set(found.data["rows"]) == {"strategy with", "holding with", "holding put back"}
+    assert set(found.data["rows"]) == {"strategy with", "holding with"}
     assert "Strategy, on prices alone" not in found.text
     assert len(read_rows()) == 1
 
@@ -225,8 +242,7 @@ def test_holding_covers_the_days_that_the_script_kept(store) -> None:
     held = 100_000 / prices[39]
     ends = finals(found.data)
     assert ends["holding without"] == pytest.approx(held * 200)
-    assert ends["holding with"] == pytest.approx(held * 201)
-    assert ends["holding put back"] == pytest.approx(held * (1 + 1 / prices[50]) * 200)
+    assert ends["holding with"] == pytest.approx(held * (1 + 1 / prices[50]) * 200)
     rows = found.data["rows"]
     growth = [rows[f"holding {kind}"]["return_per_year_pct"] for kind in ("with", "without")]
     assert growth[0] > growth[1]
@@ -238,7 +254,7 @@ def test_days_that_differ_without_the_columns_are_not_set_side_by_side(store) ->
     script = 'df.dropna(inplace=True)\ntrades = [{"entry_i": len(df) - 50, "exit_i": len(df) - 10}]'
     found = long_test(script, "AAA")
     assert "The script reads the dividends or the rate" in found.text.splitlines()[0]
-    assert set(found.data["rows"]) == {"strategy with", "holding with", "holding put back"}
+    assert set(found.data["rows"]) == {"strategy with", "holding with"}
 
 
 def test_a_pin_to_another_market_is_changed_to_the_tested_name(store) -> None:

@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_core import DataError
+from alpha_terminal.engine.benchmarks import PUTS_BACK
 from alpha_terminal.engine.crises import HINDSIGHT, replay
 from alpha_terminal.engine.montecarlo import CHUNK_CELLS, mean_block
 from alpha_terminal.engine.recorded import (
@@ -294,6 +295,7 @@ def how_bad(
         "What this run did in known market falls:",
         *(found.line() for found in seen),
         HINDSIGHT,
+        *([f"The market here is holding it. {PUTS_BACK}"] if "dividend" in rec.bars else []),
         *shocked,
         *said,
         SURVIVORS,
