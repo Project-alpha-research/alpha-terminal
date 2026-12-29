@@ -220,7 +220,7 @@ async def _save_settings(request: Request) -> dict:
 
 
 def _hunt_page() -> HTMLResponse:
-    """The page as the last step of the hunt wrote it, or how far the first step is."""
+    """The page as it was written last, or how far the first step is."""
     try:
         return HTMLResponse((state_dir() / "hunt" / "page.html").read_bytes())
     except FileNotFoundError:

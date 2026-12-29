@@ -15,7 +15,12 @@ import math
 import numpy as np
 
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
-from alpha_terminal.setup_lab import SetupLabError, load_bars
+from alpha_terminal.setup_lab.load import (
+    SetupLabError,
+    line_of,
+    load_bars,
+    written,
+)
 from alpha_terminal.sizing.fees import order_fee
 from alpha_terminal.terminal_api import TerminalApiError
 from alpha_terminal.text import Reading as PositionSize
@@ -142,13 +147,17 @@ def _fee_lines(data: dict, pct: float, per_share: float | None, minimum: float, 
     ]
 
 
-def _worst_day(symbol: str, side: str, value: float) -> tuple[dict | None, list[str]]:
+def _worst_day(
+    symbol: str, side: str, value: float, my_data: bool
+) -> tuple[dict | None, list[str]]:
     """The market's largest one-day move against the trade, and its cost on this position."""
     try:
-        bars = load_bars(symbol)
-    except (TerminalApiError, SetupLabError):
+        call = f"position_size(..., symbol={written(symbol)}, my_data=True)"
+        bars = load_bars(symbol, my_data=my_data, call=call)
+    except (TerminalApiError, SetupLabError) as error:
         return None, [
-            f"The past of {symbol} was not read, because its daily bars could not be loaded."
+            f"The past of {symbol} was not read, because its daily bars could not be loaded. "
+            f"{error}"
         ]
     days = np.datetime_as_string(bars["ts"].to_numpy().astype("datetime64[s]"), unit="D")
     # Rounded, so that two equal moves stay equal and the earlier one keeps its place.
@@ -168,6 +177,7 @@ def _worst_day(symbol: str, side: str, value: float) -> tuple[dict | None, list[
         said,
         f"Read: daily bars from {days[0]} to {days[-1]}, UTC days with extended hours. "
         "A worse day can come.",
+        *filter(None, [line_of([symbol], my_data)]),
     ]
 
 
@@ -182,10 +192,12 @@ def position_size(
     min_fee: float = 0.0,
     whole: bool = True,
     symbol: str | None = None,
+    my_data: bool = False,
 ) -> PositionSize:
     """The shares that lose `risk_pct` of `account` at the stop; a stop above the entry is a short.
 
-    `symbol` adds the market's worst day. A pair (`BTC/USD`) is never rounded to whole units.
+    `symbol` adds the market's worst day, with `my_data=True` from the owner's file of that name in
+    My Data. A pair (`BTC/USD`) is never rounded to whole units.
     """
     account, entry, stop, risk_pct = map(_number, (account, entry, stop, risk_pct))
     pct = DEFAULT_COMMISSION_PCT if commission_pct is None else _number(commission_pct)
@@ -221,7 +233,7 @@ def position_size(
         for gap in data["gaps"]
     ]
     if name:
-        data["past"], past_lines = _worst_day(name, data["side"], data["value"])
+        data["past"], past_lines = _worst_day(name, data["side"], data["value"], my_data)
         lines += past_lines
     lines.append(SAME_CURRENCY)
     if name.upper().endswith(".UK"):

@@ -25,8 +25,10 @@ from alpha_terminal.research.correlations import (
     NAME,
     NO_SPY,
     STOCKS,
+    chosen_files,
     count_of,
     figures,
+    file_hint,
     kind_lines,
     not_read,
     prices_key,
@@ -44,6 +46,7 @@ from alpha_terminal.research.pair import (
     leads,
     ranks,
 )
+from alpha_terminal.setup_lab.load import MyData, line_of, not_asked, written
 from alpha_terminal.setup_lab.study import SetupLabResult, record
 from alpha_terminal.text import cut, day, table
 
@@ -155,27 +158,39 @@ def _sentence(text: str) -> SetupLabResult:
     return SetupLabResult(text=text, data={})
 
 
-def two_markets(first: str, second: str) -> SetupLabResult:
+def two_markets(first: str, second: str, *, my_data: MyData = False) -> SetupLabResult:
     """The ratio of two markets, whether its extremes came back, and whether one of them leads.
+
+    `my_data` is that of `correlations`: True for both, or a list with the names of the files.
 
     `from alpha_terminal.research.two_markets import two_markets; print(two_markets("GLD", "SLV"))`
     """
     if first == second:
         return _sentence(f"Name two different markets; here both are {cut(first, NAME)}.")
-    frames, unread, said = read_markets([first, second])
+    asked = [first, second]
+    if stray := not_asked(my_data, [*asked, STOCKS]):
+        return _sentence(stray)
+    files = chosen_files(asked, my_data)
+    call = f"two_markets({written(first)}, {written(second)}"
+    frames, unread, said = read_markets(asked, files)
     if unread:
-        return _sentence(f"Two markets are needed. {not_read(unread)}")
+        why = f"{not_read(unread)} {file_hint(call, asked, unread, files)}".rstrip()
+        return _sentence(f"Two markets are needed. {why}")
     one, other = common(frames[first], frames[second])
     if len(one) < NEEDED:
-        return _sentence(
+        few = (
             f"{cut(first, NAME)} and {cut(second, NAME)} have {len(one)} days in common; {NEEDED} "
-            f"are needed: {PAST} before an extreme and {WAIT} after it."
+            f"are needed: {PAST} before an extreme and {WAIT} after it. {line_of(frames, files)}"
         )
+        return _sentence(few.rstrip())
     if STOCKS not in frames:
-        frames |= read_markets([STOCKS])[0]
+        found, unread, _ = read_markets([STOCKS], files)
+        frames |= found
     spy = frames[STOCKS]["close"] if STOCKS in frames else None
     if spy is None:
         said.append(NO_SPY)
+    source = line_of(frames, files)
+    said += filter(None, [source, file_hint(call, asked, unread, files)])
     ratio = one["close"] / other["close"]
     level, seed_text = np.log(ratio).round(DIGITS), f"two-markets:{first}|{second}"
     data = figures(pd.DataFrame({first: one["close"], second: other["close"]}), spy) | {
@@ -186,6 +201,7 @@ def two_markets(first: str, second: str) -> SetupLabResult:
         "leads": leads(one, other, seed_text),
         "stock_beside_coin": _stock_beside_coin((first, second)),
         "said": said,
+        "bars_note": source,
     }
     key = prices_key("two_markets", pd.concat({first: one, second: other}, axis=1))
     record(KIND, data, 0, {"symbols": data["symbols"]}, key)

@@ -380,7 +380,7 @@ def rank_account(
         markets = markets_of(asset_class, symbols, panel, settings)
         with state.call(KIND) as made:
             pct, pct_from = costs.cost_pct({"commission_pct": commission_pct})
-            made.notes += notes
+            made.notes += [*notes, *filter(None, [markets.files])]
             money = (float(capital), pct, pct_from)
             return _held(factor, name, source, markets, settings, money, made.notes)
     except (PanelTestError, bars_store.BarsStoreError) as error:

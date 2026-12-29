@@ -5,8 +5,9 @@ Example prompt: "Do gold, stocks and Bitcoin move together, also in a falling ma
 Why it is built this way: the figures come from `market_links`; this module reads the bars, writes
 the sentences and records the look. No rule is tested and no trade is made, so the ledger row holds
 no try and a later backtest on SPY counts the same tries. A market that cannot be read is named and
-the others are shown. With many markets only the pairs at the two ends are printed, and `data`
-holds every pair.
+the others are shown. Files in My Data are read only when `my_data` asks for them, and SPY beside
+the markets only when a list names it. With many markets only the pairs at the two ends are
+printed, and `data` holds every pair.
 """
 
 from __future__ import annotations
@@ -24,7 +25,16 @@ from alpha_terminal.engine.clean import UNKNOWN_CLASS
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research.bars_store import BarsStoreError, rows_or_copy, stored_bars
 from alpha_terminal.research.market_links import MIN_DAYS, common_returns, compare, middle, weather
-from alpha_terminal.setup_lab.load import SetupLabError, load_bars
+from alpha_terminal.setup_lab.load import (
+    MyData,
+    SetupLabError,
+    from_file,
+    line_of,
+    load_bars,
+    not_asked,
+    offer,
+    written,
+)
 from alpha_terminal.setup_lab.study import SetupLabResult, record
 from alpha_terminal.terminal_api import TerminalApiError
 from alpha_terminal.text import cut, day, fit, table
@@ -51,17 +61,20 @@ WORDS = (
 
 
 def read_markets(
-    symbols: Sequence[str],
-) -> tuple[dict[str, pd.DataFrame], dict[str, str], list[str]]:
+    symbols: Sequence[str], my_data: MyData = False
+) -> tuple[dict[str, pd.DataFrame], dict[str, Exception], list[str]]:
     """The opens and closes by day, why a market has none, and what must be said of the bars."""
     # The copy too: a damaged index must not send every market to the terminal without need.
     held = {row["symbol"] for row in rows_or_copy()[0]}
     frames, unread, said = {}, {}, []
     for symbol in symbols:
         try:
-            bars = stored_bars(symbol) if symbol in held else load_bars(symbol)
+            if symbol in held and not from_file(symbol, my_data):
+                bars = stored_bars(symbol)
+            else:
+                bars = load_bars(symbol, my_data=my_data, call="")
         except (BarsStoreError, SetupLabError, TerminalApiError, OSError) as error:
-            unread[symbol] = str(error)
+            unread[symbol] = error
             continue
         if UNKNOWN_CLASS in bars.attrs.get("note", ""):
             said.append(f"{cut(symbol, NAME)}: {UNKNOWN_CLASS}")
@@ -72,13 +85,37 @@ def read_markets(
     return frames, unread, said
 
 
-def read_closes(symbols: Sequence[str]) -> tuple[dict[str, pd.Series], dict[str, str], list[str]]:
+def read_closes(
+    symbols: Sequence[str], my_data: MyData = False
+) -> tuple[dict[str, pd.Series], dict[str, Exception], list[str]]:
     """`read_markets` for a caller that needs the closes alone."""
-    frames, unread, said = read_markets(symbols)
+    frames, unread, said = read_markets(symbols, my_data)
     return {symbol: bars["close"] for symbol, bars in frames.items()}, unread, said
 
 
-def not_read(unread: Mapping[str, str]) -> str:
+def chosen_files(asked: Sequence[str], my_data: MyData) -> list[str]:
+    """The names to read from My Data. SPY beside the markets is one only when a list names it: a
+    plain True is about the markets."""
+    chosen = [symbol for symbol in asked if from_file(symbol, my_data)]
+    if STOCKS not in asked and my_data is not True and from_file(STOCKS, my_data):
+        chosen.append(STOCKS)
+    return chosen
+
+
+def file_hint(
+    call: str, asked: Sequence[str], unread: Mapping[str, Exception], files: Sequence[str]
+) -> str:
+    """The whole call again with the names of all files it then reads; `call` is its text up to the
+    markets. It stands after `not_read`, which cuts each reason."""
+
+    def again(names: Sequence[str]) -> str:
+        every = [s for s in dict.fromkeys([*asked, STOCKS]) if s in names or s in files]
+        return f"{call}, my_data={True if every == list(asked) else written(every)})"
+
+    return offer(unread, files, again)
+
+
+def not_read(unread: Mapping[str, object]) -> str:
     """The markets without bars, each with its reason, as the end of a sentence."""
     why = "; ".join(f"{cut(s, NAME)} ({cut(e, REASON)})" for s, e in unread.items())
     return f"Not read: {why}."
@@ -264,8 +301,11 @@ def _sentence(text: str) -> SetupLabResult:
     return SetupLabResult(text=text, data={})
 
 
-def correlations(symbols: Sequence[str]) -> SetupLabResult:
+def correlations(symbols: Sequence[str], *, my_data: MyData = False) -> SetupLabResult:
     """How 2 to 12 markets move together: over all days, on calm days and in a falling market.
+
+    `my_data=True` reads all of them from the owner's files in My Data, and a list only those it
+    names. SPY, which tells calm from falling days, is a file only when a list names it.
 
     `from alpha_terminal.research.correlations import correlations;
     print(correlations(["SPY", "GLD", "BTC/USD"]))`
@@ -275,22 +315,30 @@ def correlations(symbols: Sequence[str]) -> SetupLabResult:
         return _sentence(
             f"Name 2 to {MOST} different markets to compare; here the number is {len(asked)}."
         )
-    closes, unread, said = read_closes(asked)
+    if stray := not_asked(my_data, [*asked, STOCKS]):
+        return _sentence(stray)
+    files, call = chosen_files(asked, my_data), f"correlations({written(asked)}"
+    closes, unread, said = read_closes(asked, files)
     if len(closes) < 2:
-        return _sentence(f"Fewer than two of these markets can be read. {not_read(unread)}")
+        why = f"{not_read(unread)} {file_hint(call, asked, unread, files)}".rstrip()
+        return _sentence(f"Fewer than two of these markets can be read. {why}")
     prices = pd.concat(closes, axis=1, join="inner").dropna()
     if len(prices) <= MIN_RETURNS:
         return _sentence(
             f"These markets have {len(prices)} days in common, too few to compare: "
-            "choose markets with bars over the same years."
+            f"choose markets with bars over the same years. {line_of(closes, files)}".rstrip()
         )
     spy = closes.get(STOCKS)
     if spy is None and STOCKS not in unread:
-        found, missing, _ = read_closes([STOCKS])
+        found, missing, _ = read_closes([STOCKS], files)
         spy, unread = found.get(STOCKS), unread | missing
+        closes |= found
     data = figures(prices, spy)
     if spy is None:
         said.append(NO_SPY)
-    data |= {"left_out": unread, "said": said}
+    source = line_of(closes, files)
+    said += filter(None, [source, file_hint(call, asked, unread, files)])
+    left_out = {symbol: str(error) for symbol, error in unread.items()}
+    data |= {"left_out": left_out, "said": said, "bars_note": source}
     record(KIND, data, 0, {"symbols": data["symbols"]}, prices_key("correlations", prices))
     return SetupLabResult(text=_text(data), data=data)

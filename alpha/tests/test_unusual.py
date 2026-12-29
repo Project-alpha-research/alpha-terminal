@@ -22,10 +22,14 @@ from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.home.bars import CleanBars, Pacer, build_panel
 from alpha_terminal.home.universe import Market
 from alpha_terminal.lab import LAB_FOLDER, lab_installed, run_lab
+from alpha_terminal.launcher import build_app
 from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.research.reading import ResearchError
+from alpha_terminal.setup_lab import load as load_module
 from alpha_terminal.shapes import unusual, unusual_now, unusual_tables
 from alpha_terminal.terminal_api import TerminalApi
+from fastapi.testclient import TestClient
+from lse_terminal.providers import userdata
 
 
 def fake_lab(program: str, payload: dict, timeout: float) -> dict:
@@ -150,6 +154,31 @@ def test_a_recorded_look_asks_home_for_the_new_runs_table(
     text = str(unusual_now(symbols=["A"]))
     assert asked == [1]  # once, when the row is in the ledger
     assert "Recorded as run 1, not counted as a try." in text
+
+
+def test_the_closes_of_a_file_join_those_of_the_library_before_the_scores(
+    walk400: pd.DataFrame, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = TestClient(build_app(), base_url="http://127.0.0.1")
+    monkeypatch.setattr(load_module, "TerminalApi", lambda: TerminalApi(client=client))
+    own = walk400.round(2)  # My Data keeps five decimals
+    userdata.import_csv("RIVER", own.rename(columns={"ts": "time"}).to_csv(index=False))
+    _library({"RIVER": walk400 * [1, 2, 2, 2, 2, 1], "A": walk400})
+    sent: list[dict] = []
+
+    def lab(program: str, payload: dict, timeout: float) -> dict:
+        sent.append({name: one["close"].tolist() for name, one in payload["markets"].items()})
+        return fake_lab(program, payload, timeout)
+
+    monkeypatch.setattr(unusual, "run_lab", lab)
+    text = str(unusual_now(symbols=["RIVER", "A"], my_data=["RIVER"]))
+    assert sent == [{"RIVER": own["close"].tolist(), "A": walk400["close"].tolist()}]
+    assert "Data: My Data file 'RIVER', a local file and not LSE market data." in text
+    unusual_now(symbols=["RIVER", "A"])
+    named, plain = read_rows()
+    assert named["data_source"].startswith("My Data file 'RIVER'") and "data_source" not in plain
+    assert "symbols=" in str(unusual_now(my_data=True))
+    assert "my_data names B" in str(unusual_now(symbols=["A"], my_data="B"))
 
 
 def test_with_equal_percentiles_the_least_alike_market_is_first(

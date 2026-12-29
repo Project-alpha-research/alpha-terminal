@@ -1,0 +1,5 @@
+group = "Test it"
+name = "After a big move, with or without a filing"
+what = "Shows what the stocks of the library did after a big day with a company filing and after one without, beside random dates; survivors only."
+prompt = "Do big moves without news come back? Use big_moves from alpha_terminal.company.big_moves, with a run_python timeout of 600."
+call = "alpha_terminal.company.big_moves:big_moves"

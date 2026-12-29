@@ -43,6 +43,20 @@ TOPIC_WORDS = {
     "commission": "a commission",
     "bars": "a number of bars",
 }
+# Whose figure a reading is when it is not the run's own, by the start of its name.
+_SIDES = {
+    "alphaHold": "holding",
+    "alphaRandom": "random",
+    "alphaEarlier": "earlier",
+    "alphaRecent": "recent",
+}
+_SIDE_WORDS = {
+    "holding": r"\b(?:hold|holding|held|the\s+market)\b",
+    "random": r"\brandom\b",
+    "earlier": r"\bearlier\b",
+    "recent": r"\brecent\b",
+}
+_PART = re.compile(r"\b(?:earlier|recent)\b", re.IGNORECASE)
 # Holding the market, and the reading of the strategy it stands beside.
 _HOLDING = {
     "alphaHoldReturnPerYearPct": "alphaReturnPerYearPct",
@@ -60,10 +74,27 @@ class Fact:
     label: str
     run: int  # 0 for a difference between two runs
     key: str = ""  # the name in the row; "" for a setting, which has no difference to compare
+    side: str = ""  # a key of _SIDE_WORDS, or "" for a figure of the run itself
 
 
 def _topic(key: str) -> str:
     return next((name for name, parts in TOPICS if any(p in key for p in parts)), "")
+
+
+def _side(key: str) -> str:
+    return next((side for start, side in _SIDES.items() if key.startswith(start)), "")
+
+
+def sides_named(before: str, after: str) -> set[str]:
+    """The sides that the words before and after a number name. Of the earlier and the recent part
+    only one can own it: the nearest word before it, or without one the nearest after it."""
+    around = f"{before} {after}"
+    sides = {side for side, word in _SIDE_WORDS.items() if re.search(word, around, re.IGNORECASE)}
+    if {"earlier", "recent"} <= sides:
+        ahead = _PART.findall(before)
+        nearest = ahead[-1] if ahead else _PART.findall(after)[0]
+        sides = sides - {"earlier", "recent"} | {nearest.lower()}
+    return sides
 
 
 def _unit(key: str) -> str:
@@ -97,7 +128,8 @@ def run_facts(row: Mapping, script: str = "") -> list[Fact]:
         # A Setup Lab horizon holds shares of 1 (its mean 0.012 is 1.2%) and plain counts.
         unit = ("number" if value == int(value) else "share") if nested else _unit(key)
         label = READING_LABELS.get(key, key)
-        found.append(Fact(value, unit, "" if nested else _topic(key), label, run, key))
+        topic = "" if nested else _topic(key)
+        found.append(Fact(value, unit, topic, label, run, key, _side(key)))
     costs = row.get("costs") or {}
     if costs.get("pct") is not None:
         pct = float(costs["pct"])

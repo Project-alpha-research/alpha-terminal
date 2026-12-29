@@ -159,6 +159,21 @@ def test_the_expiry_and_the_strike_that_are_taken() -> None:
     assert soon.data["option"] is None
 
 
+def test_a_strike_that_is_passed_over_is_named_with_its_reason() -> None:
+    spot = {"underlying_price": 60.4}
+    asked = {"target": 66, "wrong_at": 58}
+    good = row(strike=62.5, last=1.0, **spot)
+    crossed = Api(row(strike=60, last=2.05, bid=2.2, ask=2.0, **spot), good)
+    found = view(crossed, **asked)
+    said = "The nearest strike, 60, is not used: its quote is crossed: the bid lies above the ask."
+    assert found.data["option"]["strike"] == 62.5
+    [line] = [line for line in found.text.splitlines() if line.startswith("Option: buy")]
+    assert line.endswith(said)
+    assert "The nearest strike" not in view(crossed, strike=62.5, **asked).text
+    fine = view(Api(row(strike=60, last=2.05, **spot), good), **asked)
+    assert fine.data["option"]["strike"] == 60 and "The nearest strike" not in fine.text
+
+
 def test_a_wrong_question_is_one_sentence() -> None:
     api = Api()
     for more, said in (

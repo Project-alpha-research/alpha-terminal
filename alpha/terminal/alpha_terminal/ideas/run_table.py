@@ -24,6 +24,7 @@ class Table:
 
     done: list[tuple[str, object, dict]] = field(default_factory=list)  # market, version, data
     failed: dict[str, list] = field(default_factory=dict)  # the runs or markets of each reason
+    unread: dict[str, Exception] = field(default_factory=dict)  # why a market has no bars
     left: list[str] = field(default_factory=list)
     bars: dict[str, pd.DataFrame | None] = field(default_factory=dict)  # None: they did not load
 

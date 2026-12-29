@@ -5,8 +5,9 @@ an append-only journal (`alpha_terminal/journal.py`), and never corrected in pla
 only: no order is sent, and nothing here imports code that could send one. `replay.py` reruns a
 stored script, `start.py` starts and ends a follow and a challenger beside it, `book.py` updates
 them, `show.py` prints them, `table.py` puts them on Home, and `losing.py` reruns one for the
-questions why it loses (`why_losing`) and what kind of trouble it has (`follow_health`). A find of
-the edge hunt is followed in the same journal; `alpha_terminal.hunt.pick` starts it.
+questions why it loses (`why_losing`) and what kind of trouble it has (`follow_health`).
+`missing.py` finds the days that a follow should have and has not. A find of the edge hunt is
+followed in the same journal; `alpha_terminal.hunt.pick` starts it.
 """
 
 from __future__ import annotations
