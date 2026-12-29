@@ -60,6 +60,7 @@ GOLDEN = {
     "exposurePct": 24,
     "avgBarsHeld": 5.0,
 }
+GOLDEN_HOLD = (65322.83228082174, 30424091.728948105)  # the end, and the sum of the account
 
 
 def bars(opens: np.ndarray, closes: np.ndarray, step: float = 86400.0) -> pd.DataFrame:
@@ -121,6 +122,61 @@ def test_holding_a_doubling_year_pays_the_engines_own_commission() -> None:
     held = benchmarks.hold(bars(price, price, step), 100_000.0, 0.001)
     # The engine sizes the whole account at the price and charges each side's fee on top.
     assert held.final_equity / 100_000.0 - 1 == pytest.approx(2 * (1 - 0.001) - 0.001 - 1, abs=1e-9)
+
+
+def paying(closes: list[float], dividend: list[float], opens: list[float] | None = None):
+    df = bars(np.array(opens or closes), np.array(closes))
+    return df.assign(dividend=dividend)
+
+
+@pytest.mark.parametrize(
+    ("dividend", "end"),
+    [
+        ([0.0, 0.0, 10.0, 0.0], 1_100.0),  # 10 shares become 11
+        ([0.0, 0.0, 10.0, 10.0], 1_210.0),  # and 12.1; kept as cash it would be 1,200
+        ([10.0, 0.0, 0.0, 0.0], 1_000.0),  # it belongs to those who held before
+    ],
+)
+def test_holding_puts_each_dividend_back_into_the_fund(dividend: list[float], end: float) -> None:
+    held = benchmarks.hold(paying([100.0] * 4, dividend), 1_000.0, 0.0)
+    assert held.final_equity == pytest.approx(end, rel=1e-12)
+
+
+def test_the_shares_bought_with_a_dividend_fall_with_the_fund() -> None:
+    df = paying([100.0, 100.0, 50.0, 50.0], [0.0, 10.0, 0.0, 0.0])
+    held = benchmarks.hold(df, 1_000.0, 0.0)
+    assert held.final_equity == pytest.approx(550.0)  # kept as cash: 600, and a fall of 45.5%
+    fall = benchmarks.curve_figures(held.equity_curve, 1_000.0, held.final_equity)[2]
+    assert fall == pytest.approx(50.0)
+
+
+def test_a_dividend_buys_at_the_open_and_pays_commission_only_when_sold() -> None:
+    df = paying([100.0, 100.0, 60.0], [0.0, 0.0, 10.0], opens=[100.0, 100.0, 50.0])
+    # 10 shares become 12 at the open of 50. Bought for 1,000 and sold for 720, at 1% a side.
+    held = benchmarks.hold(df, 1_000.0, 0.01)
+    assert held.final_equity == pytest.approx(720 - 10 - 7.2)
+
+
+def test_a_cash_rate_adds_nothing_to_holding_that_puts_its_dividends_back() -> None:
+    df = paying([100.0] * 4, [0.0, 0.0, 10.0, 0.0])
+    assert benchmarks.hold(df.assign(cash_rate=5.0), 1_000.0, 0.0) == benchmarks.hold(
+        df, 1_000.0, 0.0
+    )
+
+
+def test_a_later_dividend_moves_no_earlier_day_of_holding() -> None:
+    first, second = (
+        benchmarks.hold(paying([100.0] * 4, [0.0, 10.0, 0.0, late]), 1_000.0, 0.0)
+        for late in (0.0, 30.0)
+    )
+    assert first.equity_curve[:3] == second.equity_curve[:3]
+    assert first.final_equity < second.final_equity
+
+
+def test_holding_without_dividends_is_the_same_to_the_last_digit(walk400: pd.DataFrame) -> None:
+    held = benchmarks.hold(walk400, 100_000.0, 0.001)
+    # Read from the engine before holding put its dividends back.
+    assert (held.final_equity, sum(e for _, e in held.equity_curve)) == GOLDEN_HOLD
 
 
 def test_the_best_20_days_beat_the_random_dates_and_random_days_do_not() -> None:

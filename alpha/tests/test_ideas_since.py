@@ -18,6 +18,7 @@ import pytest
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.ideas.find import run_idea
 from alpha_terminal.ideas.library import find_record
+from alpha_terminal.reports.page import idea_document
 from alpha_terminal.setup_lab import SetupLabResult
 
 pytestmark = pytest.mark.usefixtures("state")
@@ -134,6 +135,27 @@ def test_a_script_runs_on_the_long_file_with_dividends(add, state: Path) -> None
     assert "Run 1; 1 try on this market." in text
     assert "Commission: 0.1% a side." in text
     assert len(text) < 3000
+
+
+def test_the_run_the_text_and_the_page_show_one_holding(add) -> None:
+    add("sweep", SWEEP, 'markets = ["AAA"]')
+    text = run_idea("my-idea", since=SINCE)
+    (row,) = read_rows()
+    bars = run_module.load_long("AAA")
+    bars = bars[bars["ts"] >= pd.Timestamp(SINCE).timestamp()]
+    paid = (1 + bars["dividend"] / bars["open"]).prod()
+    growth = paid * bars["close"].iloc[-1] / bars["open"].iloc[0]
+    # Bought and sold at 0.1% a side; the shares that a dividend buys pay when they are sold.
+    end = growth - 0.001 - 0.001 * growth
+    days = (bars["ts"].iloc[-1] - bars["ts"].iloc[0]) / 86_400 * len(bars) / (len(bars) - 1)
+    shown = f"{(end ** (365.25 / days) - 1) * 100:.1f}%"
+    assert f"{row['readings']['alphaHoldReturnPerYearPct']:.1f}%" == shown
+    assert f"Holding the market made {shown} a year." in row["readings"]["alphaNotes"]
+    (line,) = [one for one in text.splitlines() if one.startswith("Holding, with")]
+    assert shown in line
+    page = [block.get("text", "") for block in idea_document("idea", [row])]
+    (beside,) = [text for text in page if text.startswith("Beside")]
+    assert beside.splitlines()[1].split()[4] == shown  # after "Return a year" and the strategy
 
 
 def test_a_long_rule_never_costs_the_words_on_survivors(add) -> None:
