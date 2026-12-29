@@ -86,7 +86,7 @@ def test_package_pyproject_keeps_the_matrix_profile_packages_in_an_extra() -> No
     project = tomllib.loads((ALPHA / "packages/alpha-patterns/pyproject.toml").read_text())[
         "project"
     ]
-    assert project["dependencies"] == ["alpha-core", "numpy>=2.4.6"]
+    assert project["dependencies"] == ["alpha-core", "numpy>=2.4.6", "scipy>=1.17.1"]
     assert project["optional-dependencies"] == {
         "lookalike": ["stumpy==1.14.1", "numba==0.68.1", "llvmlite==0.50.0"]
     }

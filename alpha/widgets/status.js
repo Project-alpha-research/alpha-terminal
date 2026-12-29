@@ -24,18 +24,15 @@ const tables = (await lse.mydata.list())
   .filter((d) => String(d.name).startsWith("alpha_"))
   .filter((d) => !NOT_LISTED.includes(d.name))
   .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-if (!tables.length) {
-  ui.text("No Home tables yet. Run: alpha-terminal scan", { dim: true });
-  return;
-}
 const listed = tables.map((d) => ({ table: d.name, rows: d.rows, last: alphaDay(d.last) }));
-ui.table(listed, {
+alphaRows(ui, listed, {
   columns: alphaColumns(listed, [
     { key: "table", label: "Table" },
     { key: "rows", label: "Rows" },
     { key: "last", label: "Last UTC day" },
   ]),
-});
+}, "No Home tables yet. Run: alpha-terminal scan");
+if (!listed.length) return;
 // The page's two lines live here, the last widget on the board. The date is the last completed UTC
 // day the scan stamped on alpha_universe: alpha_engine is stamped with today, whose bar is still forming.
 const universe = tables.find((d) => d.name === "alpha_universe");

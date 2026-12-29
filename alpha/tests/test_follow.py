@@ -787,6 +787,15 @@ def test_the_range_is_that_of_paths_as_long_as_the_days_followed() -> None:
     assert math.isclose(high - low, 2 * 1.645 * 0.05, rel_tol=0.15)
 
 
+def test_a_follow_is_ended_by_its_name_in_other_capitals(
+    save: Save, bars: Bars, api: TerminalApi
+) -> None:
+    save()
+    assert "is followed on paper" in follow(NAME.upper(), api=api)
+    assert unfollow(NAME.upper()).startswith(f'"{NAME}" is no longer followed.')
+    assert unfollow(NAME) == f'"{NAME}" is not followed.'
+
+
 def test_unfollow_ends_the_follow_and_keeps_its_lines(
     save: Save, bars: Bars, api: TerminalApi, state: Path
 ) -> None:

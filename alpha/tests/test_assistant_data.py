@@ -6,21 +6,28 @@ provider is replaced by one that records what it was asked, so no case touches t
 
 from __future__ import annotations
 
+import asyncio
 import copy
+import json
 from pathlib import Path
 
 import pandas as pd
 import pytest
 from alpha_terminal.assistant_data import carry_market, choose_provider
 from alpha_terminal.engine.ledger import read_rows
+from alpha_terminal.follow import follow
+from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
+from alpha_terminal.reports.page import idea_document
+from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 from lse_terminal.engine import server
 from lse_terminal.providers import userdata
+from starlette.requests import ClientDisconnect
 
 KEPT_NOTE = (
     "My Data file 'SPY', a local file and not LSE market data "
-    "(send provider lse for LSE market data)"
+    "(ask for LSE market data to test on newer bars)"
 )
 NOTE = "LSE market data (My Data has no dataset named 'SPY')"
 ONE_TRADE = 'trades = [{"entry_i": 2, "exit_i": 5}]'
@@ -156,6 +163,27 @@ def test_a_backtest_on_a_dataset_in_my_data_stays_in_my_data(
     assert "Data: My Data file 'SPY'" in stats["alphaNotes"]
 
 
+def test_the_page_of_a_run_on_a_my_data_file_holds_no_code_words(
+    client: TestClient, lse: Recorder
+) -> None:
+    userdata.import_csv("SPY", CSV)
+    assert client.post("/api/backtest", json=body()).status_code == 200
+    (row,) = read_rows()
+    blocks = idea_document("Idea", [row])
+    shown = "\n".join(block["text"] for block in blocks if block["type"] == "text")
+    code = ("followed()", "alpha_terminal", "commission_pct", "provider", "engine v")
+    assert [word for word in code if word in shown] == []
+    assert KEPT_NOTE in shown
+    assert "costs 0.10% a side, the default." in shown
+    # A follow knows the file by the first words of that note.
+    said = save_idea("Mine", run=1, api=TerminalApi(client=client))
+    assert said.startswith('Saved "Mine"')
+    assert follow("Mine", api=TerminalApi(client=client)) == (
+        "This run is on a My Data file, which gets no new bars. "
+        "Test the idea on LSE market data (provider lse), save that run, then follow it."
+    )
+
+
 def test_the_dataset_imported_while_the_terminal_runs_is_seen(
     client: TestClient, lse: Recorder
 ) -> None:
@@ -227,6 +255,69 @@ def test_a_body_that_is_not_a_json_object_gets_their_own_answer(
     theirs = TestClient(server.create_app(), base_url="http://127.0.0.1")
     assert outcome(client, content) == outcome(theirs, content)
     assert outcome(theirs, content)[0] != 200
+
+
+def call_by_hand(client: TestClient, messages: list[dict]) -> list[dict]:
+    """Post to /api/backtest with exactly these ASGI messages; what the app sent back."""
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/api/backtest",
+        "raw_path": b"/api/backtest",
+        "root_path": "",
+        "query_string": b"",
+        "headers": [(b"host", b"127.0.0.1"), (b"content-type", b"application/json")],
+        "client": ("127.0.0.1", 50000),
+        "server": ("127.0.0.1", 80),
+    }
+    waiting = iter(messages)
+    sent: list[dict] = []
+
+    async def receive() -> dict:
+        return next(waiting, {"type": "http.disconnect"})
+
+    async def send(message: dict) -> None:
+        sent.append(message)
+
+    asyncio.run(client.app(scope, receive, send))
+    return sent
+
+
+def test_a_browser_that_goes_away_in_the_middle_runs_no_test(
+    client: TestClient, lse: Recorder
+) -> None:
+    whole = json.dumps(body()).encode()
+    rows = read_rows()
+    with pytest.raises(ClientDisconnect):
+        call_by_hand(
+            client,
+            [
+                {"type": "http.request", "body": whole, "more_body": True},
+                {"type": "http.disconnect"},
+            ],
+        )
+    assert lse.asked == []
+    assert read_rows() == rows
+
+
+def test_a_body_in_three_parts_gets_the_answer_of_the_whole_body(
+    client: TestClient, lse: Recorder, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    whole = json.dumps(body()).encode()
+    parts = [whole[:20], whole[20:50], whole[50:]]
+    messages = [
+        {"type": "http.request", "body": part, "more_body": part is not parts[-1]} for part in parts
+    ]
+    in_one = call_by_hand(client, [{"type": "http.request", "body": whole, "more_body": False}])
+    # The answer counts the tries in the ledger, so the second call gets an empty ledger too.
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "second"))
+    in_three = call_by_hand(client, messages)
+    assert in_one[0]["status"] == 200
+    assert in_three == in_one
+    assert lse.asked == [("SPY", "1d")] * 2
 
 
 def test_their_guard_covers_the_front_route(client: TestClient, lse: Recorder) -> None:

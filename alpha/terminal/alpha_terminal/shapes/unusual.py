@@ -6,7 +6,7 @@ the market's own earlier days had. A later day has more past to resemble, so on 
 percentile averages 44 and not 50 (600 random walks of 2,500 bars); the text says so. It is a
 reading of shape only: unusual is neither good nor bad, and it says nothing about what follows.
 
-`unusual_tables` has the form of a Home reading (`home.scan.READINGS`), so the daily scan can write
+`unusual_tables` has the form of a Home reading (`daily_scan.READINGS`), so the daily scan can write
 its tables. Each value sits on the market's own last bar and uses only bars up to it.
 """
 

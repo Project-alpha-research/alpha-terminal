@@ -12,15 +12,16 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.recorded import RecordedError, run_number
 from alpha_terminal.engine.run_store import RunStoreError, load_script
 from alpha_terminal.files import locked, write_whole
-from alpha_terminal.ideas.card import page_card, reason_lines
+from alpha_terminal.ideas.card import LIST_NAME, page_card, reason_lines
 from alpha_terminal.ideas.records import RecordsError, key_of
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.ideas import KINDS, idea_of
@@ -29,7 +30,7 @@ from alpha_terminal.reports.setup_page import setup_document
 from alpha_terminal.reports.words import error_line, kind_words, market_parts
 from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
-from alpha_terminal.text import fit, table
+from alpha_terminal.text import cut, fit, table
 
 SETUP_LAB = "setup_lab"
 # What a reader of the file may count on; a file without them is damaged.
@@ -68,16 +69,25 @@ def load_ideas() -> list[dict]:
     return ideas
 
 
+def with_name[Named: Mapping](held: Iterable[Named], name: str) -> Named | None:
+    """The one of exactly this name, else the newest whose name differs only in capitals."""
+    wanted, key = " ".join(str(name).split()), key_of(name)
+    same = [one for one in held if key_of(one["name"]) == key]
+    return next((one for one in same if one["name"] == wanted), same[-1] if same else None)
+
+
 def _store(facts: Mapping) -> tuple[dict, bool]:
     """Add the idea, or update the one of that name; the stored idea, and whether it was there."""
     path = _path()
     try:
         with locked(path, lambda held: SavedIdeaError(f"Nothing is saved. {held}")):
             ideas = load_ideas()
-            old = next((idea for idea in ideas if idea["name"] == facts["name"]), None)
-            idea = {"id": f"saved-{uuid.uuid4().hex[:8]}"} if old is None else old
-            # A second save without a reason keeps the reason given before.
-            idea.update(facts, why=facts["why"] or idea.get("why", ""))
+            old = with_name(ideas, facts["name"])
+            new = {"id": f"saved-{uuid.uuid4().hex[:8]}", "name": facts["name"]}
+            idea = new if old is None else old
+            # A second save keeps the first spelling of the name, which its page and its follow
+            # have, and without a reason it keeps the reason given before.
+            idea.update(facts, name=idea["name"], why=facts["why"] or idea.get("why", ""))
             if old is None:
                 ideas.append(idea)
             write_whole(path, json.dumps(ideas, indent=2, ensure_ascii=False).encode())
@@ -88,14 +98,17 @@ def _store(facts: Mapping) -> tuple[dict, bool]:
 
 def saved_idea(name: str) -> dict | None:
     """The saved idea of that name; raises `SavedIdeaError` when the file cannot be used."""
-    wanted = " ".join(name.split())
-    return next((idea for idea in load_ideas() if idea["name"] == wanted), None)
+    return with_name(load_ideas(), name)
 
 
-def _find(rows: Sequence[Mapping], run: int) -> Mapping:
+def _find(rows: Sequence[Mapping], run: int | str) -> Mapping:
     """The run to save; a kind that cannot be saved is named."""
     if not rows:
         raise SavedIdeaError("Nothing is saved. There are no runs yet. Test the idea first.")
+    try:
+        run = run_number(run)
+    except RecordedError as error:
+        raise SavedIdeaError(f"Nothing is saved. {error}") from None
     row = next((row for row in rows if row["run_index"] == run), None)
     if row is None:
         newest = rows[-1]["run_index"]
@@ -198,11 +211,14 @@ def write_page_again(key: str, api: TerminalApi | None = None) -> list[str]:
         return [f"The page was not updated. {error}"]
 
 
-def _save(name: str, run: int, why: str, sent: str | None, api: TerminalApi | None) -> str:
+def _save(
+    name: str, sent_run: int | str, why: str, sent: str | None, api: TerminalApi | None
+) -> str:
     if not name:
         raise SavedIdeaError("Nothing is saved. Give the idea a name.")
     rows = read_rows()
-    row = _find(rows, run)
+    row = _find(rows, sent_run)
+    run = row["run_index"]
     code, about = _code(row, sent)
     symbol, frame = market_parts(row)
     setup = row["kind"] == SETUP_LAB
@@ -227,7 +243,7 @@ def _save(name: str, run: int, why: str, sent: str | None, api: TerminalApi | No
         page = f"The idea is saved, but its Notebook page could not be written: {error}"
     failure = error_line(row)
     said = [
-        f'"{name}" was saved before; it now holds run {run}.'
+        f'"{idea["name"]}" was saved before; it now holds run {run}.'
         if was_there
         else f'Saved "{name}" from run {run}.',
         *([failure] if failure else []),
@@ -238,12 +254,17 @@ def _save(name: str, run: int, why: str, sent: str | None, api: TerminalApi | No
 
 
 def save_idea(
-    name: str, *, run: int, why: str = "", code: str | None = None, api: TerminalApi | None = None
+    name: str,
+    *,
+    run: int | str,
+    why: str = "",
+    code: str | None = None,
+    api: TerminalApi | None = None,
 ) -> str:
     """Save ledger run `run` as the idea `name`, write its Notebook page, and say so in words.
 
-    `code` is needed when the run keeps no rule of its own (a Setup Lab run). The same name again
-    updates the saved idea.
+    `code` is needed when the run keeps no rule of its own (a Setup Lab run). The same name again,
+    also in other capitals, updates the saved idea.
     """
     try:
         return _save(" ".join(name.split()), run, why, code, api)
@@ -263,7 +284,7 @@ def saved_ideas() -> str:
         return "No saved ideas yet."
     rows = [
         [
-            idea["name"],
+            cut(idea["name"], LIST_NAME),
             f"{idea['symbol']} {idea['timeframe']}".strip(),
             kind_words(idea["kind"]),
             str(idea["run"]),

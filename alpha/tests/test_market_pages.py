@@ -13,13 +13,13 @@ from pathlib import Path
 import httpx
 import pandas as pd
 import pytest
+from alpha_terminal import daily_scan as scan_module
 from alpha_terminal.alpha_panel import load_tools
+from alpha_terminal.daily_scan import scan
 from alpha_terminal.engine.datastore import frame_bytes
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
-from alpha_terminal.home import scan as scan_module
 from alpha_terminal.home import universe as universe_module
 from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.scan import scan
 from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.memory import lessons, note_lesson, queue
 from alpha_terminal.launcher import build_app

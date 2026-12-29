@@ -9,8 +9,8 @@ own error.
 It also reads the ledger for the earlier looks at the answer's market, puts the trial readings on
 the answer before the row is written (so the row keeps them), names an earlier run of the same
 test, and writes their tested-run record.
-The price jumps and holes of the bars, and the sentence on dividends, go on the answer at the same
-point, for the same reason.
+The price jumps and holes of the bars, the sentence on dividends, and the one on a script that names
+another market than the tested one, go on the answer at the same point, for the same reason.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from alpha_terminal.engine import ENGINE_NAME, ENGINE_VERSION, checks, run_store
 from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.datastore import store_frame
-from alpha_terminal.engine.ledger import LedgerError, append_row, market_key, read_rows
+from alpha_terminal.engine.ledger import LedgerError, append_row, market_key, read_rows, tested_on
 from alpha_terminal.engine.looks import not_recorded
 from alpha_terminal.engine.state import CallState, note
 from alpha_terminal.engine.stats import measured_bars_per_year
@@ -75,12 +75,16 @@ def _row_readings(answer: BacktestResult | dict) -> dict:
     return {k: v for k, v in found.items() if v is None or isinstance(v, str | int | float)}
 
 
-def _market(pin: dict | None, symbol: str, timeframe: str) -> str:
-    """The market of the call: its pin wins over the arguments."""
-    pin = pin or {}
-    return market_key(
-        pin.get("symbol") or symbol or "UNKNOWN", pin.get("timeframe") or timeframe or ""
-    )
+def _other_line_note(pin: Mapping | None, symbol: str, timeframe: str) -> str:
+    """The sentence on a script's line that names another market or timeframe than the tested one;
+    empty when it names the same."""
+    line = pin or {}
+    named = market_key(line.get("symbol") or symbol, line.get("timeframe") or timeframe)
+    if named.upper() == market_key(symbol, timeframe).upper():
+        return ""
+    names = " ".join(filter(None, (line.get("symbol"), line.get("timeframe"))))
+    ran = " ".join(filter(None, (symbol, timeframe)))
+    return f"The script's first lines name {names}, but this test ran on {ran}."
 
 
 def _row_options(options: Mapping) -> dict:
@@ -119,13 +123,13 @@ def _row(
     script: str,
     symbol: str,
     timeframe: str,
+    market: str,
     options: Mapping,
     answer: BacktestResult | dict | None,
     error: BacktestError | None,
     data: list[dict],
     key: str,
 ) -> dict[str, Any]:
-    pin = parse_run_pin(script)
     try:
         script_sha = run_store.store_script(script)
         keep = error is None and state.stored_result is not None
@@ -150,10 +154,10 @@ def _row(
         "script_sha256": script_sha,
         "result_sha256": result_sha,
         "look_key": key,
-        "pin": pin,
+        "pin": parse_run_pin(script),
         "symbol": symbol,
         "timeframe": timeframe,
-        "market": _market(pin, symbol, timeframe),
+        "market": market,
         "bars_from": state.bars_from,
         "bars_to": state.bars_to,
         "bar_count": state.bar_count,
@@ -252,13 +256,15 @@ def _record_tested(
     state: CallState, answer: BacktestResult | dict, script: str, symbol: str, timeframe: str
 ) -> None:
     """Their stamp finds the run that tested a script by this record."""
-    pin = parse_run_pin(script)
-    name, frame = (pin["symbol"], pin["timeframe"]) if pin else (symbol, timeframe or None)
-    if not name or isinstance(answer, dict):
+    if not symbol or isinstance(answer, dict):
         return
     try:
         record_tested_run(
-            run_pin_hash(script), name, frame, answer.stats["totalTrades"], answer.net_profit
+            run_pin_hash(script),
+            symbol,
+            timeframe or None,
+            answer.stats["totalTrades"],
+            answer.net_profit,
         )
     except OSError as problem:
         state.notes.append(
@@ -286,18 +292,21 @@ def record(
     except LedgerError as failure:
         data, problem = [], failure
     key = look_key(run_pin_hash(script), [d["sha256"] for d in data], options)
+    pin = parse_run_pin(script)
+    tested, frame = tested_on({"pin": pin, "symbol": symbol, "timeframe": timeframe})
+    market = market_key(tested or "UNKNOWN", frame)
     if answer is not None:
         # Before the trials: they write the notes on the answer.
         _add_data_flags(state, answer)
-        pin = parse_run_pin(script)
-        name = (pin or {}).get("symbol") or symbol
+        if sentence := _other_line_note(pin, tested, frame):
+            note(sentence)
         bars = (state.fed_candles, state.data_source)
-        if sentence := dividend_note(name, *bars) or contract_note(name, *bars):
+        if sentence := dividend_note(tested, *bars) or contract_note(tested, *bars):
             note(sentence)
         asked = {
             "kind": kind,
             "script_hash": run_pin_hash(script),
-            "market": _market(pin, symbol, timeframe),
+            "market": market,
             "pct": state.cost.get("alphaCostPct"),
             "options": _row_options(options),
         }
@@ -312,6 +321,7 @@ def record(
                     script=script,
                     symbol=symbol,
                     timeframe=timeframe,
+                    market=market,
                     options=options,
                     answer=answer,
                     error=error,
@@ -331,4 +341,4 @@ def record(
     if answer is not None:
         flat(answer)["alphaRunId"] = row["run_index"]
         if kind == "run":
-            _record_tested(state, answer, script, symbol, timeframe)
+            _record_tested(state, answer, script, tested, frame)

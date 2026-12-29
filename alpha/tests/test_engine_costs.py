@@ -17,7 +17,10 @@ ONE = 'trades = [{"entry_i": 2, "exit_i": 5, "qty": 100}]'
 T2 = 'trades = [{"entry_i": 2, "exit_i": 5, "qty": 100}, {"entry_i": 6, "exit_i": 8, "qty": 100}]'
 WALK = 'k = int(params.get("k", 1))\ntrades = [{"entry_i": 0, "exit_i": k, "qty": 100}]'
 FREE = (105 - 102) * 100
-LINE = "our engine v{v}; bars 2020-01-01 00:00 to 2020-01-10 00:00 (10); commission {c} ({s})"
+LINE = (
+    "ALPHA's engine, version {v}; bars 2020-01-01 00:00 to 2020-01-10 00:00 (10); "
+    "costs {c} a side, {s}"
+)
 
 
 @pytest.fixture
@@ -38,6 +41,7 @@ def test_a_run_with_no_option_pays_the_default_on_each_side(one) -> None:
     assert stats["alphaCostFrom"] == "default"
     assert stats["alphaCostsOn"] == 1
     assert "the default" in stats["alphaNotes"]
+    assert "Ask for another cost to change it." in stats["alphaNotes"]
 
 
 def test_a_value_the_caller_sends_is_used_as_given(one) -> None:
@@ -92,13 +96,15 @@ def test_the_default_is_a_tenth_of_a_percent() -> None:
 
 def test_every_result_carries_one_detail_line(one, f10) -> None:
     v = ENGINE_VERSION
-    assert one({}).stats["alphaDetail"] == LINE.format(v=v, c="0.1%", s="default")
-    assert one({"commission_pct": 0.25}).stats["alphaDetail"].endswith("commission 0.25% (caller)")
+    assert one({}).stats["alphaDetail"] == LINE.format(v=v, c="0.10%", s="the default")
+    assert (
+        one({"commission_pct": 0.25}).stats["alphaDetail"].endswith("costs 0.25% a side, as sent")
+    )
     zero = one({"commission_pct": 0}).stats
-    assert zero["alphaDetail"].endswith("commission 0% (caller)")
+    assert zero["alphaDetail"].endswith("costs 0% a side, as sent")
     assert "not after costs" in zero["alphaNotes"]
     engine = AlphaEngine()
-    line = LINE.format(v=v, c="0.1%", s="default")
+    line = LINE.format(v=v, c="0.10%", s="the default")
     assert engine.montecarlo(T2, f10(), runs=20, seed=1)["alphaDetail"] == line
     wf = engine.walkforward(WALK, f10(), {"k": "1,2"}, folds=1, train=0.6)
     assert wf["alphaDetail"] == line

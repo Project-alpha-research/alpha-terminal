@@ -272,8 +272,31 @@ def withdraw_source(link_or_name: str, why: str, *, api: TerminalApi | None = No
         return str(error)
 
 
+def _withdrawn_words(one: Source) -> str:
+    if one.withdrawal is None:
+        return ""
+    day, why = one.withdrawal
+    return f"withdrawn {day}: {cut(why, CELL)}"
+
+
+def _support(many: int, places: int, withdrawn: int) -> str:
+    """How many ideas rest on how many origins, and the support that these still give."""
+    said = (
+        f"{many} idea{' rests' if many == 1 else 's rest'} on "
+        f"{places} origin{'' if places == 1 else 's'}"
+    )
+    if not withdrawn:
+        pieces = "one piece" if places == 1 else f"{places} pieces"
+        return f"{said}, so {'it is' if many == 1 else 'they are'} {pieces} of support."
+    left = places - withdrawn
+    pieces = {0: "no support is", 1: "1 piece of support is"}.get(
+        left, f"{left} pieces of support are"
+    )
+    return f"{said}; {withdrawn} {'is' if withdrawn == 1 else 'are'} withdrawn, so {pieces} left."
+
+
 def sources() -> str:
-    """One line for each origin, the last changed first, and how many cards rest on them."""
+    """One line for each origin, the last changed first, and how many ideas rest on them."""
     try:
         found, damaged = read_sources()
     except RecordsError as error:
@@ -288,21 +311,18 @@ def sources() -> str:
             cut(cards[0].source, CELL),
             cut(cards[0].link, CELL),
             cut(", ".join(cut(one.name, CELL) for one in reversed(cards)), 2 * CELL),
-            # Two cards on one paper may have ended differently, so each word is shown once.
-            ", ".join(dict.fromkeys(one.result for one in reversed(cards))),
+            # Two ideas on one paper may have ended differently, so each word is shown once.
+            _withdrawn_words(cards[0])
+            or ", ".join(dict.fromkeys(one.result for one in reversed(cards))),
         ]
         for cards in origins.values()
     ]
-    many, places = len(found), len(origins)
-    count = (
-        f"{many} card{' rests' if many == 1 else 's rest'} on "
-        f"{places} origin{'' if places == 1 else 's'}, so {'it is' if many == 1 else 'they are'} "
-        f"{'one piece' if places == 1 else f'{places} pieces'} of support."
-    )
+    # A withdrawal belongs to the origin, so each of its ideas has it.
+    count = _support(len(found), len(origins), sum(bool(o[0].withdrawal) for o in origins.values()))
     return fit(
         [],
         rows,
         [*damage_lines(damaged), count],
         left_out=lambda older: f"{older} older origins are not shown." if older else "",
-        draw=lambda shown: [table([["Name", "Link", "Cards", "Result"], *shown])],
+        draw=lambda shown: [table([["Name", "Link", "Ideas", "Result"], *shown])],
     )

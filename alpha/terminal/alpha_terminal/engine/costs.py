@@ -64,7 +64,7 @@ def cost_note(pct: float, source: str) -> str:
     if source == "default":
         return (
             f"Costs: {pct:.2f}% of traded value a side, the default (a simple flat cost, "
-            "a working assumption). Send commission_pct to change it."
+            "a working assumption). Ask for another cost to change it."
         )
     if pct > 0:
         return f"Costs: {pct:g}% of traded value a side, as sent."
@@ -83,7 +83,10 @@ def cost_readings(pct: float, source: str, total: float) -> dict:
 def detail_line(
     engine_version: int, bars_from: str, bars_to: str, bar_count: int, pct: float, source: str
 ) -> str:
+    costs = (
+        f"{pct:.2f}% a side, the default" if source == "default" else f"{pct:g}% a side, as sent"
+    )
     return (
-        f"our engine v{engine_version}; bars {bars_from} to {bars_to} ({bar_count}); "
-        f"commission {pct:g}% ({source})"
+        f"ALPHA's engine, version {engine_version}; bars {bars_from} to {bars_to} ({bar_count}); "
+        f"costs {costs}"
     )
