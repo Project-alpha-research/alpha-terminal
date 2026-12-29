@@ -18,7 +18,7 @@ from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.run_store import RunStoreError, load_script
 from alpha_terminal.ideas.card import card_names, page_card, runs_of
 from alpha_terminal.ideas.records import key_of
-from alpha_terminal.ideas.saved import load_ideas
+from alpha_terminal.ideas.saved import load_ideas, with_name
 from alpha_terminal.ideas.source import source_of
 from alpha_terminal.reports.words import kind_words, market_parts
 from alpha_terminal.setup_lab.report import percent
@@ -138,9 +138,7 @@ def records_of(name: str) -> Records:
     ledger, key = read_rows(), key_of(name)
     ideas = load_ideas()
     title = " ".join(str(name).split())
-    same = [one for one in ideas if key_of(one["name"]) == key]
-    # Two saved ideas may differ in capitals alone: the name as it was typed goes first.
-    idea = next((one for one in same if one["name"] == title), same[-1] if same else None)
+    idea = with_name(ideas, title)
     carded = next((one for one in card_names() if key_of(one) == key), None)
     added = dict(runs_of(name))
     title = idea["name"] if idea else carded or title

@@ -304,7 +304,7 @@ def test_a_scan_runs_each_rule_once_and_leaves_the_ledger_as_it_was(
     # The brief words the same answers, as it does when it runs the rules itself.
     lines = tomorrow_lines(api, after(FRIDAY))
     said = [b["text"] for b in api.get(f"/api/notebooks/{report.brief_id}")["blocks"]]
-    assert lines[1].startswith("Pullback matches on SPY. ")
+    assert lines[1].startswith("Pullback matches on SPY on the bar of ")
     assert said[-len(lines) - 1 : -1] == lines
 
 

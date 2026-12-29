@@ -159,7 +159,7 @@ def test_the_document_lays_one_text_block_per_line(api: TerminalApi) -> None:
 
 
 def test_a_long_line_about_tomorrow_stays_whole_in_a_higher_block(api: TerminalApi) -> None:
-    ahead = ["Tomorrow (Tuesday 2026-12-08, UTC).", "word " * 20 + "end."]
+    ahead = ["Next trading day (Tuesday 2026-12-08, UTC).", "word " * 20 + "end."]
     page = write_daily_brief(api, {}, {}, DAY, ahead)
     blocks = api.get(f"/api/notebooks/{page}")["blocks"]
     assert [b["h"] for b in blocks] == [90, 40, 40, 55, 40]  # two lines of text need 55

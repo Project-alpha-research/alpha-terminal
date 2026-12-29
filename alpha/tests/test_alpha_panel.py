@@ -37,6 +37,7 @@ NO_ENTRY = {
     "known_names": "the names known_on takes; the entry Outside data lists them",
     "load_ideas": "the saved ideas as data; ideas_together and tomorrow read them",
     "saved_idea": "one saved idea as data; follow reads it",
+    "with_name": "finds an idea by its name; saved_idea, unfollow and idea_story use it",
     "joined_returns": "the returns of the ideas as data; ideas_together and mix_ideas read them",
     "said_lines": "what was left out, in words; ideas_together and mix_ideas print it",
     "update_follows": "the daily scan calls it",

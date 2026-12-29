@@ -387,6 +387,12 @@ def test_the_plan_before_the_follow_comes_first(monkeypatch: pytest.MonkeyPatch)
     assert "2 later plans." in followed()
 
 
+def test_a_plan_finds_its_follow_also_in_other_capitals() -> None:
+    planned(idea="my IDEA", stop=94)
+    followed_from(MONDAY + timedelta(hours=1))
+    assert "Plan of 2026-12-28: stop 94" in followed()
+
+
 # --- what stays as it is --------------------------------------------------------------------------
 
 

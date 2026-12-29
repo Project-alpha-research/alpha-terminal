@@ -111,10 +111,15 @@ def test_the_source_of_a_card_and_its_withdrawal_are_told(walk400: pd.DataFrame)
     assert any(i.startswith("The source was withdrawn on ") for i in part("The idea"))
 
 
-def test_two_saved_ideas_that_differ_in_capitals_are_two_stories(walk400: pd.DataFrame) -> None:
+def test_two_saved_ideas_that_differ_in_capitals_are_two_stories(
+    walk400: pd.DataFrame, state: Path
+) -> None:
     silent = TerminalApi("http://127.0.0.1:9")
     save_idea("gold", run=quick(walk400), why="the first", api=silent)
-    save_idea("GOLD", run=quick(walk400, "trades = []"), why="the second", api=silent)
+    save_idea("Silver", run=quick(walk400, "trades = []"), why="the second", api=silent)
+    # `save_idea` makes one idea of such names now; an older file may hold both.
+    path = state / "saved-ideas.json"
+    path.write_text(path.read_text().replace('"Silver"', '"GOLD"'))
     assert "Why it was saved: the first" in part("The rule", "gold")
     assert "Why it was saved: the second" in part("The rule", "GOLD")
 
