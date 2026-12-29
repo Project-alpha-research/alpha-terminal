@@ -25,6 +25,7 @@ from alpha_terminal.hunt.reading import rank_money, read
 COMPARED = 5000  # the most ideas of one hunt that are held beside each other
 ALIKE_FROM = 0.5  # a link above this makes two ideas look-alikes
 COUNT_AT = 0.10  # `chance` counts a corrected number up to this as named; its text says so
+OPPOSITE = "the opposite of "  # before the name of a column that the series moves against
 _DUST = 1e-8
 _HALVES_LINK = 0.7  # of the same idea in the two halves of the markets, from the design's own runs
 _BLOCK = 2_000_000
@@ -37,7 +38,7 @@ class Line(NamedTuple):
     t: float
     p: float  # one side: a losing series has a p near 1
     explained: float  # share of the moves that the columns explain
-    by: str  # the column that explains most
+    by: str  # the column that explains most, after `OPPOSITE` when its link is below 0
 
 
 def line(series: Sequence[float], known: pd.DataFrame | None = None) -> Line:
@@ -67,13 +68,16 @@ def line(series: Sequence[float], known: pd.DataFrame | None = None) -> Line:
 
 
 def _most(y: np.ndarray, known: pd.DataFrame) -> str:
-    """The name of the column that alone explains the largest share of the moves."""
+    """The column that alone explains the largest share of the moves, with its direction."""
     links = {}
     for name in known.columns:
         x = known[name].to_numpy(dtype=float)
         if np.std(x) > 0 and np.std(y) > 0:
-            links[str(name)] = abs(float(np.corrcoef(x, y)[0, 1]))
-    return max(links, key=links.get) if links else ""
+            links[str(name)] = float(np.corrcoef(x, y)[0, 1])
+    if not links:
+        return ""
+    most = max(links, key=lambda name: abs(links[name]))
+    return f"{OPPOSITE}{most}" if links[most] < 0 else most
 
 
 def known_effects(

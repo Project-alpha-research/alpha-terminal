@@ -269,6 +269,22 @@ def columns_of(idea: Mapping) -> list[str]:
     return json.loads(idea["look_known"]) if pd.notna(idea["look_known"]) else []
 
 
+def _part_words(held: Mapping, days: int) -> list[str]:
+    """The followed ideas with returns for a part of the look, and on which days it was read."""
+    said, asked, told = [], [], False
+    for name, count, asks in held.get("parts", []):  # a look from before has no such field
+        said.append(f'"{name}" has returns for {count:,} of these {days:,} days.')
+        if asks:
+            asked.append(f'"{name}"')
+            if count == held["read_on"]:
+                said[-1] += " What is left is read on those days only."
+                told = True
+    if asked and not told:
+        only = f"What is left is read only on the {held['read_on']:,} days that"
+        said.append(f"{only} {' and '.join(asked)} share.")
+    return said
+
+
 def held_words(idea: Mapping) -> str:
     """Which followed ideas the second look was compared with; nothing for an older look."""
     if pd.isna(idea["look_held"]):
@@ -280,13 +296,15 @@ def held_words(idea: Mapping) -> str:
     if not every:
         return f"{said}; you followed no {other}idea then."
     ideas = f"{every} {other}{'idea' if every == 1 else 'ideas'} you followed then"
+    parts = _part_words(held, int(idea["look_days"]))
     if not missing:
-        return f"{said} and the {ideas}."
+        return " ".join([f"{said} and the {ideas}.", *parts])
     said += f" and {there} of the {ideas}." if there else " only."
     names: dict[str, list[str]] = {}
     for name, why in missing:  # one lost ground is one reason for all its ideas
         names.setdefault(why, []).append(f'"{name}"')
-    return " ".join([said, *(f"Not compared with {', '.join(n)}: {w}." for w, n in names.items())])
+    lost = [f"Not compared with {', '.join(n)}: {w}." for w, n in names.items()]
+    return " ".join([said, *parts, *lost])
 
 
 def standing(idea: Mapping, ideas: int) -> str:

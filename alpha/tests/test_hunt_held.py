@@ -61,10 +61,16 @@ def before_costs(number: int, panel: object) -> pd.Series:
     return try_idea(idea_of(Store().idea(number)), scores, after=CUT, cost=0.0).reading.gross
 
 
-def follow_script(days: pd.DatetimeIndex, returns: Sequence[float], start: str = "") -> dict:
+def follow_script(
+    days: pd.DatetimeIndex,
+    returns: Sequence[float],
+    start: str = "",
+    name: str = "My script",
+    follow: str = "abc",
+) -> dict:
     """Put a followed script with these stored returns into the journal."""
     result = {"ts": ((days - pd.Timestamp(0)) // SECONDS).tolist(), "returns": list(returns)}
-    plan = {"type": "start", "follow": "abc", "idea": "x", "name": "My script", "run": 7}
+    plan = {"type": "start", "follow": follow, "idea": "x", "name": name, "run": 7}
     plan |= {"kind": "run", "symbol": "SPY", "options": {"commission_pct": 0.1}}
     plan |= {"start": start or f"{days[-1]:%Y-%m-%d}", "result_sha256": store_result(result)}
     journal().add(lambda rows: [plan])
@@ -134,8 +140,9 @@ def test_a_script_of_other_moves_explains_little(world) -> None:
     row = looked(number)
     assert len(held_columns(row)) == 2
     assert row["look_explained"] - plain["look_explained"] < 0.05
-    share = float(hunt.idea(plain["number"]).split("It shares ")[1].split("%")[0])
-    assert share < 5
+    said = hunt.idea(plain["number"])
+    share = said.split('% of its moves are the opposite of "My script", which you follow')[0]
+    assert float(share.split()[-1]) < 5
 
 
 def test_followed_formulas_of_the_search_are_one_question_to_the_lab(
