@@ -36,7 +36,8 @@
 
   // Their colour variables only, so every theme of theirs fits. The button is sticky because on a
   // narrow window their top bar runs past the right edge and would take the button with it. The last
-  // rules are for parts of their page: our button must not break their bar, and text stays in its box.
+  // rules are for parts of their page: our button must not break their bar (its names fit on one line
+  // from 1,419), text stays in its box, and the line numbers of the IDE hide no message.
   const STYLE = `
 #alpha-open { flex: none; position: sticky; right: 8px; z-index: 2; min-height: 26px; padding: 2px 9px;
   background: var(--panel); border-color: var(--line-strong); font-size: 12px; font-weight: 600; }
@@ -70,14 +71,15 @@
 #alpha-starts { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px; }
 #alpha-starts button { padding: 5px 10px; border-radius: 16px; background: transparent; font-size: 12px; }
 #alpha-starts button:hover { background: var(--hover); }
-@media (min-width: 1400px) {
+@media (min-width: 1420px) {
   #topline { gap: 10px; }
   #rail-guide, #rail-data { white-space: nowrap; letter-spacing: .04em; }
 }
 #md-form { max-width: 100%; box-sizing: border-box; }
 #md-location { overflow-wrap: anywhere; }
 .ml-hist-name { flex: 0 1 220px; min-width: 60px; }
-#news-articles-body { flex-shrink: 0; }`;
+#news-articles-body { flex-shrink: 0; }
+#wsx-err { z-index: 3; }`;
 
   const JOBS = { terminal: 'Terminal', scan: 'Daily scan', hunt: 'Edge hunt', update: 'Update', line: 'Build line' };
   const WORKING = ['running', 'waiting'];

@@ -206,7 +206,7 @@ def test_a_click_on_a_column_sorts_by_its_number(six: Store) -> None:
     html = page.page_html(six)
     rules = json.loads(re.search(r'"columnDefs": (\[.*\]),?\n', html)[1])
     # The columns of the search, the second look and the corrected number, by hidden numbers.
-    assert {r["targets"]: r["orderData"] for r in rules if "orderData" in r} == {3: 8, 4: 9, 5: 10}
+    assert not [rule for rule in rules if "orderData" in rule]  # it would mark the hidden column
     assert {"targets": [8, 9, 10], "visible": False, "searchable": False} in rules
     numbers = {row[0]: [cell[1] for cell in row[8:]] for row in table_data(html)}
     assert numbers[4] == pytest.approx([0.05, 0.06, 0.02])

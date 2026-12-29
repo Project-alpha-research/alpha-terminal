@@ -25,9 +25,10 @@ fills the message box and never sends; a draft in the box stays, with the prompt
 
 `ui/after.js` runs directly after their `app.js`, because it wraps functions that exist only then. It
 prints our lines under the report of RUN (the words come from
-`alpha/terminal/alpha_terminal/engine/run_lines.py`), says "The script is empty." on an empty file,
-draws the Dashboard again after a change of theme, and shows an answer of the hidden `#status` in one
-line at the bottom of the page.
+`alpha/terminal/alpha_terminal/engine/run_lines.py`), says "The script is empty." on an empty file
+and that a page of the library is no script, draws the Dashboard again after a change of theme, shows an
+answer of the hidden `#status` in one line at the bottom of the page, starts the folders `alpha-library`
+and "ALPHA Home" closed, and says above the Manual backtest what a lot is.
 
 ## Numbers and times
 
