@@ -1,0 +1,102 @@
+"""A text that gives no answer counts as none: in the four rows, as the passage and as the link.
+
+The cases call the functions as the assistant's `run_python` does. Every source here is made up.
+"""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from alpha_terminal.ideas.card import idea_card
+from alpha_terminal.ideas.origin import idea_source, sources, withdraw_source
+from alpha_terminal.ideas.records import notes_path
+from alpha_terminal.ideas.source import source_of
+
+ROWS = {
+    "market": "wheat",
+    "dates": "1995-2005",
+    "signal": "sell a new 20-day low",
+    "costs": "none",
+}
+SOURCE = "B. Invented"
+QUOTE = "We sell a new low."
+NO_PASSAGE = "No passage is kept, so this rests on memory and not on the text."
+WOULD_BE_COPY = "this would be a copy, but no passage is kept to check it."
+
+LISTED = ["not stated", "unknown", "not known", "not given", "none stated", "none given"]
+LISTED += ["not said", "not mentioned", "unclear", "unsure", "n/a", "na", "tbd"]
+ADDED = ["not specified", "not reported", "not disclosed", "not clear", "not available"]
+ADDED += ["unspecified", "undisclosed", "no information", "no idea", "missing", "see paper"]
+NO_TEXT = ["none", "no", "no passage", "no passage is kept", "no quote", "no text", "no link"]
+
+pytestmark = pytest.mark.usefixtures("state")
+
+
+@pytest.mark.parametrize("phrase", [*LISTED, *ADDED, *NO_TEXT, "?", "Not stated.", " No  Passage "])
+def test_a_passage_that_gives_no_answer_is_no_passage(phrase: str) -> None:
+    text = idea_source("x", SOURCE, passage=phrase, original=ROWS, ours=ROWS)
+    for shown in (text, idea_card("x")):
+        assert NO_PASSAGE in shown and WOULD_BE_COPY in shown
+        assert "A passage is kept." not in shown
+        assert f'"{" ".join(phrase.split())}"' not in shown
+
+
+@pytest.mark.parametrize("phrase", ["not stated", "none"])
+def test_a_stored_passage_and_link_stay_and_the_other_fields_count(phrase: str) -> None:
+    link = "https://example.org/p"
+    first = idea_source("x", SOURCE, link, QUOTE, original=ROWS, ours=ROWS)
+    before = notes_path("cards").read_bytes()
+    assert f'"{QUOTE}" ({SOURCE})' in first and f"Link: {link}" in first
+    assert idea_source("x", link=phrase, passage=phrase) == first
+    assert notes_path("cards").read_bytes() == before
+    text = idea_source("x", link=phrase, passage=phrase, ours={"market": "corn"})
+    assert f'"{QUOTE}" ({SOURCE})' in text and f"Link: {link}" in text
+    assert "This is an adaptation: market differs." in text
+    written = json.loads(notes_path("cards").read_bytes().splitlines()[-1])
+    assert "passage" not in written and "link" not in written
+
+
+def test_a_passage_that_only_holds_such_a_phrase_is_kept() -> None:
+    passage = "The author gives n/a for small lots"
+    assert f'"{passage}" ({SOURCE})' in idea_source("x", SOURCE, passage=passage)
+    assert "A passage is kept." in idea_card("x")
+
+
+@pytest.mark.parametrize("phrase", ["not stated", "N/A.", "no link", "none"])
+def test_two_papers_without_a_true_link_are_two_origins(phrase: str) -> None:
+    idea_source("one", "C. Paper of wheat", phrase)
+    assert "Link: " not in idea_source("two", "D. Post on corn", phrase)
+    last = sources().split("\n")[-1]
+    assert last == "2 ideas rest on 2 origins, so they are 2 pieces of support."
+    marked = withdraw_source("C. Paper of wheat", "retracted").split("\n")
+    assert marked[1:] == ["Marked: one."]
+    assert "withdrawn" in idea_card("one")
+    assert "withdrawn" not in idea_card("two")
+
+
+def test_a_line_that_is_in_the_notes_already_is_read_by_the_same_rule() -> None:
+    line = {"type": "source", "key": "x", "name": "x", "source": SOURCE, "at": "2026-12-01"}
+    path = notes_path("cards")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({**line, "passage": "not stated", "link": "n/a"}) + "\n")
+    before = path.read_bytes()
+    found = source_of("x")
+    assert found is not None and found.origin == "name b. invented"
+    assert NO_PASSAGE in idea_source("x") and "1 idea rests on 1 origin" in sources()
+    assert path.read_bytes() == before
+    assert NO_PASSAGE in idea_card("x")
+    # The first look at a card adds the line of the card itself; the old line stays.
+    assert path.read_bytes().startswith(before)
+
+
+@pytest.mark.parametrize("phrase", ADDED)
+def test_a_usual_phrase_in_a_row_on_both_sides_is_no_copy(phrase: str) -> None:
+    both = {**ROWS, "costs": phrase}
+    text = idea_source("x", SOURCE, passage=QUOTE, original=both, ours=both)
+    assert "This cannot be called a copy: costs are not stated." in text
+
+
+def test_costs_of_none_are_still_an_answer() -> None:
+    text = idea_source("x", SOURCE, passage=QUOTE, original=ROWS, ours=ROWS)
+    assert "this is a copy." in text
