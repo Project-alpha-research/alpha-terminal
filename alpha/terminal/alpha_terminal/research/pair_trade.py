@@ -26,8 +26,7 @@ from alpha_terminal.engine.costs import cost_note, cost_pct
 from alpha_terminal.engine.ledger import market_key
 from alpha_terminal.engine.run_store import result_payload, store_result
 from alpha_terminal.engine.split import UNDEFINED, split_reading
-from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year
-from alpha_terminal.engine.walkforward import sharpe
+from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year, sharpe_per_bar
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research.correlations import NAME, not_read, prices_key, read_markets
 from alpha_terminal.research.pair import common
@@ -75,7 +74,7 @@ def _figures(book: PairBook, prices: Prices, stamps: np.ndarray, capital: float)
     payload = result_payload(stamps, equity, [], capital, measured_bars_per_year(stamps))
     curve = np.c_[stamps, equity].tolist()
     year, yearly, fall = curve_figures(curve, capital, float(equity[-1]))
-    per_bar = sharpe(np.array(payload["returns"])) if np.ptp(payload["returns"]) > 0 else None
+    per_bar = sharpe_per_bar(np.array(payload["returns"]))
     made = book.trades
     return {
         "trades": len(made),

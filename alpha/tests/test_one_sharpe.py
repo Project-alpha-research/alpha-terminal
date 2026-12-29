@@ -6,9 +6,12 @@ deviation is above 0 and means nothing.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal import versions
 from alpha_terminal.engine import checks
 from alpha_terminal.engine.paired import sharpe_difference
 from alpha_terminal.engine.run_store import result_payload
@@ -18,7 +21,8 @@ from alpha_terminal.engine.walkforward import Variant, returns_of, walk_forward
 from alpha_terminal.follow_rival import _sharpe as rival_sharpe
 from alpha_terminal.luck.figures import year_figures
 from alpha_terminal.reports.numbers import lo_sharpe
-from alpha_terminal.research import panel_stats
+from alpha_terminal.research import pair_trade, panel_stats
+from alpha_terminal.research.pair_book import PairBook, Prices
 
 from alpha_core import DataError
 
@@ -68,6 +72,18 @@ def test_the_later_readings_have_none_either() -> None:
     assert rival_sharpe(DUST, 252.0) == "not defined"
     moving = pd.Series(np.tile([0.01, -0.01, 0.02], 33))
     assert sharpe_difference(moving, pd.Series(DUST), 252.0, "seed") is None
+
+
+def test_a_pair_has_none_for_the_page_and_the_ledger() -> None:
+    prices = Prices(EQUITY, EQUITY, EQUITY, EQUITY, day=np.arange(100))
+    book = PairBook(trades=[], levels=[], starts=[], equity=EQUITY / 100.0, farthest=0.0)
+    found = pair_trade._figures(book, prices, TS, 100.0)
+    assert (found["sharpe"], found["per_bar"]) == (None, None)
+
+
+def test_the_average_of_all_versions_has_none() -> None:
+    run = SimpleNamespace(bars=pd.DataFrame({"ts": TS}), capital=100.0)
+    assert versions._average(run, EQUITY).sharpe is None
 
 
 @pytest.mark.parametrize("equity", [[100.0, 110.0, -5.0, 3.0], [100.0, 110.0, 0.0]])
