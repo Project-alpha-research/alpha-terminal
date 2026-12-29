@@ -29,7 +29,14 @@ from starlette.routing import Mount, Route
 from starlette.types import Receive, Scope, Send
 
 import alpha_terminal
-from alpha_terminal import alpha_panel, assistant_claude, ml_lab, ml_timeframe, screener_quick
+from alpha_terminal import (
+    alpha_panel,
+    assistant_claude,
+    ml_lab,
+    ml_timeframe,
+    python_at_once,
+    screener_quick,
+)
 from alpha_terminal.assistant_claude import add_script
 from alpha_terminal.assistant_data import front_routes
 
@@ -145,6 +152,7 @@ def build_app() -> FastAPI:
     home_view = os.environ.get("ALPHA_TERMINAL_HOME_VIEW") or DEFAULT_HOME_VIEW
     fronts = [
         *front_routes(app),
+        *python_at_once.front_routes(app),
         *assistant_claude.front_routes(app),
         *alpha_panel.front_routes(app),
         *screener_quick.front_routes(app),

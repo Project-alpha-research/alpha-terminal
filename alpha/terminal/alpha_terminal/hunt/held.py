@@ -27,12 +27,12 @@ import pandas as pd
 from alpha_terminal.engine.run_store import RunStoreError
 from alpha_terminal.follow.book import active, journal, tested_as
 from alpha_terminal.hunt import correct
+from alpha_terminal.hunt.compared_with import HELD
 from alpha_terminal.hunt.makers import GROUNDS, Ground
 from alpha_terminal.hunt.paper import KIND, followed_now
 from alpha_terminal.hunt.reading import part
 from alpha_terminal.hunt.signals import Scores
 from alpha_terminal.hunt.store import Idea
-from alpha_terminal.hunt.summary import HELD
 from alpha_terminal.hunt.tried import FAILURES, ask_for, try_idea
 from alpha_terminal.ideas.daily import DAY, compounded, paper_returns, stored_returns
 from alpha_terminal.research.bars_store import BarsStoreError

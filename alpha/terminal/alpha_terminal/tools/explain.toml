@@ -1,5 +1,5 @@
 group = "Learn"
 name = "Explain a line of a report"
 what = "Says what a reading means, how to read it and what can fool it, with the figures of your own run."
-prompt = "Teach me what the deflated Sharpe means on my last run. Print explain(text) from alpha_terminal.learn."
+prompt = "Teach me what the deflated Sharpe means on my last run. Print explain(text) from alpha_terminal.learn. For a line of a page give the number of the run that the page names: explain(text, run=N)."
 call = "alpha_terminal.learn:explain"

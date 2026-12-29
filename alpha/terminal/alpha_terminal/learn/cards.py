@@ -3,9 +3,10 @@
 Why it is built this way: a card is text, so it lives in a file and not in code. `cards.toml` holds
 the readings of a run's row, `more_cards.toml` the lines that a page works out from the stored
 result, where a reading has no other name than the one printed. A line copied from a report finds
-its card by what it begins with. Everything else is found by the word search of the table of checks:
+its card by what it begins with. Other words are found by the word search of the table of checks:
 no model is asked, so the same words always give the same card. The search guesses, so `explain`
-asks `page_lines.py` first if the text stands on the page of the run.
+asks `page_lines.py` first if the text stands on a page of the run, and a text with a figure, which
+is a line of some page and no words of the owner, is never searched.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from functools import cache
 from pathlib import Path
 
 from alpha_terminal.checks import Check, search
+from alpha_terminal.engine.clean import CONTRACTS_JOINED, DIVIDENDS_OUT, UNKNOWN_CLASS
 from alpha_terminal.home.bars import NO_EDGE_LINE
 from alpha_terminal.reports.page import RUN_HEADER
 from alpha_terminal.reports.words import (
@@ -53,6 +55,34 @@ SENTENCES = {
     "Break-even cost:": "costs",
     "A capture of 1.00 means:": "capture",
     "Shares: no share": "calm-wild",
+    # The page of a setup, from here on. `page_lines.py` takes a count or "After 5 bars:" off first.
+    "Setup Lab:": "bars",
+    "one-day move": "bars",
+    "one-day moves": "bars",
+    "gap over": "bars",
+    "gaps over": "bars",
+    "Dropped": "bars",
+    UNKNOWN_CLASS: "bars",
+    DIVIDENDS_OUT: "bars",
+    CONTRACTS_JOINED: "bars",
+    "Entry: next bar's open.": "costs",
+    "The option commission_pct was": "costs",
+    "Matches:": "setup-matches",
+    "match is too recent for": "setup-matches",
+    "matches are too recent for": "setup-matches",
+    "matches overlap": "setup-matches",
+    "Bars held": "setup-returns",
+    "matches are too few for a range": "setup-returns",
+    "one match says nothing about random dates": "random-dates",
+    "cannot be told apart from random dates": "random-dates",
+    "Share of the days in the market:": "random-dates",
+    "Each horizon counted as one try": "random-dates",
+    "The same look was made before": "random-dates",
+    "lost money after costs": "profit",
+    "lost money, not after costs": "profit",
+    "Not recorded; not in the try count.": "record",
+    # The pictures of a run.
+    "Known market fall": "holding",
 }
 
 
@@ -137,6 +167,8 @@ def card_for(text: str) -> Card | None:
     if (sure := named(text) or by_start(text)) is not None:
         return sure
     said = flat(text)
+    if any(map(str.isdigit, said)):
+        return None  # a line of a page, and shared words such as "bars" would give a wrong card
     known = {card.id: " ".join([card.title, *card.words]) for card in cards()}
     # What stands before a colon names the line; the words after it may belong to any card.
     best = by_words(said.partition(":")[0], known) or by_words(said, known)

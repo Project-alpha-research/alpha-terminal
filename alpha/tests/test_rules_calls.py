@@ -13,28 +13,32 @@ import inspect
 import pkgutil
 import re
 from pathlib import Path
-from types import ModuleType
 
 import alpha_terminal
 import pytest
-from alpha_terminal.alpha_panel import load_tools
+from alpha_terminal.alpha_panel import GROUPS, load_tools, tool_lines
 from alpha_terminal.hunt.grounds import GROUNDS
+from alpha_terminal.ideas.find import run_idea
+from alpha_terminal.ideas.library import load_records
 from alpha_terminal.reports.labels import READING_LABELS
 from lse_terminal.engine.approve_bridge import CAPABILITY_TOOLS
 
 # Words with an underscore that are neither a tool nor a call: an argument and our package.
 OTHER_WORDS = {"commission_pct", "alpha_terminal"}
+# What the assistant writes itself before it is called.
+OWN_CALLS = {"rule"}
+GROUP_OF_READINGS = "alphaBarsDropped..."  # six readings, which the rules name after it
 RULES = (Path(alpha_terminal.__file__).parent / "ai_rules.md").read_text(encoding="utf-8")
 
 
 def examples(text: str) -> list[str]:
-    """The Python in the text: each span in code marks with a call or an import, each block."""
+    """The Python in the text: each span in code marks and each block with a call or an import."""
     spans = re.findall(r"`([^`\n]+)`", text)
     blocks = [m[0] for m in re.finditer(r"(?:^ {4}.+\n)+", text, re.MULTILINE)]
     return [
         code
         for code in (*blocks, *spans)
-        if re.search(r"^\s*from alpha_terminal|\bprint\(", code, re.MULTILINE)
+        if re.search(r"^\s*from alpha_terminal|\w\(", code, re.MULTILINE)
     ]
 
 
@@ -49,42 +53,80 @@ def _imported(module: str, name: str) -> object:
 def _called(node: ast.Call, known: dict[str, object]) -> object | None:
     """The object of ours that is called, or None for a call that is not to code of ours."""
     match node.func:
-        case ast.Name(id=name) if name in known:
-            return known[name]
-        case ast.Name(id=name) if not hasattr(builtins, name):
-            raise LookupError(f"{name} is called and never imported")
-        case ast.Attribute(value=ast.Name(id=name), attr=attr) if isinstance(
-            known.get(name), ModuleType
-        ):
-            return getattr(known[name], attr)
+        case ast.Name(id=name) | ast.Attribute(value=ast.Name(id=name)):
+            if name not in known:
+                if name in OWN_CALLS or hasattr(builtins, name):
+                    return None
+                raise LookupError(f"{name} is called and never imported")
+            attribute = isinstance(node.func, ast.Attribute)
+            return getattr(known[name], node.func.attr) if attribute else known[name]
     return None
 
 
+def _wrong_choice(node: ast.Call, target: object) -> str:
+    """A sentence when the first argument, written in quotes, is none that `target` knows."""
+    match node.args:
+        case [ast.Constant(value=str(asked)), *_]:
+            if target is tool_lines and asked not in GROUPS:
+                return f"{asked} is no group of the tools"
+            if target is run_idea and asked not in {record.id for record in load_records()}:
+                return f"{asked} is no idea of the library"
+    return ""
+
+
+def _call_problems(tree: ast.Module, known: dict[str, object], entries: set[object]) -> list[str]:
+    found = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        target = _called(node, known)
+        if target is None:
+            continue
+        named = {keyword.arg: None for keyword in node.keywords}
+        inspect.signature(target).bind(*node.args, **named)
+        if target not in entries:
+            found.append(f"{ast.unparse(node.func)} has no entry in the list of tools")
+        if wrong := _wrong_choice(node, target):
+            found.append(wrong)
+    return found
+
+
+def _word_problems(text: str, imported: set[str]) -> list[str]:
+    """The modules and the readings that the text names, in code marks or not, and that are not."""
+    found = []
+    # A module that an example imports was looked at there.
+    for name in sorted(set(re.findall(r"\balpha_terminal(?:\.\w+)+", text)) - imported):
+        try:
+            pkgutil.resolve_name(name)
+        except (ImportError, AttributeError) as error:
+            found.append(f"{name}: {error}")
+    readings = set(re.findall(r"\balpha[A-Z]\w*", text.replace(GROUP_OF_READINGS, "")))
+    return found + [f"{name} is no reading" for name in sorted(readings - set(READING_LABELS))]
+
+
 def problems(text: str) -> list[str]:
-    """What is wrong with the calls of `text`, one line each."""
+    """What is wrong with the calls and the names of `text`, one line each."""
     known: dict[str, object] = {}
     entries = {pkgutil.resolve_name(t.call) for t in load_tools() if t.prompt}
-    found = []
+    found, trees, imported = [], [], set()
+    # All imports first: a rule may use what a later rule imports.
     for code in examples(text):
         try:
             tree = ast.parse(inspect.cleandoc(code) if code.startswith(" ") else code)
             for node in ast.walk(tree):
                 if isinstance(node, ast.ImportFrom):
+                    imported.add(str(node.module))
                     for one in node.names:
                         known[one.name] = _imported(str(node.module), one.name)
-            for node in ast.walk(tree):
-                if not isinstance(node, ast.Call):
-                    continue
-                target = _called(node, known)
-                if target is None:
-                    continue
-                named = {keyword.arg: None for keyword in node.keywords}
-                inspect.signature(target).bind(*node.args, **named)
-                if target not in entries:
-                    found.append(f"{ast.unparse(node.func)} has no entry in the list of tools")
-        except (SyntaxError, ImportError, AttributeError, LookupError, TypeError) as error:
+            trees.append((code, tree))
+        except (SyntaxError, ImportError, AttributeError) as error:
             found.append(f"{code.strip()}: {error}")
-    return found
+    for code, tree in trees:
+        try:
+            found += _call_problems(tree, known, entries)
+        except (AttributeError, LookupError, TypeError) as error:
+            found.append(f"{code.strip()}: {error}")
+    return found + _word_problems(text, imported)
 
 
 def test_every_call_of_the_rules_exists_with_its_arguments_and_has_an_entry() -> None:
@@ -109,6 +151,40 @@ def test_every_call_of_the_rules_exists_with_its_arguments_and_has_an_entry() ->
 def test_a_wrong_call_is_found(text: str, said: str) -> None:
     (problem,) = problems(text)
     assert said in problem
+
+
+@pytest.mark.parametrize(
+    ("wrong", "said", "right"),
+    [
+        ("`agent.halt()`", "halt", "`agent.stop()`"),
+        ('`forecst("SPY")`', "forecst", '`forecast("SPY")`'),
+        ("`sweep(SCRIPT, secs=5)`", "secs", "`sweep(SCRIPT, seconds=5)`"),
+        ("`print(hunt.dig(12))`", "dig", "`print(hunt.look(12))`"),
+        ("`alpha_terminal.skew`", "alpha_terminal.skew", "`alpha_terminal.sweep`"),
+        ("alphaDrawdownDays", "alphaDrawdownDays", "alphaDetail"),
+        (
+            '`print(run_idea("golden-cross-77", symbol="SPY"))`',
+            "golden-cross-77 is no idea",
+            '`print(run_idea("moving-average-trend", symbol="SPY"))`',
+        ),
+        (
+            '`print(tool_lines("Trade plans"))`',
+            "Trade plans is no group",
+            '`print(tool_lines("Trade plan"))`',
+        ),
+    ],
+)
+def test_a_wrong_name_in_rule_17_is_found(wrong: str, said: str, right: str) -> None:
+    """Rule 17 stands before the import of `hunt` in rule 18 and of `tool_lines` in rule 19."""
+    before, after = RULES.split("\n18. ")
+    (problem,) = problems(f"{before} Use {wrong}.\n18. {after}")
+    assert said in problem
+    assert problems(f"{before} Use {right}.\n18. {after}") == []
+
+
+def test_a_method_of_a_name_that_nothing_imports_is_found() -> None:
+    (problem,) = problems("`hunt.look(12)`")
+    assert "hunt is called and never imported" in problem
 
 
 def test_every_reading_and_every_tool_of_theirs_exists() -> None:

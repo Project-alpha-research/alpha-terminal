@@ -106,6 +106,23 @@ def test_a_part_of_the_names_and_a_band_below_the_seats() -> None:
     assert "On some days hold (10%) was below buy (5)" in str(mixed)
 
 
+@pytest.mark.parametrize(
+    ("buy", "hold", "said"),
+    [
+        ("25%", 2, "below 4 (hold 2 is read as buy); "),
+        (3, 5, "below 5; "),
+        ("25%", "30%", "below 30% of the ranked names (5 at the last ranking); "),
+    ],
+)
+def test_the_first_line_names_the_band_that_was_used(buy, hold, said: str) -> None:
+    panel, factor = made_up(days=200, markets=16)
+    own = list(panel.close.columns)
+    text = str(held(panel, factor, buy=buy, hold=hold, symbols=own))
+    first = text.split("\n")[0]
+    assert f"a name leaves when its place is {said}" in first
+    assert ("is read as buy" in first) == ("On some days hold (2) was below buy (25%)" in text)
+
+
 def test_every_row_begins_on_the_day_of_the_first_ranking() -> None:
     panel, factor = made_up()
 

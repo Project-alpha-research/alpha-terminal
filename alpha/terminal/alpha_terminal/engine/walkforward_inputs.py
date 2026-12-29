@@ -7,14 +7,17 @@ each such input is read as a default and one plain sentence says which. A fracti
 
 A name in the grid that the script does not read is no setting: its values run the same rule again,
 which would count tries that nobody made. Only a run can tell, so that is read after the variants.
+
+`lists_as_text` is for the grid of versions, where a list that cannot be read is an error.
 """
 
 from __future__ import annotations
 
 import itertools
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from numbers import Real
 
 from lse_terminal.backtest import research
 
@@ -72,6 +75,26 @@ def _read_grid(params: dict | None) -> list[dict[str, float]]:
         dict(zip(names, values, strict=True))
         for values in itertools.product(*(v for _, v in grids))
     ]
+
+
+def _is_number(value: object) -> bool:
+    return isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def lists_as_text(grid: object) -> object:
+    """The grid with each list or tuple of numbers in the text form, "1,2"; the rest as it is.
+
+    One form for both, so that the ledger knows the same grid again and counts its tries once.
+    """
+    if not isinstance(grid, Mapping):
+        return grid
+    read = dict(grid)
+    for name, values in grid.items():
+        if isinstance(values, list | tuple):
+            if not values or not all(map(_is_number, values)):
+                raise ValueError('Give the values as "1,2,3" or [1, 2, 3].')
+            read[name] = ",".join(f"{value:.12g}" for value in values)
+    return read
 
 
 def _changes_nothing(name: str, combos: list[dict[str, float]], marks: list[bytes]) -> bool:
