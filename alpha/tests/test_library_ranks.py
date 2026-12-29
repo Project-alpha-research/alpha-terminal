@@ -107,7 +107,7 @@ def test_a_rank_by_tomorrow_is_flagged(panel: bars_store.ResearchPanel) -> None:
 
 def thirds(top: float, mid: float, bottom: float) -> list[str]:
     whole = {"periods": 40, "ic_days": 40, "top": top, "mid": mid, "bottom": bottom}
-    return notes_of(CALL, whole, 0, {}, [])
+    return notes_of(CALL, whole, 0, [])
 
 
 def test_a_middle_third_that_earned_the_most_is_said_once() -> None:
@@ -116,7 +116,7 @@ def test_a_middle_third_that_earned_the_most_is_said_once() -> None:
         assert MIDDLE not in thirds(*others)
     # Without a period there are no thirds to compare.
     empty = {"periods": 0, "ic_days": 0, "top": 0.0, "mid": 0.0, "bottom": 0.0}
-    assert MIDDLE not in notes_of(CALL, empty, 0, {}, [])
+    assert MIDDLE not in notes_of(CALL, empty, 0, [])
 
 
 def test_the_sentence_stands_in_the_text_of_a_reading(panel: bars_store.ResearchPanel) -> None:

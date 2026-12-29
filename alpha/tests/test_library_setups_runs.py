@@ -20,6 +20,8 @@ from alpha_terminal.ideas.library import Record, library_page, load_records
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi
 
+pytestmark = pytest.mark.usefixtures("state")
+
 BARS = 2500
 # These read a second market or a file; `test_library_entries.py` runs them on made-up ones.
 OTHER_DATA = ("known_on", "closes_of")
@@ -30,11 +32,6 @@ SETUPS = [
     and r.run.run_with == "setup_lab"
     and not any(name in r.run.code for name in OTHER_DATA)
 ]
-
-
-@pytest.fixture(autouse=True)
-def _state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 @pytest.fixture(scope="module")

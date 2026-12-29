@@ -31,13 +31,6 @@ NO_LINE = (
 )
 
 
-@pytest.fixture
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
-
-
 def strict(text: str) -> dict:
     def refuse(token: str) -> None:
         raise AssertionError(f"{token} in a stored result")

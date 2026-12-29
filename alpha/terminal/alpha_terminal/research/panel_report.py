@@ -88,9 +88,7 @@ def counted_line(call: dict, run_id: int, so_far: int) -> str:
     return f"Counted as {tries} at {call['market']} (run {run_id}; {so_far} tries so far)."
 
 
-def notes_of(
-    call: dict, whole: dict, skipped: int, looked: dict, look_notes: list[str]
-) -> list[str]:
+def notes_of(call: dict, whole: dict, skipped: int, look_notes: list[str]) -> list[str]:
     notes = _fixed_notes(call)
     periods = whole["periods"]
     if skipped:

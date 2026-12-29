@@ -20,6 +20,8 @@ from alpha_terminal.ideas.find import run_idea
 from alpha_terminal.ideas.library import find_record
 from alpha_terminal.setup_lab import SetupLabResult
 
+pytestmark = pytest.mark.usefixtures("state")
+
 SINCE = "2003-01-01"
 OVER = """def rule(df, version=5):
     return df["close"] > df["close"].shift(version) * 1.04"""
@@ -56,13 +58,6 @@ code = '''
 {code}
 '''
 """
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture(autouse=True)

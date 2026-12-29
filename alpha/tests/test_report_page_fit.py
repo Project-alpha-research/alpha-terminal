@@ -6,7 +6,6 @@ Their page hides what does not fit in a block, and its wheel zooms, so a long pa
 from __future__ import annotations
 
 import textwrap
-from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -15,6 +14,8 @@ from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.learn import card_for
 from alpha_terminal.reports.labels import READING_LABELS
 from alpha_terminal.reports.page import ASK_LINE, idea_document
+
+pytestmark = pytest.mark.usefixtures("state")
 
 MANY = 'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(20, 390, 7)]'
 NOTES = [
@@ -25,13 +26,6 @@ NOTES = [
     "The commission was raised to $5.",
     "Only 12 periods: its numbers say little.",
 ]
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 @pytest.fixture

@@ -23,6 +23,7 @@ from alpha_terminal.text import fit
 
 SIZES = (0.5, 0.8, 1.2)
 NONE_YET = 'No edge hunt was started yet. Say: "Hunt for edges in stocks."'
+HELD = ", followed)"  # in the name of each column of an idea that was followed at the look
 KNOWN_YEARS = "These years are known to whoever wrote the rule, so only paper days are clean."
 
 
@@ -59,7 +60,8 @@ def ranked(ideas: pd.DataFrame) -> pd.DataFrame:
 
     One correction over all second looks ever made, clean and marked ideas apart. Second looks come
     first, the smallest corrected number on top; the rest follow by their search. Look-alikes stand
-    behind the best of their group, and `twin` is the one of them that had a second look. An idea
+    behind the best of their group, and `twin` is the one of them that had a second look. `group`
+    numbers the groups, and `behind` counts the others of its group without a second look. An idea
     with an error is at the end and still in the list.
     """
     found = ideas[ideas["maker"] != TOSS].copy()
@@ -78,9 +80,42 @@ def ranked(ideas: pd.DataFrame) -> pd.DataFrame:
     ).astype(str)
     twins = found.loc[looked, "number"].groupby(group[looked]).first()
     found["twin"] = group.map(twins).astype(float)
-    found["family_of"] = group.map({name: i for i, name in enumerate(dict.fromkeys(group))})
-    found = found.sort_values("family_of", kind="stable").drop(columns="family_of")
+    found["group"] = group.map({name: i for i, name in enumerate(dict.fromkeys(group))})
+    # Counted here, on the whole list: a column put on an empty choice of rows would add rows.
+    found["behind"] = (~looked).groupby(found["group"]).transform("sum") - ~looked
+    found = found.sort_values("group", kind="stable")
     return found.assign(place=range(1, len(found) + 1)).reset_index(drop=True)
+
+
+def second_looks(listed: pd.DataFrame) -> pd.DataFrame:
+    """The ideas of `ranked` that had a second look, the smallest corrected number first."""
+    return listed[listed["look_p"].notna()].sort_values(["corrected", "place"])
+
+
+def best_of_the_rest(listed: pd.DataFrame) -> pd.DataFrame:
+    """The best searched idea of each group of `ranked` in which none had a second look."""
+    there = (listed["state"] != WAITING) & (listed["error"] == "") & listed["twin"].isna()
+    return listed[there].drop_duplicates("group")
+
+
+def behind_words(row: Mapping) -> str:
+    """How many look-alikes stand behind a row of the two lists above, or behind which it stands."""
+    if pd.notna(row["look_p"]) and row["twin"] != row["number"]:
+        return f"; a look-alike of idea {int(row['twin'])}"
+    if not row["behind"]:
+        return ""
+    if row["behind"] == 1:
+        return "; 1 look-alike stands behind it"
+    return f"; {row['behind']} look-alikes stand behind it"
+
+
+def error_words(listed: pd.DataFrame) -> str:
+    wrong = listed.loc[listed["error"] != "", "number"]
+    if len(wrong) == 1:
+        return f"Idea {wrong.iloc[0]} has an error in its code."
+    if len(wrong):
+        return f"{len(wrong)} ideas have an error in their code; they are at the end of the page."
+    return ""
 
 
 def funnel(
@@ -150,15 +185,17 @@ def still_changing(hunts: Sequence[Mapping], ideas: pd.DataFrame) -> str:
     )
 
 
-def hunt_line(hunt: dict, ideas: pd.DataFrame) -> str:
+def hunt_line(hunt: dict, ideas: pd.DataFrame, going: str) -> str:
+    """How far a hunt is. `going` is what is said of one that is not at its end: see `going.py`."""
     mine = ideas[(ideas["hunt"] == hunt["hunt"])]
     done = int((mine["state"] != WAITING).sum())
     words = {
-        SEARCHING: "It goes on by itself." if not hunt["night"] else "It works from 22:00.",
+        SEARCHING: going,
         STOPPED: "It was stopped; start it again and it goes on.",
         DONE: "It is at its end.",
     }[hunt["state"]]
-    note = f" Last step: {hunt['note']}" if hunt["note"] and hunt["state"] != DONE else ""
+    at = f" ({hunt['last_step'].replace('T', ' ')})" if hunt["last_step"] else ""
+    note = f" Last step{at}: {hunt['note']}" if hunt["note"] and hunt["state"] != DONE else ""
     if hunt["note"] and "Not recorded" in hunt["note"] and not note:
         note = f" {hunt['note']}"
     return (
@@ -199,8 +236,36 @@ def known_words(idea: Mapping) -> str:
     """What the known effects explain of the second look."""
     if idea["look_explained"] >= 1:
         return f"fully explained by {idea['look_by']}"
-    share = f"known effects explain {max(0.0, idea['look_explained']) * 100:.0f}% of its moves"
+    ideas = " and the ideas you followed" if any(HELD in name for name in columns_of(idea)) else ""
+    share = (
+        f"known effects{ideas} explain {max(0.0, idea['look_explained']) * 100:.0f}% of its moves"
+    )
     return f"{share}, most of it {idea['look_by']}" if idea["look_by"] else share
+
+
+def columns_of(idea: Mapping) -> list[str]:
+    """What the second look was set against, by name; empty without a look."""
+    return json.loads(idea["look_known"]) if pd.notna(idea["look_known"]) else []
+
+
+def held_words(idea: Mapping) -> str:
+    """Which followed ideas the second look was compared with; nothing for an older look."""
+    if pd.isna(idea["look_held"]):
+        return ""
+    held = json.loads(idea["look_held"])
+    there, missing = held["compared"], held["missing"]
+    every, other = there + len(missing), "other " if held["itself"] else ""
+    said = "Compared with four known effects"
+    if not every:
+        return f"{said}; you followed no {other}idea then."
+    ideas = f"{every} {other}{'idea' if every == 1 else 'ideas'} you followed then"
+    if not missing:
+        return f"{said} and the {ideas}."
+    said += f" and {there} of the {ideas}." if there else " only."
+    names: dict[str, list[str]] = {}
+    for name, why in missing:  # one lost ground is one reason for all its ideas
+        names.setdefault(why, []).append(f'"{name}"')
+    return " ".join([said, *(f"Not compared with {', '.join(n)}: {w}." for w, n in names.items())])
 
 
 def standing(idea: Mapping, ideas: int) -> str:

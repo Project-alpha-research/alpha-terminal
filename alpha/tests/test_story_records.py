@@ -16,15 +16,10 @@ from alpha_terminal.ideas.story import story_parts
 from alpha_terminal.terminal_api import TerminalApi
 from lse_terminal.backtest.contract import BacktestError
 
+pytestmark = pytest.mark.usefixtures("state")
+
 NAME = "Gold in January"
 EVERY = 'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(20, len(df) - 6, 7)]'
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    folder = tmp_path / "state"
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(folder))
-    return folder
 
 
 def quick(frame: pd.DataFrame, script: str = EVERY) -> int:

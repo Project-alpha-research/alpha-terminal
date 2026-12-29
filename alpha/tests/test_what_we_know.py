@@ -31,6 +31,8 @@ from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 
+pytestmark = pytest.mark.usefixtures("state")
+
 YESTERDAY = (datetime.now(UTC) - timedelta(days=1)).date().isoformat()
 STUDY = """id = "{id}"
 question = "Does made-up gold rise in January?"
@@ -42,12 +44,6 @@ limits = ["Only a few cases."]
 topics = ["{topic}"]
 where = "/made/up"
 """
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
-    return tmp_path / "state"
 
 
 @pytest.fixture

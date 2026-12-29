@@ -21,7 +21,7 @@ FUTURE = """up = df.close.shift(-1) > df.open.shift(-1)
 trades = [{"entry_i": i + 1, "exit_i": i + 1} for i in range(len(df) - 1) if up.iloc[i]]
 """
 WARNING = (
-    "This rule probably uses future prices: 8 of 8 checks changed when later bars were hidden. "
+    "This rule probably uses future prices: 8 of 8 checks changed when later bars were changed. "
     "Do not trust these figures."
 )
 NOT_CHECKED = "Not checked for future prices."

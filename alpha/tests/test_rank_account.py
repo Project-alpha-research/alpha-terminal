@@ -10,7 +10,6 @@ import json
 import re
 from collections.abc import Mapping
 from datetime import date
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -26,20 +25,17 @@ from alpha_terminal.research import bars_store
 from alpha_terminal.research.panel_test import panel_test
 from alpha_terminal.research.rank_account import rank_account
 from alpha_terminal.research.rank_book import (
-    random_chooser,
     rank_order,
     run_book,
     schedule,
     seats,
+    swap_names,
 )
+
+pytestmark = pytest.mark.usefixtures("state")
 
 SETTINGS = {"buy": 5, "hold": 15, "every": 20}
 FRAMES = ("open", "high", "low", "close", "volume")
-
-
-@pytest.fixture(autouse=True)
-def state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "state"))
 
 
 def made_up(seed: int = 1, gain: float = 0.003, days: int = 600, markets: int = 30):
@@ -341,6 +337,8 @@ def test_the_text_is_short_and_holds_what_the_owner_must_know() -> None:
         "earlier part (2021-01-04 to 2022-02-08) beside recent part",
         "Orders fill at the first price of the UTC day. For stocks that is a trade outside New",
         "Look-ahead: none found on 5 shorter panels.",
+        "accounts by chance: the same rule, seats and days with the names swapped at random",
+        "so sleeves share names as often.",
         "they are not best values",
     ):
         assert text.count(sentence) == 1
@@ -399,24 +397,23 @@ def by_chance(panel, table: pd.DataFrame, look_key: str, rate: float) -> list[fl
     opened, close = panel.open.to_numpy(), panel.close.to_numpy()
     dates = schedule(0, len(close), 20, 1)
 
-    def book(choose):
+    def end(partners: np.ndarray) -> float:
         return run_book(
             opened,
             close,
-            [choose],
-            lambda at: rank_order(table.to_numpy()[at], np.isfinite(close[at])),
+            [lambda ranked, names: seats(ranked, names, 5, 15)],
+            lambda at: swap_names(
+                rank_order(table.to_numpy()[at], np.isfinite(close[at])), partners
+            ),
             dates,
             count=5,
             capital=100_000,
             rate=rate,
-        )
+        ).equity[-1]
 
-    (changes,) = book(lambda ranked, names: seats(ranked, names, 5, 15)).changes
     seed = int.from_bytes(hashlib.sha256(f"rank-account:{look_key}".encode()).digest()[:8], "big")
-    ends = [
-        book(random_chooser(changes, 5, np.random.default_rng([seed, i]))).equity[-1]
-        for i in range(200)
-    ]
+    markets = close.shape[1]
+    ends = [end(np.random.default_rng([seed, i]).permutation(markets)) for i in range(200)]
     return [((end / 100_000) ** (365.25 / len(close)) - 1) * 100 for end in ends]
 
 
@@ -429,10 +426,68 @@ def test_the_accounts_by_chance_follow_the_look_key() -> None:
     assert [chance["low_pct"], chance["high_pct"]] == pytest.approx(
         np.percentile(years, [5, 95]).tolist(), rel=1e-6
     )
+    again = held(panel, factor, commission_pct=0.1).data["rows"]
+    assert again["chance"] == chance
     # Twice the money is another look key and the same rule, so only the draw can differ.
     second = held(panel, factor, commission_pct=0.1, capital=200_000).data["rows"]
     assert second["rule"]["year_pct"] == pytest.approx(first["rule"]["year_pct"])
     assert second["chance"]["low_pct"] != pytest.approx(chance["low_pct"])
+
+
+@pytest.fixture
+def booked(monkeypatch: pytest.MonkeyPatch) -> list[SimpleNamespace]:
+    """Every account that a call books: the rule first, the 200 by chance last."""
+    made = []
+
+    def seen(opened, close, choose, ranked, dates, **more):
+        book = run_book(opened, close, choose, ranked, dates, **more)
+        orders = [ranked(at).tolist() for at in sorted({d for days in dates for d in days})]
+        made.append(SimpleNamespace(book=book, orders=orders))
+        return book
+
+    monkeypatch.setattr("alpha_terminal.research.rank_account.run_book", seen)
+    return made
+
+
+def test_both_sleeves_of_an_account_by_chance_hold_the_same_name(booked: list) -> None:
+    days = pd.date_range("2024-01-01", periods=12, freq="D")
+    prices = np.full((12, 4), 100.0)
+    prices[6:] = [100, 110, 120, 130]
+    close = pd.DataFrame(prices, index=days, columns=list("ABCD"))
+    panel = SimpleNamespace(**dict.fromkeys(FRAMES, close))
+    ranking = pd.DataFrame(np.tile([4.0, 3, 2, 1], (12, 1)), index=days, columns=close.columns)
+    settings = {"buy": 1, "hold": 1, "every": 2, "sleeves": 2, "commission_pct": 0}
+    held(panel, ranking, symbols=list("ABCD"), **settings)
+    chance = [made.book for made in booked[-200:]]
+    ends = {round(float(book.equity[-1]), 6) for book in chance}
+    assert ends == {100_000, 110_000, 120_000, 130_000}
+    assert max(book.names.max() for book in chance) == 1
+
+
+def test_accounts_by_chance_share_names_as_often_as_the_rule(booked: list) -> None:
+    held(*made_up(days=300), sleeves=4)
+    rule, chance = booked[0].book, [made.book for made in booked[-200:]]
+    assert rule.names.max() > 5  # the sleeves share most names, not all
+    for book in chance:
+        assert book.names.tolist() == rule.names.tolist()
+        assert book.bought == rule.bought
+    assert len({float(book.equity[-1]) for book in chance}) == 200
+
+
+def test_accounts_by_chance_when_half_of_the_markets_start_late(booked: list) -> None:
+    panel, factor = made_up(days=300, markets=34)
+    for name in FRAMES:
+        frame = getattr(panel, name).copy()
+        for at in range(17):
+            frame.iloc[: 20 + 10 * at, 2 * at] = np.nan
+        setattr(panel, name, frame)
+    held(panel, factor, sleeves=4)
+    rule, chance = booked[0], booked[-200:]
+    assert len(rule.orders[0]) < len(rule.orders[-1]) == 34
+    for made in chance:
+        assert [sorted(order) for order in made.orders] == [sorted(o) for o in rule.orders]
+    middle = np.median([made.book.bought for made in chance])
+    assert middle == pytest.approx(rule.book.bought, rel=0.1)
 
 
 def test_the_markets_of_an_own_list_stand_in_the_order_of_the_prices() -> None:
