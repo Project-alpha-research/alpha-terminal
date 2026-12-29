@@ -88,6 +88,7 @@ def render(data: dict) -> str:
     ]
     if data["bars_note"]:
         lines.append(data["bars_note"])
+    lines += data["bars_faults"]
     lines.append("Day: middle (80% range), then the same as a change from the last close.")
     for step in _steps(data["days"]):
         low, middle, high = (found[k][step] for k in ("low", "middle", "high"))
