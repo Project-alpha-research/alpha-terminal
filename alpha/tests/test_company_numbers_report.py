@@ -339,6 +339,50 @@ def test_a_correction_beside_a_split_is_told_on_one_basis() -> None:
     )
 
 
+SPLIT_ON = [("2025-02-07", "10-K", 50), ("2025-08-01", "10-Q", 200)]
+
+
+@pytest.mark.parametrize(
+    ("counts", "lines"),
+    [
+        # A count told again after a split is compared on the new basis, to the usual 0.1%.
+        (
+            [*SPLIT_ON, ("2025-12-01", "10-K/A", 203)],
+            ["200.0 million (2025-08-01), then 203.0 million (2025-12-01)"],
+        ),
+        # Rounded at the split, then corrected to what the first count gives.
+        (
+            [SPLIT_ON[0], ("2025-08-01", "10-Q", 201), ("2025-12-01", "10-K/A", 200)],
+            ["201.0 million (2025-08-01), then 200.0 million (2025-12-01)"],
+        ),
+        # A correction on each side of the split: both are told, the newest first.
+        (
+            [
+                SPLIT_ON[0],
+                ("2025-06-10", "10-K/A", 50.5),
+                ("2025-08-01", "10-Q", 201.5),
+                ("2025-12-01", "10-K/A", 203),
+            ],
+            [
+                "201.5 million (2025-08-01), then 203.0 million (2025-12-01)",
+                "200.0 million (2025-02-07), then 202.0 million (2025-06-10), counted as after "
+                "every later split",
+            ],
+        ),
+        # Rounding at the split and again after it is no correction.
+        ([SPLIT_ON[0], ("2025-08-01", "10-Q", 203), ("2025-12-01", "10-K/A", 203.1)], []),
+    ],
+)
+def test_a_small_correction_after_a_split_is_told(counts, lines) -> None:
+    rows = [row for day, form, n in counts for row in told(day, form, Y24, shares=n * 1e6)]
+    text = company_numbers("AAA", client=client(rows), now=LATE)
+    said = [line for line in text.splitlines() if ", then " in line]
+    assert said == [f"Shares, 2024-01-01 to 2024-12-31: {line}" for line in lines]
+    assert ("Corrections: no period was told with another value later" in text) == (not lines)
+    assert text.count("Read as a split") == 1
+    assert "A share count told across a split may differ by up to 2%" in text
+
+
 def test_a_company_with_a_cover_count_alone_is_unknown() -> None:
     text = ask(rows=told(K23, "10-K", ("", "2024-01-31"), cover=10))
     assert "so its numbers are unknown" in text
