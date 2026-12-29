@@ -758,12 +758,8 @@ def test_what_cannot_be_repeated_on_new_daily_bars_says_why(
     assert "My Data file" in follow(NAME, api=api)
     save("raise ValueError('no')")
     assert "ended with an error" in follow(NAME, api=api)
-    # `save_idea` takes no Setup trade today; the file of saved ideas may hold one all the same.
     row = append_row({"kind": "setup_trade", "market": "BTC/USD|1d", "labels": [], "costs": {}})
-    path = state / "saved-ideas.json"
-    ideas = json.loads(path.read_text())
-    ideas[0].update(kind="setup_trade", run=row["run_index"])
-    path.write_text(json.dumps(ideas))
+    save_idea(NAME, run=row["run_index"], api=api)
     assert "a stop and a target" in follow(NAME, api=api)
     assert not journal(state).exists()
 
