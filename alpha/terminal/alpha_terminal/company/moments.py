@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.company.filings import NEW_YORK, match_bars
+from alpha_terminal.engine.split import last_third
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS
 from alpha_terminal.setup_lab.events import HORIZONS, KIND
 from alpha_terminal.setup_lab.report import render
@@ -58,7 +59,7 @@ def move_sizes(df: pd.DataFrame, moments: pd.Series) -> dict | None:
     if not own.any() or own.all():
         return None
     size = ((df["high"] - df["low"]) / df["open"]).to_numpy()
-    earlier = ts < ts[0] + (ts[-1] - ts[0]) * 2 / 3
+    earlier = ts < last_third(ts[0], ts[-1])
 
     def mean(mask: np.ndarray) -> float | None:
         return float(np.nanmean(size[mask])) if mask.any() else None

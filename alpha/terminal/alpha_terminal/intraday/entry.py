@@ -32,10 +32,12 @@ from alpha_terminal.engine.recorded import (
     raw_trades,
     record_look,
 )
+from alpha_terminal.engine.split import last_third
 from alpha_terminal.intraday.load import MINUTES, IntradayError, load_intraday
 from alpha_terminal.intraday.sessions import sessions
 from alpha_terminal.intraday.timing import Signal, compare, result_pct
 from alpha_terminal.setup_lab.blocks import DAY_SECONDS, mean_range
+from alpha_terminal.setup_lab.study import part
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import Reading, day
 
@@ -137,11 +139,8 @@ def _figures(pairs: list[tuple[Signal, Signal]], kept: pd.DataFrame, wait: int, 
     difference = np.array(found["differences"])
     seed = f"entry-timing|{wait}|{count}"
     limits, blocks = mean_range(entered, difference, days, seed)
-    recent = entered >= entered.min() + (entered.max() - entered.min()) * 2 / 3
-    parts = {
-        name: {"n": int(mask.sum()), "mean": float(difference[mask].mean()) if mask.any() else None}
-        for name, mask in (("earlier", ~recent), ("recent", recent))
-    }
+    recent = entered >= last_third(entered.min(), entered.max())
+    parts = {"earlier": part(difference[~recent]), "recent": part(difference[recent])}
     return {
         "own": _entry(count, count, own, own),
         "first": _entry(count, count, first, first),
