@@ -21,6 +21,7 @@ from collections.abc import Mapping, Sequence
 from lse_terminal.backtest.contract import _PIN_RE
 
 from alpha_terminal.engine.ledger import LedgerError
+from alpha_terminal.engine.lookahead import figures_in
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.engine.trials import earlier_looks, is_at_market
 from alpha_terminal.follow.book import journal, paper_returns
@@ -276,7 +277,7 @@ def _known(records: Records) -> list[Item]:
     newest = records.newest
     if newest is None:
         return ["No run of this idea finished, so nothing is known about its result."]
-    readings = newest.get("readings") or {}
+    readings = figures_in(newest.get("readings") or {})
     lead = headline_lines(newest, "Newest finished run with figures" if readings else "Newest run")
     if not readings:
         return [*lead, "The ledger keeps no figures of a test of this kind.", *_paper(records)]

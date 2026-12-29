@@ -10,19 +10,26 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine import looks
-from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.runs_table import runs_frame
+from alpha_terminal.engine.trials import earlier_looks
 from alpha_terminal.home.bars import CleanBars, Pacer
 from alpha_terminal.home.universe import Market
+from alpha_terminal.reports.words import headline_lines
 from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.setup_lab import (
     SetupLabError,
     SetupLabResult,
+    candle_table,
+    compare_setup,
     load_bars,
     scan_setup,
     setup_lab,
     setup_many,
     study,
+    take_apart,
+    trade_setup,
+    when_it_works,
 )
 from alpha_terminal.setup_lab.controls import (
     CLUSTER_GAP_BARS,
@@ -340,6 +347,71 @@ def test_16_a_rule_that_reads_the_next_bar_is_flagged() -> None:
     assert clean.data["lookahead"]["checked"] == min(8, len(clean.data["match_bars"]))
 
 
+def next_close_higher(df: pd.DataFrame) -> pd.Series:
+    return df.close.shift(-1) > df.close
+
+
+def three_lower_closes(df: pd.DataFrame) -> pd.Series:
+    return (df.close.diff() < 0).rolling(3).sum() == 3
+
+
+def kept_of(row: dict) -> tuple[int, int]:
+    return tuple(row["readings"][f"alphaLookahead{name}"] for name in ("Checked", "Flags"))
+
+
+@pytest.mark.parametrize("pct", [0.1, 0])
+def test_16_the_row_and_home_hold_the_warning(pct: float) -> None:
+    off = [] if pct else ["costs-off"]
+    seen = one_day(seeded(300), next_close_higher, commission_pct=pct).data["lookahead"]
+    clean = one_day(seeded(300), three_lower_closes, commission_pct=pct).data["lookahead"]
+    row, other = read_rows()
+    assert row["labels"] == [*off, "lookahead-suspected"]
+    assert kept_of(row) == (seen["checked"], len(seen["flags"]))
+    assert len(seen["flags"]) > 0
+    assert (other["labels"], kept_of(other)) == (off, (clean["checked"], 0))
+    assert runs_frame([row, other])["lookahead"].tolist() == [len(seen["flags"]), 0]
+    checked = f"Look-ahead: none found at {clean['checked']} cut points."
+    assert checked in headline_lines(other)
+
+
+SISTERS = {
+    "setup_trade": lambda df, rule: trade_setup(df, rule, symbol="SPY", stop_atr=2.0, warmup=20),
+    "when_it_works": lambda df, rule: when_it_works(df, rule, symbol="SPY"),
+    "setup_compare": lambda df, rule: compare_setup(df, rule, symbol="SPY", seconds=0),
+    "take_apart": lambda df, rule: take_apart(
+        {"one": rule, "two": lambda d: d.close > 0}, df, symbol="SPY"
+    ),
+}
+
+
+@pytest.mark.parametrize("kind", SISTERS)
+def test_16_the_sister_looks_record_the_warning_too(kind: str) -> None:
+    for rule in (next_close_higher, three_lower_closes):
+        SISTERS[kind](seeded(300), rule)
+    cheat, clean = read_rows()
+    assert (cheat["kind"], clean["kind"]) == (kind, kind)
+    assert "lookahead-suspected" in cheat["labels"] and "lookahead-suspected" not in clean["labels"]
+    assert kept_of(cheat)[1] > 0
+    assert kept_of(clean)[0] > 0 and kept_of(clean)[1] == 0
+
+
+def test_16_the_candles_record_their_check() -> None:
+    seen = candle_table(seeded(400), symbol="SPY").data["lookahead"]
+    assert kept_of(read_rows()[0]) == (seen["checked"], 0)
+
+
+def test_16_the_label_makes_no_look_a_new_try(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    one_day(seeded(60), next_close_higher)
+    (row,) = read_rows()
+    monkeypatch.setenv("ALPHA_TERMINAL_STATE_DIR", str(tmp_path / "older"))
+    # The same look as it was recorded before the warning stood in the row.
+    kept = {k: v for k, v in row["readings"].items() if not k.startswith("alphaLookahead")}
+    append_row({**row, "labels": [], "readings": kept})
+    again = [one_day(seeded(60), next_close_higher).text for _ in range(2)]
+    assert all("The same look was made before, so it adds no try" in text for text in again)
+    assert earlier_looks(read_rows(), "SPY|1d", "another look")[0] == 1
+
+
 def test_16_a_rerun_that_raises_is_counted_and_said() -> None:
     def needs_every_bar(df: pd.DataFrame) -> pd.Series:
         df.close.iloc[12]
@@ -451,6 +523,9 @@ def test_16_the_library_answers_say_it_too(ask, options: dict) -> None:
     text = ask(next_close_not_lower, **options).text
     assert "WALK: Look-ahead suspected at bar " in text
     assert CHANGED in text
+    (row,) = read_rows()
+    assert row["labels"] == ["lookahead-suspected"]
+    assert kept_of(row)[0] >= kept_of(row)[1] > 0
 
 
 def test_17_later_closes_do_not_move_earlier_matches() -> None:

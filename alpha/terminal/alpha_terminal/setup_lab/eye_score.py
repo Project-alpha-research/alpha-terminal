@@ -102,7 +102,9 @@ def _record(test_id: str, key: dict, figures: dict) -> list[str]:
     }
     options = {k: key[k] for k in ("name", "group", "horizon")} | {"pairs": figures["answered"]}
     look = hashlib.sha256(f"{KIND}|{test_id}".encode()).hexdigest()
-    record(KIND, data, 1 + len(RULE_WORDS), options, look)
+    seen = key.get("lookahead")  # a key file of before the check has none
+    counts = seen and (seen["checked"], seen["flagged"])
+    record(KIND, data, 1 + len(RULE_WORDS), options, look, lookahead=counts)
     key["run"] = data["run_id"]  # 0 when it could not be written: scored, and still to record
     return data["notes"]
 

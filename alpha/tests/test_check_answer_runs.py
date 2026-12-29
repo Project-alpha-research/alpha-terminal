@@ -71,6 +71,12 @@ def test_a_row_without_figures_says_so_first() -> None:
     assert notes("The rule was read on SPY.", 15) == [NO_FIGURES.replace("14", "15")]
 
 
+def test_the_counts_of_the_look_ahead_check_are_no_figures() -> None:
+    counts = {"alphaLookaheadChecked": 8, "alphaLookaheadFlags": 0}
+    rows = [*ROWS[:13], row(14, counts)]
+    assert compare_text("The rule was read on SPY.", [14], rows).notes == [NO_FIGURES]
+
+
 def test_what_a_row_without_figures_does_hold_is_still_known() -> None:
     assert notes("The commission was 0.10% a side.", 14) == [NO_FIGURES]
 

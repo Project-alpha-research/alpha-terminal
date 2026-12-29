@@ -284,6 +284,11 @@ def found_in(stats: Mapping) -> dict:
     return {k: v for k, v in stats.items() if k.startswith("alphaLookahead")}
 
 
+def figures_in(readings: Mapping) -> dict:
+    """The readings without those of this check, which say nothing about the result."""
+    return {k: v for k, v in readings.items() if k not in found_in(readings)}
+
+
 def read_best(
     state: CallState,
     run: Callable[[dict], BacktestResult],

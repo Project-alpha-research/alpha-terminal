@@ -35,7 +35,7 @@ READING_LABELS: dict[str, str] = {
     "alphaSharpeHigh": "Sharpe range, high end",
     "alphaLookaheadChecked": "Cut points checked for reading the future",
     "alphaLookaheadReruns": "Reruns of the script on cut data",
-    "alphaLookaheadFlags": "Cut points where the script may read the future",
+    "alphaLookaheadFlags": "Cut points (or markets) where the script may read the future",
     "alphaLookaheadFirstBar": "First bar where the script may read the future",
     "alphaLookaheadErrors": "Reruns that raised an error while checking",
     "alphaFillsOutsideBar": "Fills outside their bar's low to high",

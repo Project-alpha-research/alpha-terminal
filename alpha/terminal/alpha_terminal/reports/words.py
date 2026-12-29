@@ -146,17 +146,23 @@ def _deflated_sentence(row: Mapping) -> str | None:
     return f"{sentence} {note[:1].upper() + note[1:]}." if note else sentence
 
 
-def _lookahead_sentence(readings: Mapping) -> str | None:
+def _lookahead_sentence(row: Mapping) -> str | None:
+    readings = _readings(row)
     flags = readings.get("alphaLookaheadFlags")
     if flags is None:
         return None
     if flags > 0:
+        # A portfolio test counts the markets whose trades moved.
+        where = "on {} markets" if row.get("kind") == "portfolio_test" else "at {} cut points"
         return (
-            f"Look-ahead suspected at {flags} cut points: may read future bars; "
+            f"Look-ahead suspected {where.format(flags)}: may read future bars; "
             "a stop inside the bar or unseeded random numbers can also cause this."
         )
-    if (readings.get("alphaLookaheadChecked") or 0) > 0:
-        return f"Look-ahead: none found in {readings.get('alphaLookaheadReruns') or 0} reruns."
+    checked, reruns = (readings.get(f"alphaLookahead{name}") for name in ("Checked", "Reruns"))
+    if (checked or 0) > 0:
+        # Only the engine's own runs count their reruns.
+        looked = f"at {checked} cut points" if reruns is None else f"in {reruns} reruns"
+        return f"Look-ahead: none found {looked}."
     return "Look-ahead: not checked."
 
 
@@ -197,7 +203,7 @@ def headline_lines(row: Mapping, lead: str = "Last run") -> list[str]:
         _range_sentence(readings),
         _deflated_sentence(row),
         None if trades is None else f"Trades: {format_value('totalTrades', trades)}.",
-        _lookahead_sentence(readings),
+        _lookahead_sentence(row),
         _fills_sentence(readings),
     ]
     return [line for line in lines if line]

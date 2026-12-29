@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.company.filings import NEW_YORK, match_bars
+from alpha_terminal.setup_lab.ahead import cut_counts
 from alpha_terminal.setup_lab.controls import CLUSTER_GAP_BARS
 from alpha_terminal.setup_lab.events import HORIZONS, KIND
 from alpha_terminal.setup_lab.report import render
@@ -142,7 +143,8 @@ def after_moments(
     }
     key = look_key(cut, [KIND, symbol, event, matches, list(HORIZONS), pct, seed])
     options = {"event": event, "horizons": list(HORIZONS)}
-    again = record(KIND, data, len(HORIZONS), options, key, source="setup_lab")
+    seen = cut_counts(data["lookahead"])
+    again = record(KIND, data, len(HORIZONS), options, key, source="setup_lab", lookahead=seen)
     return SetupLabResult(_text(data, head, lines, again), data)
 
 

@@ -69,18 +69,23 @@ def test_the_days_seen_reach_from_the_first_to_the_last_of_all_tests(
     assert f"the days from {days[0]} to {days[1]} (3 tries)." in part("Days already seen")[0]
 
 
-def test_a_test_without_figures_does_not_hide_the_newest_result(walk400: pd.DataFrame) -> None:
+@pytest.mark.parametrize("readings", [None, {"alphaLookaheadChecked": 8, "alphaLookaheadFlags": 0}])
+def test_a_test_without_figures_does_not_hide_the_newest_result(
+    walk400: pd.DataFrame, readings: dict | None
+) -> None:
     add_run(NAME, quick(walk400))
     kept = ("symbol", "timeframe", "market", "bars_from", "bars_to", "bar_count", "costs")
     row = {key: read_rows()[0][key] for key in kept}
-    append_row({**row, "source": "setup_trade", "kind": "setup_trade", "labels": [], "error": None})
+    row |= {"source": "setup_trade", "kind": "setup_trade", "labels": [], "error": None}
+    append_row(row if readings is None else row | {"readings": readings})
     add_run(NAME, 2)
     add_run("Only trades", 2)
     known = [i for i in part("What is known") if isinstance(i, str)]
     assert any(i.startswith("Newest finished run with figures: run 1") for i in known)
     alone = part("What is known", "Only trades")
     assert alone[0].startswith("Newest run: run 2, Setup trade")
-    assert alone[1:] == ["The ledger keeps no figures of a test of this kind."]
+    looked = [] if readings is None else ["Look-ahead: none found at 8 cut points."]
+    assert alone[1:] == [*looked, "The ledger keeps no figures of a test of this kind."]
     assert not [i for i in alone if "Split reading" in i]
 
 
