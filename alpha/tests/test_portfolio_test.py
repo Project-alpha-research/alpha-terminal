@@ -151,6 +151,18 @@ def test_one_call_gives_a_short_text_and_one_ledger_row(monkeypatch: pytest.Monk
     assert list(runs_frame(rows)["k_portfolio_test"]) == [1.0]
 
 
+@pytest.mark.parametrize("commission_pct", [None, 0])
+def test_a_short_trade_names_the_borrowing_that_is_not_counted(
+    commission_pct: float | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fill_library({"A": 0})
+    monkeypatch.setattr(study, "run_lab", stand_in())
+    said = "The cost of borrowing the shares for a short trade is not counted."
+    one_short = SCRIPT + "\ntrades[2]['dir'] = 'short'"
+    assert portfolio_test(one_short, ["A"], commission_pct=commission_pct).text.count(said) == 1
+    assert said not in portfolio_test(SCRIPT, ["A"], commission_pct=commission_pct).text
+
+
 def test_the_account_stands_left_and_holding_right(monkeypatch: pytest.MonkeyPatch) -> None:
     fill_library({"A": 0, "B": 0})
     monkeypatch.setattr(study, "run_lab", stand_in())
