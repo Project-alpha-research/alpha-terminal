@@ -26,6 +26,7 @@ from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import MAX_TEXT
 
 NOW = datetime(2024, 5, 10, 12, tzinfo=UTC)
+YEAR = timedelta(days=365)
 K22, K23, FIX, Q24 = "2023-02-10", "2024-02-09", "2024-04-01", "2024-05-03"
 K23_ON = "2024-02-12"  # the Monday after K23, from which its figures count
 Y22, Y23 = ("2022-01-01", "2022-12-31"), ("2023-01-01", "2023-12-31")
@@ -56,13 +57,18 @@ def made_up() -> list[tuple]:
 
 def body(rows: list[tuple]) -> dict:
     tags: dict = {}
+    covers: list[dict] = []
     for name, (start, end), value, filed, form in rows:
         fact = {"end": end, "val": value, "filed": filed, "form": form}
+        if name == "cover":
+            covers.append(fact)
+            continue
         if name not in FLAT:
             fact["start"] = start
         unit = "shares" if name == "shares" else "USD"
         tags.setdefault(TAGS[name][0], {"units": {unit: []}})["units"][unit].append(fact)
-    return {"facts": {"us-gaap": tags}}
+    first_page = {"EntityCommonStockSharesOutstanding": {"units": {"shares": covers}}}
+    return {"facts": {"us-gaap": tags, "dei": first_page}}
 
 
 def client(rows: list[tuple], name: str = "Made up") -> SecClient:
@@ -210,7 +216,7 @@ def test_another_tag_for_the_same_sales_is_no_correction() -> None:
     # The first report used the second tag; the later one gives both, and the first tag counts.
     rows = [("revenue", 1, *Y22, 100.0, K22, "10-K"), ("revenue", 0, *Y22, 100.0, K23, "10-K")]
     rows.append(("revenue", 1, *Y22, 150.0, K23, "10-K"))
-    assert numbers_report._corrections(pd.DataFrame(rows, columns=COLUMNS)) == []
+    assert numbers_report._corrections(pd.DataFrame(rows, columns=COLUMNS), []) == []
 
 
 def test_a_difference_of_rounding_is_no_correction() -> None:
@@ -276,6 +282,95 @@ def test_a_missing_figure_is_unknown_and_not_zero() -> None:
 def test_a_ticker_in_small_letters_finds_its_bars() -> None:
     bar(K23_ON, 50.0)
     assert ask(K23_ON, symbol="aaa") == ask(K23_ON)
+
+
+Y24 = ("2024-01-01", "2024-12-31")
+LATE = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("cover", [True, False])
+def test_a_corrected_share_count_changes_no_earlier_value(cover) -> None:
+    first = told("2025-02-07", "10-K", Y24, income=9e6, shares=50e6)
+    fixed = told("2025-06-10", "10-K/A", Y24, shares=100e6)
+    if cover:
+        first += told("2025-02-07", "10-K", ("", "2025-01-31"), cover=50e6)
+        fixed += told("2025-06-10", "10-K/A", ("", "2025-05-31"), cover=50e6)
+    bar("2025-03-03", 20.0)
+    before = company_numbers("AAA", "2025-03-03", client=client(first), now=NOW + YEAR)
+    after = company_numbers("AAA", "2025-03-03", client=client(first + fixed), now=LATE)
+    for text in (before, after):
+        assert "Market value: 1.0 billion (close 20 on 2025-03-03)" in text
+    assert before.split("Corrections")[0] == after.split("Corrections")[0]
+    line = "Shares, 2024-01-01 to 2024-12-31: 50.0 million (2025-02-07), then 100.0 million "
+    assert line + "(2025-06-10)" in after
+    assert "Read as a split" not in after
+
+
+@pytest.mark.parametrize(
+    ("factor", "words"), [(4, "each share counts as 4."), (0.1, "each 10 shares count as 1.")]
+)
+def test_a_split_changes_no_earlier_value_and_is_told(monkeypatch, factor, words) -> None:
+    def bars_at(close: float) -> None:
+        held = pd.DataFrame({"ts": pd.DatetimeIndex(["2025-03-03"]).as_unit("s").asi8})
+        monkeypatch.setattr(numbers_report, "load_bars", lambda symbol: held.assign(close=close))
+
+    first = told("2025-02-07", "10-K", Y24, income=9e6, shares=50e6)
+    # Counts are rounded, so the split is not exact.
+    split = told("2025-08-01", "10-Q", Y24, shares=50e6 * factor * 1.004)
+    bars_at(20.0)
+    before = company_numbers("AAA", "2025-03-03", client=client(first), now=NOW + YEAR)
+    bars_at(20.0 / factor)
+    after = company_numbers("AAA", "2025-03-03", client=client(first + split), now=LATE)
+    for text in (before, after):
+        assert "Market value: 1.0 billion" in text
+    assert "Read as a split" not in before
+    assert f"Read as a split: from the report of 2025-08-01 on, {words}" in after
+    assert "Corrections: no period was told with another value later" in after
+
+
+def test_a_correction_beside_a_split_is_told_on_one_basis() -> None:
+    rows = told("2025-02-07", "10-K", Y24, shares=50e6)
+    rows += told("2025-06-10", "10-K/A", Y24, shares=100e6)
+    rows += told("2025-08-01", "10-Q", Y24, shares=400e6)
+    text = company_numbers("AAA", client=client(rows), now=LATE)
+    assert (
+        "Shares, 2024-01-01 to 2024-12-31: 200.0 million (2025-02-07), then 400.0 million "
+        "(2025-06-10), counted as after every later split" in text
+    )
+
+
+def test_a_company_with_a_cover_count_alone_is_unknown() -> None:
+    text = ask(rows=told(K23, "10-K", ("", "2024-01-31"), cover=10))
+    assert "so its numbers are unknown" in text
+
+
+@pytest.mark.parametrize(
+    ("status", "content", "words"),
+    [
+        (200, b"", "The SEC's answer could not be read, so the numbers of AAA are unknown."),
+        (200, b"[]", "The SEC's answer could not be read, so the numbers of AAA are unknown."),
+        (200, b"{}", "so its numbers are unknown here."),
+        (200, b'{"facts": {}}', "so its numbers are unknown here."),
+        (
+            404,
+            b"",
+            "The SEC holds no figures for AAA, so its numbers are unknown. A fund has none.",
+        ),
+    ],
+)
+def test_an_empty_answer_is_unknown_and_is_asked_again(status, content, words) -> None:
+    good, before = client(made_up()), read_rows()
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if "companyfacts" in str(request.url):
+            return httpx.Response(status, content=content)
+        return httpx.Response(200, content=good.get(str(request.url)))
+
+    empty = SecClient(httpx.MockTransport(answer), sleep=lambda s: None)
+    assert company_numbers("AAA", client=empty, now=NOW).endswith(words)
+    # At the same moment the SEC is well again.
+    assert "Sales: " in ask()
+    assert read_rows() == before
 
 
 def test_a_company_that_stopped_filing_is_told() -> None:

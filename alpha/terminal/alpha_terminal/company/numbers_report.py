@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.company.facts import load_facts
-from alpha_terminal.company.numbers import PARTS, history
+from alpha_terminal.company.numbers import NEAR, PARTS, basis, history, splits
 from alpha_terminal.company.sec import CompanyError, SecClient
 from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
 from alpha_terminal.research.universe import US_EXCHANGES
@@ -40,7 +40,7 @@ SEEN = (
     "A test sees the first value until the second one counts. Differences under 0.1% are left "
     "out as rounding."
 )
-WORDS = {"revenue": "Sales", "income": "Profit"}
+WORDS = {"revenue": "Sales", "income": "Profit", "shares": "Shares"}
 SIZES = ((1e12, "trillion", 2), (1e9, "billion", 1), (1e6, "million", 1))
 WHY_APART = (
     "They are more than 10% apart. The usual reasons: the company has two kinds of shares, or it "
@@ -98,12 +98,13 @@ def company_numbers(
         lines.append(f"Its newest figures are {age} days old.")
     lines += _value(symbol, row, day, check=on is None)
     lines += _parts(row)
-    found = _corrections(facts)
+    jumps = splits(facts)
+    found = _corrections(facts, jumps)
     if found:
         lines.append(f"Corrections over all filings: {len(found)}, the newest first.")
     else:
         lines.append(NO_CORRECTION)
-    tail = [*([SEEN] if found else []), COUNTED]
+    tail = [*([SEEN] if found else []), *_splits(jumps), COUNTED]
     tail.append(f"The SEC's figures were read on {facts.attrs['read_on']}.")
 
     def left_out(count: int) -> str:
@@ -203,27 +204,47 @@ def _parts(row: pd.Series) -> list[str]:
     return lines
 
 
-def _corrections(facts: pd.DataFrame) -> list[str]:
-    """A line for each period whose sales or profit was told with another value later."""
+def _splits(jumps: list[tuple[str, float]]) -> list[str]:
+    """A line for each split that was read out of the share counts, the newest first."""
+    lines = []
+    for filed, factor in reversed(jumps[-SHOWN:]):
+        counted = f"each {1 / factor:g} shares count as 1"
+        if factor > 1:
+            counted = f"each share counts as {factor:g}"
+        lines.append(f"Read as a split: from the report of {filed} on, {counted}.")
+    if len(jumps) > SHOWN:
+        lines.append(f"{len(jumps) - SHOWN} earlier splits are not shown.")
+    return lines
+
+
+def _corrections(facts: pd.DataFrame, jumps: list[tuple[str, float]]) -> list[str]:
+    """A line for each period whose sales, profit or shares were told with another value later.
+
+    Share counts are compared on today's split basis, so a split is no correction.
+    """
     found = []
     table = facts[facts["name"].isin(list(WORDS))].sort_values(["filed", "form"])
     for (name, start, end), told in table.groupby(["name", "start", "end"], sort=False):
+        of_shares = jumps if name == "shares" else []
         by_tag: dict[int, float] = {}
         values: list[tuple[str, float]] = []
         for fact in told.itertuples():
-            by_tag[fact.order] = fact.value
+            by_tag[fact.order] = fact.value * basis(of_shares, fact.filed)
             value = by_tag[min(by_tag)]  # the tag `history` reads
             if values and values[-1][0] == fact.filed:
                 values.pop()
-            if not values or abs(value - values[-1][1]) > ROUNDING * abs(values[-1][1]):
+            # A count on both sides of a split is as near as `splits` asks for.
+            split = bool(values) and basis(of_shares, values[-1][0], fact.filed) != 1
+            slack = NEAR if split else ROUNDING
+            if not values or abs(value - values[-1][1]) > slack * abs(values[-1][1]):
                 values.append((fact.filed, value))
         (first_day, first), (last_day, last) = values[0], values[-1]
         if abs(last - first) > ROUNDING * abs(first):
-            found.append(
-                (
-                    last_day,
-                    f"{WORDS[name]}, {start} to {end}: {short(first)} ({first_day}), then "
-                    f"{short(last)} ({last_day})",
-                )
+            line = (
+                f"{WORDS[name]}, {start} to {end}: {short(first)} ({first_day}), then "
+                f"{short(last)} ({last_day})"
             )
+            if basis(of_shares, first_day) != 1:
+                line += ", counted as after every later split"
+            found.append((last_day, line))
     return [line for _, line in sorted(found, reverse=True)]

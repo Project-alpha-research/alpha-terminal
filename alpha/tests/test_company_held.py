@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+import httpx
 import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal import owner_settings
 from alpha_terminal.company import events, filings
 from alpha_terminal.company.held import held_through
+from alpha_terminal.company.sec import SecClient
 from alpha_terminal.engine import runner
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.recorded import SURVIVORS, load_run
@@ -208,6 +210,20 @@ def test_what_cannot_be_answered_is_one_sentence_and_no_row(wire: Wire) -> None:
     for kept in (filings._folder("x").parent).glob("tickers.json"):
         kept.unlink()
     assert str(held_through(1)) == owner_settings.SEC_CONTACT_MISSING
+    assert read_rows() == before
+
+
+@pytest.mark.parametrize("body", [b"", b"{}", b"[]", None])
+def test_an_empty_answer_of_the_sec_is_unknown_and_no_row(wire: Wire, monkeypatch, body) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if "/submissions/" not in str(request.url):
+            return wire(request)
+        return httpx.Response(404) if body is None else httpx.Response(200, content=body)
+
+    monkeypatch.setattr(events, "SecClient", lambda: SecClient(httpx.MockTransport(answer)))
+    backtest()
+    before = read_rows()
+    assert str(held_through(1)).endswith("so the filings of AAA.B are unknown.")
     assert read_rows() == before
 
 
