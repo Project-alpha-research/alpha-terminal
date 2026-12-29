@@ -35,8 +35,8 @@ DAY = pd.Timedelta(days=1)
 DAILY, WEEKLY, MONTHLY = 10, 21, 100
 FRED = {
     "VIXCLS": ("VIX", DAILY),
-    "T10Y2Y": ("10-year minus 2-year Treasury yield, %", DAILY),
-    "T10Y3M": ("10-year minus 3-month Treasury yield, %", DAILY),
+    "T10Y2Y": ("yield curve, 10-year minus 2-year Treasury yield, %", DAILY),
+    "T10Y3M": ("yield curve, 10-year minus 3-month Treasury yield, %", DAILY),
     "DGS2": ("2-year Treasury yield, %", DAILY),
     "DGS10": ("10-year Treasury yield, %", DAILY),
     "DFF": ("Fed funds rate, %", DAILY),
@@ -260,10 +260,11 @@ def names() -> list[str]:
 
 
 def _near(asked: str, words: dict[str, str]) -> list[str]:
-    """At most 5 codes: first those that hold the asked text, then those spelled like it."""
+    """At most 5 codes: those that hold the text, whose words hold it, then spelled like it."""
     if not asked:
         return []
     holds = [code for code in words if asked in code.casefold()]
+    holds += [code for code, said in words.items() if asked in said.casefold()]
     spelled = {code.casefold(): code for code in words}
     spelled |= {said.casefold(): code for code, said in words.items()}
     close = [spelled[text] for text in get_close_matches(asked, spelled, n=5)]

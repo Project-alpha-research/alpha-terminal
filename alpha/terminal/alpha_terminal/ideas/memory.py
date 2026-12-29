@@ -37,6 +37,10 @@ from alpha_terminal.text import MAX_TEXT, cut, fit
 
 SHOWN_LESSONS, SHOWN_ENTRIES = 15, 25
 TEXT_LIMITS = (600, 200, 80)  # each text is cut to the first of these that makes the list fit
+NO_LEDGER = (
+    "The run ledger cannot be read, so known problems of the runs are not shown; "
+    "what_do_we_know() says what is wrong with it."
+)
 
 # The seam of time: a test sets it, a caller never does.
 clock: Callable[[], datetime] = partial(datetime.now, UTC)
@@ -172,7 +176,10 @@ def lesson_line(lesson: Lesson, state: str, limit: int) -> str:
 
 
 def lessons(market: str = "", text: str = "") -> str:
-    """The lessons, newest first, each with what it rests on and whether that still stands."""
+    """The lessons, newest first, each with what it rests on and whether that still stands.
+
+    A known problem of a run stands below the lesson; it is read from the ledger of today.
+    """
     try:
         symbol = _symbol(market)
         found, damaged = read_lessons(symbol)
@@ -186,12 +193,28 @@ def lessons(market: str = "", text: str = "") -> str:
             [*([symbol] if symbol else []), *([f'"{clean(text)}"'] if words else [])]
         )
         return " ".join([f"No lesson is noted{f' for {about}' if about else ''} yet.", *damage])
+    # Here and not at the top: that module takes the day from this one.
+    from alpha_terminal.ideas.know_parts import lesson_doubts
+
+    try:
+        rows = read_rows()
+    except LedgerError:
+        rows = []
+        damage = [*damage, NO_LEDGER]
     states = LessonStates()
-    shown = [(one, states.of(one)) for one in found[:SHOWN_LESSONS]]
+    shown = [(one, states.of(one), lesson_doubts(one, rows)) for one in found[:SHOWN_LESSONS]]
+
+    def draw(size: int, some: Sequence[tuple[Lesson, str, Sequence[str]]]) -> list[str]:
+        lines: list[str] = []
+        for one, state, doubts in some:
+            lines.append(lesson_line(one, state, size))
+            if doubts:
+                lines.append(" ".join(cut(piece, size) for piece in doubts))
+        return lines
 
     return _fitted(
         shown,
-        lambda size, some: [lesson_line(one, state, size) for one, state in some],
+        draw,
         _not_shown("lesson", len(found) - len(shown)),
         damage,
     )
