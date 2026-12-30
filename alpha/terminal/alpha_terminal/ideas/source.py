@@ -1,11 +1,10 @@
 """The source of an idea as it stands in the notes, and what follows from its four rows.
 
 Why it is built this way: the idea card shows a source and `ideas/origin.py` changes one, so what
-both need is here: a source put together from its lines, the newest value of each field. A row
-that differs or is not stated decides that a version is no copy. Four equal rows do not make one
-when the card calls it something else, because a stop, a delay or a time to hold has no row. The
-words for a copy are a closed list and a passage needs a length, because each list of the words
-that deny one left some out.
+both need is here: a source put together from its lines, the newest value of each field. It states
+facts and never judges whether an idea is a copy or whether a text is a true passage: a stop, a
+delay or a time to hold has no row, and each list of words that was to tell it called new wordings
+a copy. So the card's own words and the passage are quoted beside what the rows say.
 """
 
 from __future__ import annotations
@@ -47,18 +46,9 @@ NO_TEXT_SHAPE = re.compile(
 SHAPE_WORDS = 8  # a longer text says something besides
 # Quotation marks, brackets and dots: "n.a." and "(none)" say no more than "na" and "none".
 AROUND = re.compile(r"""["'`\u2018-\u201f\u00ab\u00bb()\[\]{}<>.\u2026]""")
-# The whole text of a card that calls itself a copy; an unknown word never makes one.
-WHOLE_COPY = re.compile(
-    r"(an? )?((exact|true|faithful|literal|direct|full|complete|perfect|plain|straight|verbatim"
-    r"|word-for-word|one-to-one|1:1) )?copy"
-    r"( of (the|this|their) (paper|post|article|source|original|study|video|idea|rule))?"
-    r"|the same|identical|unchanged|no changes?|not changed|not adapted|no adaptation"
-)
-# A text that begins like a copy is set beside rows that are not equal; it makes no copy.
-CALLED_COPY = re.compile(r"(an? )?((?!(not|no)\b)\S+ )?copy\b", re.IGNORECASE)
-CALLED_CHARS = 80
-PASSAGE_CHARS = 80  # enough to see whether the text is a passage at all
-PASSAGE_WORDS = 10  # a shorter text is too little to check an idea against
+# "1M" is a month and "1m" a minute; all other capitals make no difference.
+MONTH = re.compile(r"(\d ?)M\b")
+QUOTED_CHARS = 80  # enough to see what the text is
 RESULTS = (REPORTED, REPEATED, CHANGED, UNKNOWN)
 NEEDS_RUN = (REPEATED, CHANGED)
 TEXTS = ("name", "source", "link", "passage", "asked", "result", "reason", "facts")
@@ -70,6 +60,10 @@ OWN_PAGE = re.compile(r"[0-9]+|[/!].*|(post|comment|reply|answer|msg)[-_]?[0-9]+
 # and with its capitals and the # part of a post. Older lines lack the second mark or both.
 LINK_FORM = {"whole_link": True, "exact_link": True}
 NO_PASSAGE = "No passage is kept, so this rests on memory and not on the text."
+SAME_ROWS = (
+    "The four rows are the same as they were written. A stop, a delay or a time to hold has no row "
+    "of its own. ALPHA did not read the source, so it does not say whether this version copies it."
+)
 NO_SOURCE = "No source and no passage are kept, so nobody can check this."
 
 
@@ -114,8 +108,7 @@ class Source:
         return [
             row
             for row in ROWS
-            if row not in self.missing()
-            and self.original[row].casefold() != self.ours[row].casefold()
+            if row not in self.missing() and _folded(self.original[row]) != _folded(self.ours[row])
         ]
 
     def missing(self) -> list[str]:
@@ -130,19 +123,15 @@ class Source:
 
     def short_lines(self, limit: int) -> list[str]:
         """What the idea card shows of its source."""
-        begins, words = cut(self.passage, min(limit, PASSAGE_CHARS)), len(self.passage.split())
-        passage = f'A passage is kept: "{begins}"' if words else NO_PASSAGE
-        if 0 < words < PASSAGE_WORDS:
-            many = "1 word is" if words == 1 else f"{words} words are"
-            passage = f'Only {many} kept as the passage: "{begins}". '
-            passage += "That is too little to check the idea against."
+        passage = self.passage_line(min(limit, QUOTED_CHARS))
         return [f"Source: {cut(self.source, limit)}", *self.verdict(), self.outcome(), passage]
 
+    def passage_line(self, limit: int) -> str:
+        return f'Kept as the passage: "{cut(self.passage, limit)}"' if self.passage else NO_PASSAGE
+
     def verdict(self) -> list[str]:
-        """Copy or adaptation: by the four rows, and by the card's own word when they are equal."""
+        """What the four rows say, and beside it the card's own words, which decide nothing."""
         differing, missing = self.differing(), self.missing()
-        plain = plain_text(self.adapted)
-        called, is_copy = CALLED_COPY.match(self.adapted), WHOLE_COPY.fullmatch(plain)
         unstated = f"{listed(missing)} {_verb(missing, 'is', 'are')} not stated."
         if differing:
             said = f"This is an adaptation: {listed(differing)} "
@@ -150,26 +139,10 @@ class Source:
             said += f" {unstated.capitalize()}" if missing else ""
         elif missing:
             said = f"This cannot be called a copy: {unstated}"
-        elif self.adapted and not is_copy:
-            words = cut(self.adapted.rstrip("."), CALLED_CHARS)
-            return [
-                "The four rows are the same as they were written, but the card says "
-                f'"{words}", so this is an adaptation. ALPHA did not read the source.'
-            ]
         else:
-            said = "this is a copy."
-            if not self.passage:
-                said = "this would be a copy, but no passage is kept to check it."
-            elif len(self.passage.split()) < PASSAGE_WORDS:
-                said = "this would be a copy, but the passage kept is too short to check it."
-            return [f"By the four rows as they were written, {said} ALPHA did not read the source."]
-        if called:
-            plain = called[0].casefold() + self.adapted[called.end() :].rstrip(".")
-        elif not is_copy:
-            return [said]
-        words = cut(plain, CALLED_CHARS)
-        why = "differ" if differing else "are not all stated"
-        return [said, f'The card says "{words}", but the rows {why}, so the rows count.']
+            said = SAME_ROWS
+        quoted = f'The card says: "{cut(self.adapted, QUOTED_CHARS)}".'
+        return [said, quoted] if self.adapted else [said]
 
     def outcome(self) -> str:
         """What became of the result, in one line."""
@@ -234,8 +207,12 @@ def bare_link(link: str) -> str:
 
 
 def is_stated(side: Mapping[str, str], row: str) -> bool:
-    # "unknown" on both sides would otherwise read as the same text, and so as a copy.
+    # "unknown" on both sides would otherwise read as the same text.
     return is_answer(row, side.get(row, ""))
+
+
+def _folded(text: str) -> str:
+    return MONTH.sub(r"\1<month>", text).casefold()
 
 
 def plain_text(text: str) -> str:

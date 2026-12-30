@@ -22,11 +22,7 @@ ROWS = {
 SOURCE = "B. Invented"
 QUOTE = "We sell each new low in wheat and buy it back later."
 NO_PASSAGE = "No passage is kept, so this rests on memory and not on the text."
-WOULD_BE_COPY = "this would be a copy, but no passage is kept to check it."
-TOO_SHORT_COPY = (
-    "By the four rows as they were written, this would be a copy, but the passage kept is too "
-    "short to check it. ALPHA did not read the source."
-)
+SAME_ROWS = "The four rows are the same as they were written."
 
 LISTED = ["not stated", "unknown", "not known", "not given", "none stated", "none given"]
 LISTED += ["not said", "not mentioned", "unclear", "unsure", "n/a", "na", "tbd"]
@@ -43,11 +39,10 @@ AS_PASSAGE += ["not supplied", "not included", "behind a paywall", "None was sup
 AS_PASSAGE += ["no original text was copied", "no quotes were pasted", "Link unavailable."]
 AS_PASSAGE += ["not copied", "not pasted", "text was missing"]
 NO_LINK = ["not provided", "no link available", "n.a."]
-TOO_SHORT = ["Passage not given", "I do not have the passage", "The passage was not shared"]
-TOO_SHORT += ["no transcript", "link broken", "not saved", "only the title is known"]
-TOO_SHORT += ["from the owner's memory", "Lost", "We sell each new low in wheat every day"]
-COUNTS = ["3 words are", "6 words are", "5 words are", "2 words are", "2 words are", "2 words are"]
-COUNTS += ["5 words are", "4 words are", "1 word is", "9 words are"]
+KEPT = ["Passage not given", "I do not have the passage", "no transcript", "Lost"]
+KEPT += ["There was no text to copy from this video, he only talked about it on camera."]
+KEPT += ["We buy each new 40-day high."]
+KEPT += ["We sell each new low in wheat and buy it back after nearly four full days."]
 TRUE_PASSAGES = ["None of the 12 markets lost money.", "No, it does not work on corn."]
 TRUE_PASSAGES += ["Not stated is the cost of rolling.", "See the paper trail of each trade."]
 TRUE_PASSAGES += ["Not found in any of the 12 markets that we tested."]
@@ -63,8 +58,8 @@ pytestmark = pytest.mark.usefixtures("state")
 def test_a_passage_that_gives_no_answer_is_no_passage(phrase: str) -> None:
     text = idea_source("x", SOURCE, passage=phrase, original=ROWS, ours=ROWS)
     for shown in (text, idea_card("x")):
-        assert NO_PASSAGE in shown and WOULD_BE_COPY in shown
-        assert "A passage is kept" not in shown
+        assert NO_PASSAGE in shown and SAME_ROWS in shown
+        assert "Kept as the passage" not in shown
         assert f'"{" ".join(phrase.split())}"' not in shown
 
 
@@ -73,11 +68,11 @@ def test_a_stored_passage_and_link_stay_and_the_other_fields_count(phrase: str) 
     link = "https://example.org/p"
     first = idea_source("x", SOURCE, link, QUOTE, original=ROWS, ours=ROWS)
     before = notes_path("cards").read_bytes()
-    assert f'"{QUOTE}" ({SOURCE})' in first and f"Link: {link}" in first
+    assert f'Kept as the passage: "{QUOTE}"' in first and f"Link: {link}" in first
     assert idea_source("x", link=phrase, passage=phrase) == first
     assert notes_path("cards").read_bytes() == before
     text = idea_source("x", link=phrase, passage=phrase, ours={"market": "corn"})
-    assert f'"{QUOTE}" ({SOURCE})' in text and f"Link: {link}" in text
+    assert f'Kept as the passage: "{QUOTE}"' in text and f"Link: {link}" in text
     assert "This is an adaptation: market differs." in text
     written = json.loads(notes_path("cards").read_bytes().splitlines()[-1])
     assert "passage" not in written and "link" not in written
@@ -85,38 +80,25 @@ def test_a_stored_passage_and_link_stay_and_the_other_fields_count(phrase: str) 
 
 @pytest.mark.parametrize("passage", ["The author gives n/a for small lots", *TRUE_PASSAGES])
 def test_a_passage_that_only_holds_such_a_phrase_is_kept(passage: str) -> None:
-    assert f'"{passage}" ({SOURCE})' in idea_source("x", SOURCE, passage=passage)
-    card, words = idea_card("x"), len(passage.split())
-    if words < 10:
-        assert f'Only {words} words are kept as the passage: "{passage}".' in card
-    else:
-        assert f'A passage is kept: "{passage}"' in card
+    said = f'Kept as the passage: "{passage}"'
+    assert said in idea_source("x", SOURCE, passage=passage).split("\n")
+    assert said in idea_card("x").split("\n")
 
 
-@pytest.mark.parametrize(("phrase", "words"), zip(TOO_SHORT, COUNTS, strict=True))
-def test_a_few_words_are_kept_and_make_no_copy(phrase: str, words: str) -> None:
-    text = idea_source("x", SOURCE, passage=phrase, original=ROWS, ours=ROWS)
-    card = idea_card("x")
-    assert f'"{phrase}" ({SOURCE})' in text
-    begins, ends = f"Only {words} kept as the passage: ", "That is too little to check the idea"
-    assert f'{begins}"{phrase}". {ends} against.' in card
-    for shown in (text, card):
-        assert TOO_SHORT_COPY in shown
-        assert "A passage is kept" not in shown and "this is a copy" not in shown
-
-
-def test_ten_words_are_a_passage() -> None:
-    passage = "We sell each new low in wheat every single day."
-    idea_source("x", SOURCE, passage=passage, original=ROWS, ours=ROWS)
-    card = idea_card("x")
-    assert f'A passage is kept: "{passage}"' in card and "this is a copy." in card
+@pytest.mark.parametrize("passage", KEPT)
+def test_each_text_that_is_kept_is_quoted_and_not_judged(passage: str) -> None:
+    text = idea_source("x", SOURCE, passage=passage, original=ROWS, ours=ROWS)
+    for shown in (text, idea_card("x")):
+        assert f'Kept as the passage: "{passage}"' in shown.split("\n")
+        assert SAME_ROWS in shown and "too little" not in shown and "too short" not in shown
 
 
 def test_the_card_shows_only_the_beginning_of_a_long_passage() -> None:
     passage = "".join(f"{number:04d} " for number in range(100)).strip() + "."
     idea_source("x", SOURCE, passage=passage)
-    (line,) = [line for line in idea_card("x").split("\n") if line.startswith("A passage is kept")]
-    shown = line.removeprefix('A passage is kept: "').removesuffix('"')
+    lines = idea_card("x").split("\n")
+    (line,) = [line for line in lines if line.startswith("Kept as the passage")]
+    shown = line.removeprefix('Kept as the passage: "').removesuffix('"')
     assert len(passage) == 500 and len(shown) <= 80
     assert shown.endswith("...") and passage.startswith(shown[:-3]) and len(shown) > 70
 
@@ -159,4 +141,4 @@ def test_a_usual_phrase_in_a_row_on_both_sides_is_no_copy(phrase: str) -> None:
 def test_costs_of_none_are_still_an_answer(costs: str) -> None:
     both = {**ROWS, "costs": costs}
     text = idea_source("x", SOURCE, passage=QUOTE, original=both, ours=both)
-    assert "this is a copy." in text
+    assert SAME_ROWS in text

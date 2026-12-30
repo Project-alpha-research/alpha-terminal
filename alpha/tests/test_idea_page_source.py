@@ -5,8 +5,13 @@ The page is read back through the terminal's own notebook routes. Every source h
 
 from __future__ import annotations
 
+import ast
 import json
+import re
+from html import unescape
+from pathlib import Path
 
+import alpha_terminal
 import pytest
 from alpha_terminal.engine.ledger import append_row
 from alpha_terminal.ideas.card import idea_card
@@ -29,18 +34,14 @@ ELSEWHERE = {**R, "market": "corn", "dates": "2010-2020"}
 SOURCE = "A. Invented"
 QUOTE = "We sold each new 21-day low in tin and bought it back four days later."
 ADAPTATION = "This is an adaptation: market and dates differ."
-ROWS_COUNT = 'The card says "copy", but the rows differ, so the rows count.'
+SAME_ROWS = (
+    "The four rows are the same as they were written. A stop, a delay or a time to hold has no row "
+    "of its own. ALPHA did not read the source, so it does not say whether this version copies it."
+)
+JUDGED = re.compile(r"\b(is|be) a copy\b", re.IGNORECASE)
 NO_PASSAGE = "No passage is kept, so this rests on memory and not on the text."
 NOBODY = "No source and no passage are kept, so nobody can check this."
 TWO_ORIGINS = "2 ideas rest on 2 origins"
-# Each begins like a copy, or holds the word, and says that something is not the same.
-CHANGED_COPIES = ["copy but exit on day 6", "copy with a wider stop", "a tweaked copy"]
-CHANGED_COPIES += ["an adapted copy", "modified copy", "partial copy", "copy, long side only"]
-CHANGED_COPIES += ["copy except the exit", "copy? no, an adaptation", "isn't copy", "a zzz copy"]
-COPIES = ["copy", "A copy.", "An exact copy.", "faithful copy", "1:1 copy", "word-for-word copy"]
-COPIES += ["copy of the paper", "a true copy of their post", '"An exact copy"']
-UNCHANGED = ["the same", "identical", "Unchanged.", "no change", "no changes", "not changed"]
-UNCHANGED += ["not adapted", "No adaptation"]
 
 pytestmark = pytest.mark.usefixtures("state")
 
@@ -76,12 +77,12 @@ def test_the_page_says_of_the_source_what_the_card_says(api: TerminalApi) -> Non
     idea_source("x", SOURCE, original=R, ours=ELSEWHERE, api=api)
     save(api)
     said, card = page(api), idea_card("x")
-    lines = [f"Source: {SOURCE}", ADAPTATION, ROWS_COUNT, "Result: unknown.", NO_PASSAGE]
+    lines = [f"Source: {SOURCE}", ADAPTATION, 'The card says: "copy".']
+    lines += ["Result: unknown.", NO_PASSAGE]
     assert "\n".join(lines) in said and "\n".join(lines) in card
-    assert "this is a copy" not in said
     idea_source("x", passage=QUOTE, ours=R, api=api)
     said = page(api)
-    assert "this is a copy." in said and f'A passage is kept: "{QUOTE}"' in said
+    assert SAME_ROWS in said and f'Kept as the passage: "{QUOTE}"' in said
     assert ADAPTATION not in said and NO_PASSAGE not in said
 
 
@@ -119,7 +120,7 @@ def test_the_story_says_it_once(api: TerminalApi) -> None:
         assert said.count(f"Source: {SOURCE}") == 1
 
 
-# --- a card that calls itself a copy --------------------------------------------------------------
+# --- the card's own words -------------------------------------------------------------------------
 
 
 def test_a_copy_without_a_source_says_that_nobody_can_check_it(api: TerminalApi) -> None:
@@ -133,112 +134,71 @@ def test_a_copy_without_a_source_says_that_nobody_can_check_it(api: TerminalApi)
 
 
 @pytest.mark.parametrize(
-    ("adapted", "quoted"),
-    [
-        ("exact copy", "exact copy"),
-        ("A copy.", "a copy"),
-        ("An exact copy of the GLD rule", "an exact copy of the GLD rule"),
-        ("Copy, other market", "copy, other market"),
-    ],
-)
-def test_each_way_to_say_copy_is_set_beside_the_rows(adapted: str, quoted: str) -> None:
-    idea_card("x", adapted=adapted)
-    text = idea_source("x", SOURCE, original=R, ours={**R, "market": "corn"})
-    assert f'The card says "{quoted}", but the rows differ, so the rows count.' in text
-
-
-@pytest.mark.parametrize("adapted", ["copied the signal only", "adaptation", "not a copy"])
-def test_other_words_are_not_taken_for_copy(adapted: str) -> None:
-    idea_card("x", adapted=adapted)
-    text = idea_source("x", SOURCE, original=R, ours={**R, "market": "corn"})
-    assert "so the rows count." not in text
-
-
-@pytest.mark.parametrize(
     "adapted",
     [
+        None,
+        "copy",
+        "An exact copy.",
+        "No. Adaptation.",
+        "copy but exit on day 6",
         "adaptation: a stop was added",
-        "our own version, changed",
-        "not a copy",
-        "changed: we hold 9 days",
-        *CHANGED_COPIES,
     ],
 )
-def test_equal_rows_do_not_make_a_copy_of_what_the_card_calls_changed(
-    api: TerminalApi, adapted: str
-) -> None:
+def test_equal_rows_are_stated_and_never_judged(api: TerminalApi, adapted: str | None) -> None:
     idea_source("x", SOURCE, passage=QUOTE, original=R, ours=R, api=api)
     card = idea_card("x", claim="Wheat falls on", adapted=adapted, api=api)
     save(api)
     idea_story("x", api=api)
-    said = (
-        "The four rows are the same as they were written, but the card says "
-        f'"{adapted}", so this is an adaptation. ALPHA did not read the source.'
-    )
-    for shown in (card, idea_source("x"), page(api), page(api, "Story: x")):
-        assert said in shown and "this is a copy" not in shown
-        assert "so the rows count" not in shown
     (printed,) = (state_dir() / "stories").glob("*.html")
-    assert "so this is an adaptation" in printed.read_text()
-    assert "this is a copy" not in printed.read_text()
+    places = [
+        card,
+        idea_source("x"),
+        page(api),
+        page(api, "Story: x"),
+        unescape(printed.read_text()),
+    ]
+    for shown in places:
+        assert SAME_ROWS in shown and f'Kept as the passage: "{QUOTE}"' in shown
+        assert not JUDGED.search(shown) and "This is an adaptation" not in shown
+        assert shown.count("The card says: ") == (adapted is not None)
+        assert adapted is None or shown.count(f'The card says: "{adapted}".') == 1
 
 
-@pytest.mark.parametrize("adapted", [None, *COPIES, *UNCHANGED])
-def test_equal_rows_are_a_copy_when_the_card_does_not_say_otherwise(adapted: str | None) -> None:
-    idea_source("x", SOURCE, passage=QUOTE, original=R, ours=R)
-    text = idea_card("x", claim="Wheat falls on", adapted=adapted)
-    assert "By the four rows as they were written, this is a copy." in text
-    for shown in (text, idea_source("x")):
-        # "Copy or adaptation:" is the card's name for the field, so the verdict is cut out first.
-        assert "adaptation" not in shown.partition("By the four rows")[2]
-
-
-@pytest.mark.parametrize("adapted", ["no copy", "Not copy", "a long text on why we changed it"])
-def test_a_no_before_copy_is_no_copy(adapted: str) -> None:
-    idea_source("x", SOURCE, passage=QUOTE, original=R, ours=R)
-    assert "so this is an adaptation." in idea_card("x", adapted=adapted)
-
-
-@pytest.mark.parametrize("adapted", ["faithful copy", "1:1 copy"])
-def test_one_word_before_copy_is_set_beside_the_rows(adapted: str) -> None:
-    idea_card("x", adapted=adapted)
+def test_the_words_of_the_card_stand_beside_rows_that_are_not_equal() -> None:
+    idea_card("x", adapted="faithful copy")
     text = idea_source("x", SOURCE, original=R, ours={**R, "market": "corn"})
-    assert "This is an adaptation: market differs." in text
-    assert f'The card says "{adapted}", but the rows differ, so the rows count.' in text
-
-
-@pytest.mark.parametrize("adapted", UNCHANGED)
-def test_a_word_for_no_change_is_set_beside_the_rows(adapted: str) -> None:
-    idea_card("x", adapted=adapted)
-    text = idea_source("x", SOURCE, original=R, ours={**R, "market": "corn"})
-    quoted = adapted.casefold().rstrip(".")
-    assert "This is an adaptation: market differs." in text
-    assert f'The card says "{quoted}", but the rows differ, so the rows count.' in text
-
-
-def test_a_copy_with_a_change_reads_as_before_when_the_rows_are_not_equal() -> None:
-    idea_card("x", adapted="copy but exit on day 6")
-    text = idea_source("x", SOURCE, passage=QUOTE, original=R, ours={**R, "market": "corn"})
-    said = 'The card says "copy but exit on day 6", but the rows '
-    assert "This is an adaptation: market differs." in text
-    assert f"{said}differ, so the rows count." in text
+    quoted = 'The card says: "faithful copy".'
+    assert f"This is an adaptation: market differs.\n{quoted}\n" in text
     text = idea_source("x", ours={**R, "costs": "not stated"})
-    assert "This cannot be called a copy: costs are not stated." in text
-    assert f"{said}are not all stated, so the rows count." in text
+    assert f"This cannot be called a copy: costs are not stated.\n{quoted}\n" in text
 
 
-def test_an_adaptation_with_a_row_not_stated_reads_as_before() -> None:
-    idea_card("x", adapted="adaptation")
-    text = idea_source("x", SOURCE, original={**R, "costs": "not stated"}, ours=R)
-    assert "This cannot be called a copy: costs are not stated." in text
-    assert "so this is an adaptation" not in text
-
-
-def test_an_adaptation_without_a_passage_would_not_be_a_copy() -> None:
-    idea_card("x", adapted="adaptation")
+def test_long_words_of_the_card_are_cut_at_80_characters() -> None:
+    idea_card("x", adapted="z" * 200)
     text = idea_source("x", SOURCE, original=R, ours=R)
-    assert "so this is an adaptation." in text and NO_PASSAGE in text
-    assert "would be a copy" not in text
+    assert f'The card says: "{"z" * 77}...".' in text
+
+
+def test_no_sentence_of_the_product_says_that_an_idea_is_a_copy() -> None:
+    package = Path(alpha_terminal.__file__).parent
+    texts = [
+        (path.name, path.read_text())
+        for kind in ("md", "toml", "html", "js", "json")
+        for path in package.rglob(f"*.{kind}")
+    ]
+    for path in package.rglob("*.py"):
+        nodes = list(ast.walk(ast.parse(path.read_text())))
+        # A text that stands alone is a docstring, and the owner does not read it.
+        alone = {id(node.value) for node in nodes if isinstance(node, ast.Expr)}
+        texts += [
+            (path.name, node.value)
+            for node in nodes
+            if isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and id(node) not in alone
+        ]
+    assert len(texts) > 1000
+    assert [(name, text) for name, text in texts if JUDGED.search(text)] == []
 
 
 # --- two papers are two origins -------------------------------------------------------------------
