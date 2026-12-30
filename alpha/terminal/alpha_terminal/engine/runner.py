@@ -75,6 +75,7 @@ def _readings(state: CallState) -> dict:
         **{f"alphaBarsDropped{suffix}": state.dropped.get(key, 0) for key, suffix, _ in DROPS},
         **state.split,
         **state.cost,
+        **state.beside,
     }
     if state.data_source:
         readings["alphaDataSource"] = state.data_source
@@ -192,7 +193,7 @@ class AlphaEngine(PythonRunner):
             for sentence in sentences:
                 note(sentence)
         seed_text = f"{script}\0{symbol}|{timeframe}\0{df['ts'].iloc[0]}-{df['ts'].iloc[-1]}"
-        beside = _beside(state, trades, df, acct, capital, pct / 100.0, seed_text)
+        _beside(state, trades, df, acct, capital, pct / 100.0, seed_text)
         if state.stored_result is None:
             stamps = [t for t, _ in equity_curve]
             state.stored_result = result_payload(
@@ -215,7 +216,6 @@ class AlphaEngine(PythonRunner):
                 **_readings(state),
                 **readings,
                 **looked,
-                **beside,
             },
             trades=trades,
             equity_curve=equity_curve,
@@ -237,7 +237,7 @@ class AlphaEngine(PythonRunner):
             state.runs_after = permutations_asked(options or {})
             state.check_inner = True
             try:
-                base = self.run(script, cleaned, "", "", options, data_files)
+                base = self.run(script, cleaned, symbol, timeframe, options, data_files)
             finally:
                 state.check_inner = False
             _single_variant(state)
@@ -323,14 +323,14 @@ def _beside(
     capital: float,
     side_rate: float,
     seed_text: str,
-) -> dict:
-    """Holding and random dates for an outside run; an inner run of a sweep has neither."""
-    if state.depth:
-        return {}
-    found, sentences = compare(trades, df, acct, capital, side_rate, seed_text)
+) -> None:
+    """Holding and random dates for an outside run and for the base run of a Monte Carlo, which is
+    the plain backtest of its script; an inner run of a walk-forward has neither."""
+    if state.depth and state.kind != "montecarlo":
+        return
+    state.beside, sentences = compare(trades, df, acct, capital, side_rate, seed_text)
     for sentence in sentences:
         note(sentence)
-    return found
 
 
 _SOURCE_CHARS = 200

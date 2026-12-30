@@ -244,6 +244,24 @@ def test_without_random_dates_the_table_says_so_and_an_old_row_has_no_table() ->
     assert comparison_table(R1) is None
 
 
+def test_a_monte_carlo_row_shows_no_line_for_a_figure_it_does_not_hold() -> None:
+    row = r1(HELD_AND_RANDOM, kind="montecarlo")
+    for key in ("sharpeRatio", "maxDrawdownPct"):
+        row["readings"].pop(key)
+    table = comparison_table(row)
+    assert table is not None
+    assert cells(table) == [
+        ["Beside", "Strategy", "Holding", "Random dates (middle)"],
+        ["Return a year", "7.2%", "5.5%", "3.0%"],
+    ]
+    assert "not defined" not in table
+    undefined = r1({**HELD_AND_RANDOM, "sharpeRatio": None, "maxDrawdownPct": None})
+    assert cells(comparison_table(undefined) or "")[2:] == [
+        ["Sharpe", "not defined", "0.60"],
+        ["Worst fall", "not defined", "20.0%"],
+    ]
+
+
 def test_4_two_plain_facts_and_no_other_sentence() -> None:
     assert plain_reading(R1) == []
     assert plain_reading(r1({"netProfit": -50})) == ["Lost money after costs."]
@@ -442,6 +460,8 @@ LABELLED = [
     "alphaHoldEarlierReturnPerYearPct",
     "alphaHoldEarlierSharpe",
     "alphaHoldMaxDrawdownPct",
+    "alphaHoldNetProfit",
+    "alphaHoldOosNetProfit",
     "alphaHoldRecentMaxDrawdownPct",
     "alphaHoldRecentReturnPerYearPct",
     "alphaHoldRecentSharpe",
