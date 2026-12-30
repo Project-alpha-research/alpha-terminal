@@ -2,8 +2,9 @@
 
 Why it is built this way: the folds use the later part of the bars only, while the answer shows all
 years. Bar numbers alone hide that, so each fold also gets its days and one note counts the bars
-that are in no fold. Holding the market is worked out on the test bars of each fold, because the
-profit of the chosen settings cannot be read without it.
+that are in no fold. Holding the market stands beside each fold, because the profit of the chosen
+settings cannot be read without it. It is one position over all bars, cut as the settings are cut:
+bought anew in each fold it would pay its costs again and miss the jump over the night before.
 """
 
 from __future__ import annotations
@@ -57,23 +58,33 @@ def add_days(rows: list[dict], window: np.ndarray) -> None:
     )
 
 
+def fresh_net(equity: np.ndarray, capital: float, start: int, end: int) -> float:
+    """The profit of bars `start` to `end` in money, as if the slice began with the capital.
+
+    The one long run has grown or shrunk before the slice, and its own money would weigh each fold
+    by what came before it. With no money left before the slice there is nothing to earn on.
+    """
+    before = capital if start == 0 else float(equity[start - 1])
+    return capital * (float(equity[end]) / before - 1.0) if before > 0.0 else 0.0
+
+
 def add_holding(answer: dict, df: pd.DataFrame, capital: float, side_rate: float) -> None:
     """Put the profit of holding the test bars beside that of the chosen settings, and say both.
 
-    Each fold starts with the capital, as `oosNetProfit` does.
+    Each fold starts with the capital and at the close before its first test bar, as `oosNetProfit`
+    does.
     """
     rows = answer["folds"]
     if not rows:
         return
+    held = np.array([equity for _, equity in hold(df, capital, side_rate).equity_curve])
     for row in rows:
-        test_bars = df.iloc[row["testStart"] : row["testEnd"] + 1]
-        held = hold(test_bars, capital, side_rate)
-        row["alphaHoldNetProfit"] = held.final_equity - capital
+        row["alphaHoldNetProfit"] = fresh_net(held, capital, row["testStart"], row["testEnd"])
     total = answer["alphaHoldOosNetProfit"] = sum(row["alphaHoldNetProfit"] for row in rows)
     # Rounded to whole numbers first, so that a sum just under 0 is not written as "-0".
     made, own = round(total), round(answer["totalOosNetProfit"])
     note(
         f"On the same test bars holding the market made {made:,}, and the chosen settings made "
         f"{own:,}, both {'after costs' if side_rate else 'not after costs'}. Random dates are not "
-        "worked out for a walk-forward; a backtest with the chosen settings shows them."
+        "worked out for a walk-forward; a backtest of one setting shows them."
     )

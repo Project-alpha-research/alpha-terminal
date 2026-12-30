@@ -34,7 +34,13 @@ from alpha_terminal.engine import accounting
 from alpha_terminal.engine.run_store import result_payload
 from alpha_terminal.engine.state import current, note
 from alpha_terminal.engine.stats import measured_bars_per_year, sharpe_per_bar
-from alpha_terminal.engine.walkforward_folds import Fold, add_days, add_holding, folds
+from alpha_terminal.engine.walkforward_folds import (
+    Fold,
+    add_days,
+    add_holding,
+    folds,
+    fresh_net,
+)
 from alpha_terminal.engine.walkforward_inputs import Inputs, read_inputs, real_settings
 from alpha_terminal.engine.walkforward_window import on_window
 from alpha_validation.overfitting import probability_of_backtest_overfitting
@@ -116,20 +122,10 @@ def _efficiency(oos_net: float, oos_len: int, train_net: float, train_len: int) 
     return (oos_net / oos_len) / (train_net / train_len) if train_net > 0.0 else None
 
 
-def _fresh_net(equity: np.ndarray, capital: float, start: int, end: int) -> float:
-    """The profit of bars `start` to `end` in money, as if the slice began with the capital.
-
-    The one long run has grown or shrunk before the slice, and its own money would weigh each fold
-    by what came before it. With no money left before the slice there is nothing to earn on.
-    """
-    before = capital if start == 0 else float(equity[start - 1])
-    return capital * (float(equity[end]) / before - 1.0) if before > 0.0 else 0.0
-
-
 def _fold_row(k: int, fold: Fold, v: Variant, per_year: float, capital: float) -> dict:
     train_start, train_end, test_start, test_end = fold
-    train_net = _fresh_net(v.equity, capital, train_start, train_end)
-    oos_net = _fresh_net(v.equity, capital, test_start, test_end)
+    train_net = fresh_net(v.equity, capital, train_start, train_end)
+    oos_net = fresh_net(v.equity, capital, test_start, test_end)
     entered = sum(test_start <= bar <= test_end for bar in v.entries)
     eff = _efficiency(oos_net, test_end - test_start + 1, train_net, train_end - train_start + 1)
     return {

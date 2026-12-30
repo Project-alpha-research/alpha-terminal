@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 
+from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.montecarlo import mean_block
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.engine.run_store import RunStoreError, load_result
@@ -20,6 +21,7 @@ from alpha_terminal.follow.book import (
     FINISHED_ONLY,
     HUNT,
     active,
+    bar_faults,
     challenger_of,
     changed_days,
     cost_words,
@@ -133,6 +135,7 @@ def _figures(rows: Sequence[Mapping], plan: Mapping) -> list[str]:
         f"{_days(len(returns))} followed{few}.",
         f"Paper return {_pct(made)} {'after costs' if paid else '(not after costs)'}{group}."
         f"{finished}",
+        *bar_faults(rows, plan["follow"]),
         *_late(paper.late),
         *_gone(paper.gone),
         *_beside(plan, returns),
@@ -187,6 +190,12 @@ def _block(rows: Sequence[Mapping], plan: Mapping, noted: Sequence[Mapping]) -> 
     return "\n".join(lines)
 
 
+def _last_line(rows: Sequence[Mapping], plans: Sequence[Mapping]) -> str:
+    # The symbol of a find of the edge hunt is a class, so it never reads as a future.
+    shown = (plan["symbol"] for plan in plans if paper_days(rows, plan["follow"]).seen)
+    return " ".join(filter(None, [LAST_LINE, contracts_note(shown)]))
+
+
 def followed() -> str:
     """Each followed idea with its days on paper, and what is wrong with the journal, to print."""
     try:
@@ -214,6 +223,6 @@ def followed() -> str:
         [
             *(["\n".join(problems)] if problems else []),
             *(_block(rows, p, noted) for p in order),
-            LAST_LINE,
+            _last_line(rows, order),
         ]
     )

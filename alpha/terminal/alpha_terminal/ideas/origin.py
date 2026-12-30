@@ -34,10 +34,12 @@ from alpha_terminal.ideas.source import (
     NEEDS_RUN,
     NOT_STATED,
     NOTES,
+    OWN_RESULT,
+    RESULT_PARTS,
     RESULTS,
     ROWS,
     Source,
-    bare_link,
+    is_another,
     is_answer,
     is_stated,
     listed,
@@ -51,6 +53,10 @@ from alpha_terminal.text import MAX_TEXT, cut, day, fit, table
 KEPT_PASSAGE, SHOWN_PASSAGE = 1000, 300
 LIMITS = (200, 100, 50)  # each text is cut to the first of these that makes the whole fit
 CELL = 60
+LINK_STAYS = (
+    "The link, the passage and the rows of the source before stay. "
+    "If this is another paper, give its link too."
+)
 
 
 def _write_page(key: str, api: TerminalApi | None) -> list[str]:
@@ -118,13 +124,15 @@ def _facts(row: Mapping) -> str:
 def _result(old: Source, given: dict, word: str | None, run: int | None) -> tuple[dict, list[str]]:
     """The fields of the result after this call, and what to say that is not kept.
 
-    Raises ValueError with the sentence to say.
+    It starts from the result before, or from none when the call names another source. Raises
+    ValueError with the sentence to say.
     """
-    asked = old.asked if word is None else key_of(word)
+    base = with_line(old, given)
+    asked = base.asked if word is None else key_of(word)
     if asked not in RESULTS:
         words = f"{', '.join(RESULTS[:-1])} or {RESULTS[-1]}"
         raise ValueError(f"Nothing is written: the result is one of {words}.")
-    kept, facts, no_such_run = old.run, old.facts, ""
+    kept, facts, no_such_run = base.run, base.facts, ""
     said: list[str] = []
     if run is not None:
         row = next((row for row in read_rows() if row["run_index"] == run), None)
@@ -136,13 +144,12 @@ def _result(old: Source, given: dict, word: str | None, run: int | None) -> tupl
             no_such_run = f"There is no run {cut(run, 20)} in the ledger."
         else:
             # The word was about the run that is not there, so it is not kept either.
-            asked = old.asked
+            asked = base.asked
             said = [f"There is no run {cut(run, 20)} in the ledger, so run {kept} stays."]
     elif word is not None and asked not in NEEDS_RUN:
         kept, facts = None, ""
-    new = replace(with_line(old, given), asked=asked, run=kept, facts=facts).resolved(no_such_run)
-    fields = ("asked", "result", "run", "reason", "facts")
-    return {part: getattr(new, part) for part in fields}, said
+    new = replace(base, asked=asked, run=kept, facts=facts).resolved(no_such_run)
+    return {part: getattr(new, part) for part in RESULT_PARTS}, said
 
 
 def idea_source(
@@ -162,14 +169,15 @@ def idea_source(
     `source` is needed once: author and title, or who posted it and when. `original` and `ours` take
     the rows market, dates, signal and costs; read them from the source's own text and write "not
     stated" for what it does not say. `result` is reported, repeated here, changed or unknown. What
-    is left out keeps its last value, and a call that changes nothing writes nothing. A `link` or a
-    `passage` that gives no answer ("not stated", "none") counts as left out. The page of a saved
-    idea of that name is updated.
+    is left out keeps its last value, and a call that changes nothing writes nothing. When the call
+    names another source, the passage, the rows of `original` and the result start empty. A `link`
+    or a `passage` that gives no answer ("not stated", "none") counts as left out. The page of a
+    saved idea of that name is updated.
     """
     title, key = clean(name), key_of(name)
     if not title:
         return NO_NAME
-    given: dict = {"source": clean(source)} if clean(source) else {}
+    given: dict = OWN_RESULT | ({"source": clean(source)} if clean(source) else {})
     texts = {"link": clean(link), "passage": clean(passage)}
     given |= {part: text for part, text in texts.items() if is_answer(part, text)}
     if "passage" in given:
@@ -188,6 +196,9 @@ def idea_source(
         if with_line(old, given) != old:
             append_note(NOTES, {"type": "source", "key": key, "name": old.name or title, **given})
             _carry_withdrawal(key, old)
+            renamed = old.source and key_of(given.get("source", old.source)) != key_of(old.source)
+            if renamed and old.link and "link" not in given:
+                said.append(LINK_STAYS)
             said += _write_page(key, api)
         return _show(key, said)
     except LedgerError as error:
@@ -199,8 +210,7 @@ def idea_source(
 def _carry_withdrawal(key: str, old: Source) -> None:
     """Keep the mark when only a link was added."""
     new = read_sources()[0][key]
-    only_a_link = not bare_link(old.link) and key_of(new.source) == key_of(old.source)
-    if old.withdrawal and only_a_link and new.withdrawal is None:
+    if old.withdrawal and not is_another(old, new) and new.withdrawal is None:
         day, why = old.withdrawal
         mark = {"type": "withdrawn", "origin": new.origin, "day": day, "why": why}
         append_note(NOTES, mark | LINK_FORM)

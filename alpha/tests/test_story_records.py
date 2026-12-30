@@ -15,9 +15,11 @@ from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.ideas.card import add_run, idea_card
 from alpha_terminal.ideas.origin import idea_source, withdraw_source
 from alpha_terminal.ideas.saved import save_idea
-from alpha_terminal.ideas.story import Code, Table, story_parts
+from alpha_terminal.ideas.story import Code, Table, idea_story, story_parts
 from alpha_terminal.ideas.story_records import LOOK_WORDS
+from alpha_terminal.launcher import build_app
 from alpha_terminal.terminal_api import TerminalApi
+from fastapi.testclient import TestClient
 from lse_terminal.backtest.contract import BacktestError
 
 pytestmark = pytest.mark.usefixtures("state")
@@ -314,3 +316,30 @@ def test_each_note_is_an_item_of_its_own(walk400: pd.DataFrame) -> None:
         at = limits.index(f"Notes of run {len(read_rows())}:")
         assert limits[at + 1 : at + 3] == ["First; with more. Second.", "Third."]
         assert limits[at + 3].startswith("This story is made from the records")
+
+
+@pytest.mark.parametrize(
+    ("checked", "flags", "said"),
+    [
+        (0, 0, "This run was not checked for look-ahead."),
+        (8, 5, "Look-ahead suspected in this run: the figures may use future prices."),
+        (8, 0, ""),
+    ],
+)
+def test_the_answer_says_the_doubt_directly_behind_the_result(
+    checked: int, flags: int, said: str
+) -> None:
+    counts = {"alphaLookaheadChecked": checked, "alphaLookaheadFlags": flags}
+    row = {
+        "kind": "run",
+        "market": "XAU/USD|1d",
+        "costs": {"on": True, "pct": 0.1},
+        "labels": ["lookahead-suspected"] if flags else [],
+        "error": None,
+        "readings": {"sharpeRatio": 5.33, "totalTrades": 411, **counts},
+    }
+    append_row(row)
+    api = TerminalApi(client=TestClient(build_app(), base_url="http://127.0.0.1"))
+    result = "Sharpe 5.33, 411 trades, commission 0.10% a side."
+    line = idea_story("1", api=api).splitlines()[1]
+    assert line.partition(result)[2].strip() == said

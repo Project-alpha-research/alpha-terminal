@@ -203,6 +203,7 @@ def _readings(data: dict) -> dict:
         "match_runs": data["match_runs"],
         "counted": data["counted"],
         "horizons": data["horizons"],
+        **data["fault_counts"],
     }
 
 
@@ -349,7 +350,7 @@ def read_horizons(
         for h in horizons
     }
     spans = [span for h in horizons for span in match_spans(ts, kept[h], [h])]
-    _, flagged = data_flags(df, spans)
+    data["fault_counts"], flagged = data_flags(df, spans)
     data["notes"] += [*flagged, *horizon_facts(data), *lookahead_facts(data["lookahead"])]
     if sentence := dividend_note(symbol, df) or contract_note(symbol, df):
         data["notes"].append(sentence)

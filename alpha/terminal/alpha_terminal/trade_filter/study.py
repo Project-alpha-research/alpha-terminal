@@ -18,7 +18,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.clean import contracts_note
+from alpha_terminal.engine.clean import group_contracts
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import by_kind, largest_faults
 from alpha_terminal.engine.held import empty_line, held_trades
@@ -193,6 +193,7 @@ def _of_rule(
     most: list[MarketRead] = []
     faults: dict[str, dict] = {}
     said = {}
+    traded: list[str] = []  # the markets with a trade that the model learned from or read
 
     def use(read: MarketRead) -> None:
         made = setup_trades(read.df, read.matches, exits, first, pct)
@@ -201,6 +202,8 @@ def _of_rule(
         trades = _trades(read.df, at + 1, at + made.held[own], result)
         parts.append(trades)
         said[read.symbol] = read.answers
+        if trades.whole.any():
+            traded.append(read.symbol)
         spans = zip(trades.entry_ts[trades.whole], trades.exit_ts[trades.whole], strict=True)
         faults[read.symbol] = largest_faults(read.df, spans)
         most[:] = sorted([*most, read], key=lambda r: -len(r.matches))[:CHECKED_MARKETS]
@@ -223,7 +226,7 @@ def _of_rule(
         "commission_pct": pct,
         "commission_from": source,
         "faults": by_kind(faults),
-        "contracts": contracts_note(faults),
+        "contracts": group_contracts(group, traded),
         "notes": list(state.notes),
         "lookahead": {
             r.symbol: check_lookahead(r.df, rule, r.mask, r.matches) for r in most if r.matches

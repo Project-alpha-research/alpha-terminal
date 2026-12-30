@@ -153,9 +153,12 @@ def _text(first: str, parts: Sequence[Part], problems: Sequence[str]) -> str:
     counts = [min(len(part.items), SHOWN.get(part.what, 1)) for part in parts]
 
     def render(limit: int) -> str:
+        told = zip(parts, counts, strict=True)
+        contracts = next((s for part, n in told for s in part.contracts[:n] if s), "")
         shown = [_part_lines(p, n, limit) for p, n in zip(parts, counts, strict=True)]
         lines = [line for lines in shown[:-1] for line in lines]
-        return "\n".join([first, *lines, *_problem_lines(problems), *shown[-1]])
+        fixed = [*_problem_lines(problems), *([contracts] if contracts else [])]
+        return "\n".join([first, *lines, *fixed, *shown[-1]])
 
     for limit in PIECE_LIMITS:
         text = render(limit)

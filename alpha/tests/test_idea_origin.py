@@ -106,6 +106,8 @@ def test_case_and_spaces_make_no_difference_between_rows() -> None:
     [
         ("the 1M chart", "the 1m chart", True),
         ("1 M", "1 m", True),
+        ("high of the 1-M chart", "high of the 1-m chart", True),
+        ("1-D", "1-d", False),
         ("1M, then 1m", "1m, then 1M", True),
         ("the 1M chart", "The 1M Chart", False),
         ("1D", "1d", False),

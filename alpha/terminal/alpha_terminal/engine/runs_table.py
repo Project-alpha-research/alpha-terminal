@@ -25,6 +25,8 @@ from datetime import UTC, datetime
 
 import pandas as pd
 
+from alpha_terminal.engine.clean import rows_contracts
+from alpha_terminal.engine.data_flags import short_faults
 from alpha_terminal.engine.ledger import LESS_ALL_MARKETS, LedgerError, main_sharpe, read_rows
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected, suspected_cuts
 from alpha_terminal.engine.trials import SUSPECT
@@ -40,6 +42,7 @@ NO_COSTS = "not after costs"
 RUN_EPOCH = pd.Timestamp("2000-01-01")
 MAX_RUNS = 500
 HUNT_KINDS = ("hunt", "hunt_look")
+MIX = "mix"
 # Frozen: this list never grows. A kind without a code gets the column `k_<kind>`. The numbers stay
 # as they are, because a Home board the owner changed keeps its old widget text, which reads them.
 KIND_CODES = {
@@ -119,11 +122,32 @@ def _market(row: Mapping) -> tuple[str, float]:
     return symbol or "unknown", float(_minutes(frame))
 
 
-def _suspected(row: Mapping) -> float:
+def _numbered(rows: Sequence[Mapping]) -> dict[int, Mapping]:
+    return {row["run_index"]: row for row in rows}
+
+
+def _parts(row: Mapping, held: Mapping[int, Mapping]) -> list[Mapping]:
+    """The runs a mix was made of, as far as the ledger holds them; none for another kind."""
+    if row.get("kind") != MIX:
+        return []
+    options = row.get("options") or {}
+    # `mix_ideas` names its runs in `runs`, and `add_to_mix` in `added` and `to`.
+    named = [*(options.get("runs") or []), options.get("added"), *(options.get("to") or [])]
+    return [held[run] for run in named if run in held]
+
+
+def _suspected(row: Mapping, held: Mapping[int, Mapping]) -> float:
     """What the look-ahead check counted; at least 1 for a run suspected without a flagged cut.
 
-    That is a run suspected by the price of its fills, or an older row that has the label alone.
+    That is a run suspected by the price of its fills, or an older row that has the label alone. A
+    mix was not checked itself: it is 1 when one of its runs is suspected, else -1 when one of them
+    was not checked.
     """
+    if parts := _parts(row, held):
+        counts = [_suspected(part, held) for part in parts]
+        if any(count > 0 for count in counts):
+            return 1.0
+        return float(UNCHECKED) if UNCHECKED in counts else math.nan
     readings = row.get("readings") or {}
     count = suspected_cuts(readings)
     label_alone = count is None and SUSPECT in (row.get("labels") or [])
@@ -132,7 +156,7 @@ def _suspected(row: Mapping) -> float:
     return _num(count)
 
 
-def _values(row: Mapping) -> dict[str, float]:
+def _values(row: Mapping, held: Mapping[int, Mapping]) -> dict[str, float]:
     readings, costs = row.get("readings") or {}, row.get("costs") or {}
     on = costs.get("on")
     return {
@@ -153,7 +177,7 @@ def _values(row: Mapping) -> dict[str, float]:
         "costs_on": math.nan if on is None else float(bool(on)),
         "cost_pct": _num(costs.get("pct")),
         "cost_total": _num(costs.get("total")),
-        "lookahead": _suspected(row),
+        "lookahead": _suspected(row, held),
         "earlier_sharpe": _first(readings, "alphaEarlierSharpe"),
         "recent_sharpe": _first(readings, "alphaRecentSharpe"),
         "error": 1.0 if "error" in (row.get("labels") or []) else math.nan,
@@ -198,9 +222,9 @@ def _one_line_a_hunt(rows: Sequence[Mapping]) -> list[Mapping]:
 
 def runs_frame(rows: Sequence[Mapping]) -> pd.DataFrame:
     """The last `MAX_RUNS` ledger rows, a hunt as one, as the numeric table the widget reads."""
-    kept = _one_line_a_hunt(rows)[-MAX_RUNS:]
+    kept, held = _one_line_a_hunt(rows)[-MAX_RUNS:], _numbered(rows)
     frame = pd.DataFrame(
-        [_values(row) for row in kept],
+        [_values(row, held) for row in kept],
         index=pd.DatetimeIndex(
             [RUN_EPOCH + pd.Timedelta(days=int(row["run_index"])) for row in kept]
         ),
@@ -221,27 +245,39 @@ def write_runs_table(api: TerminalApi) -> TableReceipt | None:
     return write_table(api, TABLE, runs_frame(rows), title=TITLE)
 
 
-def _figure(row: Mapping) -> str:
-    """The Sharpe of a run with its commission, or why there is none."""
+def _doubt(row: Mapping, held: Mapping[int, Mapping]) -> str:
+    """What the look-ahead check says against the Sharpe; empty when it says nothing."""
+    count = _suspected(row, held)
+    if _parts(row, held):
+        if count > 0:
+            return "look-ahead suspected in one of its runs"
+        return "one of its runs was not checked for look-ahead" if count == UNCHECKED else ""
+    if SUSPECT in (row.get("labels") or []):
+        return "look-ahead suspected"
+    return "not checked for look-ahead" if count == UNCHECKED else ""
+
+
+def _has_sharpe(row: Mapping) -> bool:
+    return "error" not in (row.get("labels") or []) and not math.isnan(_num(main_sharpe(row)[0]))
+
+
+def _figure(row: Mapping, held: Mapping[int, Mapping]) -> str:
+    """The Sharpe of a run with its commission and its doubts, or why there is none."""
     if "error" in (row.get("labels") or []):
         return "ended with an error"
-    value, name = main_sharpe(row)
-    sharpe = _num(value)
-    if math.isnan(sharpe):
+    if not _has_sharpe(row):
         return "no Sharpe"
+    sharpe, name = main_sharpe(row)
     costs = row.get("costs") or {}
     paid = f"{costs['pct']:.2f}% a side" if costs.get("on") and costs.get("pct") else NO_COSTS
-    doubt = ""
-    if SUSPECT in (row.get("labels") or []):
-        doubt = ", look-ahead suspected"
-    elif _suspected(row) == UNCHECKED:
-        doubt = ", not checked for look-ahead"
+    readings = row.get("readings") or {}
+    faults = short_faults(readings.get("alphaDataJumps"), readings.get("alphaDataGaps"))
     # The kind of the run stands beside it, and that says "Walk-forward" already.
     said = name if name == LESS_ALL_MARKETS else "Sharpe"
-    return f"{said} {sharpe:.2f}, {paid}{doubt}"
+    return ", ".join(filter(None, [f"{said} {sharpe:.2f}", paid, _doubt(row, held), faults]))
 
 
-def _tested_line(row: Mapping) -> str:
+def _tested_line(row: Mapping, held: Mapping[int, Mapping]) -> str:
     at, script = _utc(row.get("recorded_at")), row.get("script_hash")
     # A plain backtest has no name; the same rule keeps the same code.
     rule = f"rule {script[:8]}" if script else "no name"
@@ -253,9 +289,15 @@ def _tested_line(row: Mapping) -> str:
             cut(name, 20),
             cut(" ".join(market_parts(row)).strip(), 14),
             kind_words(row.get("kind")),
-            _figure(row),
+            _figure(row, held),
         ]
     )
+
+
+def _contracts(row: Mapping, held: Mapping[int, Mapping]) -> str:
+    """The sentence on joined contracts when a Sharpe is shown and the run, or a run of a mix, read
+    a future."""
+    return rows_contracts([row, *_parts(row, held)]) if _has_sharpe(row) else ""
 
 
 def tested_ideas(newest: int = 30) -> str:
@@ -269,7 +311,14 @@ def tested_ideas(newest: int = 30) -> str:
         return str(error)
     if not rows:
         return "No run is recorded yet. Test an idea first, then ask again."
-    lines = [_tested_line(row) for row in rows[::-1][: max(newest, 0)]]
+    held = _numbered(rows)
+    lines = [
+        (_tested_line(row, held), _contracts(row, held)) for row in rows[::-1][: max(newest, 0)]
+    ]
+
+    def draw(shown: Sequence[tuple[str, str]]) -> list[str]:
+        contracts = next((said for _, said in shown if said), "")
+        return [*(line for line, _ in shown), *([contracts] if contracts else [])]
 
     def left_out(count: int) -> str:
         older = count + len(rows) - len(lines)
@@ -278,7 +327,7 @@ def tested_ideas(newest: int = 30) -> str:
         return f"{older} older run{' is' if older == 1 else 's are'} not shown."
 
     head = "Run | UTC day | name or rule | market | kind | Sharpe a year and commission"
-    return fit([head], lines, [], left_out=left_out)
+    return fit([head], lines, [], left_out=left_out, draw=draw)
 
 
 def _write_quietly(url: str) -> None:

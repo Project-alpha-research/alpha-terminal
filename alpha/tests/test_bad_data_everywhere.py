@@ -12,12 +12,15 @@ from datetime import UTC, datetime
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.engine.ledger import read_rows
+from alpha_terminal.engine.ledger import append_row, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.forecast import forecast
 from alpha_terminal.forecast import study as forecast_study
 from alpha_terminal.ideas import find, run
+from alpha_terminal.ideas.know import what_do_we_know
+from alpha_terminal.ideas.story import idea_story, story_parts
 from alpha_terminal.launcher import build_app
+from alpha_terminal.next_check import next_check
 from alpha_terminal.options.expected import expected_move
 from alpha_terminal.portfolio_test import portfolio_test
 from alpha_terminal.portfolio_test import study as portfolio_study
@@ -30,6 +33,7 @@ from alpha_terminal.research.character import character_table
 from alpha_terminal.research.pair_trade import pair_trade
 from alpha_terminal.research.panel_test import panel_test
 from alpha_terminal.research.rank_account import rank_account
+from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.shapes import find_shape
 from alpha_terminal.sweep import row_from_answer, summarise, sweep
 from alpha_terminal.terminal_api import TerminalApi
@@ -577,3 +581,55 @@ def test_the_table_of_characters_names_the_bad_market() -> None:
     assert [f["symbol"] for f in got.data["faults"]["gap"]] == ["BADUP"]
     strength = {market["symbol"]: market["strength"] for market in got.data["markets"]}
     assert [strength["BADUP"], strength["EDGE"]] == pytest.approx(BEFORE["characters"], rel=1e-9)
+
+
+# --- a later look at a kept Setup Lab run ----------------------------------------------------
+
+KEPT = (
+    "The bars of this run have 1 one-day move over 50% up or 30% down and 1 gap over 7 days: check "
+    "that the prices are real."
+)
+
+
+def kept_setup(name: str, frame: pd.DataFrame) -> dict:
+    setup_lab(candles(frame), lambda df: df.index % 25 == 3, symbol=name, horizons=(1, 5, 10))
+    return read_rows()[-1]
+
+
+def fault_counts(row: dict) -> list[int]:
+    return [row["readings"][key] for key in ("alphaDataJumps", "alphaDataGaps")]
+
+
+def test_later_looks_at_a_setup_name_the_faults_of_its_bars(api: TerminalApi) -> None:
+    row = kept_setup("BADUP", badup())
+    assert fault_counts(row) == [1, 1]
+    run = row["run_index"]
+    for text in (str(next_check(run)), idea_story(str(run), api=api)):
+        assert text.count(KEPT) == 1
+    # Each line with a figure of the run has it once: the last run, and the idea it belongs to.
+    lines = [line for line in what_do_we_know("BADUP").splitlines() if " over 5 bars" in line]
+    assert [line.count(KEPT) for line in lines] == [1, 1]
+
+
+def test_later_looks_at_a_setup_at_the_limits_name_nothing(api: TerminalApi) -> None:
+    row = kept_setup("EDGE", edge())
+    assert fault_counts(row) == [0, 0]
+    run = row["run_index"]
+    for text in (str(next_check(run)), what_do_we_know("EDGE"), idea_story(str(run), api=api)):
+        assert "one-day move" not in text and "gap over" not in text
+
+
+def test_an_older_setup_row_without_the_two_counts_has_no_sentence() -> None:
+    row = kept_setup("BADUP", badup())
+    del row["readings"]["alphaDataJumps"], row["readings"]["alphaDataGaps"]
+    older = append_row({k: v for k, v in row.items() if k not in ("run_index", "recorded_at")})
+    assert "The bars of this run" not in str(next_check(older["run_index"]))
+
+
+def test_the_story_of_a_setup_says_each_fault_once() -> None:
+    """Its notes name them, so the parts on the data and on the limits do not."""
+    run = kept_setup("BADUP", badup())["run_index"]
+    said = [item for part in story_parts(str(run)) for item in part.items if isinstance(item, str)]
+    text = "\n".join(said).lower()
+    assert text.count("over 50% up or 30% down") == 1
+    assert text.count("over 7 days") == 1

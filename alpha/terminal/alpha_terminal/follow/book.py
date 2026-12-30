@@ -26,6 +26,11 @@ A `changed` line from before this rule has no `counts`. It moves a figure only i
 bar come late or go away, from the first such day on. The lines of one scan share their `at`, so an
 old journal needs no rewrite.
 
+A line of the type `bars` holds the price jumps and the gaps that the newest scan found in the bars
+since the start (`replay.faults_since`). A scan writes one only when that differs from the line
+before it, so a journal without such a line had no fault, or no scan since this rule. The finds of
+the edge hunt have none.
+
 An idea that ends in an error gets one line that says so, and the next idea goes on.
 """
 
@@ -41,6 +46,7 @@ from lse_terminal.backtest.contract import BacktestError
 from alpha_terminal.follow.replay import (
     Seen,
     data_files,
+    faults_since,
     read_bars,
     replay,
 )
@@ -53,6 +59,7 @@ from alpha_terminal.terminal_api import TerminalApi
 
 # What the owner's script, the bars or the terminal can raise; our own errors are RuntimeErrors.
 PROBLEMS = (*RULE_ERRORS, BacktestError, OSError, SystemExit)
+BARS = "bars"  # the type of the line on the faults of the bars
 HUNT = "hunt"  # the kind of a follow that `alpha_terminal.hunt.pick` starts
 ROUNDING = 1e-4  # a smaller difference of a day's return is no change
 GONE = Seen("no bar", 0.0)
@@ -122,6 +129,12 @@ def newest_seen(rows: Iterable[Mapping], follow_id: str) -> dict[str, Seen]:
         if row["follow"] == follow_id and row["type"] in ("day", "changed"):
             found[row["day"]] = _seen(row if row["type"] == "day" else row["now"])
     return dict(sorted(found.items()))
+
+
+def bar_faults(rows: Iterable[Mapping], follow_id: str) -> list[str]:
+    """What the newest scan found wrong in the bars of one follow since its start, in sentences."""
+    found = [row["faults"] for row in rows if row["follow"] == follow_id and row["type"] == BARS]
+    return found[-1] if found else []
 
 
 @dataclass(frozen=True)
@@ -252,9 +265,14 @@ def _differs(was: Seen, now: Seen) -> bool:
 
 
 def _new_lines(
-    rows: list[dict], plan: Mapping, upto: Mapping[str, Seen], latest: Mapping[str, Seen]
+    rows: list[dict],
+    plan: Mapping,
+    upto: Mapping[str, Seen],
+    latest: Mapping[str, Seen],
+    faults: list[str],
 ) -> list[dict]:
-    """The days not written yet, then the days that the newest rerun reads differently.
+    """The faults of the bars when they are new, the days not written yet, then the days that the
+    newest rerun reads differently.
 
     `upto` holds each such day on the bars up to it."""
     follow_id = plan["follow"]
@@ -279,7 +297,9 @@ def _new_lines(
     for count, line in enumerate(lines, start=1):
         made = paper_returns([*rows, *lines[:count], *changed], follow_id)
         line["equity"] = math.prod(1 + ret for ret in made)
-    return [*lines, *changed]
+    new = faults != bar_faults(rows, follow_id)
+    bars = [{"type": BARS, **own_fields(plan), "faults": faults}] if new else []
+    return [*bars, *lines, *changed]
 
 
 def _changed_words(days: list[str]) -> str:
@@ -312,34 +332,36 @@ def _hunt_days(plan: Mapping, written: Container[str]) -> tuple[dict[str, Seen],
 
 def _rerun(
     api: TerminalApi, pacer: Pacer, plan: Mapping, written: Mapping[str, Seen]
-) -> tuple[dict[str, Seen], dict[str, Seen]]:
-    """The days to write a line for, each on the bars up to it, and all days on the bars of now."""
+) -> tuple[dict[str, Seen], dict[str, Seen], list[str]]:
+    """The days to write a line for, each on the bars up to it, all days on the bars of now, and
+    the faults of these bars."""
     if plan.get("kind") == HUNT:
         upto, latest = _hunt_days(plan, written)
         again = set(_to_read(written, latest))
         if again <= upto.keys():
-            return upto, latest
-        return _hunt_days(plan, written.keys() - again)
+            return upto, latest, []
+        return *_hunt_days(plan, written.keys() - again), []
     raw, files = read_bars(api, plan["symbol"], pacer), data_files()
-    latest = replay(plan, raw, files).days
+    whole = replay(plan, raw, files)
+    latest = whole.days
     newest = max(latest, default=None)
     upto = {
         day: latest[day] if day == newest else replay(plan, raw, files, day).days[day]
         for day in _to_read(written, latest)
     }
-    return upto, latest
+    return upto, latest, faults_since(plan["start"], whole)
 
 
 def _update(api: TerminalApi, pacer: Pacer, plan: Mapping, written: Mapping[str, Seen]) -> list:
     """Rerun one idea or challenger and write what is new; the sentences to say about it."""
     who = f'{"Challenger" if plan.get("beside") else "Follow of"} "{plan["name"]}"'
     try:
-        upto, latest = _rerun(api, pacer, plan, written)
+        upto, latest, faults = _rerun(api, pacer, plan, written)
     except PROBLEMS as error:
         text = error_words(error)
         journal().add(lambda rows: _error_line(rows, plan, text))
         return [f"{who}: no day was added. {text}"]
-    lines = journal().add(lambda rows: _new_lines(rows, plan, upto, latest))
+    lines = journal().add(lambda rows: _new_lines(rows, plan, upto, latest, faults))
     added = sum(line["type"] == "day" for line in lines)
     said = [f"{who}: {added} new {'day' if added == 1 else 'days'} written."]
     said += [
