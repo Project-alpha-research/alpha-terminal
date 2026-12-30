@@ -75,6 +75,15 @@ def test_a_market_that_stands_still_is_no_high_no_low_and_not_above_its_average(
     assert counted.iloc[259 + 251] == 9.0
 
 
+@pytest.mark.parametrize(("last", "above"), [(2.85, 0.0), (2.86, 100.0)])
+def test_a_close_equal_to_its_average_is_not_above_it(last: float, above: float) -> None:
+    # The older, higher closes leave a rounding error in a rolling mean; the newest 50 add up to
+    # 142.50, so their average is 2.85. With 2.86 as the last one it is 2.8502.
+    closes = [41.07] * 30 + [2.82, 2.88] * 24 + [2.85, last]
+    table = breadth(pd.DataFrame({"A": closes}, index=days(80)), smallest=1)
+    assert table["above_50"].iloc[-1] == above
+
+
 def test_a_day_with_too_few_counted_stocks_has_no_value_but_keeps_its_count() -> None:
     table = breadth(ten_markets())
     assert table[FIGURES].isna().all().all()

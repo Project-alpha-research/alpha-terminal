@@ -22,10 +22,11 @@ and lose for a reason differ far more than luck makes them, and the bar is then 
 edge. So a second chance is read against tries that differ by the error of a Sharpe alone, and a
 note says when the spread is wider than that. The first number keeps its formula.
 
-The edge hunt writes rows of the kind `hunt`: many machine-made ideas on a group of markets in one
-row. They are tries at each daily market the hunt read, so the count and the deflated Sharpe hold
-them. The owner's own count and number stand beside those, because a machine's hundreds of ideas
-would otherwise hide what the owner's few tries say.
+The edge hunt writes rows of the kind `hunt`, and the search of single markets rows of the kind
+`market_search`: many machine-made ideas on many markets in one row. They are tries at each daily
+market that was read, so the count and the deflated Sharpe hold them. The owner's own count and
+number stand beside those, because a machine's hundreds of ideas would otherwise hide what the
+owner's few tries say.
 
 These are readings. Nothing here refuses or withholds a result, and the carried code's yes-or-no
 field is never read: only its numbers are.
@@ -48,7 +49,8 @@ from alpha_terminal.text import chance, day
 from alpha_validation.dsr import expected_max_sharpe, probabilistic_sharpe_ratio
 
 SUSPECT = "lookahead-suspected"
-HUNT = "hunt"
+HUNT, SEARCH = "hunt", "market_search"
+MANY_RULES = (HUNT, SEARCH)  # these rows hold the tries of a machine, on all their `symbols`
 LEAST_MATCHES = 3  # with fewer equal matches or trades two different rules look the same too often
 TESTED_BEFORE = "The same script, settings and market were tested before: "
 SAME_TRADES_BEFORE = "A test with the same trades and settings was made before: "
@@ -102,16 +104,16 @@ def _compared_market(market: str | None) -> str:
 
 
 def own_rows(rows: list[dict]) -> list[dict]:
-    """The rows of the owner's own tests, without those of the edge hunt."""
-    return [row for row in rows if row.get("kind") != HUNT]
+    """The rows of the owner's own tests, without those of the hunt and of a search of markets."""
+    return [row for row in rows if row.get("kind") not in MANY_RULES]
 
 
 def is_at_market(row: Mapping, market: str) -> bool:
-    """Whether the row is a look at this market; the hunt reads daily bars of all its `symbols`."""
+    """Whether the row is a look at this market; a hunt and a search read all their `symbols`."""
     market = _compared_market(market)
     if _compared_market(row.get("market")) == market:
         return True
-    if row.get("kind") != HUNT:
+    if row.get("kind") not in MANY_RULES:
         return False
     return any(market_key(symbol, "1d") == market for symbol in row.get("symbols") or [])
 
@@ -217,15 +219,27 @@ def _suspect_note(n: int) -> str:
     )
 
 
-def _hunt_note(market: str, own: tuple[int, float | None], every: tuple[int, float | None]) -> str:
+def searched_by(rows: Sequence[Mapping], markets: Sequence[str]) -> str:
+    """Who made the tries at these markets that are not the owner's own."""
+    kinds = {
+        row.get("kind")
+        for row in rows
+        if row.get("kind") in MANY_RULES and any(is_at_market(row, market) for market in markets)
+    }
+    return "ALPHA's own searches" if SEARCH in kinds else "the edge hunt"
+
+
+def _hunt_note(
+    market: str, who: str, own: tuple[int, float | None], every: tuple[int, float | None]
+) -> str:
     symbol = _compared_market(market).partition("|")[0]
     group = "this group" if symbol.startswith("PANEL:") else f"a group that holds {symbol}"
     ideas = every[0] - own[0]
     own_luck, luck = ("not defined" if n is None else f"{n:.2f}" for _, n in (own, every))
     return (
         f"Against your own {own[0]} {'try' if own[0] == 1 else 'tries'} the luck number is "
-        f"{own_luck}. The edge hunt also tried {ideas} {'idea' if ideas == 1 else 'ideas'} on "
-        f"{group}; against all {every[0]} it is {luck}."
+        f"{own_luck}. {who[0].upper()}{who[1:]} also tried {ideas} "
+        f"{'idea' if ideas == 1 else 'ideas'} on {group}; against all {every[0]} it is {luck}."
     )
 
 
@@ -294,7 +308,8 @@ def trial_readings(
     own_tries, own_deflated = variants + own_earlier, deflated
     if own_tries != tries:
         own_deflated = _read_against_tries(returns, sharpes + own_sharpes, own_tries, "Your own")[0]
-        note(_hunt_note(market, (own_tries, own_deflated), (tries, deflated)))
+        who = searched_by(rows, [market])
+        note(_hunt_note(market, who, (own_tries, own_deflated), (tries, deflated)))
     return {
         "alphaOwnTrialCount": own_tries,
         "alphaOwnDeflatedSharpe": own_deflated,

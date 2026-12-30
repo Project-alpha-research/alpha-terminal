@@ -28,7 +28,7 @@ READING_LABELS: dict[str, str] = {
     "alphaEarlierLooks": "Earlier tests counted on this market",
     "alphaDeflatedSharpe": "Chance the Sharpe beats the best no-skill try",
     "alphaDeflatedLuckOnly": "Chance the Sharpe beats the best of tries that differ by luck alone",
-    "alphaOwnTrialCount": "Your own tests in that count, without the edge hunt",
+    "alphaOwnTrialCount": "Your own tests in that count, without ALPHA's own searches",
     "alphaOwnDeflatedSharpe": "Chance the Sharpe beats the best of your own no-skill tries",
     "alphaProbSharpePositive": "Chance the true Sharpe is above zero",
     "alphaExpectedMaxSharpe": "Best Sharpe expected from no-skill tries, per bar",
