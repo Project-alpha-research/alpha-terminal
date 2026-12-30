@@ -5,10 +5,10 @@ from __future__ import annotations
 import httpx
 import pytest
 from alpha_terminal.alpha_panel import load_tools
+from alpha_terminal.engine.fees import order_fee
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.setup_lab import load
 from alpha_terminal.sizing import position_size
-from alpha_terminal.sizing.fees import order_fee
 from alpha_terminal.terminal_api import TerminalApi
 
 pytestmark = pytest.mark.usefixtures("state")

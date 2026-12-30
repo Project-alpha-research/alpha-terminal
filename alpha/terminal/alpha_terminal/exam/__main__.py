@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from alpha_terminal.engine.kinds import market_parts
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.exam.cases import CASES, REAL
 from alpha_terminal.exam.evidence import Evidence, evidence
@@ -15,7 +16,6 @@ from alpha_terminal.follow.book import active, journal
 from alpha_terminal.ideas.saved import SavedIdeaError, saved_idea
 from alpha_terminal.journal import JournalError
 from alpha_terminal.paths import state_dir
-from alpha_terminal.reports.words import market_parts
 from alpha_terminal.reports.write import INDEX, ReportError, _load
 
 PORT = 7790

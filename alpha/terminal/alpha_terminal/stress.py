@@ -26,6 +26,7 @@ import pandas as pd
 from lse_terminal.backtest.contract import BacktestError, Trade
 
 from alpha_terminal.engine import ENGINE_VERSION
+from alpha_terminal.engine.kinds import kind_words, market_parts
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.recorded import (
@@ -41,7 +42,7 @@ from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.settings_read import recording, settings_seen
 from alpha_terminal.engine.state import call, current
 from alpha_terminal.engine.trials import look_key
-from alpha_terminal.reports.words import NOT_DEFINED, day, kind_words, market_parts, text_table
+from alpha_terminal.reports.words import NOT_DEFINED, day, text_table
 from alpha_terminal.return_source import where_from
 from alpha_terminal.text import cut
 

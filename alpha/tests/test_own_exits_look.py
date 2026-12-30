@@ -8,9 +8,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import read_rows
-from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.own_trades.exits import exit_habits
 from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError

@@ -12,8 +12,8 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import read_rows
-from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.universe import Market
+from alpha_terminal.markets.bars import Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.options import expected
 from alpha_terminal.options.expected import expected_move, past_moves, trading_days
 from alpha_terminal.options.model import price

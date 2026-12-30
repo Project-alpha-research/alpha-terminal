@@ -19,8 +19,8 @@ import pandas as pd
 from lse_terminal.providers import userdata
 
 from alpha_terminal.engine.clean import STAMP_AT_MIDNIGHT, UNKNOWN_CLASS, drop_sentence, needs_class
-from alpha_terminal.home.bars import CleanBars, Pacer, clean_daily_bars, fetch_daily_bars
-from alpha_terminal.home.universe import classify
+from alpha_terminal.markets.bars import CleanBars, Pacer, clean_daily_bars, fetch_daily_bars
+from alpha_terminal.markets.universe import classify
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # True: every market of the call is a file in My Data. A name or a list of names: only these are.

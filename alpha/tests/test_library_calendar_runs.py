@@ -19,7 +19,7 @@ from alpha_terminal.engine.run_store import load_result
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.ideas.find import run_idea
 from alpha_terminal.ideas.library import PUBLISHED_DIR, load_records
-from alpha_terminal.research.us_calendar import sessions
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.setup_lab import load_bars, setup_lab
 from alpha_terminal.terminal_api import TerminalApi
 

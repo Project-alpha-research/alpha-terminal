@@ -1,7 +1,7 @@
 """The days and hours on which the New York stock exchanges trade, from 1990 to 2035.
 
 Why it is built this way: a bar list cannot say when a session ends early, because LSE's stock bars
-go on after the close. The days and the early closes come from `research.us_calendar`, the one place
+go on after the close. The days and the early closes come from `markets.us_calendar`, the one place
 that knows the exchange's calendar.
 """
 
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import date, time
 
-from alpha_terminal.research.us_calendar import NEW_YORK, closing_times
+from alpha_terminal.markets.us_calendar import NEW_YORK, closing_times
 
 __all__ = ["CLOSE", "NEW_YORK", "OPEN", "close_of", "is_session"]
 

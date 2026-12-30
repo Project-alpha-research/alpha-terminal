@@ -13,8 +13,8 @@ import httpx
 import pandas as pd
 import pytest
 from alpha_terminal.engine import clean, state
-from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.universe import Market
+from alpha_terminal.markets.bars import Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.research.bars_store import refresh, stored_bars
 from alpha_terminal.setup_lab import load_bars
 from alpha_terminal.terminal_api import TerminalApi

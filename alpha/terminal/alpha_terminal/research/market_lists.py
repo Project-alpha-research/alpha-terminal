@@ -19,7 +19,7 @@ from datetime import date
 from pathlib import Path
 
 from alpha_terminal.files import write_whole
-from alpha_terminal.home.universe import DAILY, SMALL, Market
+from alpha_terminal.markets.universe import DAILY, SMALL, Market
 from alpha_terminal.paths import state_dir
 
 SMALL_DAYS = 7

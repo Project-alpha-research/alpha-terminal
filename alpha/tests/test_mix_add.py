@@ -12,11 +12,11 @@ from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.run_store import store_result
 from alpha_terminal.engine.runs_table import runs_frame
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.mix import add_to_mix, mix_ideas
 from alpha_terminal.ideas.saved import _store
 from alpha_terminal.ideas.together import ideas_together
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.setup_lab import SetupLabError

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from alpha_terminal.home.universe import Market
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.research.agent_files import AgentError, read_json, write_json
 from alpha_terminal.research.bars_store import index
 from alpha_terminal.research.crypto_wide import Coin, WidePanel

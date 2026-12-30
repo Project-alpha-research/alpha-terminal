@@ -10,7 +10,7 @@ import tomllib
 import numpy as np
 import pandas as pd
 from alpha_terminal.ideas.library import PUBLISHED_DIR
-from alpha_terminal.research.us_calendar import sessions
+from alpha_terminal.markets.us_calendar import sessions
 
 
 def _code(name: str) -> str:

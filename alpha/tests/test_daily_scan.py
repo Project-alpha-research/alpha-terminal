@@ -26,14 +26,14 @@ from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.follow import follow, followed, unfollow
 from alpha_terminal.home import notify
-from alpha_terminal.home import universe as universe_module
-from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets import universe as universe_module
+from alpha_terminal.markets.bars import Pacer
+from alpha_terminal.markets.universe import Market
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.notes import my_call, my_score, notes, write
 from alpha_terminal.research import agent_files, bars_store
-from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.shapes import unusual
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient

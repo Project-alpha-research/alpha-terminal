@@ -13,9 +13,9 @@ import pandas as pd
 import pytest
 from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import append_row, ledger_path
-from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.tomorrow import tomorrow, tomorrow_lines
-from alpha_terminal.home.universe import Market
+from alpha_terminal.markets.bars import Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.notes import catalyst, my_call, what_happened, write
 from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.words import FORBIDDEN_WORDS

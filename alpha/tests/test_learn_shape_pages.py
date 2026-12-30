@@ -14,12 +14,12 @@ import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.ideas.story import idea_story
 from alpha_terminal.launcher import build_app
 from alpha_terminal.learn import explain
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.notebook import Line, layout
 from alpha_terminal.reports.pictures import show_result
 from alpha_terminal.reports.write import write_named_page

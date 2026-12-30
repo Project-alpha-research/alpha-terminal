@@ -17,7 +17,7 @@ import math
 from collections.abc import Sequence
 from pathlib import Path
 
-from alpha_terminal.home.universe import ASSET_CLASSES, DAILY, SMALL, Market, shipped_markets
+from alpha_terminal.markets.universe import ASSET_CLASSES, DAILY, SMALL, Market, shipped_markets
 from alpha_terminal.research.bars_store import listed, rows_or_copy
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 

@@ -28,7 +28,7 @@ from alpha_terminal.engine.data_flags import by_kind, largest_faults
 from alpha_terminal.engine.marks import of_markets
 from alpha_terminal.engine.split import last_third
 from alpha_terminal.engine.state import call
-from alpha_terminal.home.universe import SMALL
+from alpha_terminal.markets.universe import SMALL
 from alpha_terminal.research.bars_store import index, listed, stored_bars
 from alpha_terminal.research.coins import load_coin
 from alpha_terminal.research.crypto_wide import LEFT, MERGED_WORD, TRADING, WidePanel, wide_panel

@@ -16,12 +16,12 @@ import pytest
 from alpha_terminal.engine import ENGINE_VERSION, clean, recording
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.home import bars as home_bars
 from alpha_terminal.home import repeat as repeat_module
-from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.board import WIDGETS_DIR
 from alpha_terminal.home.repeat import repeat_oldest
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets import bars as home_bars
+from alpha_terminal.markets.bars import Pacer
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 

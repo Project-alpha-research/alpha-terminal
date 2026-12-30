@@ -29,8 +29,8 @@ import pandas as pd
 
 from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
-from alpha_terminal.home.bars import Pacer, without_closed_days
 from alpha_terminal.journal import JournalError
+from alpha_terminal.markets.bars import Pacer, without_closed_days
 from alpha_terminal.notes.write import damaged, journal, one_line
 from alpha_terminal.research.bars_store import BarsStoreError, rows_or_copy, stored_bars
 from alpha_terminal.research.market_lists import in_group

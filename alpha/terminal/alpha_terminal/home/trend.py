@@ -29,8 +29,8 @@ from collections.abc import Mapping
 
 import pandas as pd
 
-from alpha_terminal.home.bars import Panel
-from alpha_terminal.home.universe import CLASS_CODES
+from alpha_terminal.markets.bars import Panel
+from alpha_terminal.markets.universe import CLASS_CODES
 
 # The table names as the owner reads them in My Data.
 TITLES = {

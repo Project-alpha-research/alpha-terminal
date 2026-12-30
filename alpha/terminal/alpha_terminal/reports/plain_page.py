@@ -10,9 +10,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
+from alpha_terminal.engine.kinds import kind_words
 from alpha_terminal.notebook import Line, layout
 from alpha_terminal.reports.page import idea_lines
-from alpha_terminal.reports.words import SAVED_RUN, error_line, kind_words, run_line
+from alpha_terminal.reports.words import SAVED_RUN, error_line, run_line
 
 NOT_TESTED = "Not tested yet."
 NO_RULE = "No rule text is kept with this idea."

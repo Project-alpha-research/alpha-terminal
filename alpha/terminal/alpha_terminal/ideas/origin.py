@@ -19,6 +19,7 @@ from dataclasses import replace
 
 from alpha_terminal.compare_runs import rate_words
 from alpha_terminal.engine.costs import row_pct
+from alpha_terminal.engine.kinds import market_parts
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.ideas.records import (
     NO_NAME,
@@ -46,7 +47,6 @@ from alpha_terminal.ideas.source import (
     read_sources,
     with_line,
 )
-from alpha_terminal.reports.words import market_parts
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import MAX_TEXT, cut, day, fit, table
 

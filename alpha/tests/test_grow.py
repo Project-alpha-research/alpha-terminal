@@ -11,12 +11,13 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.alpha_panel import load_tools
+from alpha_terminal.engine.kinds import KIND_WORDS
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.engine.trials import earlier_looks
 from alpha_terminal.grow import grow
 from alpha_terminal.grow_text import _rate
-from alpha_terminal.reports.words import FORBIDDEN_WORDS, KIND_WORDS, NOT_DEFINED
+from alpha_terminal.reports.words import FORBIDDEN_WORDS, NOT_DEFINED
 
 Store = Callable[..., pd.DatetimeIndex]
 

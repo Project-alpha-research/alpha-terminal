@@ -33,13 +33,13 @@ from alpha_terminal.engine.ledger import LedgerError
 from alpha_terminal.engine.runs_table import write_runs_table
 from alpha_terminal.home.board import BoardError
 from alpha_terminal.home.seed import SeedError, seed_home
-from alpha_terminal.home.tables import TableError, write_table
 from alpha_terminal.home.template import seed_layout
 from alpha_terminal.hunt.store import StoreError
 from alpha_terminal.ideas.library import LibraryError
 from alpha_terminal.ideas.shelf_add import ShelfError, add_shelf, check_shelf
 from alpha_terminal.ideas.workspace_pages import seed_library
 from alpha_terminal.launcher import EngineState, build_app
+from alpha_terminal.markets.tables import TableError, write_table
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.research import agent
 from alpha_terminal.research.bars_store import BarsStoreError

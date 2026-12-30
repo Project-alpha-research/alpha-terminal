@@ -15,12 +15,12 @@ import pytest
 from alpha_terminal import daily_scan as scan_module
 from alpha_terminal.daily_scan import ScanReport, scan
 from alpha_terminal.engine.ledger import ledger_path
-from alpha_terminal.home.bars import Pacer
 from alpha_terminal.kept import headlines as headlines_module
 from alpha_terminal.kept import keep_post, kept_headlines, kept_posts
 from alpha_terminal.kept import posts as posts_module
 from alpha_terminal.kept.headlines import keep_headlines
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import Pacer
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 

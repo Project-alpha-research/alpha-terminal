@@ -38,7 +38,7 @@ from alpha_terminal.engine.recorded import (
 )
 from alpha_terminal.engine.run_store import RunStoreError, load_data, load_result
 from alpha_terminal.files import write_whole
-from alpha_terminal.home.universe import WEEKEND_DROPPED
+from alpha_terminal.markets.universe import WEEKEND_DROPPED
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.terminal_api import TerminalApiError

@@ -118,9 +118,9 @@ HELPERS = {
         "compare_runs",
         "engine.lookahead",
         "engine.trials",
-        "home.bars",
         "hunt.work",
         "ideas.library",
+        "markets.bars",
         "own_trades.review",
         "owner_settings",
         "reports.write",
@@ -150,7 +150,6 @@ ONLY_LISTED = {
     "alpha_terminal.engine.runs_table:write_runs_table",
     "alpha_terminal.engine.split:split_reading",
     "alpha_terminal.engine.trials:trial_readings",
-    "alpha_terminal.home.bars:last_completed_day",
     "alpha_terminal.home.seed:seed_home",
     "alpha_terminal.home.template:seed_layout",
     "alpha_terminal.home.tomorrow:tomorrow",
@@ -161,6 +160,8 @@ ONLY_LISTED = {
     "alpha_terminal.ideas.library:load_records",
     "alpha_terminal.ideas.shelf:shelf",
     "alpha_terminal.ideas.story:idea_story",
+    "alpha_terminal.markets.bars:last_completed_day",
+    "alpha_terminal.markets.us_calendar:sessions",
     "alpha_terminal.owner_settings:has_sec_contact",
     "alpha_terminal.reports.market_pages:write_market_pages",
     "alpha_terminal.reports.write:write_reports",
@@ -172,7 +173,6 @@ ONLY_LISTED = {
     "alpha_terminal.research.market_state:state_on",
     "alpha_terminal.research.panel_test:panel_test",
     "alpha_terminal.research.universe:research_markets",
-    "alpha_terminal.research.us_calendar:sessions",
     "alpha_terminal.sweep:sweep",
     "page:/api/alpha/hunt",
     "page:backtest/sub-bt-py",
@@ -517,7 +517,7 @@ def test_the_call_of_an_entry_that_left_is_named(gone: set[str], said: list[str]
 def test_a_new_entry_that_no_search_reaches_must_stand_in_the_set() -> None:
     # One entry beside it, which a search does reach: the whole list would take seconds more.
     (trend,) = [tool for tool in load_tools() if tool.id == "trend"]
-    call = "alpha_terminal.home.universe:build_universe"
+    call = "alpha_terminal.markets.universe:build_universe"
     tools = [trend, trend.model_copy(update={"id": "made-up", "call": call})]
     assert unwatched(tools, set()) == [call]
     assert unwatched(tools, {call}) == []

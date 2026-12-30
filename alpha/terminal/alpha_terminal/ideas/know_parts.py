@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
 from alpha_terminal.engine.clean import figures_contracts
+from alpha_terminal.engine.kinds import kind_words, market_parts
 from alpha_terminal.engine.ledger import LedgerError, main_sharpe, market_key, read_rows
 from alpha_terminal.engine.recorded import warnings_of
 from alpha_terminal.engine.trials import MANY_RULES, earlier_looks, own_rows, searched_by
@@ -38,7 +39,6 @@ from alpha_terminal.ideas.story_records import failed, is_test, market_name
 from alpha_terminal.ideas.topics import Topic, topic_of
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.ideas import tried_names
-from alpha_terminal.reports.words import kind_words, market_parts
 from alpha_terminal.setup_lab.controls import TRADES
 from alpha_terminal.setup_lab.report import trades_words
 from alpha_terminal.text import day

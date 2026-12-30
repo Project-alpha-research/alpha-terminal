@@ -4,7 +4,7 @@ Why it is built this way: a match on the newest bar is news only while its marke
 since, and the rule enters on the next day the market trades. Both are read off a calendar, because
 the bars of those days are missing or do not exist yet.
 
-Stocks and funds follow the calendar of the US exchanges (`research.us_calendar`). No calendar is
+Stocks and funds follow the calendar of the US exchanges (`markets.us_calendar`). No calendar is
 kept for the other markets: they rest at the weekend and on two fixed days. An index is between the
 two. The US indices have no bar on a US holiday, and an index of another country can have one. So
 such a day counts as rest for every index when we look back, where a bar that is there does no harm,
@@ -15,8 +15,8 @@ from __future__ import annotations
 
 import pandas as pd
 
-from alpha_terminal.home.universe import WEEKEND_DROPPED
-from alpha_terminal.research.us_calendar import (
+from alpha_terminal.markets.universe import WEEKEND_DROPPED
+from alpha_terminal.markets.us_calendar import (
     FIRST,
     LAST,
     closed_weekdays,

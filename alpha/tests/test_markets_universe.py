@@ -12,7 +12,7 @@ import httpx
 import pandas as pd
 import pytest
 from alpha_terminal.home.board import build_board
-from alpha_terminal.home.universe import (
+from alpha_terminal.markets.universe import (
     CLASS_WORDS,
     MAX_MARKETS,
     Market,

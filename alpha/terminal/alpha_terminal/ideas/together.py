@@ -24,6 +24,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.clean import row_contracts
+from alpha_terminal.engine.kinds import kind_words, market_parts
 from alpha_terminal.engine.recorded import SURVIVORS, RecordedError, find_row, warnings_of
 from alpha_terminal.engine.run_store import RunStoreError
 from alpha_terminal.follow.book import (
@@ -40,7 +41,7 @@ from alpha_terminal.ideas.daily import DAY, compounded, figures, paper_returns, 
 from alpha_terminal.ideas.saved import SavedIdeaError, load_ideas
 from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.ideas import KINDS
-from alpha_terminal.reports.words import NOT_DEFINED, kind_words, market_parts
+from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.text import MAX_TEXT, Reading, cut, day, fit, table
 
 FEW_DAYS = 60

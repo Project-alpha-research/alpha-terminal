@@ -12,7 +12,6 @@ import math
 import pandas as pd
 import pytest
 from alpha_terminal.home import trend
-from alpha_terminal.home.bars import Panel
 from alpha_terminal.home.trend import (
     FDM,
     FORECAST_CAP,
@@ -24,6 +23,7 @@ from alpha_terminal.home.trend import (
     robust_vol,
     trend_tables,
 )
+from alpha_terminal.markets.bars import Panel
 
 DAYS = pd.date_range("2025-01-01", periods=320)
 GOLD = pd.Series(

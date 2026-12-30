@@ -17,8 +17,8 @@ from alpha_terminal.answers.markets import markets_in
 from alpha_terminal.answers.names import NUMBER_WORD, counts_tries
 from alpha_terminal.answers.owners import runs_named, sentence_after, sentence_before
 from alpha_terminal.answers.tables import cell_at
+from alpha_terminal.engine.kinds import market_parts
 from alpha_terminal.engine.trials import is_at_market, own_rows
-from alpha_terminal.reports.words import market_parts
 
 _TRIES = r"\b(?:tries|trials|try count)\b"
 _UNITS = (

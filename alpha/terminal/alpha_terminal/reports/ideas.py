@@ -16,11 +16,11 @@ from collections.abc import Mapping, Sequence
 
 from lse_terminal.backtest.contract import parse_run_pin
 
+from alpha_terminal.engine.kinds import market_parts
 from alpha_terminal.engine.run_store import RunStoreError, load_script
 from alpha_terminal.ideas.library import LibraryError, load_records
 from alpha_terminal.ideas.shelf import load_shelf
 from alpha_terminal.ideas.tried import IdeaNotesError, read_tried
-from alpha_terminal.reports.words import market_parts
 from alpha_terminal.text import cut
 
 ACTIVE = 1

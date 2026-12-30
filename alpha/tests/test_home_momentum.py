@@ -12,7 +12,6 @@ import math
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.home.bars import Panel
 from alpha_terminal.home.momentum import (
     CRASH_QUANTILE,
     RANK_MIN_MARKETS,
@@ -24,6 +23,7 @@ from alpha_terminal.home.momentum import (
     scaled,
     vol,
 )
+from alpha_terminal.markets.bars import Panel
 
 STOCK_DAYS = pd.bdate_range(end="2026-12-04", periods=600)
 

@@ -18,8 +18,8 @@ import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runs_table import runs_frame
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.universe import Market
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.reports.words import headline_lines
 from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.setup_lab import SetupLabError, scan_setup, setup_lab, setup_many

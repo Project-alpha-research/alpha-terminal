@@ -26,11 +26,11 @@ from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.engine.split import last_third
 from alpha_terminal.engine.state import call
-from alpha_terminal.home.universe import SMALL
 from alpha_terminal.hunt.correct import corrected
 from alpha_terminal.market_search.effects import Rule, every_rule
 from alpha_terminal.market_search.luck import best_rule, next_returns, paid, sharpes_of
 from alpha_terminal.market_search.report import render
+from alpha_terminal.markets.universe import SMALL
 from alpha_terminal.research.bars_store import BarsStoreError
 from alpha_terminal.research.one_market import market_bars
 from alpha_terminal.research.reading import ResearchError

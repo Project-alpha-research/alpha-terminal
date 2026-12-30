@@ -12,7 +12,7 @@ import pytest
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.home.signal_parts import signal_parts
 from alpha_terminal.home.trend import combined_forecast
-from alpha_terminal.research.us_calendar import sessions
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.setup_lab import load
 from alpha_terminal.terminal_api import TerminalApi
 

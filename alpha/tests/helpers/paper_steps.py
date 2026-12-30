@@ -16,9 +16,9 @@ import pytest
 from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.follow import follow, update_follows
-from alpha_terminal.home.bars import Pacer
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import Pacer
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 

@@ -29,7 +29,7 @@ data_note = "Twelve episodes a year. Sessions come from a fixed calendar of the 
 markets = ["TLT", "IEF"]
 horizon = 3
 code = '''
-from alpha_terminal.research.us_calendar import sessions_left
+from alpha_terminal.markets.us_calendar import sessions_left
 
 def rule(df):
     return pd.Series(sessions_left(df) == 3, index=df.index)

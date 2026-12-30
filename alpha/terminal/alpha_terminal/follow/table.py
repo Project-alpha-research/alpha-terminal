@@ -25,7 +25,7 @@ from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.runs_table import RUN_EPOCH
 from alpha_terminal.follow.book import active, journal, newest_seen, paper_returns
 from alpha_terminal.follow.show import usual_range
-from alpha_terminal.home.tables import TableReceipt, column_name, write_table
+from alpha_terminal.markets.tables import TableReceipt, column_name, write_table
 from alpha_terminal.terminal_api import TerminalApi
 
 TABLE = "alpha_follows"

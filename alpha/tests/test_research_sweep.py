@@ -16,9 +16,9 @@ import pandas as pd
 import pytest
 from alpha_terminal import sweep as sweep_module
 from alpha_terminal.engine.ledger import read_rows
-from alpha_terminal.home.bars import DAY_DEFINITION
-from alpha_terminal.home.universe import Market, Universe
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import DAY_DEFINITION
+from alpha_terminal.markets.universe import Market, Universe
 from alpha_terminal.sweep import row_from_answer, summarise, sweep
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient

@@ -13,8 +13,8 @@ from alpha_terminal.company import events, filings, insiders, many
 from alpha_terminal.company.events import company_event_days
 from alpha_terminal.company.insiders import insider_buys
 from alpha_terminal.engine.ledger import read_rows
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.universe import Market
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.setup_lab import event_days
 from alpha_terminal.terminal_api import TerminalApi

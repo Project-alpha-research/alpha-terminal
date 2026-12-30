@@ -2,7 +2,7 @@
 
 Why it is built this way: a weekend stub bar, or a thin bar on a day the exchange was closed, is a
 flat day inside the series (a fake zero return), and the unfinished bar carries a close that is not
-final. Home already drops them (`home.bars.clean_daily_bars`), so the engine calls that one cleaner
+final. Home drops them with `markets.bars.clean_daily_bars`, so the engine calls that one cleaner
 and copies nothing. `prepare` runs once at the start of each outside call, and everything after it
 (the window, the script, the ledger's data hash, the look-ahead check, the folds) sees only the
 cleaned frame, so the three entry points cannot disagree and a script never sees a dropped bar. A
@@ -33,9 +33,9 @@ from lse_terminal.backtest.contract import BacktestError, parse_run_pin
 from alpha_terminal.bar_ends import bar_ends
 from alpha_terminal.engine.ledger import main_sharpe
 from alpha_terminal.engine.state import current, note
-from alpha_terminal.home.bars import clean_daily_bars, on_weekend
-from alpha_terminal.home.universe import classify
-from alpha_terminal.research.us_calendar import closed_weekdays
+from alpha_terminal.markets.bars import clean_daily_bars, on_weekend
+from alpha_terminal.markets.universe import classify
+from alpha_terminal.markets.us_calendar import closed_weekdays
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 DAY_SECONDS = 86_400

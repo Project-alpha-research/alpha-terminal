@@ -19,10 +19,10 @@ import pytest
 from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runs_table import runs_frame
-from alpha_terminal.home.bars import CleanBars, Pacer, build_panel
-from alpha_terminal.home.universe import Market
 from alpha_terminal.lab import LAB_FOLDER, lab_installed, run_lab
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import CleanBars, Pacer, build_panel
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.research.reading import ResearchError
 from alpha_terminal.setup_lab import load as load_module

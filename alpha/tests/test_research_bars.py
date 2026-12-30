@@ -18,9 +18,10 @@ from alpha_terminal import cli
 from alpha_terminal import daily_scan as scan_module
 from alpha_terminal.cli import main
 from alpha_terminal.daily_scan import scan
-from alpha_terminal.home.bars import Pacer, clean_daily_bars, fetch_daily_bars
-from alpha_terminal.home.universe import Market, shipped_markets
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import Pacer, clean_daily_bars, fetch_daily_bars
+from alpha_terminal.markets.universe import Market, shipped_markets
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.research import universe as research_universe
 from alpha_terminal.research.bars_store import (
     BarsStoreError,
@@ -31,7 +32,6 @@ from alpha_terminal.research.bars_store import (
     refresh,
 )
 from alpha_terminal.research.universe import UNIVERSE_NOTE, research_markets
-from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 

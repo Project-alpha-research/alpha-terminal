@@ -30,7 +30,7 @@ markets = ["SPY"]
 code = '''
 import pandas as pd
 from alpha_terminal.ideas.steps import in_out
-from alpha_terminal.research.us_calendar import next_session
+from alpha_terminal.markets.us_calendar import next_session
 day = next_session(df)
 friday = day + pd.to_timedelta(4 - day.day_of_week, unit="D")
 trades = in_out((friday.day >= 15) & (friday.day <= 21))

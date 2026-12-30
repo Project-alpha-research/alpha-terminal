@@ -18,9 +18,9 @@ from datetime import UTC, datetime, timedelta
 import pandas as pd
 
 from alpha_terminal.follow.losing import PaperRun
-from alpha_terminal.home.universe import WEEKDAY_CLASSES, WEEKEND_DROPPED
+from alpha_terminal.markets.universe import WEEKDAY_CLASSES, WEEKEND_DROPPED
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.research import bars_store
-from alpha_terminal.research.us_calendar import sessions
 
 # The daily scan runs shortly after 00:30 UTC, so before this hour yesterday is not missing yet.
 SCAN_DONE_HOUR = 2

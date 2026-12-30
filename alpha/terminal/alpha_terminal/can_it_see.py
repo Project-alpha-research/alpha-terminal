@@ -29,6 +29,7 @@ import numpy as np
 
 from alpha_core import DataError
 from alpha_terminal.engine import checks
+from alpha_terminal.engine.kinds import market_parts
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.montecarlo import CHUNK_CELLS, mean_block
 from alpha_terminal.engine.recorded import (
@@ -42,7 +43,7 @@ from alpha_terminal.engine.recorded import (
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.stats import sharpe_per_bar
 from alpha_terminal.engine.trials import earlier_looks
-from alpha_terminal.reports.words import NOT_DEFINED, market_parts
+from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_validation.bootstrap import stationary_bootstrap_indices
 from alpha_validation.dsr import expected_max_sharpe
 

@@ -19,7 +19,7 @@ import pandas as pd
 from alpha_terminal.engine.clean import contracts_note, lookup
 from alpha_terminal.engine.data_flags import fault_lines
 from alpha_terminal.engine.repeats import settings_key
-from alpha_terminal.home.universe import WEEKEND_DROPPED
+from alpha_terminal.markets.universe import WEEKEND_DROPPED
 from alpha_terminal.research.bars_store import rows_or_copy
 from alpha_terminal.research.correlations import (
     FALLING_DAY,

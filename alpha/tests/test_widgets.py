@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from alpha_terminal.home import board as board_module
 from alpha_terminal.home.board import build_board
-from alpha_terminal.home.tables import column_name, market_name
+from alpha_terminal.markets.tables import column_name, market_name
 
 COLUMN_SYMBOLS = ["AAPL", "BTC/USD", "BRK.B", " spy ", "///", "EUR/USD"]
 MARKET_NAMES = [

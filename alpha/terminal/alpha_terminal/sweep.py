@@ -22,8 +22,8 @@ from alpha_terminal.engine.benchmarks import DRAWS
 from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
 from alpha_terminal.engine.recording import NOT_DAILY
-from alpha_terminal.home.bars import DAY_DEFINITION, GAP_DAYS, JUMP_WORDS, Pacer
-from alpha_terminal.home.universe import build_universe
+from alpha_terminal.markets.bars import DAY_DEFINITION, GAP_DAYS, JUMP_WORDS, Pacer
+from alpha_terminal.markets.universe import build_universe
 from alpha_terminal.setup_lab.load import (
     MyData,
     file_line,

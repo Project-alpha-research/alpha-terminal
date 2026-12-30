@@ -11,7 +11,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
-from alpha_terminal.home.tables import TABLE_FOLDER
+from alpha_terminal.markets.tables import TABLE_FOLDER
 
 FIT_INFO_PATH = "/api/quant/fit-info"
 

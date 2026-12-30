@@ -27,7 +27,7 @@ from alpha_terminal.engine.marks import ranking_answers
 from alpha_terminal.engine.run_store import result_payload, store_result
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.stats import curve_figures
-from alpha_terminal.home.universe import DAILY, SMALL
+from alpha_terminal.markets.universe import DAILY, SMALL
 from alpha_terminal.research import bars_store, panel_stats
 from alpha_terminal.research.market_lists import first_list_day
 from alpha_terminal.research.panel_rows import error_row, ledger_rows, record_result

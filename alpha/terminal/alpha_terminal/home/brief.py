@@ -20,7 +20,9 @@ from collections.abc import Mapping, Sequence
 
 import pandas as pd
 
-from alpha_terminal.home.bars import (
+from alpha_terminal.home.things import CRASH_NEW, CRASH_ON, THING_SENTENCES
+from alpha_terminal.home.trend import HOLD_ROWS
+from alpha_terminal.markets.bars import (
     FINDING_SENTENCES,
     MIN_BARS,
     NO_EDGE_LINE,
@@ -28,9 +30,7 @@ from alpha_terminal.home.bars import (
     SHORT_SENTENCE,
     footer_line,
 )
-from alpha_terminal.home.tables import market_name
-from alpha_terminal.home.things import CRASH_NEW, CRASH_ON, THING_SENTENCES
-from alpha_terminal.home.trend import HOLD_ROWS
+from alpha_terminal.markets.tables import market_name
 from alpha_terminal.notebook import Line, layout
 from alpha_terminal.reports.write import numbered_name, write_page
 from alpha_terminal.terminal_api import TerminalApi

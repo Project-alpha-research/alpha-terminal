@@ -2,7 +2,7 @@
 
 Why it is built this way: a jump that is really a data fault looks like profit, so the result that
 used it says so, and says whether a trade was open then. Nothing is refused, removed or changed.
-The rule itself is Home's (`home.bars.gaps_and_jumps`). A jump is named on every market: the reader
+The rule itself is `markets.bars.gaps_and_jumps`. A jump is named on every market: the reader
 can judge a real crypto move, and no class lookup is needed. Every answer shares these words, also
 those on many markets, so the same fault reads the same in all of them.
 """
@@ -13,7 +13,7 @@ from collections.abc import Iterable, Mapping, Sequence
 
 import pandas as pd
 
-from alpha_terminal.home.bars import GAP_DAYS, JUMP_WORDS, Fault, gaps_and_jumps
+from alpha_terminal.markets.bars import GAP_DAYS, JUMP_WORDS, Fault, gaps_and_jumps
 from alpha_terminal.text import first_names
 
 Span = tuple[int, int]  # the first and the last day of a trade, in epoch seconds

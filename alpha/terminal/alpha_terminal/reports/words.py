@@ -12,10 +12,11 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 
+from alpha_terminal.engine.kinds import kind_words, market_parts
 from alpha_terminal.engine.ledger import main_sharpe
 from alpha_terminal.engine.lookahead import OTHER_CAUSES
 from alpha_terminal.engine.trials import WIDER_THAN_LUCK
-from alpha_terminal.home.bars import NO_EDGE_LINE
+from alpha_terminal.markets.bars import NO_EDGE_LINE
 from alpha_terminal.reports.labels import PERCENT_OF_ONE, READING_LABELS
 from alpha_terminal.text import day
 from alpha_terminal.text import table as text_table
@@ -32,32 +33,6 @@ FORBIDDEN_WORDS = (
     "pass",
     "fail",
 )
-# A kind needs an entry only when the rule of `kind_words` does not give its words.
-KIND_WORDS = {
-    "run": "Backtest",
-    "montecarlo": "Monte Carlo",
-    "walkforward": "Walk-forward",
-    "panel": "Many markets at once",
-    "setup_lab": "Setup Lab",
-    "setup_scan": "Setup scan",
-    "setup_compare": "Setup beside comparisons",
-    "setup_many": "Setup on many markets",
-    "stress": "Harder look",
-    "when_it_works": "When it works",
-    "look": "Closer look",
-    "setup_trade": "Setup trade",
-    "event_days": "Event days",
-    "take_apart": "Rule taken apart",
-    "eye_test": "Eye test",
-    "candle_table": "Candle table",
-    "lookalike": "Lookalike",
-    "unusual": "Unusual now",
-    "market_study": "Market study",
-    "night_day": "Night and day",
-    "mix": "Mix of ideas",
-    "grow": "Savings plan",
-    "mine_shapes": "Mined shapes",
-}
 SPLIT_NOTE = "The recent part is the last third of the bars by time."
 SAVED_RUN = "Saved run"
 CONFIRMATION_LINE = (
@@ -130,13 +105,6 @@ def reading_rows(readings: Mapping[str, object]) -> list[list[str]]:
 
 def _shown(key: str, value: object) -> str:
     return NOT_DEFINED if value is None else format_value(key, value)
-
-
-def market_parts(row: Mapping) -> tuple[str, str]:
-    """The symbol and the timeframe of a row, read from `market` and never from `timeframe`,
-    which is empty for Monte Carlo and walk-forward rows."""
-    symbol, _, frame = str(row.get("market") or "").partition("|")
-    return symbol or "UNKNOWN", frame
 
 
 def _readings(row: Mapping) -> Mapping:
@@ -221,11 +189,6 @@ def _fills_sentence(readings: Mapping) -> str | None:
     return (
         f"{fills} fills lie outside their bar's low to high: such trades could not have happened."
     )
-
-
-def kind_words(kind: object) -> str:
-    """A kind as the owner reads it: `rank_account` is "Rank account"."""
-    return KIND_WORDS.get(kind) or str(kind).replace("_", " ").capitalize()
 
 
 def error_line(row: Mapping) -> str | None:

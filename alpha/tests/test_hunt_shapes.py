@@ -11,7 +11,6 @@ import pytest
 from alpha_terminal import hunt
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.trials import earlier_looks
-from alpha_terminal.home.universe import Market
 from alpha_terminal.hunt import leaders, makers, page, shapes, summary, work
 from alpha_terminal.hunt.makers import GROUNDS, make_ideas
 from alpha_terminal.hunt.reading import part
@@ -19,6 +18,7 @@ from alpha_terminal.hunt.signals import Scores, code_of
 from alpha_terminal.hunt.store import Store
 from alpha_terminal.hunt.tried import table_of
 from alpha_terminal.kept.store import keep_rows, screener_folder
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.paths import state_dir
 from alpha_terminal.research.bars_store import BarsStoreError
 from hunt_world import DAYS, moves, no_skill, panel_of, put_in_place

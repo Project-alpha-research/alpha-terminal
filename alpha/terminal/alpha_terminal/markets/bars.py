@@ -14,7 +14,7 @@ The steps, in order, and why:
 5. Drop Saturday and Sunday bars of stocks and ETFs only (`WEEKEND_DROPPED`). Theirs are stub
    bars with no real trading; they are counted, not a finding. A Sunday bar of a currency, a
    future or a commodity is real trading and stays. For the same two classes, also drop a bar on a
-   weekday when the US exchanges were closed (`research.us_calendar`), counted apart: a rule that
+   weekday when the US exchanges were closed (`markets.us_calendar`), counted apart: a rule that
    counts bars would be off by one there. A day outside the calendar's years stays.
 6. Drop a missing or non-positive close (`BAD_CLOSE`). Returns and logs cannot use it.
 7. Flag a hole longer than `GAP_DAYS` days (`GAP`). A reading across a hole is not a daily one.
@@ -39,8 +39,8 @@ from datetime import UTC, datetime
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.home.universe import WEEKEND_DROPPED, Market
-from alpha_terminal.research.us_calendar import closed_weekdays, days_of
+from alpha_terminal.markets.universe import WEEKEND_DROPPED, Market
+from alpha_terminal.markets.us_calendar import closed_weekdays, days_of
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 # The plan allows 60 calls a minute for the owner's key, and the terminal itself (the chart, the

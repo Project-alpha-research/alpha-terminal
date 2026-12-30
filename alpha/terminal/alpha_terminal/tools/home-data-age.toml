@@ -1,6 +1,6 @@
 group = "System"
 name = "Age of the Home data"
 what = "Says which day the Home tables reach; Home itself shows a red number of days when they are more than 5 days old."
-prompt = "Is the data on Home up to date? Compare the last day of my table alpha_universe with last_completed_day from alpha_terminal.home.bars."
-call = "alpha_terminal.home.bars:last_completed_day"
+prompt = "Is the data on Home up to date? Compare the last day of my table alpha_universe with last_completed_day from alpha_terminal.markets.bars."
+call = "alpha_terminal.markets.bars:last_completed_day"
 place = 1135

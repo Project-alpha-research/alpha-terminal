@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.home.bars import CALLS_PER_MINUTE, Pacer
+from alpha_terminal.markets.bars import CALLS_PER_MINUTE, Pacer
 from alpha_terminal.own_trades.exit_moves import (
     comparable,
     opened_on_one_day,

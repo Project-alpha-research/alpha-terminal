@@ -27,9 +27,9 @@ from alpha_terminal.follow.replay import replay
 from alpha_terminal.follow.show import usual_range
 from alpha_terminal.follow.table import follows_frame
 from alpha_terminal.follow_health import health
-from alpha_terminal.home import bars as home_bars
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets import bars as home_bars
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi

@@ -28,11 +28,11 @@ import pandas as pd
 from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.follow.book import cost_words, error_words
-from alpha_terminal.home.bars import footer_line, last_completed_day
 from alpha_terminal.home.matches import SetupToday, bars_of, read_matches
 from alpha_terminal.home.tomorrow_notes import asked_news, ending_calls, open_news
 from alpha_terminal.ideas.saved import SavedIdeaError
 from alpha_terminal.journal import JournalError
+from alpha_terminal.markets.bars import footer_line, last_completed_day
 from alpha_terminal.notes.write import RELEASE, journal
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import cut, fit

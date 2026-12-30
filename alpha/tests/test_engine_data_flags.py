@@ -1,7 +1,8 @@
 """A price jump or a hole in the bars is named on the result that used them.
 
-Seams: `home.bars.gaps_and_jumps` with hand-made bars, the built app's backtest route, the engine's
-`montecarlo` and `walkforward`, and `setup_lab`. The expected days and sizes are planted by hand.
+Seams: `markets.bars.gaps_and_jumps` with hand-made bars, the built app's backtest route, the
+engine's `montecarlo` and `walkforward`, and `setup_lab`. The expected days and sizes are planted
+by hand.
 """
 
 from __future__ import annotations
@@ -11,8 +12,8 @@ import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.home.bars import Fault, gaps_and_jumps
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import Fault, gaps_and_jumps
 from alpha_terminal.setup_lab import setup_lab
 from fastapi.testclient import TestClient
 

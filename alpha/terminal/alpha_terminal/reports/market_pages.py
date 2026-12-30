@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import httpx
 
 from alpha_terminal.engine.clean import figures_contracts
+from alpha_terminal.engine.kinds import kind_words
 from alpha_terminal.engine.ledger import main_sharpe
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.ideas.know_parts import (
@@ -29,7 +30,6 @@ from alpha_terminal.ideas.know_parts import (
 )
 from alpha_terminal.ideas.memory_records import is_market
 from alpha_terminal.notebook import Line, layout
-from alpha_terminal.reports.words import kind_words
 from alpha_terminal.reports.write import ReportError, write_changed_page
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import table

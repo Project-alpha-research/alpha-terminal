@@ -9,13 +9,14 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.clean import UNKNOWN_CLASS
+from alpha_terminal.engine.kinds import KIND_WORDS
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.runs_table import runs_frame
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.universe import Market
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.paths import state_dir
-from alpha_terminal.reports.words import FORBIDDEN_WORDS, KIND_WORDS
+from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.research.character import character, character_table
 from alpha_terminal.research.nature import half_life

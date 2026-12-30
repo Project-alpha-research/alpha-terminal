@@ -74,7 +74,7 @@ on a table with no rows or on two columns that run together.
 
 The library keeps a market as a column name (`btc_usd`, `brk_b`, `panel_stock`). Each widget shows it through
 `alphaMarket(name)` of `_common.js`: `BTC/USD`, `BRK.B`, "All stocks". The daily brief names a market with
-`market_name` of `home/tables.py`, the same rule in Python; its list of currencies fills the token in `_common.js`.
+`market_name` of `markets/tables.py`, the same rule in Python; its list of currencies fills the token in `_common.js`.
 
 ## Before the first scan
 

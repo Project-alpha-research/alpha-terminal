@@ -15,13 +15,13 @@ import pytest
 from alpha_terminal import sweep as sweep_module
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas import library
 from alpha_terminal.ideas.find import run_idea
 from alpha_terminal.ideas.library import find_record
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.research.bars_store import refresh
-from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi
 from lse_terminal.backtest.contract import BacktestError
 

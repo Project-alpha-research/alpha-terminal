@@ -11,8 +11,8 @@ from __future__ import annotations
 import math
 
 import pandas as pd
-from alpha_terminal.home.bars import Panel
 from alpha_terminal.home.things import THING_SENTENCES, things_codes, things_tables
+from alpha_terminal.markets.bars import Panel
 
 DAYS = pd.bdate_range(end="2026-12-04", periods=25)
 

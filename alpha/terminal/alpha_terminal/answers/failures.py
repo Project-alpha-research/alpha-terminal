@@ -14,7 +14,7 @@ from collections.abc import Collection, Mapping, Sequence
 
 from alpha_terminal.answers.markets import markets_in
 from alpha_terminal.answers.owners import SENTENCE_END, numbers_of_runs
-from alpha_terminal.reports.words import market_parts
+from alpha_terminal.engine.kinds import market_parts
 
 # The clause ends here or goes on with a reason: "did not finish above its start" tells a result.
 _ENDS = (

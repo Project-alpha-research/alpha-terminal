@@ -9,8 +9,8 @@ from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.ideas import episodes
 from alpha_terminal.ideas.library import find_record
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.paths import state_dir
-from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import setup_lab
 
 pytestmark = pytest.mark.usefixtures("state")

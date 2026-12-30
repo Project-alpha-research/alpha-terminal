@@ -22,9 +22,7 @@ from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.follow import follow, update_follows
 from alpha_terminal.follow_health import health
-from alpha_terminal.home.bars import CleanBars, Pacer
 from alpha_terminal.home.signal_parts import signal_parts
-from alpha_terminal.home.universe import Market
 from alpha_terminal.how_bad import how_bad
 from alpha_terminal.ideas.mix import add_to_mix, mix_ideas
 from alpha_terminal.ideas.saved import save_idea
@@ -36,6 +34,8 @@ from alpha_terminal.known_factors import known_factors
 from alpha_terminal.launcher import build_app
 from alpha_terminal.learn.explained import explain
 from alpha_terminal.luck import luck_check
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.next_check import next_check
 from alpha_terminal.rank_markets import race, rank_markets
 from alpha_terminal.rank_markets import study as rank_study

@@ -20,8 +20,8 @@ from alpha_terminal import terminal_api
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.runs_table import runs_frame
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.universe import Market
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.reports.words import FORBIDDEN_WORDS, headline_lines
 from alpha_terminal.research.bars_store import refresh, stored_bars
 from alpha_terminal.research.correlations import correlations

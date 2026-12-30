@@ -25,11 +25,12 @@ from lse_terminal.backtest.contract import Trade
 
 from alpha_terminal.engine.accounting import Account, account
 from alpha_terminal.engine.checks import concentration
+from alpha_terminal.engine.kinds import market_parts
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.recorded import Recorded, RecordedError, raw_trades
 from alpha_terminal.engine.walkforward import returns_of
 from alpha_terminal.luck.figures import a_year, growth
-from alpha_terminal.reports.words import concentration_line, market_parts
+from alpha_terminal.reports.words import concentration_line
 from alpha_terminal.text import day, table
 
 MAX_TRADES = 200

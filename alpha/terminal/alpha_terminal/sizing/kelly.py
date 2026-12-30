@@ -27,6 +27,7 @@ from scipy.optimize import brentq
 from alpha_core import DataError
 from alpha_terminal.engine.checks import SHARPE_INTERVAL_MAX_BARS
 from alpha_terminal.engine.held import empty_line, held_trades, still_open
+from alpha_terminal.engine.kinds import market_parts
 from alpha_terminal.engine.recorded import (
     SURVIVORS,
     RecordedError,
@@ -37,7 +38,6 @@ from alpha_terminal.engine.recorded import (
     with_interest,
 )
 from alpha_terminal.engine.run_store import RunStoreError, load_result
-from alpha_terminal.reports.words import market_parts
 from alpha_terminal.text import Reading, day, table
 from alpha_validation.bootstrap import block_bootstrap_ci
 

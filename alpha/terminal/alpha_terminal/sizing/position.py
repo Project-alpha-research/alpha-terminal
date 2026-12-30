@@ -16,13 +16,13 @@ import numpy as np
 
 from alpha_terminal.engine.clean import contract_note
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
+from alpha_terminal.engine.fees import order_fee
 from alpha_terminal.setup_lab.load import (
     SetupLabError,
     line_of,
     load_bars,
     written,
 )
-from alpha_terminal.sizing.fees import order_fee
 from alpha_terminal.terminal_api import TerminalApiError
 from alpha_terminal.text import Reading as PositionSize
 

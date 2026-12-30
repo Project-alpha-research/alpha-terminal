@@ -20,6 +20,7 @@ from heapq import nlargest
 
 from alpha_terminal.checks import SHOWN, Check, search, shown
 from alpha_terminal.engine.checks import break_even_cost
+from alpha_terminal.engine.kinds import KIND_WORDS, market_parts
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.recorded import (
     RERUN_KINDS,
@@ -31,7 +32,6 @@ from alpha_terminal.engine.recorded import (
     script_doubts,
 )
 from alpha_terminal.engine.run_store import RunStoreError, load_result
-from alpha_terminal.reports.words import KIND_WORDS, market_parts
 from alpha_terminal.text import Reading, cut, day
 
 # These numbers only choose the order of suggestions. Nothing is refused by them, and no word on

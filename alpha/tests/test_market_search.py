@@ -10,16 +10,16 @@ import pytest
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.trials import earlier_looks, own_rows
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.universe import Market
 from alpha_terminal.hunt.signals import SIGNALS
 from alpha_terminal.ideas.know_parts import Research, tries_words
 from alpha_terminal.market_search import search
 from alpha_terminal.market_search.effects import every_rule, last_of, one_rule
 from alpha_terminal.market_search.luck import best_rule, next_returns, paid
 from alpha_terminal.market_search.report import script_of, write_page
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.research.bars_store import refresh
-from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import SetupLabError
 from alpha_terminal.terminal_api import TerminalApi
 

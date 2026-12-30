@@ -10,7 +10,8 @@ import httpx
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.home.tables import (
+from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.tables import (
     MAX_ROWS,
     TABLE_FOLDER,
     TableError,
@@ -18,7 +19,6 @@ from alpha_terminal.home.tables import (
     column_name,
     write_table,
 )
-from alpha_terminal.launcher import build_app
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 

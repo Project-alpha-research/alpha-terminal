@@ -54,7 +54,7 @@ from alpha_terminal.follow.book import cost_words
 from alpha_terminal.follow.losing import PaperRun, followed_run
 from alpha_terminal.follow.missing import missing_days, named, no_bar_inside, no_paper_day
 from alpha_terminal.follow.show import FEW_DAYS, usual_range
-from alpha_terminal.home.bars import gaps_and_jumps
+from alpha_terminal.markets.bars import gaps_and_jumps
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import Reading, cut, fit
 

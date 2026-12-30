@@ -14,8 +14,8 @@ import pytest
 from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runs_table import runs_frame
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.universe import Market
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.research.one_market import market_bars
 from alpha_terminal.research.reading import ResearchError, price, whole

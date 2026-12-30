@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from functools import partial
 
+from alpha_terminal.engine.kinds import market_parts
 from alpha_terminal.engine.ledger import LESS_ALL_MARKETS, LedgerError, main_sharpe, read_rows
 from alpha_terminal.ideas.memory_records import (
     LESSONS,
@@ -32,7 +33,6 @@ from alpha_terminal.ideas.memory_records import (
     read_queue,
 )
 from alpha_terminal.ideas.records import RecordsError, append_note, clean, damage_lines, key_of
-from alpha_terminal.reports.words import market_parts
 from alpha_terminal.text import MAX_TEXT, cut, fit
 
 SHOWN_LESSONS, SHOWN_ENTRIES = 15, 25

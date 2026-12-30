@@ -18,8 +18,6 @@ from alpha_terminal.engine.ledger import append_row, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.follow import follow, followed, update_follows
 from alpha_terminal.follow_rival import pause_and_rival
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.card import add_run
 from alpha_terminal.ideas.know import what_do_we_know
 from alpha_terminal.ideas.know_parts import market_parts_of
@@ -27,6 +25,8 @@ from alpha_terminal.ideas.memory import note_lesson
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.ideas.story import Code, Table, idea_story, story_parts
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.notes import my_call, my_score, notes, took, write
 from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.market_pages import market_document

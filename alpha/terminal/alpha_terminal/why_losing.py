@@ -50,7 +50,7 @@ from alpha_terminal.engine.recorded import (
 )
 from alpha_terminal.engine.run_series import equity_by_bar, exposure_by_bar, returns_by_bar
 from alpha_terminal.follow.losing import NotFollowed, OnPaper, on_paper
-from alpha_terminal.home.bars import JUMP_WORDS, gaps_and_jumps
+from alpha_terminal.markets.bars import JUMP_WORDS, gaps_and_jumps
 from alpha_terminal.setup_lab.events import TITLES, release_days
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import Reading, cut, day, table

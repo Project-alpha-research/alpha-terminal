@@ -18,12 +18,13 @@ import pandas as pd
 import pytest
 from alpha_terminal import files
 from alpha_terminal.engine import run_store
+from alpha_terminal.engine.kinds import KIND_WORDS
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
 from alpha_terminal.engine.trials import earlier_looks
 from alpha_terminal.launcher import build_app
-from alpha_terminal.reports.words import FORBIDDEN_WORDS, KIND_WORDS
+from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.stress import stress
 from fastapi.testclient import TestClient
 

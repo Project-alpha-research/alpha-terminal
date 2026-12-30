@@ -11,8 +11,8 @@ from collections.abc import Mapping
 
 from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.data_flags import gap_words, jump_words
-from alpha_terminal.home.bars import GAP_DAYS
-from alpha_terminal.home.universe import KINDS
+from alpha_terminal.markets.bars import GAP_DAYS
+from alpha_terminal.markets.universe import KINDS
 from alpha_terminal.setup_lab.controls import TRADES
 from alpha_terminal.setup_lab.report import part_text, percent
 from alpha_terminal.text import day as day_text

@@ -50,9 +50,9 @@ from alpha_terminal.answers.tables import cell_at
 from alpha_terminal.answers.trades import TRADE_TOPICS, stored_profits, trade_facts
 from alpha_terminal.answers.tries import said_tries, tries_for
 from alpha_terminal.answers.values import equals, is_apart
+from alpha_terminal.engine.kinds import market_parts
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.run_store import RunStoreError, load_script
-from alpha_terminal.reports.words import market_parts
 from alpha_terminal.text import fit
 
 SHOWN = 12

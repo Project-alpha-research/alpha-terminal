@@ -8,9 +8,9 @@ from dataclasses import dataclass
 
 from lse_terminal.engine import config
 
+from alpha_terminal.engine.kinds import market_parts
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.exam.world import canary_places
-from alpha_terminal.reports.words import market_parts
 
 KINDS = ("run", "montecarlo", "walkforward")
 
