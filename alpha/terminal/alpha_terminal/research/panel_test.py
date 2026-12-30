@@ -23,6 +23,7 @@ import pandas as pd
 from alpha_terminal.engine import costs, state, trials
 from alpha_terminal.engine.data_flags import fault_lines, panel_faults
 from alpha_terminal.engine.looks import write_look
+from alpha_terminal.engine.marks import ranking_answers
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.trials import look_key, trial_readings
 from alpha_terminal.home.universe import DAILY, SMALL
@@ -67,6 +68,7 @@ def panel_test(
     call = call_facts(panel, factor, name, horizon, asset_class, source)
     values, first_seconds = first_run(factor, panel, blank_row(call))
     call["look_key"] = values_key(call["look_key"], values)
+    call["answers"] = ranking_answers(values)
 
     fwd = panel_stats.forward_returns(panel.open, horizon, panel.close if wide else None)
     rows = panel_stats.rebalance_rows(values, horizon)

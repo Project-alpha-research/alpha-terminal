@@ -220,6 +220,14 @@ def test_a_bot_in_cash_is_half_away_from_equal_weight(write, asked, monkeypatch)
     assert read_rows()[0]["variant_sharpes"] == []
 
 
+def test_new_weeks_name_the_first_run(write, asked) -> None:
+    said = "The same test was made before on older bars: run 1 on"
+    write(noise(len(DAYS))[:-5])
+    assert said not in bot_test().text
+    write(noise(len(DAYS)))
+    assert said in bot_test().text and said not in bot_test(commission_pct=0).text
+
+
 def test_a_second_look_says_how_many_there_were(write, asked) -> None:
     write(noise(len(DAYS)))
     first, second = bot_test().text, bot_test(commission_pct=0).text

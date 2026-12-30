@@ -199,6 +199,16 @@ def test_later_starts_stand_beside_the_first_when_the_bars_allow(store: Store) -
     assert "too short for a later start" in grow("AAA", monthly=100).text
 
 
+def test_new_bars_name_the_first_run_of_the_same_plan(store: Store) -> None:
+    said = "The same test was made before on older bars: run 1 on"
+    store()
+    assert said not in grow("AAA", monthly=100).text
+    store(last="2022-01-03")
+    assert said in grow("AAA", monthly=100).text
+    assert said not in grow("AAA", monthly=200).text
+    assert said not in grow("AAA", monthly=100, start="2020-02-03").text
+
+
 def test_one_row_and_no_try(store: Store) -> None:
     store()
     grown = grow("aaa_long", monthly=100)

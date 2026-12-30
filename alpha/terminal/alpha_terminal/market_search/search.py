@@ -23,6 +23,7 @@ from lse_terminal.providers import userdata
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import by_kind, largest_faults
 from alpha_terminal.engine.looks import write_look
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.engine.split import last_third
 from alpha_terminal.engine.state import call
 from alpha_terminal.home.universe import SMALL
@@ -181,6 +182,13 @@ def _record(data: dict, looks: list, sharpes: np.ndarray) -> tuple:
     each = max(row["tries"] for row in rows)
     kept = np.quantile(sharpes, np.linspace(0, 1, min(KEPT_SHARPES, len(sharpes))))
     options = {"shorts": data["shorts"], "commission_pct": pct, "rules": each}
+    # The markets that were read, because a search that ran out of time is a smaller one.
+    asked = {
+        "markets": sorted(row["symbol"] for row in rows),
+        "files": sorted(row["symbol"] for row in rows if row["file"]),
+        "shorts": data["shorts"],
+        "commission_pct": pct,
+    }
     return write_look(
         {
             "source": KIND,
@@ -193,6 +201,7 @@ def _record(data: dict, looks: list, sharpes: np.ndarray) -> tuple:
             "bars_to": max(row["bars_to"] for row in rows),
             "bar_count": sum(row["bars"] for row in rows),
             "look_key": library_look_key(KIND, [data["shorts"], pct, each], sorted(looks)),
+            "settings_key": settings_key(KIND, **asked),
             "options": options,
             "costs": {"on": pct > 0, "pct": pct, "from": data["commission_from"]},
             "variants": each,

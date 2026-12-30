@@ -18,6 +18,7 @@ from scipy.optimize import brentq
 from alpha_terminal.context import known_on
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.engine.state import call
 from alpha_terminal.grow_text import text_of
 from alpha_terminal.local_data import LocalDataError
@@ -211,10 +212,14 @@ def _later(bars: pd.DataFrame, years: int) -> int | None:
     return at
 
 
-def _recorded(symbol: str, bars: pd.DataFrame, data: dict, options: dict) -> str:
-    """Write the one row, and say so."""
+def _recorded(
+    symbol: str, bars: pd.DataFrame, data: dict, options: dict, asked: tuple[str | None, str | None]
+) -> str:
+    """Write the one row, and say so; `asked` holds the first and the last day as the caller gave
+    them, because the days in `options` move with the bars."""
     pct = data["commission_pct"]
     options = {**options, "commission_pct": pct}
+    given = {"market": symbol, "from": asked[0], "to": asked[1]}
     return record(
         "grow",
         symbol,
@@ -228,6 +233,7 @@ def _recorded(symbol: str, bars: pd.DataFrame, data: dict, options: dict) -> str
             "total": data["reading"]["commission"],
         },
         labels=[] if pct > 0 else ["costs-off"],
+        settings_key=settings_key("grow", **{**options, **given}),
     )
 
 
@@ -298,4 +304,5 @@ def grow(
         "commission_pct": commission_pct,
     }
     data = _worked_out(symbol, bars, amounts, options)
-    return Reading(text_of(data, _recorded(symbol, bars, data, options)), data)
+    recorded = _recorded(symbol, bars, data, options, (start, end))
+    return Reading(text_of(data, recorded), data)

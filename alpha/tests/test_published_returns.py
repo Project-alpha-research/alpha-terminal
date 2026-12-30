@@ -287,6 +287,15 @@ def test_later_months_change_no_earlier_stretch(folder: Path, records: Path) -> 
         assert second["stretches"][name] == first["stretches"][name]
 
 
+def test_new_months_name_the_first_run(folder: Path, records: Path) -> None:
+    add_record(records, "Alpha1")
+    said = "The same test was made before on older bars: run 1 on"
+    store(folder, {"Alpha1": PLANTED})
+    assert said not in published("Alpha1").text
+    store(folder, {"Alpha1": PLANTED | years({1997: -0.2})})
+    assert said in published("Alpha1").text
+
+
 def test_the_newest_file_of_the_folder_is_read(folder: Path, records: Path) -> None:
     add_record(records, "Alpha1")
     for release, rate in (("2026.9", 0.01), ("2026.10", 0.02), ("2025.12", 0.03)):

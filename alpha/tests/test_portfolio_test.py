@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 import numpy as np
 import pandas as pd
@@ -11,6 +12,7 @@ import pytest
 from alpha_terminal.alpha_panel import load_tools
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runs_table import runs_frame
+from alpha_terminal.engine.trials import earlier_looks
 from alpha_terminal.ideas.memory_records import is_market
 from alpha_terminal.ideas.together import ideas_together
 from alpha_terminal.lab import LabError
@@ -622,3 +624,107 @@ def test_the_terminal_lists_the_call() -> None:
     [tool] = [t for t in load_tools() if t.call == "alpha_terminal.portfolio_test:portfolio_test"]
     assert tool.group == "Test it"
     assert "portfolio_test from alpha_terminal.portfolio_test" in tool.prompt
+
+
+# --- a repeat of an old test ----------------------------------------------------------------------
+
+ANEW = """found = range(70, len(df) - 6, 20)
+trades = [{"entry_i": day, "exit_i": day + 5} for day in found]"""
+SAME_TRADES = "A test with the same trades and settings was made before: "
+OLDER_BARS = "The same test was made before on older bars: "
+
+
+@pytest.fixture
+def two_markets(monkeypatch: pytest.MonkeyPatch) -> Callable[..., str]:
+    """Asks the test on markets of `bars` days, and gives the text. Each size is the share."""
+    whole = stand_in()
+
+    def lab(program: str, payload: dict, timeout: float) -> dict:
+        answer = whole(program, payload, timeout)
+        sizes = [trade["share"] for trade in payload["trades"]]
+        fills = [fill | {"size": s} for fill, s in zip(answer["fills"], sizes, strict=True)]
+        return answer | {"fills": fills}
+
+    monkeypatch.setattr(study, "run_lab", lab)
+
+    def ask(script: str = SCRIPT, names: str = "AB", bars: int = 300, **more: object) -> str:
+        days = pd.bdate_range("2020-01-01", periods=bars)
+        fill_library(dict.fromkeys("ABC", 0), days)
+        return portfolio_test(script, list(names), **more).text
+
+    return ask
+
+
+def run_one(last: int = 299) -> str:
+    day = pd.bdate_range("2020-01-01", periods=last + 1)[-1]
+    return f"run 1 on {datetime.now(UTC):%Y-%m-%d}, on bars to {day:%Y-%m-%d}."
+
+
+def list_tries() -> int:
+    return earlier_looks(read_rows(), "PANEL:LIST|1d", "")[0]
+
+
+def test_a_script_written_anew_names_the_first_run_and_adds_no_try(two_markets) -> None:
+    assert "made before" not in two_markets()
+    text = two_markets(ANEW)
+    said = f"{SAME_TRADES}{run_one()} The same look as run 1, so no new try (run 2)."
+    assert text.count("made before") == 1 and said in text and "counted as" not in text
+    first, second = read_rows()
+    assert first["result_sha256"] == second["result_sha256"]
+    assert first["look_key"] != second["look_key"] and list_tries() == 1
+
+
+def test_the_same_markets_in_another_order_are_the_same_settings(two_markets) -> None:
+    two_markets()
+    assert f"{SAME_TRADES}{run_one()}" in two_markets(ANEW, "BA")
+    two_markets(bars=301)
+    assert f"{OLDER_BARS}run 3 on" in two_markets(names="BA", bars=302)
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {"script": ANEW.replace("day + 5}", "day + 5 + (day == 90)}")},
+        {"names": "ABC"},
+        {"size": "risk"},
+        {"commission_pct": 0.2},
+    ],
+    ids=str,
+)
+def test_another_exit_market_size_or_commission_is_another_test(two_markets, other: dict) -> None:
+    two_markets()
+    text = two_markets(**{"script": ANEW} | other)
+    assert "made before" not in text and "counted as 1 try." in text
+    assert list_tries() == 2
+
+
+def test_the_same_days_at_other_prices_or_sizes_are_another_test(
+    two_markets, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    two_markets()
+    at_high = ANEW.replace("day + 5}", 'day + 5, "exit": float(df.high[day + 5])}')
+    assert "made before" not in two_markets(at_high)
+    whole = stand_in()
+
+    def doubled(program: str, payload: dict, timeout: float) -> dict:
+        answer = whole(program, payload, timeout)
+        return answer | {"fills": [fill | {"size": 2.0} for fill in answer["fills"]]}
+
+    monkeypatch.setattr(study, "run_lab", doubled)
+    assert "made before" not in two_markets(ANEW)
+
+
+@pytest.mark.parametrize(("script", "said"), [(SCRIPT, OLDER_BARS), (ANEW, SAME_TRADES)])
+def test_one_more_bar_names_the_first_run_and_is_a_new_try(two_markets, script, said) -> None:
+    two_markets()
+    assert list_tries() == 1
+    text = two_markets(script, bars=301)
+    assert text.count("made before") == 1
+    assert f"{said}{run_one()} Recorded as run 2, counted as 1 try." in text
+    assert list_tries() == 2
+
+
+def test_two_scripts_without_a_trade_are_not_called_the_same(two_markets) -> None:
+    two_markets("trades = []")
+    assert "made before" not in two_markets("trades = list()")
+    assert list_tries() == 2

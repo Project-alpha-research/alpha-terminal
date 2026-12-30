@@ -306,6 +306,17 @@ def test_every_look_counts_and_the_same_look_counts_once(sec) -> None:
     assert earlier_looks(read_rows(), "LIBRARY|1d", "")[0] == once + 2 * 2 * 4
 
 
+def test_new_bars_name_the_first_run(sec) -> None:
+    frames = {"AAA": bars(105.0, 107.1), "BBB": bars(95.0, 93.1)}
+    fill({symbol: frame.iloc[:-1] for symbol, frame in frames.items()})
+    sec({"AAA": [report(M)], "BBB": [report(M)]})
+    run = after_report(horizons=(5,)).data["run_id"]
+    fill(frames)
+    said = f"The same test was made before on older bars: run {run} on"
+    assert said in str(after_report(horizons=(5,)))
+    assert said not in str(after_report(horizons=(20,)))
+
+
 def test_a_long_text_loses_its_parts_first_and_says_so(sec) -> None:
     fill({"AAA": bars(105.0, 107.1), "BBB": bars(95.0, 93.1)})
     sec({"AAA": [report(M), report(M + 40, 2)], "BBB": [report(M), report(M + 40, 2)]})

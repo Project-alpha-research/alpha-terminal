@@ -218,6 +218,7 @@ def record(
     variant_sharpes: Sequence[float] = (),
     result_sha256: str | None = None,
     lookahead: tuple[int, int] | None = None,
+    **known: object,
 ) -> None:
     """Write the ledger row and number the result; a ledger that fails never withholds it.
 
@@ -235,7 +236,7 @@ def record(
     stored result of a call that keeps one.
     `lookahead` is what `cut_counts` gives; a look whose data holds no such check has none. A look
     with the label counts as a try as before: `engine.trials` leaves only its Sharpes out of the
-    spread, and it says so.
+    spread, and it says so. `known` holds the `settings_key` or the `answers` of `write_look`.
     """
     pct, timeframe = data["commission_pct"], data.get("timeframe", "1d")
     row = {
@@ -271,7 +272,7 @@ def record(
     if result_sha256 is not None:
         row["result_sha256"] = result_sha256
     # The days of the matches, so that the same setup is known again on newer bars.
-    row |= {name: data[name] for name in ("match_dates", "usable_from") if name in data}
+    row |= {name: data[name] for name in ("match_dates", "usable_from") if name in data} | known
     data["run_id"], problem, data["repeat"] = write_look(row)
     if problem:
         data["notes"].insert(0, problem)

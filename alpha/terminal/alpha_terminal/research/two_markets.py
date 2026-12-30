@@ -18,6 +18,7 @@ import pandas as pd
 
 from alpha_terminal.engine.clean import contracts_note, lookup
 from alpha_terminal.engine.data_flags import fault_lines
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.home.universe import WEEKEND_DROPPED
 from alpha_terminal.research.bars_store import rows_or_copy
 from alpha_terminal.research.correlations import (
@@ -212,5 +213,6 @@ def two_markets(first: str, second: str, *, my_data: MyData = False) -> SetupLab
         "faults": faults,
     }
     key = prices_key("two_markets", pd.concat({first: one, second: other}, axis=1))
-    record(KIND, data, 0, {"symbols": data["symbols"]}, key)
+    same = settings_key("two_markets", markets=asked, files=files)
+    record(KIND, data, 0, {"symbols": data["symbols"]}, key, settings_key=same)
     return SetupLabResult(text=_text(data), data=data)

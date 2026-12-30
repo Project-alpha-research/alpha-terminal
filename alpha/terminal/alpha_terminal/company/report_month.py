@@ -31,6 +31,7 @@ from alpha_terminal.company.grouped import left_out_lines, times_lines
 from alpha_terminal.company.many import Times, reading_lines, timed_filings_of
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import by_kind, largest_faults
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.engine.state import call
 from alpha_terminal.owner_settings import SEC_CONTACT_MISSING
 from alpha_terminal.research.bars_store import BarsStoreError, index, stored_bars
@@ -243,7 +244,8 @@ def report_month(seconds: float = 300, *, commission_pct: float | None = None) -
         for symbol, own in rows.groupby("symbol")
     ]
     options = {"group": "stock", "name": "report month"}
-    record(KIND, data, 1, options, library_look_key(KIND, [pct], looks))
+    same = settings_key(KIND, commission_pct=pct)
+    record(KIND, data, 1, options, library_look_key(KIND, [pct], looks), settings_key=same)
     text = _text(data, reading, True)
     return Reading(text if len(text) < MAX_TEXT else _text(data, reading, False), data)
 

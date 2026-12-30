@@ -32,6 +32,7 @@ import pandas as pd
 from alpha_terminal.engine.clean import contract_note
 from alpha_terminal.engine.costs import cost_note
 from alpha_terminal.engine.ledger import LedgerError, market_key, read_rows
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.engine.split import last_third
 from alpha_terminal.intraday.day_ideas import SCRIPTS, night_and_day
 from alpha_terminal.intraday.load import MINUTES, IntradayError, load_intraday
@@ -285,5 +286,6 @@ def night_day(
     pct = data["commission_pct"]
     data["after_costs"] = {half: float(moves[half].mean()) - 2 * pct for half in moves}
     key = json.dumps([KIND, symbol, timeframe, data["bars_to"], pct])
-    record(KIND, data, 2, {}, hashlib.sha256(key.encode()).hexdigest())
+    same = settings_key(KIND, market=symbol, timeframe=timeframe, commission_pct=pct)
+    record(KIND, data, 2, {}, hashlib.sha256(key.encode()).hexdigest(), settings_key=same)
     return Reading(_text(data, lead), data)

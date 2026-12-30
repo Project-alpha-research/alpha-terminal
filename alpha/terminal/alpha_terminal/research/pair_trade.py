@@ -25,6 +25,7 @@ from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.costs import cost_note, cost_pct
 from alpha_terminal.engine.data_flags import fault_lines, panel_faults
 from alpha_terminal.engine.ledger import market_key
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.engine.run_store import result_payload, store_result
 from alpha_terminal.engine.split import UNDEFINED, split_reading
 from alpha_terminal.engine.stats import curve_figures, measured_bars_per_year, sharpe_per_bar
@@ -307,6 +308,13 @@ def _record(data: dict, bars: Mapping[str, pd.DataFrame], borrow: float, capital
         readings={"sharpeRatio": data["rows"][CHOSEN]["sharpe"]},
         variant_sharpes=[value for value in per_bar if value is not None],
         result_sha256=stored,
+        settings_key=settings_key(
+            KIND,
+            markets=data["symbols"],
+            borrow_pct=borrow,
+            commission_pct=data["commission_pct"],
+            capital=capital,
+        ),
     )
 
 

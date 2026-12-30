@@ -15,6 +15,7 @@ import pandas as pd
 from alpha_terminal.engine.clean import group_contracts
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import by_kind, largest_faults
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.bars_store import BarsStoreError, stored_bars
 from alpha_terminal.research.coins import load_coin
@@ -95,13 +96,15 @@ def mine_shapes(
         "faults": by_kind({symbol: largest_faults(bars, ()) for symbol, bars in read.items()}),
         "page": "",
     }
-    data = _recorded(found, library, settings, facts)
+    # Without a day of the caller the split moves with the bars, and the question stays the same.
+    asked = settings | {"unseen_from": None if unseen_from is None else day(split)}
+    data = _recorded(found, library, settings, facts, settings_key(KIND, **asked))
     if as_page:
         data["page"] = write_page(api, data)
     return Reading(render(data), data)
 
 
-def _recorded(found: Mined, library: Library, settings: dict, facts: dict) -> dict:
+def _recorded(found: Mined, library: Library, settings: dict, facts: dict, same: str) -> dict:
     """The answer's data, after the one ledger row that counts each group as a try."""
     looks = [[s, int(bars["ts"].iloc[-1]), len(bars)] for s, bars in sorted(library.items())]
     key = library_look_key(KIND, sorted(settings.items()), looks)
@@ -115,6 +118,7 @@ def _recorded(found: Mined, library: Library, settings: dict, facts: dict) -> di
         variants=len(found.rows),
         costs={"on": cost > 0, "pct": cost, "from": facts["commission_from"]},
         labels=[] if cost > 0 else ["costs-off"],
+        settings_key=same,
     )
     return answer_data(found, {**facts, "look_key": key, "recorded": said})
 

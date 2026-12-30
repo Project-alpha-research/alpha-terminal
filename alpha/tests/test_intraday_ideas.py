@@ -280,6 +280,14 @@ def test_the_same_look_again_adds_no_try(state) -> None:
     assert "The same look as run 1, so no new try (run 2)." in again
 
 
+def test_a_new_session_names_the_first_run(state) -> None:
+    said = "The same test was made before on older bars: run 1 on"
+    bars = many_days(41)
+    assert said not in night_day("SPY", api=Candles(bars[: 40 * 32]), now=NOW).text
+    assert said in night_day("SPY", api=Candles(bars), now=NOW).text
+    assert said not in night_day("SPY", commission_pct=0, api=Candles(bars), now=NOW).text
+
+
 def test_the_table_the_ranges_and_the_words(state) -> None:
     bars = pd.concat([many_days(20, "2023-12-01"), many_days(40)], ignore_index=True)
     short = bars.drop(index=[32 + 23]).reset_index(drop=True)  # 4 December has no last half hour

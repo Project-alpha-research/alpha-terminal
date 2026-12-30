@@ -26,6 +26,7 @@ import pandas as pd
 
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.engine.data_flags import largest_faults
+from alpha_terminal.engine.marks import Part, rule_answers
 from alpha_terminal.home.universe import SMALL
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research.bars_store import BarsStoreError, listed, stored_bars
@@ -69,6 +70,11 @@ class MarketRead:
     true_bars: list[int]  # every bar where the rule is True, from the warm-up on
     counted: str  # how this market alone is counted
     matches: list[int]  # the separate matches among them, or as trades all of them
+
+    @property
+    def answers(self) -> tuple[dict[str, Part], np.ndarray]:
+        """What the rule said here, for the marks of the ledger row."""
+        return rule_answers(self.df["ts"].to_numpy(), {"": self.true_bars}, self.matches)
 
 
 def _error_words(symbol: str, error: Exception) -> str:

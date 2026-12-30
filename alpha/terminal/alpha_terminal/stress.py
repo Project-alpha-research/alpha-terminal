@@ -35,6 +35,7 @@ from alpha_terminal.engine.recorded import (
     run_number,
     said_of,
 )
+from alpha_terminal.engine.repeats import run_settings_key
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.settings_read import recording, settings_seen
@@ -294,6 +295,7 @@ def _record(row: Mapping, run: int, moves: Sequence[_Move]) -> str:
         "kind": "stress",
         "engine_version": ENGINE_VERSION,
         "look_key": key,
+        "settings_key": run_settings_key("stress", row),
         "options": {**row["options"], "run": run},
         "variants": len(ran),
         "variant_sharpes": [r.per_bar for r in ran if r.per_bar is not None],

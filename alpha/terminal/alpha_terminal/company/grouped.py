@@ -13,6 +13,7 @@ from collections.abc import Mapping, Sequence
 from alpha_terminal.company.accepted import waiting_line
 from alpha_terminal.company.many import Times
 from alpha_terminal.engine.costs import cost_pct
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.bars_store import index
 from alpha_terminal.setup_lab.many import pool_markets
@@ -89,7 +90,8 @@ def study_groups(
         key = library_look_key(kind, [list(horizons), pct], looks)
         options = {"group": "stock", "name": kind.replace("_", " "), "horizons": list(horizons)}
         data["tries"] = data["markets"] * len(horizons) * len(chosen)
-        record("setup_many", data, data["tries"], options, key)
+        same = settings_key(kind, horizons=horizons, commission_pct=pct)
+        record("setup_many", data, data["tries"], options, key, settings_key=same)
     return data
 
 

@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine.looks import write_look
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.ideas.library import Record, load_records
 from alpha_terminal.local_data import LocalDataError, data_dir, read_table
 from alpha_terminal.reports.words import NOT_DEFINED
@@ -271,6 +272,7 @@ def _record(data: dict, rows: pd.DataFrame) -> str:
         "labels": ["costs-off"],
         "error": None,
         "look_key": look.hexdigest(),
+        "settings_key": settings_key(KIND, signal=data["signal"]),
     }
     index, problem, repeat = write_look(row)
     return problem or repeat.counted(index, f"Recorded as run {index}.")

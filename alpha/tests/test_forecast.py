@@ -259,3 +259,13 @@ def test_the_terminal_never_imports_an_engine() -> None:
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "[]"
+
+
+def test_a_forecast_is_a_question_about_today_unless_a_day_is_given() -> None:
+    said, bars = "The same test was made before on older bars: run 1 on", walk(300)
+    for count in (299, 300):
+        assert said not in ask(bars.iloc[:count], days=5, earlier=2).text
+    for count in (297, 298):
+        text = ask(bars.iloc[:count], days=5, earlier=2, as_of="2030-01-01").text
+    assert "The same test was made before on older bars: run 3 on" in text
+    assert ["settings_key" in row for row in read_rows()] == [False, False, True, True]

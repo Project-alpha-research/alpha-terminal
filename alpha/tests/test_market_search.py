@@ -323,6 +323,33 @@ def test_a_backtest_of_a_find_counts_the_tries_of_the_search(
     assert stats["alphaDeflatedSharpe"] > 0.5  # a planted edge is not lost among the tries
 
 
+@pytest.mark.usefixtures("state")
+def test_the_same_search_with_one_new_bar_names_the_first_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    frames = {"A": market(1), "B": market(2), "C": market(3)}
+    bars = 599
+
+    def bars_of(name: str, my_data: object = False) -> pd.DataFrame:
+        return frames[name][:bars]
+
+    monkeypatch.setattr(search, "market_bars", bars_of)
+    older = "The same test was made before on older bars: run 1 on "
+    assert "made before" not in search.search_markets(["A", "B"]).text
+    bars = 600
+    for markets, other in (
+        (["A", "C"], {}),
+        (["A", "B"], {"shorts": True}),
+        (["A", "B"], {"commission_pct": 0.2}),
+    ):
+        assert "made before" not in search.search_markets(markets, **other).text
+    text = search.search_markets(["B", "A"]).text  # the order of the markets says nothing
+    assert text.count("made before") == 1 and older in text
+    assert f"on bars to {DAYS[598]:%Y-%m-%d}." in text and "no new try" not in text
+    bars = 601
+    assert "made before" not in search.search_markets(["A", "B"], my_data=["B"]).text
+
+
 def test_the_calendar_follows_the_days_on_which_a_market_trades() -> None:
     every = pd.date_range("2016-01-03", periods=2500)
     abroad = pd.bdate_range("2016-01-04", periods=2500).delete([31, 800])
