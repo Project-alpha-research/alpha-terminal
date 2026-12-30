@@ -1,10 +1,12 @@
 """The source of an idea as it stands in the notes, and what follows from its four rows.
 
 Why it is built this way: the idea card shows a source and `ideas/origin.py` changes one, so what
-both need is here: a source put together from its lines, the newest value of each field. It states
-facts and never judges whether an idea is a copy or whether a text is a true passage: a stop, a
-delay or a time to hold has no row, and each list of words that was to tell it called new wordings
-a copy. So the card's own words and the passage are quoted beside what the rows say.
+both need is here: a source put together from its lines, the newest value of each field. The
+passage, the rows of the original and the result belong to the paper they were given with, so they
+start empty when a line names another one. It states facts and never judges whether an idea is a
+copy or whether a text is a true passage: a stop, a delay or a time to hold has no row, and each
+list of words that was to tell it called new wordings a copy. So the card's own words and the
+passage are quoted beside what the rows say.
 """
 
 from __future__ import annotations
@@ -47,11 +49,15 @@ SHAPE_WORDS = 8  # a longer text says something besides
 # Quotation marks, brackets and dots: "n.a." and "(none)" say no more than "na" and "none".
 AROUND = re.compile(r"""["'`\u2018-\u201f\u00ab\u00bb()\[\]{}<>.\u2026]""")
 # "1M" is a month and "1m" a minute; all other capitals make no difference.
-MONTH = re.compile(r"(\d ?)M\b")
+MONTH = re.compile(r"(\d[ -]?)M\b")
 QUOTED_CHARS = 80  # enough to see what the text is
 RESULTS = (REPORTED, REPEATED, CHANGED, UNKNOWN)
 NEEDS_RUN = (REPEATED, CHANGED)
 TEXTS = ("name", "source", "link", "passage", "asked", "result", "reason", "facts")
+RESULT_PARTS = ("asked", "result", "run", "reason", "facts")
+# On each new line: its result was given for its own source. Older calls copied the result of the
+# source before into the line that named another one.
+OWN_RESULT = {"own_result": True}
 # What a link carries to follow a visitor; it names no page.
 TRACKERS = {"fbclid", "gclid", "mc_cid", "mc_eid"}
 # The # parts that name a post or a page of their own; any other is a place on the same page.
@@ -84,6 +90,8 @@ class Source:
     facts: str = ""  # what the ledger said of the run when the note was written
     adapted: str = ""  # the card's own field
     withdrawal: tuple[str, str] | None = None  # the day and why
+    # The `asked`, `run` and `facts` of the paper before this one, to know a copy of them by.
+    left: tuple[str, int | None, str] | None = None
 
     @property
     def origin(self) -> str:
@@ -255,11 +263,47 @@ def is_source_note(row: Mapping) -> bool:
     )
 
 
+def is_another(old: Source, new: Source) -> bool:
+    """Whether `new` is another paper. A first link beside the same name is still the same one."""
+    first_link = not bare_link(old.link) and key_of(new.source) == key_of(old.source)
+    return new.origin != old.origin and not first_link
+
+
+def _emptied(old: Source) -> Source:
+    """The idea and the owner's own rows, without what belonged to the paper before."""
+    has_result = old.asked != UNKNOWN or old.run is not None
+    return Source(
+        name=old.name,
+        source=old.source,
+        link=old.link,
+        ours=old.ours,
+        adapted=old.adapted,
+        withdrawal=old.withdrawal,
+        left=(old.asked, old.run, old.facts) if has_result else old.left,
+    )
+
+
+def _is_copied(result_of: Source, row: Mapping) -> bool:
+    """Whether an older line only repeats the result of the paper before."""
+    if result_of.left is None or row.get("own_result"):
+        return False
+    parts = zip(("asked", "run", "facts"), result_of.left, strict=True)
+    return all(row.get(part, before) == before for part, before in parts)
+
+
 def with_line(old: Source, row: Mapping) -> Source:
     """The source after one more line: the newest value of each field.
 
-    A passage or a link that gives no answer is left out, so the one before it stays.
+    A passage or a link that gives no answer is left out, so the one before it stays. When the line
+    names another paper, only what this line gives counts for it.
     """
+    named = {
+        part: row[part]
+        for part in ("source", "link")
+        if part in row and (part != "link" or is_answer(part, row[part]))
+    }
+    if is_another(old, replace(old, **named)):
+        old = _emptied(old)
     sides = {
         side: {**getattr(old, side), **{part: clean(text) for part, text in row[side].items()}}
         for side in ("original", "ours")
@@ -270,7 +314,13 @@ def with_line(old: Source, row: Mapping) -> Source:
         for part in (*TEXTS, "run")
         if part in row and (part not in ("passage", "link") or is_answer(part, row[part]))
     }
-    return replace(old, **fields, **sides)
+    if _is_copied(old, row):
+        fields = {part: value for part, value in fields.items() if part not in RESULT_PARTS}
+    new = replace(old, **fields, **sides)
+    if new.left and new.result == REPEATED and (new.differing() or new.missing()):
+        # An older line judged its result by the rows of the paper before.
+        return new.resolved("")
+    return new
 
 
 def read_sources() -> tuple[dict[str, Source], int]:

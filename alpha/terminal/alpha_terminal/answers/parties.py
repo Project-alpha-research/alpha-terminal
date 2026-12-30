@@ -108,7 +108,7 @@ def _before(visible: str, scanned: str, start: int) -> str:
     return before[last.end() :]
 
 
-def _clause(visible: str, scanned: str, start: int, end: int) -> tuple[set[str], str]:
+def clause_at(visible: str, scanned: str, start: int, end: int) -> tuple[set[str], str]:
     """The parties that the clause of a number names, and its words."""
     cell = cell_at(visible, start)
     if cell:
@@ -127,7 +127,7 @@ def _clause(visible: str, scanned: str, start: int, end: int) -> tuple[set[str],
 def party_at(visible: str, scanned: str, start: int, end: int, known: Sequence[Fact]) -> Party:
     """Whom the clause of this number names. `scanned` is the same text with blanks for what is
     not a figure, `known` the figures of the runs."""
-    named, words = _clause(visible, scanned, start, end)
+    named, words = clause_at(visible, scanned, start, end)
     if not named or {"run", "holding"} <= named:
         return Party("", frozenset(), frozenset(), known)
     others = named - {"run"}

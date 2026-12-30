@@ -67,6 +67,8 @@ _BEFORE = (
     (rf"\bwinning trades{_COUNT}", "winners"),
     (rf"\blosing trades{_COUNT}", "losers"),
     (r"\btrades\s*[|:]", "trades"),
+    # "Fewer trades (41 against 57)", but not "15 more trades (Sharpe 0.84)".
+    (r"(?<!\d )\b(?:more|fewer)\s+trades\s*\((?=[^)]*$)", "trades"),
     (r"\btries\s*[|:]", "tries"),
     # "The profit of $6,148" ends an earlier name and gives none. It stands last: "net profit" and
     # "gross profit" win.
