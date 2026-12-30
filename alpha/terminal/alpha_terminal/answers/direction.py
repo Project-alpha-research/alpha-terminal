@@ -22,7 +22,7 @@ _HOLDING = (
     r"|(?<!\bin )(?<!\binto )(?<!\bon )(?<!\bout of )the\s+market)\b(?!\s+(?:period|time))"
 )
 _THE_RUN = r"\b(?:the\s+rule|the\s+strategy|it)\b"
-_WORD = (
+COMPARED = (
     r"\b(?:beat|(?:more|higher|better|less|lower|worse)(?:\s+a\s+year)?\s+than|above|ahead\s+of"
     r"|outperformed|below|behind|trailed|lagged|underperformed)\b"
 )
@@ -31,7 +31,7 @@ _WORD = (
 def _shape(party: str) -> re.Pattern[str]:
     words = rf"(?:(?!{party}).)*?"
     return re.compile(
-        rf"(?P<one>{party})(?P<ahead>{words})(?P<word>{_WORD})(?P<gap>{words})(?P<two>{party})",
+        rf"(?P<one>{party})(?P<ahead>{words})(?P<word>{COMPARED})(?P<gap>{words})(?P<two>{party})",
         re.IGNORECASE,
     )
 

@@ -232,13 +232,94 @@ def test_every_placement_keeps_the_lengths_apart_and_inside_the_bars() -> None:
     holding = np.array([3, 0, 5, 1, 0])
     starts = benchmarks.placements(holding, 14, 2000, np.random.default_rng(1))
     assert starts.shape == (2000, 5)
-    ends = starts + np.maximum(holding, 1)
-    assert (starts[:, 0] >= 0).all()
-    assert (starts[:, 1:] >= ends[:, :-1]).all()
-    assert (starts + holding <= 13).all()
-    # 14 bars, 11 occupied or needed: 3 spare over 6 gaps is C(8, 3) = 56 placements, all drawn.
+    order = np.argsort(starts, axis=1)
+    first = np.take_along_axis(starts, order, axis=1)
+    ends = first + np.maximum(holding, 1)[order]
+    assert (first[:, 0] >= 0).all()
+    assert (first[:, 1:] >= ends[:, :-1]).all()
+    # Bar 13 stays free in every draw: a chain that stands last must leave at an open.
+    assert (ends <= 13).all()
+    assert len(set(map(tuple, order.tolist()))) > 1
+
+
+def test_every_order_with_every_share_of_the_free_bars_has_the_same_chance() -> None:
+    starts = benchmarks.placements(np.array([2, 1]), 5, 3000, np.random.default_rng(1))
+    # 1 free bar in 3 gaps, for each of the 2 orders.
     seen = Counter(map(tuple, starts.tolist()))
-    assert len(seen) == 56
+    assert set(seen) == {(0, 2), (0, 3), (1, 3), (1, 0), (2, 0), (2, 1)}
+    assert all(400 <= count <= 600 for count in seen.values())
+
+
+def test_trades_that_fill_all_bars_are_compared_in_their_other_order() -> None:
+    price = np.array([100.0, 110.0, 121.0, 110.0, 100.0])
+    raw = [{"entry_i": 0, "exit_i": 2}, {"entry_i": 2, "exit_i": 4, "dir": "short"}]
+    found, said = beside(bars(price, price), raw)
+    # Short first keeps 0.79 of the account, and the long trade then 100/121 of that.
+    assert found["alphaRandomLowPct"] == pytest.approx(annual_return(1.0, 0.652893, 5, 365.25))
+    assert found["alphaRandomHighPct"] == pytest.approx(annual_return(1.0, 1.42, 5, 365.25))
+    assert 45 <= found["alphaRandomBeatPct"] <= 55
+    assert "not computed" not in said
+
+
+def test_orders_that_make_the_same_return_beat_nothing() -> None:
+    # Equal lengths fill all bars, so each order is the same set of trades: rounding is no edge.
+    spans = [{"entry_i": i, "exit_i": i + 10} for i in range(0, 490, 10)]
+    found, _ = beside(walk(n=491), spans, 0.001)
+    assert found["alphaRandomLowPct"] == pytest.approx(found["alphaRandomHighPct"])
+    assert found["alphaRandomBeatPct"] == 0.0
+
+
+def test_a_chain_that_stands_last_has_an_open_to_leave_at() -> None:
+    # Together the two fill the 9 bars, and the held one cannot stand on the last.
+    raw = [{"entry_i": 0, "exit_i": 8, "qty": 100}, {"entry_i": 8, "exit_i": 8, "qty": 100}]
+    price = 100.0 + np.arange(9)
+    found, said = beside(bars(price, price), raw)
+    assert said == "Random dates: not computed, because the trades fill all the bars."
+    assert not RANDOM_KEYS & set(found)
+
+
+def turning(df: pd.DataFrame, above: str, below: str) -> list[dict]:
+    """Always in the market: `above` its 20-day average one direction, below it the other."""
+    close = df["close"]
+    over = (close > close.rolling(20).mean()).to_numpy()[19:-2]
+    turns = np.r_[0, np.flatnonzero(over[1:] != over[:-1]) + 1]
+    entries = turns + 20  # the close of bar t is traded at the open of bar t + 1
+    return [
+        {"entry_i": int(a), "exit_i": int(b), "dir": above if over[turn] else below}
+        for turn, a, b in zip(turns, entries, np.r_[entries[1:], len(df) - 1], strict=True)
+    ]
+
+
+@pytest.mark.parametrize("sides", [("long", "short"), ("short", "long")])
+def test_a_rule_without_an_edge_beats_about_half_of_the_random_dates(sides) -> None:
+    beaten = []
+    for seed in range(40):
+        df = walk(seed, 900)
+        beaten.append(beside(df, turning(df, *sides), 0.001)[0]["alphaRandomBeatPct"])
+    assert 30 < np.mean(beaten) < 70
+
+
+def test_a_planted_trend_is_seen_and_so_is_its_opposite() -> None:
+    drift = np.where(np.arange(901) // 60 % 2 == 0, 0.004, -0.004)
+    path = 100 * np.exp(np.cumsum(drift + np.random.default_rng(1).normal(0, 0.013, 901)))
+    df = bars(path[:-1], path[1:])
+    right, _ = beside(df, turning(df, "long", "short"), 0.001)
+    wrong, _ = beside(df, turning(df, "short", "long"), 0.001)
+    assert right["alphaRandomBeatPct"] > 95
+    assert wrong["alphaRandomBeatPct"] < 5
+
+
+def test_later_bars_do_not_move_the_random_dates(walk400: pd.DataFrame) -> None:
+    ends = {"to": f"{pd.Timestamp(walk400['ts'].iloc[299], unit='s'):%Y-%m-%d}"}
+    changed = walk400.copy()
+    changed.loc[300:, ["open", "high", "low", "close"]] *= 3
+    script = f"trades = {turning(walk400.iloc[:300], 'long', 'short')}"
+    first, *others = (
+        AlphaEngine().run(script, df, "T", "1d", ends).stats
+        for df in (walk400.iloc[:300], walk400, changed)
+    )
+    for other in others:
+        assert {k: other[k] for k in RANDOM_KEYS} == {k: first[k] for k in RANDOM_KEYS}
 
 
 def test_a_last_same_bar_trade_may_sit_on_the_last_bar() -> None:
@@ -259,7 +340,7 @@ def test_two_calls_give_equal_figures() -> None:
 def test_the_note_says_the_comparison_in_plain_words() -> None:
     stats = compared(walk(), [(5, 9), (30, 31)], 0.001)
     assert (
-        "Random dates: the same trades placed on random dates made "
+        "Random dates: the same trades in a random order on random dates made "
         f"{stats['alphaRandomReturnPerYearPct']:.1f}% a year (middle), from "
         f"{stats['alphaRandomLowPct']:.1f}% to {stats['alphaRandomHighPct']:.1f}%; the strategy "
         f"beat {stats['alphaRandomBeatPct']:.0f}% of them. Holding the market made "

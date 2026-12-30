@@ -13,7 +13,9 @@ import json
 import math
 
 import numpy as np
+import pandas as pd
 import pytest
+from alpha_terminal.answers.check import check_answer
 from alpha_terminal.engine import accounting
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
@@ -555,3 +557,64 @@ def test_a_script_that_shortens_its_frame_is_read_on_the_windows_bars(walk400) -
             for t in alone.trades
         )
         assert fold["oosTrades"] == entered
+
+
+def rise_then_fall(f10) -> pd.DataFrame:
+    """Test bars 6 to 7 rise from 100 to 110, and test bars 8 to 9 fall from 110 to 99."""
+    opens, closes = [100.0] * 8 + [110.0] * 2, [100.0] * 7 + [110.0] * 2 + [99.0]
+    prices = {"open": opens, "close": closes}
+    return f10().assign(**prices, high=np.maximum(opens, closes), low=np.minimum(opens, closes))
+
+
+def on_two_folds(df: pd.DataFrame, pct: float) -> dict:
+    options = {"commission_pct": pct, "capital": 100_000}
+    return AlphaEngine().walkforward(HOLD, df, {"k": "1,2"}, folds=2, train=0.6, options=options)
+
+
+@pytest.mark.parametrize(
+    ("pct", "each", "total", "costs"),
+    [
+        (0, [10_000, -10_000], 0, "both not after costs"),
+        (0.1, [9_790, -10_190], -400, "both after"),
+    ],
+)
+def test_holding_the_test_bars_stands_beside_the_chosen_settings(
+    f10, pct: float, each: list[float], total: float, costs: str
+) -> None:
+    got = on_two_folds(rise_then_fall(f10), pct)
+    assert [fold["alphaHoldNetProfit"] for fold in got["folds"]] == pytest.approx(each)
+    assert got["alphaHoldOosNetProfit"] == pytest.approx(total, abs=1e-6)
+    said = (
+        f"On the same test bars holding the market made {total}, and the chosen settings made "
+        f"{got['totalOosNetProfit']:,.0f}, {costs}"
+    )
+    assert got["alphaNotes"].count(said) == 1
+    # The best variant runs once more for the look-ahead check, and adds no comparison of its own.
+    assert "Look-ahead was checked on one variant" in got["alphaNotes"]
+    assert got["alphaNotes"].count("olding the market made") == 1
+    assert "Random dates: " not in got["alphaNotes"]
+    assert not [key for key in got if key.startswith("alphaRandom")]
+
+
+def test_a_walk_forward_without_folds_says_nothing_of_holding(f10) -> None:
+    got = on_two_folds(rise_then_fall(f10).iloc[:2], 0.1)
+    assert got["folds"] == []
+    assert "alphaHoldOosNetProfit" not in got
+    assert "olding the market" not in got["alphaNotes"]
+
+
+def test_later_bars_do_not_move_holding_in_an_earlier_fold(f10) -> None:
+    df = rise_then_fall(f10)
+    changed = df.copy()
+    changed.loc[9, ["high", "close"]] *= 3
+    first, second = (on_two_folds(bars, 0.1)["folds"] for bars in (df, changed))
+    assert first[0]["alphaHoldNetProfit"] == second[0]["alphaHoldNetProfit"]
+    assert first[1]["alphaHoldNetProfit"] != second[1]["alphaHoldNetProfit"]
+
+
+def test_an_answer_may_say_what_holding_made_on_the_test_bars(f10) -> None:
+    run = on_two_folds(rise_then_fall(f10), 0.1)["alphaRunId"]
+    right = "Holding made -400 on the test bars. It is one of 2 tries."
+    assert "all are on record" in check_answer(right, [run])
+    wrong = check_answer("The net profit of the rule was -400. It is one of 2 tries.", [run])
+    assert "-400 is written as the run's own net profit." in wrong

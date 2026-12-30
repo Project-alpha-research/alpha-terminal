@@ -31,6 +31,8 @@ class CallState:
     bars_to: int | None = None
     bar_count: int = 0
     split: dict = field(default_factory=dict)  # the split readings of the call's base run
+    # The plain backtest of the call beside holding and random dates; empty for a walk-forward.
+    beside: dict = field(default_factory=dict)
     # The cost readings of the call's first run; a walk-forward's total is its best variant's.
     cost: dict = field(default_factory=dict)
     fills_outside: int = 0  # fills outside their bar, counted by the latest `_normalize`

@@ -34,7 +34,7 @@ from alpha_terminal.engine import accounting
 from alpha_terminal.engine.run_store import result_payload
 from alpha_terminal.engine.state import current, note
 from alpha_terminal.engine.stats import measured_bars_per_year, sharpe_per_bar
-from alpha_terminal.engine.walkforward_folds import Fold, add_days, folds
+from alpha_terminal.engine.walkforward_folds import Fold, add_days, add_holding, folds
 from alpha_terminal.engine.walkforward_inputs import Inputs, read_inputs, real_settings
 from alpha_terminal.engine.walkforward_window import on_window
 from alpha_validation.overfitting import probability_of_backtest_overfitting
@@ -361,6 +361,7 @@ def sweep(
     failed = [v for v in variants if v.error]
     answer = walk_forward(variants, geometry, per_year, capital)
     add_days(answer["folds"], window)
+    add_holding(answer, df, capital, current().cost["alphaCostPct"] / 100.0)
     _note_undefined(answer["folds"])
     best = _best(variants)
     state = current()

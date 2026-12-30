@@ -15,9 +15,12 @@ import alpha_terminal.engine.montecarlo as montecarlo
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.engine import runner
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.montecarlo import bootstrap_paths, mean_block
 from alpha_terminal.engine.runner import AlphaEngine
+from alpha_terminal.launcher import build_app
+from fastapi.testclient import TestClient
 from lse_terminal.backtest.contract import BacktestError
 
 pytestmark = pytest.mark.usefixtures("state")
@@ -347,3 +350,46 @@ def test_a_fast_script_runs_every_shuffled_history(monkeypatch: pytest.MonkeyPat
     assert got["alphaPermutations"] == 100
     assert got["alphaPermutationP"] == pytest.approx(58 / 101, rel=1e-12)
     assert "permutation test" not in got["alphaNotes"]
+
+
+def test_the_answer_shows_holding_and_random_dates_as_the_backtest_does(
+    monkeypatch: pytest.MonkeyPatch, walk400: pd.DataFrame
+) -> None:
+    compared: list[int] = []
+    original = runner.compare
+
+    def counted(*args):
+        compared.append(1)
+        return original(*args)
+
+    monkeypatch.setattr(runner, "compare", counted)
+    bars = SimpleNamespace(
+        name="lse", configured=lambda: True, candles=lambda symbol, timeframe, **kwargs: walk400
+    )
+    app = build_app()
+    app.state.registry.register(bars)
+    client = TestClient(app, base_url="http://127.0.0.1")
+    body = {
+        "provider": "lse",
+        "engine": "python",
+        "symbol": "AAA",
+        "timeframe": "1d",
+        "limit": 0,
+        "script": 'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(10, 390, 20)]',
+        "options": {},
+    }
+    plain = client.post("/api/backtest", json=body).json()["stats"]
+    compared.clear()
+    got = client.post("/api/backtest/montecarlo", json={**body, "runs": 50, "seed": 1}).json()
+    assert got["alphaPermutations"] == 100
+    assert len(compared) == 1
+
+    def comparison(answer: dict) -> dict:
+        starts = ("alphaHold", "alphaRandom", "alphaReturnPerYearPct")
+        return {key: value for key, value in answer.items() if key.startswith(starts)}
+
+    assert len(comparison(plain)) == 15
+    assert comparison(got) == comparison(plain)
+    said = next(s for s in plain["alphaNotes"].split("; ") if s.startswith("Random dates: "))
+    assert got["alphaNotes"].count(said) == 1
+    assert got["alphaNotes"].count("Holding the market made") == 1

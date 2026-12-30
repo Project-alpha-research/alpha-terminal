@@ -403,7 +403,10 @@ def test_the_random_dates_stand_directly_after_holding() -> None:
     assert row.startswith("A | 6.0 | 9.8 | 8.6 | 37 | 1.20 |")
     kept = result["rows"][0]
     assert (kept["randomReturnPerYearPct"], kept["randomBeatPct"]) == (8.61, 37.2)
-    said = "Random dates: the same trades placed on random dates, the middle of 1,000 draws."
+    said = (
+        "Random dates: the same trades in a random order on random dates, "
+        "the middle of 1,000 draws."
+    )
     assert result["text"].splitlines().count(said) == 1
 
 
