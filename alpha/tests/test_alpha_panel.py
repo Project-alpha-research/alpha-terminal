@@ -97,6 +97,9 @@ NO_ENTRY = {
         "puts kept values on bars inside a rule; kept_since is what the owner asks for"
     ),
     ("alpha_terminal.learn.cards", "card_for"): "one card as data; explain prints it",
+    ("alpha_terminal.market_search.effects", "one_rule"): (
+        "the script that search_markets prints calls it; that script is text"
+    ),
     ("alpha_terminal.rank_markets.race", "race"): (
         "rank_markets calls it when it gets several models"
     ),
