@@ -442,6 +442,8 @@ LABELLED = [
     "alphaHoldEarlierReturnPerYearPct",
     "alphaHoldEarlierSharpe",
     "alphaHoldMaxDrawdownPct",
+    "alphaHoldNetProfit",
+    "alphaHoldOosNetProfit",
     "alphaHoldRecentMaxDrawdownPct",
     "alphaHoldRecentReturnPerYearPct",
     "alphaHoldRecentSharpe",

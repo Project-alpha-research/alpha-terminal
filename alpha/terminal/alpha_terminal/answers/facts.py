@@ -24,7 +24,7 @@ TOPICS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("sharpe", ("Sharpe", "sharpeRatio")),
     ("fall", ("rawdownPct",)),
     ("factor", ("profitFactor",)),
-    ("profit", ("netProfit",)),
+    ("profit", ("netProfit", "alphaHoldNetProfit", "alphaHoldOosNetProfit")),
     ("return", ("ReturnPerYearPct", "alphaRandomLowPct", "alphaRandomHighPct")),
     ("trades", ("totalTrades", "EarlierTrades", "RecentTrades", "SameBarTrades")),
     ("tries", ("TrialCount", "alphaEarlierLooks")),

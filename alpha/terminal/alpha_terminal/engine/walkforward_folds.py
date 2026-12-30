@@ -2,7 +2,8 @@
 
 Why it is built this way: the folds use the later part of the bars only, while the answer shows all
 years. Bar numbers alone hide that, so each fold also gets its days and one note counts the bars
-that are in no fold.
+that are in no fold. Holding the market is worked out on the test bars of each fold, because the
+profit of the chosen settings cannot be read without it.
 """
 
 from __future__ import annotations
@@ -10,7 +11,9 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pandas as pd
 
+from alpha_terminal.engine.benchmarks import hold
 from alpha_terminal.engine.state import note
 from alpha_terminal.text import day
 
@@ -51,4 +54,26 @@ def add_days(rows: list[dict], window: np.ndarray) -> None:
     note(
         f"The folds choose settings on bars from {first['alphaTrainFrom']} and test them on "
         f"{first['alphaTestFrom']} to {last['alphaTestTo']}.{unused}"
+    )
+
+
+def add_holding(answer: dict, df: pd.DataFrame, capital: float, side_rate: float) -> None:
+    """Put the profit of holding the test bars beside that of the chosen settings, and say both.
+
+    Each fold starts with the capital, as `oosNetProfit` does.
+    """
+    rows = answer["folds"]
+    if not rows:
+        return
+    for row in rows:
+        test_bars = df.iloc[row["testStart"] : row["testEnd"] + 1]
+        held = hold(test_bars, capital, side_rate)
+        row["alphaHoldNetProfit"] = held.final_equity - capital
+    total = answer["alphaHoldOosNetProfit"] = sum(row["alphaHoldNetProfit"] for row in rows)
+    # Rounded to whole numbers first, so that a sum just under 0 is not written as "-0".
+    made, own = round(total), round(answer["totalOosNetProfit"])
+    note(
+        f"On the same test bars holding the market made {made:,}, and the chosen settings made "
+        f"{own:,}, both {'after costs' if side_rate else 'not after costs'}. Random dates are not "
+        "worked out for a walk-forward; a backtest with the chosen settings shows them."
     )
