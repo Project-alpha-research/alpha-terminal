@@ -10,8 +10,10 @@ holding the market under the name of the rule. In a table the names stand in the
 of the column (`tables`). Whose figure a number is stands in `owners`, the party that its own clause
 names in `parties`, what the words call it in `names`, the figures of the stored trades in `trades`,
 the direction of a difference in `direction`, a gain that is called a loss in `losses`, the days and
-years in `days`, and `values` compares two numbers. The number and word patterns are ported from
-Project-ALPHA's `alpha results check`; its citation tags and its old labels are not carried.
+years in `days`, the number of tries in `tries`, the words for a run that ended with an error in
+`failures`, the market of a run in `markets`, and `values` compares two numbers. The number and word
+patterns are ported from Project-ALPHA's `alpha results check`; its citation tags and its old labels
+are not carried.
 """
 
 from __future__ import annotations
@@ -29,16 +31,16 @@ from alpha_terminal.answers.facts import (
     has_readings,
     run_facts,
 )
+from alpha_terminal.answers.failures import says_it_failed
 from alpha_terminal.answers.losses import gain_told_as_loss, may_be_loss
-from alpha_terminal.answers.names import EXPOSURE, SPELLED, counts_tries, has_other_unit, topic_of
+from alpha_terminal.answers.markets import market_of_figure, markets_in, wrong_markets
+from alpha_terminal.answers.names import EXPOSURE, SPELLED, has_other_unit, topic_of
 from alpha_terminal.answers.owners import (
     NUMBER,
     RUN,
     RUNS,
     failed_owner,
-    names_market,
     runs_named,
-    says_it_failed,
     sentence_after,
     sentence_before,
     sides_around,
@@ -46,6 +48,7 @@ from alpha_terminal.answers.owners import (
 from alpha_terminal.answers.parties import Party, party_at
 from alpha_terminal.answers.tables import cell_at
 from alpha_terminal.answers.trades import TRADE_TOPICS, stored_profits, trade_facts
+from alpha_terminal.answers.tries import said_tries, tries_for
 from alpha_terminal.answers.values import equals, is_apart
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.run_store import RunStoreError, load_script
@@ -68,7 +71,6 @@ _DIFFERENCE = re.compile(
     r"|(?:higher|lower|more|less|fewer)\b)",
     re.IGNORECASE,
 )
-_TRIES = r"\b(?:tries|trials|try count)\b"
 _OF_TRADES = re.compile(r"\b(?:trades?|won|win(?:s|ners?|ning)?)\b", re.IGNORECASE)
 
 
@@ -88,6 +90,9 @@ class _Facts:
     failed: set[int]  # the runs that ended with an error
     unread: set[int]  # the runs whose stored trades cannot be read
     only: int | None  # the run, when the answer is about one run
+    market_of: dict[int, str]  # of each run that was sent and has facts
+    markets: set[str]  # all markets on record
+    tries: set[int]  # the places in the text that give the number of tries of a run
 
 
 def _blank(match: re.Match[str]) -> str:
@@ -101,10 +106,34 @@ def _answers_to(fact: Fact, topic: str) -> bool:
     return not topic or fact.topic == topic or (topic in TRADE_TOPICS and " " in key)
 
 
+def _runs_in_words(runs: set[int]) -> str:
+    return f"run{'s' if len(runs) > 1 else ''} {' and '.join(str(n) for n in sorted(runs))}"
+
+
 def _not_kept(written: str, runs: set[int]) -> str:
-    names = " and ".join(str(n) for n in sorted(runs))
-    whose = f"run{'s' if len(runs) > 1 else ''} {names}"
+    whose = _runs_in_words(runs)
     return f"{written}: the trades of {whose} are not kept, so it cannot be compared."
+
+
+def _named_by(
+    visible: str,
+    scanned: str,
+    span: tuple[int, int],
+    owners: set[int],
+    fits: Sequence[Fact],
+    facts: _Facts,
+) -> tuple[set[int], str]:
+    """The runs a number may belong to, and the words that say who names them. A clause that names
+    a market and no run leaves the runs on that market."""
+    place = "table" if cell_at(visible, span[0]) else "sentence"
+    # A run without facts here has its own note, and says nothing about the number.
+    named = owners & set(facts.market_of)
+    market = market_of_figure(visible, scanned, *span, facts.markets)
+    there = {run for run, its in facts.market_of.items() if its == market}
+    # A setting is no result: a rule on QQQ may read "the 200-day average of SPY".
+    if there and all(fact.key or fact.pair for fact in fits):
+        return (named & there) or there, f"The {place} names {market}"
+    return named, f"The {place} names {_runs_in_words(named)}"
 
 
 def _note_on(
@@ -114,10 +143,10 @@ def _note_on(
     named: set[int],
     sides: set[str],
     party: Party,
-    place: str,
+    names: str,
 ) -> str | None:
     """What to look at in a number, given the facts of the same value; None when it is on record.
-    `place` is where its names were read: "sentence" or "table"."""
+    `names` says what the text beside it names: "The sentence names run 2"."""
     right = [f for f in fits if _answers_to(f, topic)]
     here = [f for f in right if not named or not f.run or f.run in named]
     if any((not f.side or f.side in sides) and party.takes(f) for f in here):
@@ -130,11 +159,7 @@ def _note_on(
         what = TOPIC_WORDS.get(fact.topic, "a figure").partition(" ")[2]
         return f"{written} is written as {owner} {what}. In run {fact.run} it is: {fact.label}."
     if right:
-        runs = " and ".join(str(n) for n in sorted(named))
-        return (
-            f"{written} is from run {right[0].run} ({right[0].label}). "
-            f"The {place} names run{'s' if len(named) > 1 else ''} {runs}."
-        )
+        return f"{written} is from run {right[0].run} ({right[0].label}). {names}."
     if not fits:
         return f"{written}: not from a run."
     near = [f for f in fits if f.run in named] or fits
@@ -164,7 +189,6 @@ def _fits(
 def _check_numbers(scanned: str, visible: str, facts: _Facts, out: Findings) -> None:
     """`scanned` has blanks for what is not a figure; `visible` has the run numbers, place by
     place the same."""
-    sent = {fact.run for fact in facts.known}
     for match in NUMBER.finditer(scanned):
         written, (start, end) = match.group(), match.span()
         gap = _DIFFERENCE.match(scanned, end)
@@ -186,13 +210,13 @@ def _check_numbers(scanned: str, visible: str, facts: _Facts, out: Findings) -> 
             said = f"{written} is written as the time in the market."
             out.notes.append(f"{said} The ledger does not keep that.")
             continue
+        if start in facts.tries:
+            continue
         fits = _fits(scanned, match, gap, topic, facts)
-        # A run without facts here has its own note, and says nothing about the number.
-        named = owners & sent
+        named, names = _named_by(visible, scanned, (start, end), owners, fits, facts)
         sides = sides_around(visible, start, end)
-        place = "table" if cell_at(visible, start) else "sentence"
         party = party_at(visible, scanned, start, end, facts.known)
-        note = _note_on(written, topic, fits, named, sides, party, place)
+        note = _note_on(written, topic, fits, named, sides, party, names)
         unread = named & facts.unread if named else facts.unread
         sentence = sentence_before(scanned, start) + sentence_after(scanned, end)
         of_trades = topic in TRADE_TOPICS or not topic and not fits and _OF_TRADES.search(sentence)
@@ -208,40 +232,27 @@ def _check_numbers(scanned: str, visible: str, facts: _Facts, out: Findings) -> 
             out.notes.append(note)
 
 
-def _check_markets(text: str, rows: Sequence[Mapping], markets: set[str], out: Findings) -> None:
-    own = {market_parts(row)[0] for row in rows}
-    for name in sorted(markets - own):
-        if names_market(text, name):
-            out.notes.append(f"{name}: not a market of these runs ({', '.join(sorted(own))}).")
+def _check_markets(
+    text: str, asked: Sequence[Mapping], rows: Sequence[Mapping], out: Findings
+) -> None:
+    own = {market_parts(row)[0] for row in asked}
+    others = {market_parts(row)[0] for row in rows} - own
+    for name in sorted(markets_in(text, others)):
+        out.notes.append(f"{name}: not a market of these runs ({', '.join(sorted(own))}).")
+    out.notes += wrong_markets(text, rows, own)
 
 
-def _says_tries(text: str, run: int, tries: int) -> bool:
-    """The answer gives this run's tries: "14 tries", "one of 14 earlier tries", "Tries | 14",
-    "the best of the 14", or a cell in the row or the column of the tries that does not stand under
-    another run."""
-    for found in re.finditer(rf"(?<![\d.,]){tries}(?![\d.,]*\d)", text):
-        start, end = found.span()
-        cell = cell_at(text, start)
-        near = (
-            re.match(rf"[^\d\n]{{0,20}}{_TRIES}", text[end:], re.IGNORECASE)
-            or counts_tries(text, start, end)
-            or re.search(rf"{_TRIES}[^\d\n]{{0,10}}$", text[:start], re.IGNORECASE)
-            or (cell and re.search(_TRIES, f"{cell.row_head}\n{cell.column_head}", re.IGNORECASE))
-        )
-        named = runs_named(text, text, start, end) if cell else set()
-        if near and (not named or run in named):
-            return True
-    return False
-
-
-def _check_said(text: str, rows: Sequence[Mapping], out: Findings) -> None:
-    """What an answer with results must say: the tries, and costs that were off."""
+def _check_said(
+    text: str, kept: Sequence[Mapping], tries_said: Mapping[int, set[int]], out: Findings
+) -> None:
+    """What an answer with results must say: the tries, and costs that were off. `tries_said` are
+    the places that give the tries of each run."""
     gives_result = re.search(r"sharpe|return|a year|profit", text, re.IGNORECASE)
     if not gives_result:
         return
-    for row in rows:
+    for row in kept:
         tries = (row.get("readings") or {}).get("alphaTrialCount")
-        if tries is not None and tries > 1 and not _says_tries(text, row["run_index"], tries):
+        if tries is not None and tries > 1 and not tries_said[row["run_index"]]:
             out.notes.append(
                 f"The answer does not say that run {row['run_index']} is one of "
                 f"{tries} tries on this market."
@@ -259,11 +270,12 @@ def _pick_rows(text: str, runs: Sequence[int], rows: Sequence[Mapping], out: Fin
     """The finished rows asked for; a run in the text that is not among them is named."""
     said = [int(n) for group in RUN.findall(text) for n in re.findall(r"\d+", group)]
     kept, bare = [], []
+    markets = {market_parts(row)[0] for row in rows}
     for number in dict.fromkeys([*runs, *said]):
         if not 1 <= number <= len(rows):
             out.notes.append(f"There is no run {number}. The newest run is run {len(rows)}.")
         elif _ended_with_error(rows[number - 1]):
-            if not says_it_failed(text, number, rows[number - 1]):
+            if not says_it_failed(text, number, rows[number - 1], markets):
                 out.notes.append(f"Run {number} ended with an error, so it has no figures.")
         elif number in runs:
             kept.append(rows[number - 1])
@@ -284,6 +296,7 @@ def _facts_of(
     rows: Sequence[Mapping],
     script_of: Callable[[Mapping], str],
     profits_of: Callable[[Mapping], Sequence[float] | None] | None,
+    tries: set[int],
 ) -> _Facts:
     known, unread = [], set()
     for row in kept:
@@ -295,7 +308,11 @@ def _facts_of(
             unread.add(row["run_index"])
     failed = {number for number, row in enumerate(rows, 1) if _ended_with_error(row)}
     only = runs[0] if len(set(runs)) == 1 else None
-    return _Facts(known, differences(known), failed, unread, only)
+    sent = {fact.run for fact in known}
+    market_of = {n: market_parts(row)[0] for row in kept if (n := row["run_index"]) in sent}
+    markets = {market_parts(row)[0] for row in rows}
+    gaps = differences(known)
+    return _Facts(known, gaps, failed, unread, only, market_of, markets, tries)
 
 
 def compare_text(
@@ -314,7 +331,11 @@ def compare_text(
     visible = re.sub(r"(?<![\w.,%])-\$(?=\d)", "$-", visible)
     kept = _pick_rows(visible, runs, rows, out)
     scanned = DAY.sub(_blank, _SKIPPED.sub(_blank, visible)).replace("$", " ")
-    _check_numbers(scanned, visible, _facts_of(runs, kept, rows, script_of, profits_of), out)
+    said = said_tries(visible, scanned, rows)
+    tries_said = {row["run_index"]: tries_for(said, row, rows) for row in kept}
+    tries = set().union(*tries_said.values())
+    facts = _facts_of(runs, kept, rows, script_of, profits_of, tries)
+    _check_numbers(scanned, visible, facts, out)
     for spelled in SPELLED.finditer(scanned):
         out.notes.append(
             f'"{spelled.group()}" is written in words: write it in digits to check it.'
@@ -324,8 +345,8 @@ def compare_text(
         out.checked += days
         out.notes += beside
         asked = [rows[number - 1] for number in runs if 1 <= number <= len(rows)]
-        _check_markets(visible, asked, {market_parts(row)[0] for row in rows}, out)
-        _check_said(visible, kept, out)
+        _check_markets(visible, asked, rows, out)
+        _check_said(visible, kept, tries_said, out)
     return out
 
 

@@ -9,6 +9,7 @@ without one, the first row is a row like the others.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 _BAR = re.compile(r"(?<!\\)\|")
@@ -46,3 +47,12 @@ def cell_at(text: str, at: int) -> Cell | None:
     column = len(_BAR.findall(text[start:at])) - 1
     head = _head_above(text[: start - 1]) if start else []
     return Cell(_cells(line)[0], head[column] if 0 <= column < len(head) else "")
+
+
+def table_rows(text: str) -> Iterator[tuple[list[str], list[str]]]:
+    """The head and the cells of each row of each table; a row without a head has an empty one."""
+    start = 0
+    for line in text.split("\n"):
+        if line.lstrip().startswith("|") and not _RULE.fullmatch(line):
+            yield (_head_above(text[: start - 1]) if start else []), _cells(line)
+        start += len(line) + 1

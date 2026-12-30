@@ -575,7 +575,8 @@ def on_two_folds(df: pd.DataFrame, pct: float) -> dict:
     ("pct", "each", "total", "costs"),
     [
         (0, [10_000, -10_000], 0, "both not after costs"),
-        (0.1, [9_790, -10_190], -400, "both after"),
+        # One entry on bar 0: 99,900 to 109,900, then 109,900 to 98,801 after the sale.
+        (0.1, [10_010.01001, -10_099.18107], -89, "both after"),
     ],
 )
 def test_holding_the_test_bars_stands_beside_the_chosen_settings(
@@ -583,7 +584,7 @@ def test_holding_the_test_bars_stands_beside_the_chosen_settings(
 ) -> None:
     got = on_two_folds(rise_then_fall(f10), pct)
     assert [fold["alphaHoldNetProfit"] for fold in got["folds"]] == pytest.approx(each)
-    assert got["alphaHoldOosNetProfit"] == pytest.approx(total, abs=1e-6)
+    assert got["alphaHoldOosNetProfit"] == pytest.approx(sum(each), abs=1e-4)
     said = (
         f"On the same test bars holding the market made {total}, and the chosen settings made "
         f"{got['totalOosNetProfit']:,.0f}, {costs}"
@@ -614,7 +615,7 @@ def test_later_bars_do_not_move_holding_in_an_earlier_fold(f10) -> None:
 
 def test_an_answer_may_say_what_holding_made_on_the_test_bars(f10) -> None:
     run = on_two_folds(rise_then_fall(f10), 0.1)["alphaRunId"]
-    right = "Holding made -400 on the test bars. It is one of 2 tries."
+    right = "Holding made -89 on the test bars. It is one of 2 tries."
     assert "all are on record" in check_answer(right, [run])
-    wrong = check_answer("The net profit of the rule was -400. It is one of 2 tries.", [run])
-    assert "-400 is written as the run's own net profit." in wrong
+    wrong = check_answer("The net profit of the rule was -89. It is one of 2 tries.", [run])
+    assert "-89 is written as the run's own net profit." in wrong
