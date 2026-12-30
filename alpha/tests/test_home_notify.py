@@ -111,29 +111,64 @@ def test_two_matches_and_a_change_of_position_are_one_call_that_names_all_three(
     ]
 
 
-def test_an_old_bar_and_an_error_are_not_told_and_fridays_match_is_told_once_on_saturday(
+def test_an_old_bar_is_not_told_and_fridays_match_is_told_once_on_saturday(
     sent: Recorder,
 ) -> None:
-    tell([setup("Old", stale=True), setup("Broken", error="no")], FRIDAY)
+    tell([setup("Old", stale=True)], FRIDAY)
     assert sent.commands == []
     for day in (FRIDAY + DAY, FRIDAY + 2 * DAY):
         tell([setup()], day)
     assert sent.texts() == ["Pullback matches on SPY."]
 
 
+def test_a_setup_that_cannot_be_read_is_told_once_until_it_was_read(
+    sent: Recorder, state: Path
+) -> None:
+    refused, read_again = setup(match=True, error="refused"), setup(match=False)
+    once = "1 saved setup could not be read."
+    for back in (3, 2, 1):
+        assert tell([refused], FRIDAY - back * DAY) == []
+    assert sent.texts() == [once]
+    assert json.loads((state / "told.json").read_text()) == ["unread|saved-Pullback"]
+    tell([], FRIDAY - DAY, 1)  # a scan that did not reach the setup did not read it
+    tell([refused], FRIDAY - DAY)
+    assert sent.texts() == [once]
+    tell([read_again], FRIDAY)
+    assert json.loads((state / "told.json").read_text()) == []
+    for _ in range(2):
+        tell([refused], FRIDAY + DAY)
+    assert sent.texts() == [once, once]
+
+
+def test_a_match_and_setups_that_cannot_be_read_are_one_notification(sent: Recorder) -> None:
+    for _ in range(2):
+        tell([setup(), setup("Dip", error="no")], FRIDAY)
+    assert sent.texts() == ["Pullback matches on SPY. 1 saved setup could not be read."]
+    # What was told before is not counted again beside news.
+    tell([setup("New"), setup("Dip", error="no")], FRIDAY)
+    assert sent.texts()[1:] == ["New matches on SPY."]
+
+
+def test_a_refused_setup_is_told_once_also_after_many_other_keys(sent: Recorder) -> None:
+    tell([setup("Dip", error="no")], FRIDAY - DAY)
+    tell([setup(f"S{n}") for n in range(600)], FRIDAY)
+    tell([setup("Dip", error="no")], FRIDAY)
+    assert len(sent.commands) == 2
+
+
 @pytest.fixture()
 def scan_day(state: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
     """Read one saved setup, true on the last bar of its market, on a day, and tell what was found.
 
-    The market is a fund unless the test names another class.
+    The market is the fund SPY unless the test names another one and its class.
     """
-    idea = {"id": "saved-Up", "name": "Up", "symbol": "SPY", "run": 1, "kind": "setup_lab"}
+    idea = {"id": "saved-Up", "name": "Up", "run": 1, "kind": "setup_lab"}
     idea |= {"code": "def rule(df):\n    return df.close > 0", "why": "", "timeframe": "1d"}
     idea |= {"saved_at": "2026-11-01T00:00:00+00:00"}
     state.mkdir()
-    (state / "saved-ideas.json").write_text(json.dumps([idea]))
 
-    def run(newest: str, day: str, asset_class: str = "etf") -> None:
+    def run(newest: str, day: str, asset_class: str = "etf", symbol: str = "SPY") -> None:
+        (state / "saved-ideas.json").write_text(json.dumps([idea | {"symbol": symbol}]))
         monkeypatch.setattr(matches_module, "class_of", lambda *_a: (asset_class, ""))
         held = sessions("2026-01-01", newest)
         prices = dict.fromkeys(("open", "high", "low", "close", "volume"), 10.0)
@@ -165,6 +200,15 @@ def test_the_match_before_a_holiday_is_told_once_on_the_holiday(
     assert json.loads((state / "told.json").read_text()) == ["match|saved-Up|2026-11-25"]
 
 
+def test_the_match_of_an_index_before_a_us_holiday_is_told_once_when_first_read_on_it(
+    scan_day: Callable[..., None], sent: Recorder, state: Path
+) -> None:
+    for _ in range(2):
+        scan_day("2026-09-04", "2026-09-07", "index", "NDX")
+    assert sent.texts() == ["Up matches on NDX."]
+    assert json.loads((state / "told.json").read_text()) == ["match|saved-Up|2026-09-04"]
+
+
 def test_the_match_of_a_pair_before_new_year_is_told_once_when_first_read_on_the_holiday(
     scan_day: Callable[..., None], sent: Recorder, state: Path
 ) -> None:
@@ -185,7 +229,9 @@ def test_a_match_on_a_bar_that_came_between_two_scans_is_told_once(
     (state / "saved-ideas.json").write_text(json.dumps([idea]))
     came = {"last": "2026-10-14"}
 
-    def answer(_request: httpx.Request) -> httpx.Response:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path != "/api/candles":
+            return httpx.Response(200, json=[{"symbol": "EUR/USD", "category": "Forex"}])
         days = pd.bdate_range("2026-01-01", came["last"])
         return httpx.Response(200, json={"candles": [[d.timestamp(), *[10.0] * 5] for d in days]})
 
@@ -351,6 +397,12 @@ def test_setups_that_were_not_looked_at_are_counted_and_the_text_still_fits(
     assert short == "Pullback matches on SPY. 1 saved setup was not looked at."
     assert long.endswith(", and 4 more. 12 saved setups were not looked at.")
     assert len(long) <= MOST_CHARS
+    unread = [setup(f"U{n}", error="no") for n in range(12)]
+    tell([*[setup(f"{n} " + "another long name " * 12) for n in range(7)], *unread], FRIDAY, 12)
+    assert sent.texts()[2].endswith(
+        ", and 4 more. 12 saved setups could not be read. 12 saved setups were not looked at."
+    )
+    assert len(sent.texts()[2]) <= MOST_CHARS
 
 
 def test_the_words_never_tell_the_owner_what_to_do(sent: Recorder) -> None:

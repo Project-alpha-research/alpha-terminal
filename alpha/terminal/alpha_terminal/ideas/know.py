@@ -54,7 +54,7 @@ SHOWN_MARKETS = 40
 
 
 def _symbols(research: Research) -> list[str]:
-    """Every market the records, an edge hunt or the short list name."""
+    """Every market the records, ALPHA's own searches or the short list name."""
     saved = [idea["symbol"] for idea in research.ideas if is_market(idea["symbol"])]
     listed = [symbol for symbols in WORDS.values() for symbol in symbols]
     return list(dict.fromkeys([*research.markets(), *saved, *research.hunted(), *listed]))

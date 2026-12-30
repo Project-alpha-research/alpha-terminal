@@ -23,8 +23,8 @@ from alpha_terminal.ideas.library import load_records
 from alpha_terminal.reports.labels import READING_LABELS
 from lse_terminal.engine.approve_bridge import CAPABILITY_TOOLS
 
-# Words with an underscore that are neither a tool nor a call: an argument and our package.
-OTHER_WORDS = {"commission_pct", "alpha_terminal"}
+# Words with an underscore that are neither a tool nor a call: two arguments and our package.
+OTHER_WORDS = {"commission_pct", "alpha_terminal", "my_data"}
 # What the assistant writes itself before it is called.
 OWN_CALLS = {"rule"}
 GROUP_OF_READINGS = "alphaBarsDropped..."  # six readings, which the rules name after it
@@ -175,7 +175,7 @@ def test_a_wrong_call_is_found(text: str, said: str) -> None:
     ],
 )
 def test_a_wrong_name_in_rule_17_is_found(wrong: str, said: str, right: str) -> None:
-    """Rule 17 stands before the import of `hunt` in rule 18 and of `tool_lines` in rule 19."""
+    """Rule 17 stands before the import of `hunt` in rule 18 and of `tool_lines` in rule 20."""
     before, after = RULES.split("\n18. ")
     (problem,) = problems(f"{before} Use {wrong}.\n18. {after}")
     assert said in problem
