@@ -1,8 +1,10 @@
-"""Their script runner, for scripts that were stored before a module of ours moved.
+"""Runs scripts and idea code that were stored before a module of ours moved.
 
-The ledger, the saved ideas and the follows hold scripts word for word, and a script is known by the
-hash of its text. So a stored text is never rewritten and no file stays at an old place: the old
-names are read as the new ones only while a script runs. Whoever moves a module that a script may
+The ledger, the saved ideas, the follows, the hunt and the owner's shelf hold code word for word,
+and most of it is known by its text or the hash of it. So a stored text is never rewritten and no
+file stays at an old place: the old names are read as the new ones only while the code runs. A
+script runs through `ScriptRunner`; the hunt (`hunt/published.py`) and the ideas with code
+(`ideas/run.py`) call `with_new_names` themselves. Whoever moves a module that stored code may
 import adds one line to `MOVED`.
 
 The names are changed in the parsed script and not in its text, because a text in quotes must stay

@@ -315,6 +315,28 @@ def test_a_private_idea_runs_under_the_line_of_its_study(full: Path, one_market)
     assert run_idea("quiet").startswith("This idea has no code yet.")
 
 
+def test_a_private_idea_runs_with_the_old_and_the_new_place_of_the_calendar(
+    state: Path, one_market
+) -> None:
+    """No change of ours can rewrite a page of the owner's shelf."""
+    page = IDEA.format(id="my-first-day", name="My first day", more="")
+    page += RUN.format(rule="Buy for a Monday.")
+    said = {}
+    for folder in ("research", "markets"):
+        code = page.replace(
+            "def rule(df):\n    return df.close > df.close.shift(1)",
+            f"from alpha_terminal.{folder}.us_calendar import next_session\n\n"
+            "def rule(df):\n    return next_session(df).day_of_week == 0",
+        )
+        assert folder in code
+        put(state / "shelf", {"ideas/my-first-day": code})
+        said[folder] = run_idea("my-first-day").splitlines()
+    assert any("Setup Lab: SPY" in line for line in said["research"])
+    # Only the last line, on the tries, differs: the second run is the same look as the first.
+    assert said["research"][:-1] == said["markets"][:-1]
+    assert "The same look as run 1, so no new try (run 2)." in said["markets"][-1]
+
+
 # --- add-shelf -------------------------------------------------------------------------------
 
 

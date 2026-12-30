@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -208,3 +209,20 @@ def test_the_first_bars_of_a_record_and_a_short_one_are_left_out(
     table = published.library_table(idea, panel)
     assert table.sum().tolist() == [70, 60, 70]
     assert not table.iloc[:50].any(axis=None)
+
+
+@pytest.mark.parametrize("folder", ["research", "markets"])
+def test_a_stored_idea_runs_with_the_old_and_the_new_place_of_the_calendar(folder: str) -> None:
+    """The store and the follow journal keep the code of an idea as it was when it was made."""
+    code = (
+        f"from alpha_terminal.{folder}.us_calendar import sessions_left\n\n"
+        "def rule(df):\n    return pd.Series(sessions_left(df) == 3, index=df.index)\n"
+    )
+    row = SimpleNamespace(body=f"month-end-bonds|0\n{code}", kind="when")
+    days = pd.DatetimeIndex(["2024-03-21", "2024-03-22", "2024-03-25", "2024-03-26", "2024-03-27"])
+    bars = pd.DataFrame({"TLT": 90.0}, index=days)
+    panel = SimpleNamespace(open=bars, high=bars, low=bars, close=bars, volume=bars)
+    table = published.library_table(row, panel)
+    # Good Friday, 2024-03-29, has no session, so three are left after the close of the 25th.
+    assert table["TLT"].tolist() == [False, False, True, False, False]
+    assert code_of(row) == code
