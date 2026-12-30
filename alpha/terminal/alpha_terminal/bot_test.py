@@ -23,6 +23,7 @@ import pandas as pd
 
 from alpha_terminal.engine.costs import cost_note, cost_pct
 from alpha_terminal.engine.ledger import LedgerError, read_rows
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.engine.split import last_third
 from alpha_terminal.engine.state import call
 from alpha_terminal.lab import LAB_FOLDER, LabError, install_command, run_lab
@@ -170,6 +171,7 @@ def _record(data: dict, days: pd.DatetimeIndex, close: np.ndarray) -> str:
         variants=len(data["ran"]),
         variant_sharpes=[s / math.sqrt(PER_YEAR) for s in sharpes if s is not None],
         labels=[] if pct > 0 else ["costs-off"],
+        settings_key=settings_key(KIND, commission_pct=pct),
     )
 
 

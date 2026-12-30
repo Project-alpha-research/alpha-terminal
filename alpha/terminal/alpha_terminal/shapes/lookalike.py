@@ -25,6 +25,7 @@ import pandas as pd
 from alpha_terminal.engine.clean import contract_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import data_flags
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.one_market import bars_until, market_bars, whole_bars
 from alpha_terminal.research.reading import (
@@ -108,6 +109,9 @@ def lookalike(
     groups = _printed(data)
     if len(groups) > 1:  # another look than the closest alone, so it gets another key
         options["very_alike"] = VERY_ALIKE
+    known = {}
+    if as_of is not None:  # without a day it asks about today: another question on another day
+        known["settings_key"] = settings_key("lookalike", market=symbol, as_of=as_of, **options)
     data["recorded"] = record(
         "lookalike",
         symbol,
@@ -118,6 +122,7 @@ def lookalike(
         costs={"on": cost > 0, "pct": cost, "from": source},
         labels=[] if cost > 0 else ["costs-off"],
         bars_note=data["bars_note"],
+        **known,
     )
     return Reading(_render(data, groups, said), data)
 

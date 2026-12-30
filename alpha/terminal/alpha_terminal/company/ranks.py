@@ -27,6 +27,7 @@ from alpha_terminal.company.many import Left, facts_of
 from alpha_terminal.company.numbers import PARTS, history, on_days
 from alpha_terminal.company.numbers_report import screener_values
 from alpha_terminal.engine import trials
+from alpha_terminal.engine.marks import ranking_answers
 from alpha_terminal.home.bars import DAY_DEFINITION
 from alpha_terminal.research.panel_report import class_sentences, counted_line
 from alpha_terminal.research.panel_rows import error_row, ledger_rows, record_result
@@ -288,6 +289,7 @@ def _record(
     options = {"params": {"horizon": call["horizon"]}, "commission_pct": 0.0}
     code = trials.look_key(call["script_hash"], [call["data_hash"]], options)
     call["look_key"] = values_key(code, *values)
+    call["answers"] = ranking_answers(*values)
     spread = differences.std()
     # Equal differences leave rounding dust and no spread to divide by.
     sharpes = (differences.mean() / spread)[spread > 1e-12]

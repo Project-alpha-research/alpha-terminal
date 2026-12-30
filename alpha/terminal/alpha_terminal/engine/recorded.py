@@ -30,6 +30,7 @@ from alpha_terminal.engine.data_flags import kept_faults
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
 from alpha_terminal.engine.looks import write_look
+from alpha_terminal.engine.repeats import run_settings_key
 from alpha_terminal.engine.run_store import (
     RunStoreError,
     data_path,
@@ -377,6 +378,7 @@ def record_look(
             "kind": "look",
             "look": name,
             "look_key": look_key,
+            "settings_key": run_settings_key(name, row, **settings),
             "options": {"run": row["run_index"], **settings},
             "variants": variants,
             "variant_sharpes": list(sharpes),

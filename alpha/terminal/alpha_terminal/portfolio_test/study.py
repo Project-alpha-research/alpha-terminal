@@ -22,6 +22,7 @@ from lse_terminal.backtest.contract import Trade, run_pin_hash
 from alpha_terminal.engine import run_store
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import Span, panel_faults
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.lab import LabError, run_lab
@@ -157,6 +158,12 @@ def _record(panel: ResearchPanel, script: str, data: dict, result: dict | None, 
             "from": data["commission_from"],
             "total": data.get("commission_paid"),
         },
+        settings_key=settings_key(
+            "portfolio_test",
+            **{**options, "symbols": sorted(options["symbols"])},  # one account in any order
+            script=script_hash,
+        ),
+        trades=[] if result is None else result["trades"],
         **kept,
         **more,
     )

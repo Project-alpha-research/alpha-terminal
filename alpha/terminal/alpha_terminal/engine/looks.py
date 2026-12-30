@@ -32,12 +32,17 @@ def write_look(values: Mapping[str, Any]) -> tuple[int, str, Repeat]:
 
     `bars_note` in the values is what the text says of the bars. The row does not hold it, but on a
     My Data file it names that file as `data_source`: the row's market alone would read as LSE's.
+    Two more only help to know a repeat: `answers` (`marks.Answers`) is what a rule or a ranking
+    said, of which the row holds the marks, and `trades` are those of the stored result.
     """
     row = {"engine": ENGINE_NAME, "engine_version": ENGINE_VERSION, **values}
     if source := file_source(row.pop("bars_note", "")):
         row["data_source"] = source
+    answers, trades = row.pop("answers", None), row.pop("trades", ())
+    if answers is not None:
+        row["marks"] = answers.marks(row["bars_to"])
     try:
-        repeat = find_repeat(read_rows(), row)
+        repeat = find_repeat(read_rows(), row, answers, trades)
     except LedgerError:
         repeat = Repeat()  # the write that follows fails the same way and says what is wrong
     try:

@@ -165,16 +165,29 @@ def earlier_looks(
     return variants, sharpes, suspect
 
 
+def same_result(rows: Sequence[Mapping], own: Mapping) -> int:
+    """The newest earlier run with the result of `own` on the same bars, as `earlier_looks` counts
+    it: `own` adds no try to it. 0 for none."""
+    if not own.get("result_sha256") or not _enough_trades(own):
+        return 0
+    wanted, market = _result_key(own), own["market"]
+    alike = (row for row in reversed(rows) if is_at_market(row, market) and not is_error(row))
+    return next((row["run_index"] for row in alike if _result_key(row) == wanted), 0)
+
+
 def is_error(row: Mapping) -> bool:
     return bool(row.get("error")) or "error" in (row.get("labels") or [])
 
 
 def _settings(row: Mapping) -> tuple:
     """What two equal tests share beside the script: an option that was typed equals the same
-    default. The commission is that of `costs`, because the default itself can be another one.
+    default. The commission is that of `costs`, because the default itself can be another one. The
+    markets of a portfolio test are the same in any order.
     """
     options = _plain(row.get("options") or {})
     kept = {k: v for k, v in options.items() if k != "commission_pct" and not _is_default(k, v)}
+    if kept.get("symbols"):  # a ranking of a whole group holds none
+        kept["symbols"] = sorted(kept["symbols"])
     return row.get("kind"), row.get("market"), (row.get("costs") or {}).get("pct"), kept
 
 

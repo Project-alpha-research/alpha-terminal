@@ -20,6 +20,7 @@ import pandas as pd
 from alpha_terminal.engine.clean import UNKNOWN_CLASS, contract_note, contracts_note
 from alpha_terminal.engine.data_flags import data_flags, fault_lines, panel_faults
 from alpha_terminal.engine.recorded import SURVIVORS
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research.bars_store import BarsStoreError, index, load_panel, stored_bars
 from alpha_terminal.research.nature import (
@@ -98,7 +99,8 @@ def character(symbol: str, *, my_data: bool = False) -> SetupLabResult:
         data["notes"].append(UNKNOWN_CLASS)
     if contracts := contract_note(symbol, bars):
         data["notes"].append(contracts)
-    record(KIND, data, 0, {"study": "character"}, look_key(bars, ["character", symbol]))
+    key, same = look_key(bars, ["character", symbol]), settings_key("character", market=symbol)
+    record(KIND, data, 0, {"study": "character"}, key, settings_key=same)
     return SetupLabResult(text=_text(data), data=data)
 
 
@@ -139,7 +141,8 @@ def character_table(asset_class: str | None = None) -> SetupLabResult:
         "unreadable": len(panel.missing),
     }
     key = hashlib.sha256("|".join([data["symbol"], *keys]).encode()).hexdigest()
-    record(KIND, data, 0, {"study": "character_table"}, key)
+    same = settings_key("character_table", asset_class=asset_class)
+    record(KIND, data, 0, {"study": "character_table"}, key, settings_key=same)
     return SetupLabResult(text=_table_text(data), data=data)
 
 
