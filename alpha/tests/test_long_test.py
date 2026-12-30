@@ -522,7 +522,7 @@ def test_the_text_states_the_sharpe_range_after_the_split_table(
     store(prices=moving())
     text = long_test(HOLD_ON, "AAA").text
     assert text.count(NO_EDGE_FACT) == no_edge
-    assert text.count("Sharpe range (95%") == bool(said)
+    assert text.count("Sharpe range: ") == bool(said)
     if said:
         lines = text.splitlines()
         (at,) = [i for i, line in enumerate(lines) if said in line]

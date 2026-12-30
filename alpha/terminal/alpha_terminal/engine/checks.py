@@ -99,8 +99,11 @@ def sharpe_interval(
 
 
 def trade_streaks(pnls: Sequence[float]) -> dict | None:
-    """The runs of wins and losses against the number chance would give."""
-    found = trade_runs_test(pnls)
+    """The runs of wins and losses against the number chance would give.
+
+    A trade that made exactly 0 is neither, and the runs test would count it as a sign of its own.
+    """
+    found = trade_runs_test([pnl for pnl in pnls if pnl != 0])
     if found is None:
         return None
     return {

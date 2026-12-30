@@ -42,6 +42,7 @@ from alpha_terminal.reports.words import (
     plain_reading,
     reading_rows,
     split_table,
+    streaks_line,
 )
 from alpha_terminal.reports.write import ReportError, write_reports
 from alpha_terminal.terminal_api import TerminalApi
@@ -109,7 +110,8 @@ def test_1_the_headline_is_six_plain_sentences() -> None:
         "costs 0.10% a side, the default.",
         "Sharpe 0.84 a year, after costs of 0.10% a side.",
         "Deflated Sharpe 41%: the chance this Sharpe beats the best of 3 no-skill tries. "
-        "Lower bound: only the tests recorded in this terminal are counted.",
+        "Only the tests recorded in this terminal are counted. "
+        "With more tries the chance would be lower.",
         "Trades: 42.",
         "Look-ahead: none found in 16 reruns.",
     ]
@@ -979,7 +981,10 @@ def stored_run_rows(f10) -> list[dict]:
 def test_the_range_line_follows_the_sharpe_line_and_drops_with_a_zero_range() -> None:
     lines = headline_lines(r1({"alphaSharpeLow": 0.1234, "alphaSharpeHigh": 1.5}))
     at = next(i for i, t in enumerate(lines) if t.startswith("Sharpe 0.84"))
-    assert lines[at + 1] == "Sharpe range (95% block-bootstrap interval): 0.12 to 1.50 a year."
+    assert lines[at + 1] == (
+        "Sharpe range: 0.12 to 1.50 a year. This is a 95% range, made by drawing the days of "
+        "this test again many times, in blocks."
+    )
     old, new = (dict.fromkeys(("alphaSharpeLow", "alphaSharpeHigh"), v) for v in (0.0, None))
     for change in (old, new, {}):
         assert not [t for t in headline_lines(r1(change)) if t.startswith("Sharpe range")]
@@ -1047,3 +1052,94 @@ def test_the_checks_say_what_the_stored_result_holds(f10) -> None:
     track = next(t for t in shown if t.startswith("Track record needed: about"))
     assert track.endswith("This run has 81 bars.")
     assert any(t.startswith("Trade streaks: ") and "runs of wins and losses" in t for t in shown)
+
+
+def test_a_range_that_rounds_to_zero_has_no_minus() -> None:
+    def said(low: float) -> tuple[str, list[str]]:
+        row = r1({"alphaSharpeLow": low, "alphaSharpeHigh": 0.98})
+        return next(t for t in headline_lines(row) if t.startswith("Sharpe range")), (
+            plain_reading(row)
+        )
+
+    line, facts = said(-0.0012)
+    assert line.startswith("Sharpe range: 0.00 to 0.98 a year.")
+    assert facts == ["Cannot be told apart from no edge."]  # by the full number
+    assert said(-0.012)[0].startswith("Sharpe range: -0.01 to 0.98 a year.")
+
+
+def test_the_count_of_tries_says_which_way_it_errs() -> None:
+    row = r1({"alphaSharpeLow": 0.1234, "alphaSharpeHigh": 1.5})
+    page = "\n".join(drawn_texts(idea_document("idea", [row])))
+    assert "bootstrap" not in page
+    assert "ower bound" not in page
+    other = headline_lines(r1({"alphaTrialCountNote": "Something else"}))
+    assert next(t for t in other if t.startswith("Deflated")).endswith(" Something else.")
+
+
+def test_the_streaks_line_follows_p() -> None:
+    from alpha_terminal.engine.checks import trade_streaks
+
+    in_turn = streaks_line(trade_streaks([1, -1] * 5))
+    assert in_turn == (
+        "Trade streaks: 10 runs of wins and losses, against 6.0 expected by chance (p 0.01): "
+        "of 100 random orders of these trades, about 1 are at least this far from the expected "
+        "number. Fewer runs than expected mean clumps, more mean that wins and losses take turns."
+    )
+    pairs = streaks_line(trade_streaks([1, 1, -1, -1] * 10))
+    assert "20 runs of wins and losses, against 21.0 expected by chance (p 0.75)" in pairs
+    assert "about 75 are" in pairs
+    # A trade that made exactly 0 is no win and no loss.
+    assert streaks_line(trade_streaks([1, 0.0, -1] * 5)) == in_turn
+    for p, share in ((0.95, "about 95 are"), (0.005, "about 1 are"), (0.001, "fewer than 1 are")):
+        line = streaks_line({"runs": 178, "expected": 178.6, "p": p})
+        assert share in line
+        assert "more than chance would give" not in line
+
+
+def held_and_empty(pnls: list[float]) -> list[dict]:
+    """Trades that use the whole account, each followed by one that opens inside it with nothing."""
+    trades, booked = [], 1000.0
+    for k, pnl in enumerate(pnls):
+        shared = {"direction": "long", "bars_held": 5, "entry_price": 100.0}
+        size = {"qty": booked / 100, "pnl": pnl, "pnl_pct": pnl / booked * 100}
+        trades.append({**shared, **size, "entry_ts": 10 * k, "exit_ts": 10 * k + 5})
+        empty = {"qty": 0.0, "pnl": 0.0, "pnl_pct": 0.0}
+        trades.append({**shared, **empty, "entry_ts": 10 * k + 2, "exit_ts": 10 * k + 7})
+        booked += pnl
+    return trades
+
+
+def checks_of(f10, trades: list[dict]) -> list[str]:
+    from alpha_terminal.engine import run_store
+
+    returns = [0.01, -0.004, 0.012, 0.0, 0.006, -0.002, 0.009, 0.003] * 10
+    row = stored_run_rows(f10)[0]
+    row["result_sha256"] = run_store.store_result(
+        {"ts": [], "returns": returns, "trades": trades, "capital": 1000.0, "bars_per_year": 252.0}
+    )
+    return drawn_texts(idea_document("idea", [row]))
+
+
+def test_trades_without_money_are_left_out_of_the_checks(f10) -> None:
+    shown = checks_of(f10, held_and_empty([20.0, -10.0] * 5))
+    at = next(i for i, t in enumerate(shown) if t.startswith("Trade streaks: "))
+    assert shown[at].startswith("Trade streaks: 10 runs of wins and losses, against 6.0 expected")
+    assert shown[at + 1].startswith("Profit concentration: the best 1 of 10 trades")
+    assert shown[at + 2] == "10 trades held no money and are left out here."
+    alone = held_and_empty([20.0, -10.0] * 5)[:2] + held_and_empty([20.0, -10.0] * 5)[2::2]
+    assert "1 trade held no money and is left out here." in checks_of(f10, alone)
+
+
+def test_the_best_tenth_is_a_tenth_of_the_trades_with_money(f10) -> None:
+    trades = held_and_empty([10, -2, 3, 1, 8, -4, 2, 2, 1, 3, 6])
+    shown = checks_of(f10, trades[:-1])
+    assert any("the best 2 of 11 trades made 60%" in t for t in shown)
+    assert "10 trades held no money and are left out here." in shown
+    assert not [t for t in checks_of(f10, trades[::2]) if "held no money" in t]
+
+
+def test_the_count_of_trades_says_how_many_made_nothing() -> None:
+    assert "Trades: 11." in headline_lines(r1({"totalTrades": 11, "alphaFlatTrades": 0}))
+    assert "Trades: 255, 170 of them without a gain or a loss." in headline_lines(
+        r1({"totalTrades": 255, "alphaFlatTrades": 170})
+    )

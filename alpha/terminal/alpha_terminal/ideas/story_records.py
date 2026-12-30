@@ -4,7 +4,9 @@ Why it is built this way: a story is only worth something when nothing in it was
 is written from what the ledger and the run store hold and from nothing else. A run belongs to the
 idea when the owner saved it or added it, when it has the script of such a run, or when it is a
 closer look at one of these. What changed is said between two tests; a look changes nothing, so it
-is passed over. `ideas/story.py` puts the steps between the other parts of the story.
+is passed over. One script can be tested on many markets, so the result of a saved idea, or of one
+run, is read from the tests on its own market. `ideas/story.py` puts the steps between the other
+parts of the story.
 """
 
 from __future__ import annotations
@@ -14,10 +16,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from alpha_terminal.compare_runs import code_changes, setting_changes
-from alpha_terminal.engine.ledger import main_sharpe, read_rows
+from alpha_terminal.engine.ledger import main_sharpe, market_key, read_rows
 from alpha_terminal.engine.lookahead import figures_in
 from alpha_terminal.engine.run_store import RunStoreError, load_script
 from alpha_terminal.ideas.card import card_names, page_card, runs_of
+from alpha_terminal.ideas.memory_records import is_market
 from alpha_terminal.ideas.records import key_of
 from alpha_terminal.ideas.saved import load_ideas, with_name
 from alpha_terminal.reports.words import kind_words, market_parts
@@ -30,6 +33,30 @@ FIRST_SHOWN, NEWEST_SHOWN = 5, 35
 CODE_LINES = 8
 NAME_CHARS = 80
 NO_REASON = "no reason recorded"
+# Each look that the product writes into the ledger, as the owner reads it after "Closer look at".
+LOOK_WORDS = {
+    "account_check": "the small account of run {run}",
+    "all_versions": "every setting of run {run}",
+    "bet_size": "how large the trades of run {run} could be",
+    "can_it_see": "whether run {run} was long enough to see a small edge",
+    "challenge": "what a trading challenge would have done with run {run}",
+    "compare": "the comparison of run {run}",
+    "compare_sizes": "run {run} with other position sizes",
+    "entry_timing": "other entries for run {run}",
+    "held_through": "the trades of run {run} that were open at company results",
+    "how_bad": "how deep a fall of run {run} could get",
+    "known_factors": "how much of run {run} is the market, its sector and momentum",
+    "luck_check": "how much run {run} depends on its start, its years and one part of it",
+    "more_numbers": "more numbers of run {run}",
+    "only_calm": "run {run} in calm markets only",
+    "real_costs": "the costs of run {run}",
+    "split_by": "run {run} split by an outside series",
+    "trade_anatomy": "how far each trade of run {run} went before it ended",
+    "trade_filter": "whether a model would have kept the better trades of run {run}",
+    "when_trades": "when the trades of run {run} won and when they lost",
+    "where_from": "where the return of run {run} comes from",
+    "why_losing": "why run {run} lost",
+}
 
 
 @dataclass(frozen=True)
@@ -98,6 +125,18 @@ class Records:
     reasons: Mapping[int, str]
     rows: Sequence[Mapping]  # the runs of the idea
     ledger: Sequence[Mapping]
+    market: str | None = None  # the one market it was saved on, as `market_key` writes it
+
+    def _done(self) -> list[Mapping]:
+        return [row for row in self.rows if is_test(row) and not failed(row)]
+
+    def _is_own(self, row: Mapping) -> bool:
+        return self.market in (None, market_key(*market_parts(row)))
+
+    def _telling(self) -> list[Mapping]:
+        """The finished tests that can tell its result: those on its market, else all."""
+        done = self._done()
+        return [row for row in done if self._is_own(row)] or done
 
     @property
     def newest(self) -> Mapping | None:
@@ -105,17 +144,29 @@ class Records:
 
         A setup scan or a setup trade leaves no figures in the ledger, so it cannot tell a result.
         """
-        done = [row for row in self.rows if is_test(row) and not failed(row)]
+        done = self._telling()
         return next(
             (row for row in reversed(done) if figures_in(row.get("readings") or {})),
             done[-1] if done else None,
         )
 
     def newest_with(self, key: str) -> Mapping | None:
-        done = [
-            r for r in self.rows if is_test(r) and (r.get("readings") or {}).get(key) is not None
-        ]
+        done = [r for r in self._telling() if (r.get("readings") or {}).get(key) is not None]
         return done[-1] if done else None
+
+    def later_elsewhere(self) -> Mapping | None:
+        """The newest test of the same script that came after the result, on another market."""
+        told = self.newest
+        if told is None or not told.get("script_hash") or not self._is_own(told):
+            return None
+        later = [
+            row
+            for row in self._done()
+            if row["run_index"] > told["run_index"]
+            and row.get("script_hash") == told["script_hash"]
+            and not self._is_own(row)
+        ]
+        return later[-1] if later else None
 
 
 def _unknown(name: str, names: Sequence[str], count: int) -> str:
@@ -133,6 +184,18 @@ def _unknown(name: str, names: Sequence[str], count: int) -> str:
     return f'There is no idea "{name}". Close names: {listed}.'
 
 
+def _market_of(idea: Mapping | None, numbered: Mapping | None) -> str | None:
+    """The one market of the saved idea or of the run told by its number; None when it has none, as
+    a ranking, a hunt or a card."""
+    if idea is not None:
+        symbol, frame = str(idea["symbol"] or ""), str(idea["timeframe"] or "")
+    elif numbered is not None:
+        symbol, frame = market_parts(numbered)
+    else:
+        return None
+    return market_key(symbol, frame) if frame and is_market(symbol) else None
+
+
 def records_of(name: str) -> Records:
     """The records of the idea `name`; raises `StoryError` when no idea and no run has it."""
     ledger, key = read_rows(), key_of(name)
@@ -143,14 +206,23 @@ def records_of(name: str) -> Records:
     added = dict(runs_of(name))
     title = idea["name"] if idea else carded or title
     named = [*([idea["run"]] if idea and idea["run"] is not None else []), *added]
+    numbered = None
     if idea is None and carded is None and not added:
         if not (key.isdecimal() and 1 <= int(key) <= len(ledger)):
             known = list(dict.fromkeys([*(one["name"] for one in ideas), *card_names()]))
             raise StoryError(_unknown(str(name), known, len(ledger)))
         title, named = f"run {int(key)}", [int(key)]
+        numbered = ledger[int(key) - 1]
     stated = page_card(name)[0]
     return Records(
-        title, idea, carded is not None, stated, added, runs_of_idea(ledger, named), ledger
+        title,
+        idea,
+        carded is not None,
+        stated,
+        added,
+        runs_of_idea(ledger, named),
+        ledger,
+        _market_of(idea, numbered),
     )
 
 
@@ -208,8 +280,8 @@ def _what(row: Mapping) -> str:
     if is_test(row):
         return kind
     other = (row.get("options") or {}).get("with")
-    name = f" ({row['look']})" if row.get("look") else ""
-    return f"{kind}{name} at run {looked_at(row)}" + (f", with run {other}" if other else "")
+    what = LOOK_WORDS.get(str(row.get("look")), "run {run}").format(run=looked_at(row))
+    return f"{kind} at {what}" + (f" with run {other}" if other else "")
 
 
 def _changes(before: Mapping, row: Mapping) -> list[Item]:

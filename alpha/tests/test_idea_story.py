@@ -190,7 +190,7 @@ def test_a_look_at_a_run_is_a_step_with_its_name(three: list[int]) -> None:
 
     compare(1, 2)
     last = steps()[-1]
-    assert "Closer look (compare) at run 2, with run 1" in last
+    assert "Closer look at the comparison of run 2 with run 1" in last
     assert "Changed since" not in last and "Sharpe" not in last
 
 
@@ -204,7 +204,7 @@ def test_a_look_at_the_costs_and_a_walk_forward_are_told_from_their_rows(
     assert answer.status_code == 200
     add_run(NAME, 5)
     row, (*_, costs, folds) = read_rows()[4], steps()
-    assert "Closer look (real_costs) at run 2" in costs
+    assert "Closer look at the costs of run 2" in costs
     assert any(i.startswith("Costs: looked at in run 4, for run 2.") for i in others())
     assert "Walk-forward, XAU/USD 1d." in folds
     assert f"Out-of-sample Sharpe {row['readings']['alphaOosSharpe']:.2f}" in folds
@@ -305,7 +305,7 @@ def test_a_rule_without_a_docstring_or_a_comment_line_says_so(
     walk400: pd.DataFrame, api: TerminalApi
 ) -> None:
     rule = saved_rule(walk400, api, "def rule(df):\n    return df.close > df.open")
-    assert rule[-1].startswith("The script has no docstring and no comment line to quote;")
+    assert rule[-1] == "The script says nothing about itself. It stands at the end of this story."
 
 
 def test_sixty_runs_show_forty_steps(walk400: pd.DataFrame, api: TerminalApi) -> None:

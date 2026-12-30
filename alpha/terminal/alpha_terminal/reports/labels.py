@@ -31,7 +31,7 @@ READING_LABELS: dict[str, str] = {
     "alphaOwnDeflatedSharpe": "Chance the Sharpe beats the best of your own no-skill tries",
     "alphaProbSharpePositive": "Chance the true Sharpe is above zero",
     "alphaExpectedMaxSharpe": "Best Sharpe expected from no-skill tries, per bar",
-    "alphaSharpeLow": "Sharpe range, low end (95% block-bootstrap interval, a year)",
+    "alphaSharpeLow": "Sharpe range, low end (95% range, a year)",
     "alphaSharpeHigh": "Sharpe range, high end",
     "alphaLookaheadChecked": "Cut points checked for reading the future",
     "alphaLookaheadReruns": "Reruns of the script on changed later bars",

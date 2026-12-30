@@ -19,7 +19,6 @@ from hashlib import sha256
 from html import escape
 from pathlib import Path
 
-from fastapi import HTTPException
 from lse_terminal.backtest.contract import run_pin_hash
 from starlette.responses import HTMLResponse
 
@@ -49,9 +48,10 @@ DRAWING_NAME = "The way of the data"
 HEADERS = {
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:"
 }
-STYLE = """
-@page { size: A4; margin: 18mm }
-body { font: 11pt/1.45 Georgia, serif; color: #111827; max-width: 174mm; margin: 0 auto }
+BODY_STYLE = "font: 11pt/1.45 Georgia, serif; color: #111827; max-width: 174mm; margin: 0 auto"
+STYLE = (
+    f"@page {{ size: A4; margin: 18mm }}\nbody {{ {BODY_STYLE} }}\n"
+    + """
 h1 { font-size: 20pt } h2 { font-size: 13pt; margin: 1.4em 0 .4em; break-after: avoid }
 p { margin: .4em 0 }
 pre { font: 9pt/1.4 Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
@@ -60,6 +60,8 @@ table { border-collapse: collapse; font-size: 10pt; margin: .6em 0 }
 th, td { text-align: left; padding: 2px 14px 2px 0; border-bottom: 1px solid #e5e7eb }
 tr, img { break-inside: avoid } img { max-width: 100% }
 """.strip()
+)
+NO_STORY = "There is no story with this id. Ask for the story again."
 DRAWING_HEIGHT = 124
 _BOX, _GAP = 124, 24  # five boxes and four arrows fill the 720 pixels
 _BOX_CHARS, _BOX_LINES = 18, 5  # what fits in a box
@@ -107,7 +109,9 @@ def _box_lines(words: Sequence[str]) -> list[str]:
     """The words of a box as lines; "..." says that a long source goes on in the story itself."""
     lines = [line for one in words for line in textwrap.wrap(one_line(one), _BOX_CHARS)]
     if len(lines) > _BOX_LINES:
-        lines = [*lines[: _BOX_LINES - 1], lines[_BOX_LINES - 1][: _BOX_CHARS - 3] + "..."]
+        kept, rest = lines[: _BOX_LINES - 1], " ".join(lines[_BOX_LINES - 1 :])
+        # `textwrap` cuts between two words.
+        lines = [*kept, *textwrap.wrap(rest, _BOX_CHARS, max_lines=1, placeholder="...")]
     return lines
 
 
@@ -208,7 +212,12 @@ def write_print_page(name: str, title: str, parts: Sequence[Part], drawing: str)
 
 
 def story_page(story: str) -> HTMLResponse:
-    """The answer of `GET /api/alpha/story/{story_id}`: the file of that id, or 404."""
+    """The answer of `GET /api/alpha/story/{story_id}`: the file of that id, or 404 with
+    a page that says so, because the owner opens the address in a browser."""
     if not ID.fullmatch(story) or not _file(story).is_file():
-        raise HTTPException(404, "There is no story with this id. Ask for the story again.")
+        gone = (
+            '<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>No story</title>'
+            f'</head>\n<body style="{BODY_STYLE}"><p>{NO_STORY}</p></body></html>\n'
+        )
+        return HTMLResponse(gone, status_code=404, headers=HEADERS)
     return HTMLResponse(_file(story).read_bytes(), headers=HEADERS)

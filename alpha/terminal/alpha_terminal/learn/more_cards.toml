@@ -122,7 +122,7 @@ title = "When it changed"
 words = ["change point", "faded"]
 readings = []
 asks = "Is there a day after which the average return was clearly another one?"
-read = "Each date stands with the average return a year before and after it. The line below sets the earlier part beside the recent part, also when no change was found."
+read = "Each date stands with the average return a year before and after it. A stretch shorter than a year shows what it made in all. The line below sets the earlier part beside the recent part, also when no change was found."
 fools = "Only very large changes are seen, so a slow fading does not show. The dates were found with hindsight, and a wild stretch can look like a change."
 next = ["start-date", "bull-or-bear"]
 

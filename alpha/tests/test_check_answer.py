@@ -135,6 +135,8 @@ def test_ordinary_words_around_a_result_get_no_note() -> None:
     for text in (
         "The Sharpe is 0.84 a year (95% range -0.21 to 1.93).",
         "Sharpe range (95% block-bootstrap interval): -0.21 to 1.93 a year.",
+        "Sharpe range: -0.21 to 1.93 a year. This is a 95% range, made by drawing the days of "
+        "this test again many times, in blocks.",
         "On the S&P 500 (SPY) it made 8.4% a year at 0.1% commission a side.",
         "100,000 became 112,346 after costs.",
     ):
