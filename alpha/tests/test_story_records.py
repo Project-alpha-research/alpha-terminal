@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import ast
 from pathlib import Path
 
+import alpha_terminal
 import pandas as pd
 import pytest
 from alpha_terminal.compare_runs import compare
 from alpha_terminal.engine.ledger import append_row, read_rows
+from alpha_terminal.engine.recorded import record_look
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.ideas.card import add_run, idea_card
 from alpha_terminal.ideas.origin import idea_source, withdraw_source
 from alpha_terminal.ideas.saved import save_idea
-from alpha_terminal.ideas.story import story_parts
+from alpha_terminal.ideas.story import Code, Table, story_parts
+from alpha_terminal.ideas.story_records import LOOK_WORDS
 from alpha_terminal.terminal_api import TerminalApi
 from lse_terminal.backtest.contract import BacktestError
 
@@ -22,8 +26,10 @@ NAME = "Gold in January"
 EVERY = 'trades = [{"entry_i": i, "exit_i": i + 5} for i in range(20, len(df) - 6, 7)]'
 
 
-def quick(frame: pd.DataFrame, script: str = EVERY) -> int:
-    AlphaEngine().run(script, frame, "XAU/USD", "1d", {})
+def quick(
+    frame: pd.DataFrame, script: str = EVERY, symbol: str = "XAU/USD", **options: float
+) -> int:
+    AlphaEngine().run(script, frame, symbol, "1d", options)
     return len(read_rows())
 
 
@@ -175,3 +181,136 @@ def test_a_commission_that_no_row_holds_is_not_called_the_same(walk400: pd.DataF
         "Commission: 0.10% a side in run 1, not on record in run 2.",
         "Commission: not on record in run 2, not on record in run 3.",
     ]
+
+
+ON_A, ON_B = "Rule on A", "Rule on B"
+SILENT = TerminalApi("http://127.0.0.1:9")
+
+
+@pytest.fixture
+def two_markets(walk400: pd.DataFrame) -> pd.DataFrame:
+    """One script on two markets, each run saved under a name of its own."""
+    save_idea(ON_A, run=quick(walk400), api=SILENT)
+    save_idea(ON_B, run=quick(walk400, symbol="SPY"), api=SILENT)
+    return walk400
+
+
+def lead(name: str) -> str:
+    return part("What is known", name)[0]
+
+
+def elsewhere(name: str) -> list[str]:
+    known = [item for item in part("What is known", name) if isinstance(item, str)]
+    return [text for text in known if "The same script was tested later" in text]
+
+
+def beside(name: str) -> str:
+    return " ".join(part("Other explanations", name))
+
+
+def test_a_saved_idea_tells_the_result_of_its_own_market(two_markets: pd.DataFrame) -> None:
+    assert lead(ON_A) == "Newest finished run with figures: run 1, Backtest, XAU/USD 1d."
+    assert "Holding the market (run 1)" in beside(ON_A) and "Random dates (run 1)" in beside(ON_A)
+    assert part("What is known", ON_A)[-1] == (
+        "The same script was tested later on SPY 1d, in run 2. That is not the result of this idea."
+    )
+    assert lead(ON_B) == "Newest finished run with figures: run 2, Backtest, SPY 1d."
+    assert "Holding the market (run 2)" in beside(ON_B) and "Random dates (run 2)" in beside(ON_B)
+    assert elsewhere(ON_B) == []
+    for name in (ON_A, ON_B):
+        done = [i for i in part("What was done", name) if isinstance(i, str)]
+        assert sum(i.startswith("Step ") for i in done) == 2
+        assert len(part("The data", name)) == 2 and len(part("Days already seen", name)) == 2
+    quick(two_markets, commission_pct=0.25)
+    assert lead(ON_A).startswith("Newest finished run with figures: run 3,")
+    assert elsewhere(ON_A) == []
+
+
+def test_without_a_finished_test_on_its_market_all_tests_count(walk400: pd.DataFrame) -> None:
+    save_idea(ON_A, run=broken(walk400, {}), api=SILENT)
+    add_run(ON_A, quick(walk400, symbol="SPY"))
+    assert lead(ON_A).startswith("Newest finished run with figures: run 2, Backtest, SPY")
+    assert elsewhere(ON_A) == []
+
+
+def test_a_run_by_its_number_has_its_market_and_a_card_has_none(walk400: pd.DataFrame) -> None:
+    add_run(NAME, quick(walk400))
+    add_run(NAME, quick(walk400, symbol="SPY"))
+    assert "run 1," in lead("1") and "run 2," in lead("2")
+    assert "run 2," in lead(NAME) and elsewhere(NAME) == []
+
+
+def test_a_later_test_of_another_script_is_not_called_the_same(walk400: pd.DataFrame) -> None:
+    save_idea(ON_A, run=quick(walk400), api=SILENT)
+    add_run(ON_A, quick(walk400, EVERY.replace("7", "9"), symbol="SPY"))
+    assert "run 1," in lead(ON_A) and elsewhere(ON_A) == []
+
+
+def test_a_saved_ranking_has_no_market_of_its_own(walk400: pd.DataFrame) -> None:
+    quick(walk400)
+    row = read_rows()[0]
+    group = {"kind": "panel", "symbol": "", "market": "PANEL:stocks|1d"}
+    append_row({**row, **group})
+    append_row({**row, **group, "market": "PANEL:crypto|1d"})
+    save_idea("Ranking", run=2, api=SILENT)
+    assert "run 3," in lead("Ranking") and elsewhere("Ranking") == []
+
+
+def said(name: str = NAME) -> str:
+    """The whole story as one text."""
+    found = []
+    for one in story_parts(name):
+        found.append(one.heading)
+        for item in one.items:
+            if isinstance(item, Table):
+                found += ["  ".join(row) for row in item.rows]
+            else:
+                found.append(item.text if isinstance(item, Code) else item)
+    return "\n".join(found)
+
+
+def test_a_look_has_a_plain_name(walk400: pd.DataFrame) -> None:
+    add_run(NAME, quick(walk400))
+    for look in ("real_costs", "where_from", "a_new_look"):
+        record_look(read_rows()[0], look, {})
+    text = said()
+    assert "Closer look at the costs of run 1, " in text
+    assert "Closer look at where the return of run 1 comes from, " in text
+    assert "Closer look at run 1, " in text
+    for word in ("real_costs", "where_from", "a_new_look", "docstring", ".;"):
+        assert word not in text
+
+
+def looks_written() -> set[str]:
+    """The second argument of each call of `record_look` in the product."""
+    names = set()
+    for path in Path(alpha_terminal.__file__).parent.rglob("*.py"):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        constants = {
+            node.targets[0].id: node.value.value
+            for node in tree.body
+            if isinstance(node, ast.Assign)
+            and isinstance(node.targets[0], ast.Name)
+            and isinstance(node.value, ast.Constant)
+        }
+        for node in ast.walk(tree):
+            called = isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+            if called and node.func.id == "record_look":
+                name = node.args[1]
+                names.add(name.value if isinstance(name, ast.Constant) else constants[name.id])
+    return names
+
+
+def test_each_look_that_the_product_writes_has_a_plain_name() -> None:
+    assert looks_written() == set(LOOK_WORDS)
+
+
+def test_each_note_is_an_item_of_its_own(walk400: pd.DataFrame) -> None:
+    quick(walk400)
+    row = read_rows()[0]
+    for notes in ("First; with more. Second.; Third.", ["First; with more. Second.", "Third."]):
+        append_row({**row, "readings": {**row["readings"], "alphaNotes": notes}})
+        limits = part("Limits", str(len(read_rows())))
+        at = limits.index(f"Notes of run {len(read_rows())}:")
+        assert limits[at + 1 : at + 3] == ["First; with more. Second.", "Third."]
+        assert limits[at + 3].startswith("This story is made from the records")

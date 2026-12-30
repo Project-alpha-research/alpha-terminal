@@ -17,6 +17,7 @@ import pytest
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.ideas.card import add_run, idea_card
+from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.ideas.story import Code, Part, Table, idea_story, story_parts
 from alpha_terminal.ideas.story_print import story_html, story_id, story_page, way_of_the_data
 from alpha_terminal.ideas.story_records import Records
@@ -24,7 +25,6 @@ from alpha_terminal.launcher import build_app
 from alpha_terminal.notebook import safe_text
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.usefixtures("state")
@@ -162,6 +162,10 @@ def test_only_a_known_id_has_a_page(
         answer = client.get(f"/api/alpha/story/{one}")
         assert (one, answer.status_code) == (one, 404)
         assert "secret" not in answer.text
+    gone = client.get("/api/alpha/story/gold-in-january-000000")
+    assert gone.headers["content-type"].startswith("text/html")
+    assert "There is no story with this id. Ask for the story again." in Page(gone.text).text
+    assert "{" not in gone.text
     outside = TestClient(client.app, base_url="http://example.com")
     assert outside.get(f"/api/alpha/story/{story_id(NAME)}").status_code != 200
 
@@ -170,9 +174,9 @@ def test_an_id_never_leaves_the_folder_of_the_stories(state: Path) -> None:
     (state / "stories" / "x").mkdir(parents=True)
     (state / "config.html").write_text("secret")
     for one in ("x/../../config", "x\n", ""):
-        with pytest.raises(HTTPException) as found:
-            story_page(one)
-        assert found.value.status_code == 404
+        answer = story_page(one)
+        assert answer.status_code == 404
+        assert b"secret" not in answer.body
 
 
 def test_every_kind_of_text_on_the_page_is_escaped() -> None:
@@ -291,3 +295,29 @@ def test_the_drawing_names_the_code_of_a_setup_test_only_for_its_own_run() -> No
     for run, shown in ((3, True), (2, False)):
         records = Records("Gold", {"run": run, "code": code}, False, [], {}, [row], [row])
         assert (f"code {digits}" in way_of_the_data(records)) is shown
+
+
+def test_the_drawing_and_the_answer_name_the_market_of_the_saved_idea(
+    walk400: pd.DataFrame, client: TestClient, api: TerminalApi
+) -> None:
+    for name, symbol in (("Rule on A", "XAU/USD"), ("Rule on B", "SPY")):
+        AlphaEngine().run(SCRIPT, walk400, symbol, "1d", {})
+        save_idea(name, run=len(read_rows()), api=api)
+    assert "Newest result: run 1, XAU/USD 1d." in idea_story("Rule on A", api=api)
+    drawn = drawn_words(client, "Rule on A")
+    assert "XAU/USD 1d" in drawn and "SPY" not in drawn
+
+
+def test_a_long_source_is_cut_between_two_words(
+    walk400: pd.DataFrame, client: TestClient, api: TerminalApi
+) -> None:
+    source = "Yahoo Finance bars in regular trading hours only, from the files on this machine"
+    assert len(source) == 80
+    run_for(walk400, alpha_data_source=source)
+    idea_story(NAME, api=api)
+    ns = "{http://www.w3.org/2000/svg}"
+    drawn = ["".join(text.itertext()) for text in drawing(client).iter(f"{ns}text")]
+    lines = drawn[drawn.index("400 days") + 1 : drawn.index("Cleaning")]
+    assert lines[-1].endswith("...")
+    whole = " ".join(lines).removesuffix("...")
+    assert source.startswith(whole) and source[len(whole)] == " "

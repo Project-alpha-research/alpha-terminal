@@ -148,7 +148,7 @@ def test_12_returns_that_do_not_vary_show_no_range_and_say_so(f10) -> None:
     assert rows[0]["readings"]["alphaSharpeLow"] is None
     shown = texts(idea_document("idea", rows))
     assert ["Sharpe range, high end", "not defined"] in [re.split(r" {2,}", t) for t in shown]
-    assert not [t for t in shown if t.startswith("Sharpe range (95% block-bootstrap interval):")]
+    assert not [t for t in shown if t.startswith("Sharpe range: ")]
     assert "Cannot be told apart from no edge." not in shown
     for value in stats.values():
         if isinstance(value, float):
@@ -159,7 +159,7 @@ def test_13_the_page_has_the_range_line_and_the_checks(f10) -> None:
     AlphaEngine().run(PIN + S, f10(), "T", "1d")
     rows = read_rows()
     shown = texts(idea_document("idea", list(group_ideas(rows).values())[0]))
-    assert any(t.startswith("Sharpe range (95% block-bootstrap interval):") for t in shown)
+    assert any(t.startswith("Sharpe range: ") for t in shown)
     assert "Checks" in shown
     for start in (
         "Standard error of the yearly Sharpe:",

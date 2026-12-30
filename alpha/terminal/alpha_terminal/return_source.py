@@ -44,7 +44,7 @@ from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.terminal_api import TerminalApiError
 from alpha_terminal.text import Reading, day, table
 
-SCHEMA = "AlphaReturnSourceV3"  # change it when a line changes, so that kept lines are made again
+SCHEMA = "AlphaReturnSourceV4"  # change it when a line changes, so that kept lines are made again
 FOLDER = "return_source"
 BEST_DAYS = 5
 DAY_SECONDS = 86_400
@@ -203,8 +203,18 @@ def _state_lines(
     ]
 
 
+def _made(stretch: np.ndarray, per_year: float) -> str:
+    """What one stretch between two changes made: its average a year, or, when it is shorter than a
+    year, the whole of it. A few wild weeks times the bars of a year are a loss nobody can have."""
+    if len(stretch) >= per_year:
+        return f"{_pct(float(stretch.mean()) * per_year)} a year"
+    # An account that is gone stays gone.
+    whole = float(np.prod(np.maximum(1 + stretch, 0))) - 1
+    return f"{_pct(whole)} in {len(stretch)} bars"
+
+
 def _change_lines(returns: np.ndarray, ts: np.ndarray, per_year: float) -> list[str]:
-    """The dates on which the mean return changed, with the average a year before and after."""
+    """The dates on which the mean return changed, with what the run made before and after."""
     from alpha_validation.changepoints import change_points
 
     if few := _too_few(len(returns)):
@@ -217,13 +227,14 @@ def _change_lines(returns: np.ndarray, ts: np.ndarray, per_year: float) -> list[
         return [_said(error)]
     if not found["breaks"]:
         return [NO_CHANGE]
-    means = [segment["mean"] * per_year for segment in found["segments"]]
+    made = [_made(returns[one["start"] : one["end"]], per_year) for one in found["segments"]]
     changes = [
-        f"{day(int(ts[at]))}: {_pct(before)} to {_pct(after)}"
-        for at, before, after in zip(found["breaks"], means, means[1:], strict=False)
+        f"{day(int(ts[at]))}: {before} to {after}"
+        for at, before, after in zip(found["breaks"], made, made[1:], strict=False)
     ]
+    yearly = " (a year: not compounded)" if any(one.endswith(" a year") for one in made) else ""
     return [
-        f"The average return a year (not compounded) changed on {'; '.join(changes)}. "
+        f"The average return changed on {'; '.join(changes)}{yearly}. "
         "The dates were found with hindsight and are a best guess: unless the change is very "
         "large, the true day can be a year or more away. A wild stretch can look like a change too."
     ]

@@ -102,16 +102,17 @@ def test_the_range_of_what_is_left_is_the_carried_error_times_the_bars_of_a_year
 
 
 def test_a_planted_change_is_dated_and_a_steady_series_says_what_the_check_misses() -> None:
-    noise = np.random.default_rng(1).normal(0, 0.002, 800)
-    planted = noise + np.where(np.arange(800) < 500, 0.002, -0.002)
-    text = " ".join(return_source.work_out(result(planted), market(1, 800))["changes"])
+    # Both parts are longer than a year of 365.25 bars, so each shows its average a year.
+    noise = np.random.default_rng(1).normal(0, 0.002, 900)
+    planted = noise + np.where(np.arange(900) < 500, 0.002, -0.002)
+    text = " ".join(return_source.work_out(result(planted), market(1, 900))["changes"])
     (found,) = re.findall(r"\d{4}-\d\d-\d\d", text)
     away = pd.Timestamp(found) - pd.Timestamp(FIRST + 501 * DAY, unit="s")
     assert abs(away.days) <= 10
     before, after = (float(v) for v in re.findall(r"(-?[\d.]+)%", text))
     around = [0.2 * 365.25, -0.2 * 365.25]  # 0.2% a day, over a year
     assert [before, after] == pytest.approx(around, abs=12)
-    steady = return_source.work_out(result(noise), market(1, 800))["changes"]
+    steady = return_source.work_out(result(noise), market(1, 900))["changes"]
     assert steady == [return_source.NO_CHANGE]
     assert "A wild stretch can look like a change too" in text
 

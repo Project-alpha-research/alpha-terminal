@@ -379,3 +379,20 @@ def test_a_damaged_file_of_saved_ideas_does_not_stop_the_explaining(state: Path)
     run = backtest(market())
     (state / "saved-ideas.json").write_text("{")
     assert id_of("how did it do in bad months", run) == "capture"
+
+
+def test_a_change_after_a_short_stretch_is_explained_with_its_line() -> None:
+    long = np.tile([0.003, -0.002], 150)
+    hold = 'trades = [{"entry_i": 0, "exit_i": len(df) - 1}]'
+    run = backtest(bars_of(np.r_[long, np.full(20, -0.02), long]), hold, commission_pct=0)
+    change = line_of("The average return changed on ")
+    assert change in str(explain(change, run))
+
+
+def test_the_streaks_are_explained_with_the_line_of_the_page() -> None:
+    # While one trade holds the whole account, the engine books the next two with nothing.
+    run = backtest(market(), EVERY_TEN.replace("+ 5", "+ 25").replace("980", "970"))
+    empty = line_of("Trades: ")
+    assert re.fullmatch(r"Trades: 95, \d+ of them without a gain or a loss\.", empty)
+    streaks = line_of("Trade streaks: ")
+    assert streaks in str(explain("trade streaks", run))

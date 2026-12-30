@@ -9,6 +9,7 @@ raising, because an old row, an error row or a row of another kind must still ma
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 
 from alpha_terminal.engine.ledger import main_sharpe
@@ -68,12 +69,20 @@ SPLIT_NOT_COMPUTED = (
 )
 LOST_MONEY = "Lost money after costs."
 NO_EDGE_FACT = "Cannot be told apart from no edge."
+# The ledger keeps the note under its old words, which older rows and the assistant's rules hold.
+_ONLY_RECORDED = "lower bound: only the tests recorded"
+TRIES_WORDS = (
+    "Only the tests recorded in this terminal are counted. "
+    "With more tries the chance would be lower."
+)
 
 # Two digits would show these small numbers as nothing.
 _DIGITS = {"alphaExpectedMaxSharpe": 4, "alphaPermutationP": 3}
 
 
 def format_value(key: str, value: object) -> str:
+    if key == "alphaTrialCountNote":
+        return _tries_note(value)
     if isinstance(value, bool):
         return "yes" if value else "no"
     if isinstance(value, int | float):
@@ -83,6 +92,22 @@ def format_value(key: str, value: object) -> str:
             return f"{value:.2f}%"
         return str(value) if isinstance(value, int) else f"{value:.{_DIGITS.get(key, 2)}f}"
     return str(value)
+
+
+def _tries_note(note: object) -> str:
+    """What the count of tries leaves out, as a sentence: "lower bound" does not say of what."""
+    said = str(note or "").rstrip(".")
+    if said.startswith(_ONLY_RECORDED):
+        return TRIES_WORDS
+    return f"{said[:1].upper() + said[1:]}." if said else ""
+
+
+def split_notes(notes: object) -> list[str]:
+    """Each note alone. The ledger joins them with "; ", and a note can hold a "; " itself; each
+    note ends with a full stop."""
+    if not isinstance(notes, list):
+        notes = re.split(r"(?<=\.); ", str(notes or ""))
+    return [str(note) for note in notes if note]
 
 
 def reading_rows(readings: Mapping[str, object]) -> list[list[str]]:
@@ -127,7 +152,11 @@ def range_sentence(readings: Mapping) -> str | None:
     # A range of 0.0 to 0.0 means the check did not compute one.
     if low is None or high is None or (low, high) == (0.0, 0.0):
         return None
-    return f"Sharpe range (95% block-bootstrap interval): {low:.2f} to {high:.2f} a year."
+    # The "z" takes the minus from a value that rounds to zero.
+    return (
+        f"Sharpe range: {low:z.2f} to {high:z.2f} a year. This is a 95% range, made by drawing "
+        "the days of this test again many times, in blocks."
+    )
 
 
 def _deflated_sentence(row: Mapping) -> str | None:
@@ -141,8 +170,15 @@ def _deflated_sentence(row: Mapping) -> str | None:
         f"Deflated Sharpe {format_value('alphaDeflatedSharpe', deflated)}: "
         f"the chance {judged} beats the best of {tries} no-skill tries."
     )
-    note = str(readings.get("alphaTrialCountNote") or "").rstrip(".")
-    return f"{sentence} {note[:1].upper() + note[1:]}." if note else sentence
+    return f"{sentence} {_tries_note(readings.get('alphaTrialCountNote'))}".rstrip()
+
+
+def _trades_sentence(readings: Mapping) -> str | None:
+    trades, flat = readings.get("totalTrades"), readings.get("alphaFlatTrades") or 0
+    if trades is None:
+        return None
+    nothing = f", {flat} of them without a gain or a loss" if flat > 0 else ""
+    return f"Trades: {format_value('totalTrades', trades)}{nothing}."
 
 
 def _lookahead_sentence(row: Mapping) -> str | None:
@@ -196,14 +232,13 @@ def headline_lines(row: Mapping, lead: str = "Last run") -> list[str]:
     """The compact view's sentences. A key the row lacks drops its line."""
     readings = _readings(row)
     detail = readings.get("alphaDetail")
-    trades = readings.get("totalTrades")
     lines = [
         None if row.get("run_index") is None else run_line(row, lead),
         f"Details: {detail}." if detail else None,
         _sharpe_sentence(row),
         range_sentence(readings),
         _deflated_sentence(row),
-        None if trades is None else f"Trades: {format_value('totalTrades', trades)}.",
+        _trades_sentence(readings),
         _lookahead_sentence(row),
         _fills_sentence(readings),
     ]
@@ -300,16 +335,22 @@ def streaks_line(found: Mapping | None) -> str:
             "Trade streaks: not computed (fewer than three trades, or wins and losses not both "
             "present)."
         )
-    runs, expected = found["runs"], found["expected"]
-    if runs == expected:
-        way = "come about as often as chance would give"
-    else:
-        way = (
-            "clump together more" if runs < expected else "alternate more"
-        ) + " than chance would give"
+    share = found["p"] * 100
+    count = "fewer than 1" if share < 0.5 else f"about {int(share + 0.5)}"
     return (
-        f"Trade streaks: {runs} runs of wins and losses, against {expected:.1f} expected by "
-        f"chance (p {found['p']:.2f}): wins and losses {way}."
+        f"Trade streaks: {found['runs']} runs of wins and losses, against "
+        f"{found['expected']:.1f} expected by chance (p {found['p']:.2f}): of 100 random orders of "
+        f"these trades, {count} are at least this far from the expected number. Fewer runs than "
+        "expected mean clumps, more mean that wins and losses take turns."
+    )
+
+
+def left_out_line(empty: int) -> str:
+    """How many trades the two checks above it do not count."""
+    one = empty == 1
+    return (
+        f"{empty} trade{'' if one else 's'} held no money and {'is' if one else 'are'} left out "
+        "here."
     )
 
 

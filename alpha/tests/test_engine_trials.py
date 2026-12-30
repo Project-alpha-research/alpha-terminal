@@ -568,3 +568,10 @@ def test_new_bars_after_the_account_is_gone_add_a_try(walk400, state: Path) -> N
     first, second = read_rows()
     assert first["result_sha256"] == second["result_sha256"]
     assert (stats["alphaRepeatOfRun"], stats["alphaTrialCount"]) == (1, 2)
+
+
+def test_more_tries_raise_the_sharpe_that_luck_alone_would_show() -> None:
+    """The report says so: "With more tries the chance would be lower."."""
+    from alpha_validation.dsr import expected_max_sharpe
+
+    assert expected_max_sharpe(0.01, 100) > expected_max_sharpe(0.01, 13) > 0

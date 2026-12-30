@@ -56,6 +56,7 @@ from alpha_terminal.reports.words import (
     SPLIT_NOTE,
     headline_lines,
     plain_reading,
+    split_notes,
     split_table,
 )
 from alpha_terminal.reports.write import write_changed_page
@@ -68,9 +69,7 @@ __all__ = ["Code", "Part", "Table", "idea_story", "story_parts"]
 QUOTED_LINES = 10  # of the script's own words
 DOCUMENTED = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 NO_CARD = "No card was written."
-NO_WORDS = (
-    "The script has no docstring and no comment line to quote; it stands at the end of this story."
-)
+NO_WORDS = "The script says nothing about itself. It stands at the end of this story."
 NOT_LOOKED_AT = "not looked at"
 # What can keep a story from being told; each says in a sentence what to do.
 PROBLEMS = (StoryError, LedgerError, RecordsError, SavedIdeaError)
@@ -276,6 +275,16 @@ def _paper(records: Records) -> list[Item]:
     ]
 
 
+def _elsewhere(records: Records) -> list[Item]:
+    later = records.later_elsewhere()
+    if later is None:
+        return []
+    return [
+        f"The same script was tested later on {market_name(later)}, in run {later['run_index']}. "
+        "That is not the result of this idea."
+    ]
+
+
 def _known(records: Records) -> list[Item]:
     newest = records.newest
     if newest is None:
@@ -305,10 +314,8 @@ def _limits(records: Records) -> list[Item]:
             if line.startswith("Look-ahead") or "fills lie outside" in line
         ]
         readings = newest.get("readings") or {}
-        notes = readings.get("alphaNotes") or readings.get("notes") or ""
-        notes = notes if isinstance(notes, str) else "; ".join(map(str, notes))
-        if notes:
-            said.append(f"Notes of run {newest['run_index']}: {notes}")
+        if notes := split_notes(readings.get("alphaNotes") or readings.get("notes")):
+            said += [f"Notes of run {newest['run_index']}:", *notes]
     said.append("This story is made from the records and measures nothing new.")
     if records.rows:
         latest = max(str(row.get("recorded_at"))[:10] for row in records.rows)
@@ -325,7 +332,7 @@ def _parts(records: Records) -> list[Part]:
         ("What was done", steps(records.rows, records.reasons)),
         ("Days already seen", _days_seen(records)),
         ("Other explanations", _others(records)),
-        ("What is known", _known(records)),
+        ("What is known", [*_known(records), *_elsewhere(records)]),
         ("Limits", _limits(records)),
         (heading, [Code(script)] if script else []),
     ]
