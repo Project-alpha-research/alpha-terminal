@@ -18,7 +18,7 @@ from alpha_terminal.engine import ENGINE_VERSION
 from alpha_terminal.follow.book import PROBLEMS
 from alpha_terminal.learn import guides, lessons
 from alpha_terminal.learn.cards import FILES, cards
-from alpha_terminal.notebook import Line, layout
+from alpha_terminal.notebook import EVEN_SIZE, Line, layout
 from alpha_terminal.own_pages import Action, keep_page, remember, where
 from alpha_terminal.paths import state_dir
 from alpha_terminal.reports.write import ReportError, _load
@@ -53,13 +53,16 @@ def write_cards(api: TerminalApi) -> str:
 
 
 def guide_blocks() -> list[dict]:
-    """The guide without its marks: a page has no bold words inside a line."""
+    """The guide without its marks: a page has no bold words inside a line. A table is a block of
+    its own, in letters of one width, so that its columns stay even."""
     head, *found = guides.FILE.read_text(encoding="utf-8").strip().split("\n## ")
     title, _, first = head.partition("\n")
     lines = [Line(title.removeprefix("# "), 28, bold=True), Line(_plain(first))]
     for part in found:
         heading, _, body = part.partition("\n")
-        lines += [Line(heading, 18, bold=True), Line(_plain(body))]
+        lines.append(Line(heading, 18, bold=True))
+        for text in _plain(body).split("\n\n"):
+            lines.append(Line(text, EVEN_SIZE, mono=True) if text.startswith("|") else Line(text))
     return layout(lines)[0]
 
 

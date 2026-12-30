@@ -12,8 +12,11 @@ from alpha_terminal import __file__ as package
 from alpha_terminal.alpha_panel import load_tools
 from alpha_terminal.daily_scan import _write_learn
 from alpha_terminal.engine.ledger import ledger_path
+from alpha_terminal.home.brief import BRIEF_FOLDER
 from alpha_terminal.launcher import build_app
 from alpha_terminal.learn import guide, guides, lesson, lessons, pages, write_cards, write_pages
+from alpha_terminal.notebook import REPORT_FOLDER
+from alpha_terminal.reports.market_pages import RESEARCH_FOLDER
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
@@ -24,6 +27,16 @@ TEXT = guides.FILE.read_text(encoding="utf-8").strip()
 HOME = Path(package).parents[2] / "widgets" / "home.json"
 APP = Path(lse_terminal.__file__).parent / "ui" / "static" / "app.js"
 IDS = [one.id for one in lessons.LESSONS]
+HUNT_CHECK = Path(package).parents[2] / "docs" / "hunt-check.md"
+# The way of an idea, by the ids of the tools: the guide holds the prompt of each.
+WAY = (
+    *("what-we-know", "trend", "setup-lab", "backtest", "explain"),
+    *("find-ideas", "setup-scan", "panel-test"),
+    *("setup-confirm", "sweep", "benchmarks", "walk-forward", "real-costs"),
+    *("save-idea", "idea-story", "follow-idea", "followed-ideas"),
+    *("hunt-start", "hunt-status", "hunt-idea"),
+    *("next-check", "why-losing", "scan", "check-answer"),
+)
 
 
 @pytest.fixture
@@ -60,6 +73,48 @@ def test_every_prompt_of_the_guide_stands_in_the_tools() -> None:
     assert len(first) == 5 and all(line.startswith("> ") for line in first)
 
 
+def test_the_guide_holds_a_prompt_for_each_step_of_the_way() -> None:
+    prompts = re.findall(r"^> (.+)$", TEXT, re.MULTILINE)
+    by_id = {tool.id: tool.prompt for tool in load_tools()}
+    assert [step for step in WAY if by_id.get(step) not in prompts] == []
+
+
+def test_the_guide_says_what_a_hunt_finds_and_misses_as_it_was_measured() -> None:
+    page, said = HUNT_CHECK.read_text(encoding="utf-8"), guides.parts(TEXT)["Hunt for edges"]
+    named, of = re.search(r"without any skill, (\d+) of (\d+) hunts", page).groups()
+    assert f"{named} of {of} hunts named an idea" in said
+    named, of = re.search(r"survivors without skill, (\d+) of (\d+) did", page).groups()
+    assert f"{named} of {of} hunts named one that was not there" in said
+    sizes = re.findall(
+        r"^\| (\d\.\d+%) a day \| (\d+) \|(?:[^|]+\|){2} (\d+) \|", page, re.MULTILINE
+    )
+    assert len(sizes) == 3
+    for size, hunts, found in sizes:
+        assert re.search(rf"{re.escape(size)}(?: a day was named)? in {found} of {hunts}\b", said)
+
+
+def test_the_guide_gives_the_two_blind_tests_with_their_poor_numbers() -> None:
+    said = guides.parts(TEXT)["How well it finds edges"]
+    rows = [[cell.strip() for cell in line.split("|")[1:-1]] for line in said.splitlines()]
+    assert [row for row in rows if row][2:] == [
+        ["Large edges found", "3 of 7", "5 of 7"],
+        ["Middle edges found", "1 of 7", "3 of 7"],
+        ["Small edges found", "0 of 6", "0 of 6"],
+        ["Markets without an edge that were taken for one", "0 of 20", "1 of 20"],
+        ["Rankings of shares: hidden ones found", "1 of 3", "2 of 3"],
+        ["Rankings of shares: named where nothing is hidden", "0", "2"],
+    ]
+    table = [b for b in pages.guide_blocks() if b["text"].startswith("|")]
+    assert [b.get("mono") for b in table] == [True]  # the page keeps its columns
+    assert table[0]["w"] == 720
+
+
+def test_the_guide_names_no_folder_of_the_notebook() -> None:
+    # Their list shows no folders, so a page is known by its name.
+    assert not [name for name in (REPORT_FOLDER, BRIEF_FOLDER, RESEARCH_FOLDER) if name in TEXT]
+    assert not re.search(r"(?:\bin|folder) \**Learn\b", TEXT)
+
+
 def test_every_page_and_board_of_the_guide_exists() -> None:
     board = json.loads(HOME.read_text(encoding="utf-8"))
     # Their page draws the second row of tabs from this list.
@@ -70,6 +125,7 @@ def test_every_page_and_board_of_the_guide_exists() -> None:
         *(widget["title"] for widget in board["widgets"]),
         *tabs,
         *(tool.group for tool in load_tools()),
+        *(tool.name for tool in load_tools() if tool.call.startswith("page:")),
         pages.CARDS_PAGE,
     }
     named = set(re.findall(r"\*\*(.+?)\*\*", TEXT))
@@ -78,10 +134,11 @@ def test_every_page_and_board_of_the_guide_exists() -> None:
 
 
 def test_the_guide_is_short_and_each_part_can_be_asked_for() -> None:
-    assert len(TEXT.split("\n")) <= 120
-    assert str(guide()) == TEXT and len(TEXT) < 3000
+    assert len(TEXT.split("\n")) <= 130
+    assert str(guide()) == guides.shown(TEXT) and len(str(guide())) < 3000
     found = guides.parts(TEXT)
     for heading, body in found.items():
+        assert len(str(guide(heading))) < 3000
         assert str(guide(heading)) == str(guide(heading.upper())) == f"{heading}\n\n{body}"
     assert guide("reports").data["part"] == "How to read a report in five steps"
     assert guide("which books").data["part"] == "Books"
