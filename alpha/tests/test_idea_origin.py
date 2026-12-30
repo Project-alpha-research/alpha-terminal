@@ -36,12 +36,7 @@ HERE = {
     "costs": "0.10% a side",
 }
 NO_PASSAGE = "No passage is kept, so this rests on memory and not on the text."
-AS_WRITTEN = "By the four rows as they were written, "
-IS_COPY = f"{AS_WRITTEN}this is a copy. ALPHA did not read the source."
-WOULD_BE_COPY = (
-    f"{AS_WRITTEN}this would be a copy, but no passage is kept to check it. "
-    "ALPHA did not read the source."
-)
+SAME_ROWS = "The four rows are the same as they were written."
 
 pytestmark = pytest.mark.usefixtures("state")
 
@@ -84,7 +79,7 @@ def test_the_example_is_an_adaptation_with_four_differences() -> None:
     text = idea_source(NAME, SOURCE, LINK, "Gold went up.", original=THERE, ours=HERE)
     lines = text.split("\n")
     assert lines[0] == NAME
-    assert f'"Gold went up." ({SOURCE})' in lines
+    assert 'Kept as the passage: "Gold went up."' in lines
     table = lines.index("        original                         ours")
     assert lines[table + 1].split("  ")[0] == "market"
     assert [line.split()[0] for line in lines[table + 1 : table + 5]] == list(THERE)
@@ -99,11 +94,31 @@ def test_the_example_is_an_adaptation_with_four_differences() -> None:
     assert "Result: unknown." in lines
 
 
-def test_four_equal_rows_are_a_copy_and_case_and_spaces_do_not_count() -> None:
+def test_case_and_spaces_make_no_difference_between_rows() -> None:
     ours = {row: f" {text.upper()}  " for row, text in THERE.items()}
     text = idea_source(NAME, SOURCE, original=THERE, ours=ours)
-    assert WOULD_BE_COPY in text
+    assert SAME_ROWS in text
     assert "Different" not in text
+
+
+@pytest.mark.parametrize(
+    ("there", "here", "differs"),
+    [
+        ("the 1M chart", "the 1m chart", True),
+        ("1 M", "1 m", True),
+        ("1M, then 1m", "1m, then 1M", True),
+        ("the 1M chart", "The 1M Chart", False),
+        ("1D", "1d", False),
+        ("Sugar Futures", "sugar futures", False),
+        ("a 10 MA cross", "a 10 ma cross", False),
+        ("hold 1 Month", "hold 1 month", False),
+    ],
+)
+def test_a_month_and_a_minute_are_not_the_same(there: str, here: str, differs: bool) -> None:
+    original, ours = {**THERE, "signal": there}, {**THERE, "signal": here}
+    text = idea_source(NAME, SOURCE, original=original, ours=ours)
+    assert ("This is an adaptation: signal differs." in text) == differs
+    assert (SAME_ROWS in text) != differs
 
 
 NO_ANSWER = ["not stated", "Not stated.", "unknown", "not known", "not given", "none stated"]
@@ -112,7 +127,7 @@ NO_ANSWER += ["TBD", "?", "-", "..."]
 
 
 @pytest.mark.parametrize("blank", [None, "", *NO_ANSWER])
-def test_a_row_that_is_not_stated_is_never_a_copy(blank: str | None) -> None:
+def test_a_row_that_is_not_stated_is_never_called_the_same(blank: str | None) -> None:
     for original, ours in (
         (THERE, {**THERE, "costs": blank}),
         ({**THERE, "costs": blank}, THERE),
@@ -120,7 +135,7 @@ def test_a_row_that_is_not_stated_is_never_a_copy(blank: str | None) -> None:
     ):
         text = idea_source(f"{NAME} {len(notes())}", SOURCE, original=original, ours=ours)
         assert "This cannot be called a copy: costs are not stated." in text
-        assert AS_WRITTEN not in text
+        assert SAME_ROWS not in text
     nothing = idea_source("Bare", SOURCE)
     assert "a copy: market, dates, signal and costs are not stated." in nothing
 
@@ -139,15 +154,12 @@ def test_a_phrase_without_an_answer_is_shown_as_not_stated(phrase: str) -> None:
 @pytest.mark.parametrize(
     "costs", ["none", "0", "0.1% a side", "The author gives n/a for small lots"]
 )
-def test_equal_stated_rows_are_a_copy_only_as_they_were_written(costs: str) -> None:
+def test_equal_stated_rows_are_the_same_only_as_they_were_written(costs: str) -> None:
     both = {**THERE, "costs": costs}
     text = idea_source(NAME, SOURCE, original=both, ours=both)
-    assert WOULD_BE_COPY in text and WOULD_BE_COPY in idea_card(NAME)
-    assert IS_COPY not in text
-    text = idea_source(NAME, passage="Gold went up in most of the Januaries we looked at.")
-    assert IS_COPY in text and IS_COPY in idea_card(NAME)
+    assert SAME_ROWS in text and SAME_ROWS in idea_card(NAME)
     text = idea_source(NAME, ours={"signal": "buy in May"})
-    assert "This is an adaptation: signal differs." in text and AS_WRITTEN not in text
+    assert "This is an adaptation: signal differs." in text and SAME_ROWS not in text
 
 
 def test_no_change_of_a_row_leads_to_the_word_copy() -> None:
@@ -166,15 +178,10 @@ def test_no_change_of_a_row_leads_to_the_word_copy() -> None:
 
 def test_the_rows_win_over_the_word_on_the_card() -> None:
     idea_card(NAME, adapted="Copy")
-    said = 'The card says "copy", but the rows '
+    said = 'The card says: "Copy".'
     text = idea_source(NAME, SOURCE, original=THERE, ours={**THERE, "market": "GLD"})
     assert "This is an adaptation: market differs." in text
-    assert said + "differ, so the rows count." in text
-    assert said + "differ, so the rows count." in idea_card(NAME)
-    assert said not in idea_source(NAME, ours=THERE)
-    assert said + "are not all stated, so the rows count." in idea_source(
-        NAME, ours={"costs": "not stated"}
-    )
+    assert said in text and said in idea_card(NAME)
 
 
 def test_a_difference_and_a_missing_row_are_both_said() -> None:
@@ -201,7 +208,7 @@ def test_the_newest_value_counts_and_the_first_stays_in_the_file() -> None:
     first = notes_path("cards").read_bytes()
     assert b'"costs": "0"' in first
     text = idea_source(NAME.upper(), ours={"costs": "none"})
-    assert WOULD_BE_COPY in text  # the other rows were kept
+    assert SAME_ROWS in text  # the other rows were kept
     assert SOURCE in text
     after = notes_path("cards").read_bytes()
     assert after.startswith(first)
@@ -323,10 +330,10 @@ def test_the_passage_is_kept_at_1000_and_shown_at_300() -> None:
     assert NO_PASSAGE in idea_card(NAME)
     text = idea_source(NAME, passage="x" * 5000)
     assert notes()[-1]["passage"] == "x" * 1000
-    assert f'"{"x" * 300}..." ({SOURCE})' in text
+    assert f'Kept as the passage: "{"x" * 297}..."' in text
     assert NO_PASSAGE not in text
     card = idea_card(NAME)
-    assert f'Only 1 word is kept as the passage: "{"x" * 77}...".' in card
+    assert f'Kept as the passage: "{"x" * 77}..."' in card
     assert "x" * 78 not in card
 
 

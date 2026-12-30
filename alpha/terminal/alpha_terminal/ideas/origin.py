@@ -32,7 +32,6 @@ from alpha_terminal.ideas.saved import write_page_again
 from alpha_terminal.ideas.source import (
     LINK_FORM,
     NEEDS_RUN,
-    NO_PASSAGE,
     NOT_STATED,
     NOTES,
     RESULTS,
@@ -62,8 +61,6 @@ def _text(one: Source, tail: list[str], limit: int) -> str:
     def shown(side: Mapping[str, str], row: str, size: int) -> str:
         return cut(side[row], size) if is_stated(side, row) else NOT_STATED
 
-    more = "..." if len(one.passage) > SHOWN_PASSAGE else ""
-    passage = f'"{one.passage[:SHOWN_PASSAGE]}{more}" ({cut(one.source, limit)})'
     side_by_side = [
         [row, shown(one.original, row, CELL), shown(one.ours, row, CELL)] for row in ROWS
     ]
@@ -73,7 +70,7 @@ def _text(one: Source, tail: list[str], limit: int) -> str:
             cut(one.name, limit),
             f"Source: {cut(one.source, limit)}",
             *([f"Link: {cut(one.link, limit)}"] if one.link else []),
-            passage if one.passage else NO_PASSAGE,
+            one.passage_line(SHOWN_PASSAGE),
             table([["", "original", "ours"], *side_by_side]),
             *(
                 f"Different {row}: {shown(one.original, row, limit)} there, "
