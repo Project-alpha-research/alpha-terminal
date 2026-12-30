@@ -24,6 +24,7 @@ KNOWN = {
     "setup_lab", "setup_trade", "when_it_works", "setup_compare", "event_days", "candle_table",
     "portfolio_test", "pair_trade", "rank_markets", "market_study", "mine_shapes", "find_shape",
     "night_day", "report_month", "grow", "published", "bot_test", "look", "stress",
+    "market_search",
 }  # fmt: skip
 # The rule comes as a function or lies in other runs, so the settings do not say which one it was.
 # The first six are known by their marks. A mix, a sheet of the eye test and a hunt are not.
