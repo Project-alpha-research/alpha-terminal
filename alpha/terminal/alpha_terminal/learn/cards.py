@@ -32,6 +32,13 @@ from alpha_terminal.reports.words import (
 )
 
 FILES = ("cards.toml", "more_cards.toml")
+# The cards of the two shape pages, with the kind of the runs whose page holds their lines.
+SHAPE_CARDS = {
+    "shape-finds": "find_shape",
+    "after-finds": "find_shape",
+    "shape-groups": "mine_shapes",
+    "groups-apart": "mine_shapes",
+}
 # What sentences of a report page begin with that name no reading, and the card of each of them.
 SENTENCES = {
     NO_EDGE_FACT: "sharpe",
@@ -84,6 +91,19 @@ SENTENCES = {
     "Not recorded; not in the try count.": "record",
     # The pictures of a run.
     "Known market fall": "holding",
+    "Account beside holding": "holding",
+    "Falls from the last peak": "worst-fall",
+    "Months and years": "years",
+    # The two shape pages. Beginnings that the owner may type too stand in `page_lines.py`.
+    "That level comes from the whole library": "shape-finds",
+    "Market, days, likeness,": "shape-finds",
+    "Returns run from the next open": "after-finds",
+    "Went up after": "after-finds",
+    "Any stretch has lookalikes": "after-finds",
+    "Group | training | unseen": "shape-groups",
+    "Unseen part from": "shape-groups",
+    "UTC days;": "bars",
+    "Recorded as run": "record",
 }
 
 
@@ -137,6 +157,13 @@ def named(text: str) -> Card | None:
     return next((card for card in cards() if said in card.names()), None)
 
 
+def by_sentence(text: str) -> Card | None:
+    """The card of a line that begins like one of `SENTENCES`; the name of a card is not enough."""
+    said = flat(text)
+    found = [line for line in SENTENCES if said.startswith(line.casefold())]
+    return named(SENTENCES[max(found, key=len)]) if found else None
+
+
 def by_start(text: str) -> Card | None:
     """The card of a line copied from a report: the longest name of a card the line begins with."""
     said = _unnumbered(text)
@@ -171,6 +198,10 @@ def card_for(text: str) -> Card | None:
     if any(map(str.isdigit, said)):
         return None  # a line of a page, and shared words such as "bars" would give a wrong card
     known = {card.id: " ".join([card.title, *card.words]) for card in cards()}
+    # Words such as "find" and "group" are common, so a card of the shapes never takes the place of
+    # another one that fits.
+    shapes = {name: known.pop(name) for name in SHAPE_CARDS}
     # What stands before a colon names the line; the words after it may belong to any card.
     best = by_words(said.partition(":")[0], known) or by_words(said, known)
+    best = best or by_words(said, shapes)
     return next((card for card in cards() if card.id == best), None)
