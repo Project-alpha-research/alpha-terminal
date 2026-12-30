@@ -23,7 +23,8 @@ def ledger_rows() -> list[dict]:
 def error_row(kind: str, call: dict, options: dict, paid: dict) -> dict:
     """The row of a call that ended with an error; a result row replaces what it found.
 
-    `call` holds the hashes, the market and the `panel_facts`; `paid` is the row's `costs`.
+    `call` holds the hashes, the market and the `panel_facts`; `paid` is the row's `costs`. Once a
+    ranking has run, `call` also holds its `answers`, for the marks of the row.
     """
     return {
         "source": "panel",
@@ -47,6 +48,7 @@ def error_row(kind: str, call: dict, options: dict, paid: dict) -> dict:
         "readings": {},
         "labels": ["error"],
         "error": None,
+        "answers": call.get("answers"),
     }
 
 

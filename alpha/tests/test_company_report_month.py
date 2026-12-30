@@ -296,6 +296,15 @@ def test_one_look_is_one_row_and_the_same_look_counts_once(two) -> None:
     assert earlier_looks(read_rows(), "LIBRARY|1d", "")[0] == 2
 
 
+def test_new_bars_name_the_first_run(two) -> None:
+    run = report_month().data["run_id"]
+    longer = DAYS.append(pd.date_range(DAYS[-1] + pd.Timedelta(days=1), periods=1))
+    fill({"AAA": bars(A, longer), "BBB": bars(B, longer)})
+    said = f"The same test was made before on older bars: run {run} on"
+    assert said in str(report_month())
+    assert said not in str(report_month(commission_pct=0.2))
+
+
 def test_a_ledger_that_fails_withholds_nothing(two) -> None:
     ledger.ledger_path().mkdir(parents=True)
     got = report_month()

@@ -20,6 +20,7 @@ import pandas as pd
 
 from alpha_core import DataError
 from alpha_terminal.engine.data_flags import data_flags
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.forecast.report import render
 from alpha_terminal.forecast.weights import hub_model, missing_sentence, weights_here
 from alpha_terminal.lab import run_lab
@@ -106,6 +107,10 @@ def forecast(
     data["trained_until"] = TRAINED_UNTIL if model["kind"] == "kronos" else 0
     options = {"days": days, "earlier": earlier, "seed": seed, "model": name}
     options["top_p"] = 1.0  # what the lab program uses; earlier rows were made with 0.9
+    # Without `as_of` it asks about today, and that is another question on another day.
+    known = {}
+    if as_of is not None:
+        known["settings_key"] = settings_key("forecast", market=symbol, as_of=as_of, **options)
     data["recorded"] = record(
         "forecast",
         symbol,
@@ -113,6 +118,7 @@ def forecast(
         options,
         look_key(bars, options | {"symbol": symbol, "kind": "forecast"}),
         variants=1,
+        **known,
     )
     return Reading(render(data), data)
 

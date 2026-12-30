@@ -24,6 +24,7 @@ import pandas as pd
 from alpha_terminal.engine import trials
 from alpha_terminal.engine.data_flags import fault_lines, panel_faults
 from alpha_terminal.engine.looks import write_look
+from alpha_terminal.engine.marks import ranking_answers
 from alpha_terminal.engine.montecarlo import mean_block
 from alpha_terminal.home.bars import DAY_DEFINITION
 from alpha_terminal.reports.words import NOT_DEFINED
@@ -99,6 +100,7 @@ def adds_anything(
     found = _read(*values, panel, call)
     # After the reading: its redraws keep the key of the code, so equal figures get equal ranges.
     call["look_key"] = values_key(call["look_key"], *values)
+    call["answers"] = ranking_answers(*values)
     for fact, made in zip(facts, values, strict=True):
         fact["look_key"] = values_key(fact["look_key"], made)
 

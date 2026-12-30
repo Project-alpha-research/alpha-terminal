@@ -18,6 +18,7 @@ import pandas as pd
 
 from alpha_terminal.engine.clean import contract_note, dividend_note
 from alpha_terminal.engine.data_flags import data_flags
+from alpha_terminal.engine.marks import of_markets, rule_answers
 from alpha_terminal.setup_lab.apart_report import (
     CONDITION,
     DEFAULT_RISK,
@@ -239,5 +240,10 @@ def take_apart(
     answers = [np.flatnonzero(table[name]).tolist() for name in names]
     asked = [warmup, settings["exits"], settings["horizon"], pct, seed]
     key = look_key(df, [KIND, symbol, answers, *asked])
-    record(KIND, data, len(data["versions"]), settings, key, lookahead=seen)
+    true = {
+        name: [bar for bar in bars if bar >= first]
+        for name, bars in zip(names, answers, strict=True)
+    }
+    said = of_markets({symbol: rule_answers(ts, true, matched)})
+    record(KIND, data, len(data["versions"]), settings, key, lookahead=seen, answers=said)
     return SetupLabResult(text=render_apart(data), data=data)

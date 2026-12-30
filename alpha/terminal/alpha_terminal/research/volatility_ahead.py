@@ -19,6 +19,7 @@ import pandas as pd
 
 from alpha_terminal.engine.clean import contract_note, file_source
 from alpha_terminal.engine.data_flags import data_flags
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.research.correlations import read_closes
 from alpha_terminal.research.vol_ahead import (
     WAYS,
@@ -253,5 +254,6 @@ def volatility_ahead(symbol: str, days: int = 10, *, my_data: bool = False) -> S
     ]
     data["bars_note"] = source
     key = look_key(bars, ["volatility_ahead", symbol, days])
-    record(KIND, data, 0, {"symbols": [symbol], "horizon": days}, key)
+    same = settings_key("volatility_ahead", market=symbol, days=days)
+    record(KIND, data, 0, {"symbols": [symbol], "horizon": days}, key, settings_key=same)
     return SetupLabResult(text=_text(data), data=data)

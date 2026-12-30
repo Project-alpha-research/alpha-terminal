@@ -22,6 +22,7 @@ from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import by_kind, largest_faults
 from alpha_terminal.engine.held import empty_line, held_trades
+from alpha_terminal.engine.marks import of_markets
 from alpha_terminal.engine.recorded import Reading, RecordedError, load_run, record_look
 from alpha_terminal.engine.state import call
 from alpha_terminal.lab import LabError, run_lab
@@ -191,6 +192,7 @@ def _of_rule(
     parts: list[Trades] = []
     most: list[MarketRead] = []
     faults: dict[str, dict] = {}
+    said = {}
 
     def use(read: MarketRead) -> None:
         made = setup_trades(read.df, read.matches, exits, first, pct)
@@ -198,6 +200,7 @@ def _of_rule(
         result = made.net[own] / made.entry[own] * 100
         trades = _trades(read.df, at + 1, at + made.held[own], result)
         parts.append(trades)
+        said[read.symbol] = read.answers
         spans = zip(trades.entry_ts[trades.whole], trades.exit_ts[trades.whole], strict=True)
         faults[read.symbol] = largest_faults(read.df, spans)
         most[:] = sorted([*most, read], key=lambda r: -len(r.matches))[:CHECKED_MARKETS]
@@ -233,7 +236,8 @@ def _of_rule(
     ]
     data["headline"] = rule_line(data)
     seen = cut_counts(*data["lookahead"].values())
-    record(KIND, data, 1, {"group": group, **exits}, key, lookahead=seen)
+    options = {"group": group, **exits}
+    record(KIND, data, 1, options, key, lookahead=seen, answers=of_markets(said))
     if data["run_id"]:
         said = f"Recorded as run {data['run_id']}; it adds 1 try on the library."
         data["recorded"] = data["repeat"].counted(data["run_id"], said)

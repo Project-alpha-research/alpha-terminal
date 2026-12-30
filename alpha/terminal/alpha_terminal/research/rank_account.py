@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.engine import costs, state, trials
+from alpha_terminal.engine.marks import ranking_answers
 from alpha_terminal.engine.run_store import result_payload, store_result
 from alpha_terminal.engine.split import split_reading
 from alpha_terminal.engine.stats import curve_figures
@@ -322,6 +323,7 @@ def _held(
     row = error_row(KIND, call, options, paid)
     values, seconds = first_run(factor, markets.panel, row)
     row["look_key"] = values_key(row["look_key"], values)
+    row["answers"] = ranking_answers(values)
     least = 2 if markets.own else panel_stats.MIN_MARKETS
     words, words_day = sectors(markets.panel.close.columns)
     accounts = _Accounts(markets.panel, values, settings, least, (capital, pct / 100), words)

@@ -27,6 +27,7 @@ from alpha_terminal.company.many import filings_of
 from alpha_terminal.company.moments import spaced
 from alpha_terminal.company.sec import CompanyError, SecClient, SecUnavailable
 from alpha_terminal.engine.costs import cost_pct
+from alpha_terminal.engine.repeats import settings_key
 from alpha_terminal.engine.state import call
 from alpha_terminal.owner_settings import SEC_CONTACT_MISSING, has_sec_contact
 from alpha_terminal.research.bars_store import index
@@ -201,7 +202,8 @@ def insider_buys(
     data = pool_markets(rows, _rule_for(moments), warmup=0, horizons=horizons, pct=pct)
     if not data["markets"]:
         return _no_figures([*reading, "Their bars could not be read, so there are no figures."])
-    del data["lookahead"]  # the rules hold dates only, so there is nothing in them to rerun
+    # The rules hold dates only: there is nothing in them to rerun, and the settings name them.
+    del data["lookahead"], data["answers"]
     key = library_look_key("insider_buys", [kind, list(horizons), pct], data.pop("looks"))
     data |= {
         "symbol": "library",
@@ -215,7 +217,8 @@ def insider_buys(
         "notes": list(state.notes),
     }
     options = {"group": "stock", "name": f"insiders, {kind}", "horizons": list(horizons)}
-    record("setup_many", data, data["tries"], options, key)
+    same = settings_key("insider_buys", kind=kind, horizons=horizons, commission_pct=pct)
+    record("setup_many", data, data["tries"], options, key, settings_key=same)
     return SetupLabResult(_text(data, kind, reading, counts), data)
 
 

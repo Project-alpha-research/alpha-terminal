@@ -25,6 +25,7 @@ import pandas as pd
 
 from alpha_terminal.engine.costs import cost_pct
 from alpha_terminal.engine.data_flags import by_kind, largest_faults
+from alpha_terminal.engine.marks import of_markets
 from alpha_terminal.engine.split import last_third
 from alpha_terminal.engine.state import call
 from alpha_terminal.home.universe import SMALL
@@ -262,8 +263,8 @@ def pool_markets(
     """The figures of `setup_many` for these markets, each with its own rule; no ledger row.
 
     The caller writes the row, because only it knows what was looked at side by side. `looks` holds
-    the matches of each market, for `library_look_key`. `load` gives the bars of a market, and
-    `state_of` the state of a coin in the wide group.
+    the matches of each market, for `library_look_key`, and `answers` what each rule said, for the
+    marks. `load` gives the bars of a market, and `state_of` the state of a coin in the wide group.
     """
     read_all: list[_Usable] = []
 
@@ -291,6 +292,7 @@ def pool_markets(
     ]
     return data | {
         "looks": [[m["symbol"], m["bars_to"], m["match_bars"]] for m in markets],
+        "answers": of_markets({one.read.symbol: one.read.answers for one in read_all}),
         "groups": groups,
         "lookahead": {
             m["symbol"]: check_lookahead(
@@ -347,7 +349,7 @@ def setup_many(
         seconds=seconds,
         **coins,
     )
-    markets = data["per_market"]
+    markets, said = data["per_market"], data.pop("answers")
     settings = [group, list(horizons), warmup, pct]
     key = library_look_key("setup_many", settings, data.pop("looks"))
     data |= {
@@ -370,5 +372,5 @@ def setup_many(
         options = {"group": group, "name": name, "horizons": list(horizons)}
         data["tries"] = len(markets) * len(horizons)
         seen = cut_counts(*data["lookahead"].values())
-        record("setup_many", data, data["tries"], options, key, lookahead=seen)
+        record("setup_many", data, data["tries"], options, key, lookahead=seen, answers=said)
     return SetupLabResult(text=render_many(data), data=data)
