@@ -11,18 +11,21 @@ it is. `write_reports` does not send a page whose content and name would not cha
 saved idea, the daily brief, the pages of a setup, the pictures of a run and the shapes are always
 checked and sent, because the owner was told to open them. The story of an idea and the research on
 a market are always checked too, but sent only when they changed: the same records give the same
-page. The whole call holds a lock because a Home scan and the `report` command may run together, and
+page. `written_pages` reads them back for a caller that has to know what stands on them.
+The whole call holds a lock because a Home scan and the `report` command may run together, and
 two writers would otherwise each create the first page of an idea.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
+
+import httpx
 
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.files import locked, write_whole
@@ -34,6 +37,7 @@ from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 
 INDEX = "reports/index.json"
 LOCK_TIMEOUT = 60  # seconds
+READ_TIMEOUT = 10.0  # seconds; a page of this computer is there at once
 Index = dict[str, list[dict]]
 
 
@@ -227,3 +231,29 @@ def write_changed_page(
         )
 
     return _locked(work)
+
+
+def written_pages(start: str, api: TerminalApi | None = None) -> Iterator[list[dict]]:
+    """The blocks of each page whose key begins with `start`, as it stands in the Notebooks now.
+
+    A page that the owner deleted is passed over, and there is none while the index or the terminal
+    cannot be read: the caller has another answer then.
+    """
+    try:
+        index = _load(state_dir() / INDEX)
+    except ReportError:
+        return
+    ids = [one["id"] for key, entries in index.items() if key.startswith(start) for one in entries]
+    if not ids:
+        return
+    client = api or TerminalApi(timeout=READ_TIMEOUT)
+    try:
+        for page_id in ids:
+            try:
+                yield client.get(f"/api/notebooks/{page_id}").get("blocks", [])
+            except (TerminalApiError, httpx.HTTPError) as error:
+                if getattr(error, "status", None) is None:
+                    return  # it does not answer, so it will not give the next page either
+    finally:
+        if api is None:
+            client.close()

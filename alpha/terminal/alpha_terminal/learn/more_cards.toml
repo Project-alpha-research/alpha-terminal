@@ -2,8 +2,8 @@
 # (`reports/more_numbers.py`): `readings` are the names of its lines as the table prints them, and
 # each line stands on exactly one card. Then those of the checks and of the part "Where the return
 # comes from": they have no `readings`, and `page_lines.py` finds their lines on the page of the
-# run. A part of that page has the title of its card. The last two cards are those of the
-# page of a setup, and have no `readings` either.
+# run. A part of that page has the title of its card. The last six cards have no `readings` either:
+# two are those of the page of a setup, two of a shape search and two of mined shapes.
 # The other fields are those of `cards.toml`. The text is general: no result of anybody stands here.
 
 [[card]]
@@ -165,3 +165,43 @@ asks = "What did the market do in the bars after a match, and what did it do aft
 read = "Each row holds for another number of bars. Difference is the mean less that of the random dates. When its 95% range holds zero, the two cannot be told apart."
 fools = "One of several rows often looks good by luck. With few matches a single one can make the whole mean, so read the median too."
 next = ["just-the-market-setup"]
+
+[[card]]
+id = "shape-finds"
+title = "Finds of a shape"
+words = ["found stretches", "likeness of a stretch"]
+readings = []
+asks = "Where else did prices draw this shape, and how many of those stretches count on their own?"
+read = "Each row is one stretch: its market, its days, its likeness (1.00 is the same shape), its own move and what came after it. Other markets on the same days are one event, so they are counted apart."
+fools = "The level of likeness comes from the whole library, later years too, so nobody could have made this very list on that day. Any stretch has lookalikes, also in random prices."
+next = []
+
+[[card]]
+id = "after-finds"
+title = "What came after the finds"
+words = ["after a find", "after the finds"]
+readings = []
+asks = "What did the markets do in the days after the finds, and what do they do after any other date?"
+read = "Read the difference first: the mean less that of all dates of the same markets. When its range holds zero, the finds cannot be told apart from other dates. Over by means that the end was known on that day."
+fools = "The level of likeness comes from the whole library. Finds on the same days are one block, and few blocks give no range. Any stretch has lookalikes, also in random prices."
+next = []
+
+[[card]]
+id = "shape-groups"
+title = "Groups of shapes"
+words = ["mined shapes", "shapes that repeat"]
+readings = []
+asks = "Which shapes come back in these markets, and what followed each group of them?"
+read = "Each part holds matches, difference, its 95% range and blocks of days. The groups were made from the training years. Read the unseen part, and set the ranges without zero beside the number that luck alone gives."
+fools = "With many groups, one looks good by luck. A difference that is there in training and gone in the unseen part is what luck looks like."
+next = []
+
+[[card]]
+id = "groups-apart"
+title = "How clearly the groups stand apart"
+words = ["silhouette", "groups in a cloud"]
+readings = []
+asks = "Are these groups really different shapes, or one cloud of shapes that was cut into pieces?"
+read = "1 means that the groups are clear. Near 0 the shapes run into each other, and the groups are cuts in a cloud."
+fools = "Groups are always made, also from random prices. A clear group says nothing about what follows it."
+next = []
