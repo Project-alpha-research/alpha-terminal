@@ -1,0 +1,6 @@
+group = "Find an idea"
+name = "Search single markets"
+what = "Reads one fixed list of simple rules on each of your files or markets, with many holding times and after costs, and says how often luck alone gives a best rule as good."
+prompt = "Is there an edge in my own price files? Use search_markets(my_data=True) from alpha_terminal.market_search, with a run_python timeout of 600."
+call = "alpha_terminal.market_search:search_markets"
+place = 25

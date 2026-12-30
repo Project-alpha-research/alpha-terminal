@@ -85,7 +85,7 @@ def words(text: str) -> set[str]:
             "follow are doing.",
             "unseen-part",
         ),
-        ("Your own tests in that count, without the edge hunt: 3", "deflated-sharpe"),
+        ("Your own tests in that count, without ALPHA's own searches: 3", "deflated-sharpe"),
         ("Readings; no tested edge. UTC daily bars; last bar 2026-12-07; survivors only.", "bars"),
     ],
 )

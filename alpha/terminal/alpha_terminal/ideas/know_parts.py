@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 
 from alpha_terminal.engine.ledger import LedgerError, main_sharpe, market_key, read_rows
 from alpha_terminal.engine.recorded import warnings_of
-from alpha_terminal.engine.trials import HUNT, earlier_looks, own_rows
+from alpha_terminal.engine.trials import MANY_RULES, earlier_looks, own_rows, searched_by
 from alpha_terminal.follow.book import journal
 from alpha_terminal.follow.start import why_not
 from alpha_terminal.ideas.card import read_cards
@@ -105,8 +105,13 @@ class Research:
         return list(dict.fromkeys(found))
 
     def hunted(self) -> list[str]:
-        """Each market an edge hunt read; it may have no run of its own."""
-        read = (s for row in self.rows if row.get("kind") == HUNT for s in row.get("symbols") or [])
+        """Each market an edge hunt or a search of markets read; it may have no run of its own."""
+        read = (
+            s
+            for row in self.rows
+            if row.get("kind") in MANY_RULES
+            for s in row.get("symbols") or []
+        )
         return list(dict.fromkeys(one_name(symbol) for symbol in read))
 
 
@@ -181,19 +186,20 @@ def figure(row: Mapping) -> str:
 
 
 def tries_words(rows: list[dict], markets: Sequence[str]) -> str:
-    """The tries on these markets; those of the edge hunt would hide what your own few say."""
+    """The tries on these markets; those of a machine would hide what your own few say."""
     every, own = (
         sum(earlier_looks(some, market, "")[0] for market in markets)
         for some in (rows, own_rows(rows))
     )
-    return f"{every}" if own == every else f"{every} ({own} your own, the others by the edge hunt)"
+    who = searched_by(rows, markets)
+    return f"{every}" if own == every else f"{every} ({own} your own, the others by {who})"
 
 
 def tried_markets(symbols: Iterable[str], rows: Iterable[Mapping], ledger: list[dict]) -> list[str]:
     """The market and bar size pairs to count tries on, the daily bars first.
 
-    Each pair with a run, and the daily bars of each symbol when they have a try: the edge hunt
-    tries daily bars also where the owner has no daily run.
+    Each pair with a run, and the daily bars of each symbol when they have a try: ALPHA's own
+    searches try daily bars also where the owner has no daily run.
     """
     daily = {market_key(symbol, "1d") for symbol in symbols}
     found = {market_key(*market_parts(row)) for row in rows}
