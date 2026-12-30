@@ -8,7 +8,9 @@ the last one, when the rule is True on the newest completed bar. The rule never 
 nor a bar after the day of the scan.
 
 Every saved setup is looked at, because a match that is missed today is never told: tomorrow its bar
-is not the newest. The bars of a market are read once for all setups on it.
+is not the newest. The bars of a market are read once for all setups on it. When the library lacks
+the newest bar, because the source refused the market in this scan, the terminal is asked once more:
+the setup is then read on the right bar, or it has an error that the owner is told.
 """
 
 from __future__ import annotations
@@ -25,7 +27,7 @@ from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.state import call
 from alpha_terminal.follow.book import PROBLEMS, error_words
 from alpha_terminal.follow.replay import with_flat_bar
-from alpha_terminal.home.bars import last_day_traded
+from alpha_terminal.home.trading_days import last_day_traded
 from alpha_terminal.ideas.saved import SETUP_LAB, load_ideas
 from alpha_terminal.notes.market import class_of
 from alpha_terminal.research.bars_store import BarsStoreError, rows_or_copy, stored_bars
@@ -59,12 +61,23 @@ class SetupToday:
     enter_day: str = ""  # the next day after `bar_day` that its market is planned to trade
 
 
-def bars_of(api: TerminalApi, symbol: str, now: datetime) -> pd.DataFrame:
-    """The completed daily bars, from the bars library or else from the terminal."""
+def bars_of(
+    api: TerminalApi, symbol: str, now: datetime, upto: pd.Timestamp | None = None
+) -> pd.DataFrame:
+    """The completed daily bars, from the bars library or else from the terminal.
+
+    With `upto`, stored bars that end before the last day the market traded up to then are not
+    enough, and the terminal is asked. Without it they are given as they are, for a caller that
+    names the day of the newest bar beside its figure.
+    """
     # A small stock's file can be a week old, and the caller needs its newest bar: read it fresh.
-    if any(row["symbol"] == symbol for row in in_group(rows_or_copy()[0])):
+    held = next((row for row in in_group(rows_or_copy()[0]) if row["symbol"] == symbol), None)
+    if held is not None:
         with contextlib.suppress(BarsStoreError):
-            return stored_bars(symbol)
+            bars = stored_bars(symbol)
+            due = None if upto is None else last_day_traded(upto, held.get("asset_class"))
+            if due is None or bars["ts"].max() >= due.timestamp():
+                return bars
     return load_bars(symbol, api=api, now=now)
 
 
@@ -86,11 +99,11 @@ def _said(error: BaseException) -> str:
 def _market(api: TerminalApi, symbol: str, day: pd.Timestamp, now: datetime) -> _Market | str:
     """The market, or why it cannot be read: a market without an answer is not asked again."""
     try:
-        bars, asset_class = bars_of(api, symbol, now), class_of(symbol, api)[0]
+        bars, asset_class = bars_of(api, symbol, now, day), class_of(symbol, api)[0]
         bars = bars[bars["ts"] <= day.timestamp()]
         if bars.empty:
             raise BarsStoreError(f"There is no daily bar of {symbol} up to {day:%Y-%m-%d}.")
-        with_flat = with_flat_bar(bars, asset_class)
+        with_flat = with_flat_bar(bars, asset_class, symbol)
     except PROBLEMS as error:
         return _said(error)
     newest = day_text(int(bars["ts"].iloc[-1]))

@@ -44,7 +44,7 @@ from alpha_terminal.home.matches_table import write_matches_table
 from alpha_terminal.home.momentum import momentum_tables
 from alpha_terminal.home.notify import tell
 from alpha_terminal.home.repeat import repeat_oldest
-from alpha_terminal.home.seed import SeedResult, seed_home
+from alpha_terminal.home.seed import SeedError, SeedResult, seed_home
 from alpha_terminal.home.small_charts import small_chart_tables
 from alpha_terminal.home.tables import TableError, TableReceipt, write_table
 from alpha_terminal.home.template import seed_layout
@@ -95,7 +95,7 @@ class ScanError(RuntimeError):
 
 @dataclass
 class ScanReport:
-    seed: SeedResult
+    seed: SeedResult | None  # None when the board could not be added; `unwritten` says why
     markets: int
     tables: dict[str, TableReceipt]
     skipped: list[str]
@@ -305,8 +305,12 @@ def scan(
     library: bool = False,
     notify: bool = False,
 ) -> ScanReport:
-    seed = seed_home(api, state)
-    notes = seed_layout(api, state)
+    seed, notes = None, []
+    try:
+        seed = seed_home(api, state)
+    except SeedError as error:
+        notes.append(str(error))  # the owner's boards are full; the tables and the news go on
+    notes += seed_layout(api, state)
     universe = build_universe(api)
     if not universe.markets:
         raise ScanError("No market to read: your watchlist and the default list are empty.")
