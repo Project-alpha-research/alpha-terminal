@@ -17,13 +17,18 @@ are, and the number of tries is the number shown.
 A look the engine labelled look-ahead suspected still counts as a try, but its Sharpe does not
 set the spread of tries: a Sharpe that reads future bars is not a no-skill try.
 
+That spread is the published formula, and it is right when the tries have no skill. Tries that win
+and lose for a reason differ far more than luck makes them, and the bar is then too high for a true
+edge. So a second chance is read against tries that differ by the error of a Sharpe alone, and a
+note says when the spread is wider than that. The first number keeps its formula.
+
 The edge hunt writes rows of the kind `hunt`: many machine-made ideas on a group of markets in one
 row. They are tries at each daily market the hunt read, so the count and the deflated Sharpe hold
 them. The owner's own count and number stand beside those, because a machine's hundreds of ideas
 would otherwise hide what the owner's few tries say.
 
 These are readings. Nothing here refuses or withholds a result, and the carried code's yes-or-no
-field is never read: only the three numbers are.
+field is never read: only its numbers are.
 """
 
 from __future__ import annotations
@@ -33,12 +38,13 @@ import math
 from collections.abc import Iterator, Mapping, Sequence
 
 import numpy as np
+from scipy.stats import chi2
 
 from alpha_core import DataError
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.engine.ledger import _plain, market_key
 from alpha_terminal.engine.state import note
-from alpha_terminal.text import day
+from alpha_terminal.text import chance, day
 from alpha_validation.dsr import expected_max_sharpe, probabilistic_sharpe_ratio
 
 SUSPECT = "lookahead-suspected"
@@ -47,6 +53,7 @@ LEAST_MATCHES = 3  # with fewer equal matches or trades two different rules look
 TESTED_BEFORE = "The same script, settings and market were tested before: "
 SAME_TRADES_BEFORE = "A test with the same trades and settings was made before: "
 TRIAL_NOTE = "lower bound: only the tests recorded in this terminal are counted"
+WIDER_THAN_LUCK = "Your tries on this market differ more than luck alone makes them"
 # The options that change the strategy's returns. Monte Carlo draws, folds and the like do not.
 LOOK_OPTIONS = ("from", "to", "params", "commission_pct", "capital")
 OPTION_DEFAULTS = {"capital": 100_000, "commission_pct": DEFAULT_COMMISSION_PCT}
@@ -251,6 +258,21 @@ def _read_against_tries(
     return found
 
 
+def _read_against_luck_alone(returns: np.ndarray, clean: list[float], tries: int) -> float:
+    """The chance against the best of `tries` that differ by the error of a Sharpe alone.
+
+    A note says when the clean Sharpes differ more than that: less than 1 time in 100 by luck.
+    """
+    steps, others = len(returns) - 1, len(clean) - 1
+    found = probabilistic_sharpe_ratio(returns, benchmark_sr=expected_max_sharpe(1 / steps, tries))
+    if others > 0 and others * np.var(clean, ddof=1) * steps > chi2.ppf(0.99, others):
+        note(
+            f"{WIDER_THAN_LUCK}, so the deflated Sharpe is too strict here. Against the best of "
+            f"{tries} tries that differ by luck alone, the chance is {chance(found)}."
+        )
+    return found
+
+
 def trial_readings(
     returns: np.ndarray,
     own_sharpes: list[float],
@@ -264,9 +286,10 @@ def trial_readings(
     if suspect:
         note(_suspect_note(suspect))
     tries = variants + earlier
-    deflated, probable, expected_max = _read_against_tries(
-        returns, sharpes + own_sharpes, tries, "The"
-    )
+    clean = sharpes + own_sharpes
+    deflated, probable, expected_max = _read_against_tries(returns, clean, tries, "The")
+    defined = deflated is not None
+    luck_only = _read_against_luck_alone(returns, clean, tries) if defined else None
     own_earlier, sharpes, _ = earlier_looks(own_rows(rows), market, own_key, own)
     own_tries, own_deflated = variants + own_earlier, deflated
     if own_tries != tries:
@@ -279,6 +302,7 @@ def trial_readings(
         "alphaTrialCountNote": TRIAL_NOTE,
         "alphaEarlierLooks": earlier,
         "alphaDeflatedSharpe": deflated,
+        "alphaDeflatedLuckOnly": luck_only,
         "alphaProbSharpePositive": probable,
         "alphaExpectedMaxSharpe": expected_max,  # per bar, not annualised
     }

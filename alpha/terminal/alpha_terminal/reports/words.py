@@ -14,6 +14,7 @@ from collections.abc import Mapping
 
 from alpha_terminal.engine.ledger import main_sharpe
 from alpha_terminal.engine.lookahead import OTHER_CAUSES
+from alpha_terminal.engine.trials import WIDER_THAN_LUCK
 from alpha_terminal.home.bars import NO_EDGE_LINE
 from alpha_terminal.reports.labels import PERCENT_OF_ONE, READING_LABELS
 from alpha_terminal.text import day
@@ -110,6 +111,12 @@ def split_notes(notes: object) -> list[str]:
     return [str(note) for note in notes if note]
 
 
+def wider_note(readings: Mapping) -> str:
+    """The note that the tries differ more than luck makes them; "" for a run without it."""
+    notes = split_notes(readings.get("alphaNotes"))
+    return next((note for note in notes if note.startswith(WIDER_THAN_LUCK)), "")
+
+
 def reading_rows(readings: Mapping[str, object]) -> list[list[str]]:
     """Every reading as its label and its value; one without a label is last, under its key."""
     rows = [
@@ -166,11 +173,15 @@ def _deflated_sentence(row: Mapping) -> str | None:
         return None
     walk = row.get("kind") == "walkforward"
     judged = "the best variant's Sharpe over all bars" if walk else "this Sharpe"
+    wider = wider_note(readings)
+    best = f"{tries} tries that differ as much as yours" if wider else f"{tries} no-skill tries"
     sentence = (
         f"Deflated Sharpe {format_value('alphaDeflatedSharpe', deflated)}: "
-        f"the chance {judged} beats the best of {tries} no-skill tries."
+        f"the chance {judged} beats the best of {best}."
     )
-    return f"{sentence} {_tries_note(readings.get('alphaTrialCountNote'))}".rstrip()
+    return " ".join(
+        filter(None, [sentence, wider, _tries_note(readings.get("alphaTrialCountNote"))])
+    )
 
 
 def _trades_sentence(readings: Mapping) -> str | None:
