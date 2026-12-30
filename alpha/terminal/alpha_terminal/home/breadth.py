@@ -28,6 +28,9 @@ from alpha_terminal.text import Reading, day
 TABLE_NAME = "alpha_breadth"
 SHORT_MEAN, LONG_MEAN = 50, 200
 YEAR = 252
+# A rolling mean carries small rounding errors of older closes, so a close equal to its average can
+# stand a hair above it. Above means higher by more than this part of the average.
+ROUNDING = 1e-9
 SMALLEST_COUNT = 20
 PLACE_NEEDS = 250
 PLACE_WINDOW = 1000
@@ -49,7 +52,7 @@ _NOT_COUNTED = 9.0
 
 def _above_mean(close: pd.Series, bars: int) -> pd.Series:
     mean = close.rolling(bars).mean()
-    return (close > mean).astype(float).where(mean.notna(), _NOT_COUNTED)
+    return (close > mean * (1 + ROUNDING)).astype(float).where(mean.notna(), _NOT_COUNTED)
 
 
 def _at_extreme(close: pd.Series) -> pd.Series:

@@ -8,6 +8,7 @@ rows answers are the real ones.
 from __future__ import annotations
 
 import html
+import json
 import math
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -24,6 +25,7 @@ from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.follow import follow, followed, unfollow
+from alpha_terminal.home import notify
 from alpha_terminal.home import universe as universe_module
 from alpha_terminal.home.bars import Pacer
 from alpha_terminal.home.universe import Market
@@ -38,6 +40,7 @@ from fastapi.testclient import TestClient
 
 NOW = datetime(2026, 12, 8, 0, 30, tzinfo=UTC)
 MON = 1796601600  # 2026-12-07 00:00 UTC
+BOARDS = "/api/workspace/dashboards"
 Rows = list[list[float]]
 
 
@@ -148,6 +151,41 @@ def test_a_second_scan_changes_nothing(http: TestClient, state: Path) -> None:
     again = scan(api, now=NOW, state=state, pacer=Quiet().pacer())
     assert again.seed.action == "unchanged"
     assert api.get("/api/data/alpha_universe/rows")["nrows"] == 1
+
+
+def forty_boards(http: TestClient) -> dict:
+    """Store the most boards the dashboard keeps, the Home board not among them."""
+    boards = [{"id": f"b{n}", "name": f"Mine {n}", "widgets": []} for n in range(40)]
+    http.put(BOARDS, json={"version": 1, "current": "b0", "boards": boards})
+    stored = http.get(BOARDS).json()["value"]
+    assert len(stored["boards"]) == 40
+    return stored
+
+
+def test_a_scan_without_room_for_the_home_board_does_all_the_rest(
+    http: TestClient, state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    three_markets(monkeypatch)
+    before = forty_boards(http)
+    idea = {"id": "saved-1", "name": "Up", "symbol": "AAA", "run": 1, "kind": "setup_lab"}
+    idea |= {"code": "def rule(df):\n    return df.close > 0", "why": "", "timeframe": "1d"}
+    state.mkdir()
+    (state / "saved-ideas.json").write_text(
+        json.dumps([idea | {"saved_at": "2026-11-01T00:00:00+00:00"}])
+    )
+    sent: list[str] = []
+    monkeypatch.setattr(notify, "_send", lambda text: sent.append(text) or "")
+    api, _ = terminal(http, lambda _s: weekday_rows())
+    for _ in range(2):
+        report = scan(api, now=NOW, state=state, pacer=Quiet().pacer(), library=True, notify=True)
+        assert report.seed is None
+        (said,) = [note for note in report.unwritten if "40 boards" in note]
+        assert said.startswith("You have 40 boards, the most the dashboard keeps.")
+        assert "alpha_universe" in report.tables
+        (row,) = api.get("/api/data/alpha_matches/rows")["rows"]
+        assert row["matches"] == 1
+        assert http.get(BOARDS).json()["value"] == before
+        assert sent == ["Up matches on AAA."]
 
 
 def test_a_scan_writes_the_research_runs_table_but_does_not_report_it_as_a_reading(
@@ -280,6 +318,22 @@ def test_the_command_prints_what_it_read_and_wrote(
     out = capsys.readouterr().out
     assert "Read 40 markets." in out
     assert "Wrote alpha_universe: 1 rows, 40 columns, last UTC day 2026-12-07." in out
+
+
+def test_the_command_prints_why_the_home_board_was_not_added(
+    http: TestClient, in_process: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forty_boards(http)
+    assert main(["scan"]) == 0
+    assert "You have 40 boards, the most the dashboard keeps." in capsys.readouterr().out
+
+
+def test_the_seed_command_still_ends_with_the_error_when_there_is_no_room(
+    http: TestClient, in_process: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forty_boards(http)
+    assert main(["seed-home"]) == 1
+    assert "You have 40 boards, the most the dashboard keeps." in capsys.readouterr().err
 
 
 def test_the_command_says_plainly_when_the_terminal_does_not_answer(

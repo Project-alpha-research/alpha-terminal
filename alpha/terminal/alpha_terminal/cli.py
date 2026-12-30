@@ -85,7 +85,8 @@ def _scan(api: TerminalApi, args: argparse.Namespace) -> None:
     report = scan(api, brief=not args.no_brief, library=True, notify=args.notify)
     # Read back, because the brief has a second page when the owner wrote on the first.
     page = api.get(f"/api/notebooks/{report.brief_id}") if report.brief_id else None
-    print(report.seed.message)
+    if report.seed is not None:
+        print(report.seed.message)
     print(f"Read {report.markets} markets.")
     for table in report.tables.values():
         print(
@@ -245,7 +246,7 @@ COMMANDS = (
         "scan",
         "read the markets and write the Home tables",
         _scan,
-        (TableError, SeedError, BoardError, ScanError, BarsStoreError),
+        (TableError, BoardError, ScanError, BarsStoreError),
         (URL, NO_BRIEF, NOTIFY),
     ),
     Command(

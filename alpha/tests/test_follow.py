@@ -23,6 +23,7 @@ from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.follow import follow, followed, unfollow, update_follows
 from alpha_terminal.follow.book import journal as follow_journal
+from alpha_terminal.follow.replay import replay
 from alpha_terminal.follow.show import usual_range
 from alpha_terminal.follow.table import follows_frame
 from alpha_terminal.follow_health import health
@@ -1356,3 +1357,19 @@ def test_it_loads_no_broker_code() -> None:
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.strip() == "[]"
+
+
+def test_the_added_bar_of_a_us_index_is_not_on_a_us_holiday(
+    f10: Callable[..., pd.DataFrame], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(clean, "lookup", lambda symbol: "index")
+    raw = f10().iloc[:5]
+    raw["ts"] = [int(day.timestamp()) for day in pd.date_range("2026-08-31", "2026-09-04")]
+    plan = {"asset_class": "index", "script": "trades = []", "options": {}, "bars_sha256": None}
+    added = {
+        symbol: f"{pd.Timestamp(int(seen.bars['ts'].iloc[-1]), unit='s'):%Y-%m-%d}"
+        for symbol in ("NDX", "UK100")
+        if (seen := replay({**plan, "symbol": symbol, "start": "2026-08-31"}, raw, {}))
+    }
+    # Monday is Labor Day: New York is closed and London is not.
+    assert added == {"NDX": "2026-09-08", "UK100": "2026-09-07"}
