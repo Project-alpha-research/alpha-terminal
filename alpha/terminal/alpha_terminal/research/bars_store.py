@@ -48,8 +48,8 @@ from alpha_terminal.home.bars import (
     clean_daily_bars,
     count_slow,
     fetch_daily_bars,
-    last_day_traded,
 )
+from alpha_terminal.home.trading_days import last_day_traded
 from alpha_terminal.home.universe import DAILY, SMALL, Market
 from alpha_terminal.paths import state_dir
 from alpha_terminal.research.market_lists import (
