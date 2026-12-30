@@ -138,6 +138,12 @@ def counted_gaps(count: int) -> str:
     return f"{count} {'gap' if count == 1 else 'gaps'} over {GAP_DAYS} days"
 
 
+def short_faults(jumps: int | None, gaps: int | None) -> str:
+    """The two counts for one line of a list, as "1 price jump, 2 gaps"; empty without a fault."""
+    counts = {"price jump": jumps, "gap": gaps}
+    return ", ".join(f"{n} {word}{'' if n == 1 else 's'}" for word, n in counts.items() if n)
+
+
 def kept_faults(readings: Mapping) -> str:
     """The sentence on a kept run, from the two counts of its row; empty without a fault."""
     jumps, gaps = readings.get("alphaDataJumps"), readings.get("alphaDataGaps")

@@ -27,6 +27,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.home.bars import Pacer, without_closed_days
 from alpha_terminal.journal import JournalError
@@ -192,7 +193,9 @@ def my_score(symbol: str = "") -> Reading:
     lines = [*call_lines, *signal_lines]
     if said := damaged(problems):
         lines.append(said)
-    return Reading("\n".join([*lines, DAYS_AND_SURVIVORS]), {**data, **signals})
+    contracts = contracts_note(note["symbol"] for note in mine if note["n"] in ends)
+    foot = " ".join(filter(None, [DAYS_AND_SURVIVORS, contracts]))
+    return Reading("\n".join([*lines, foot]), {**data, **signals})
 
 
 def _calls(calls: Sequence[Mapping], waiting: int) -> tuple[list[str], dict]:

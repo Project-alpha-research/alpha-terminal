@@ -16,6 +16,7 @@ from time import monotonic
 import pandas as pd
 from lse_terminal.backtest.contract import BacktestError
 
+from alpha_terminal.engine.data_flags import short_faults
 from alpha_terminal.engine.lookahead import suspected
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.split import split_reading
@@ -145,9 +146,8 @@ def _market_line(row: dict, named: bool) -> str:
         return f"{row['market']}: {row['reason']}"
     flag = " look-ahead suspected" if row["lookahead_flags"] else ""
     flag += " fills outside their bar" if row["fills_outside"] else ""
-    counts = {"price jump": row["jumps"], "gap": row["gaps"]}
-    faults = [f"{n} {word}{'' if n == 1 else 's'}" for word, n in counts.items() if n]
-    flag += f" {', '.join(faults)}" if faults else ""
+    faults = short_faults(row["jumps"], row["gaps"])
+    flag += f" {faults}" if faults else ""
     return (
         f"{row['market']} {_signed(row['return'])} {_fall(row['fall'])}|"
         f"{_signed(row['hold_return'])} {_fall(row['hold_fall'])}|"

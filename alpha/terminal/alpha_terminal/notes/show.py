@@ -13,7 +13,7 @@ from alpha_terminal.notes.write import PLAN, RELEASE, days_in, journal, one_line
 SHOWN = 25
 NAMED = 20  # damaged notes that are named by number
 # These two keep the printed text below 3,000 characters; a few notes are shown at more length.
-LIST_CHARS = 2800  # the first line and the notes
+LIST_CHARS = 2800  # the first line, the notes and the sentence on joined contracts
 ROW_CHARS = 35  # what a note's line holds beside its text
 STATE_CHARS = 8  # the state inside those; a longer one takes its room from the text
 HOLIDAYS = "The end of a call or a signal is counted without holidays; each one moves it a day on."
@@ -156,7 +156,8 @@ def notes(symbol: str = "", open_only: bool = False) -> str:
         return f"{chain_state(lines, cuts)}\nNo note fits what you asked for."
     shown = found[:SHOWN]
     said = [chain_state(lines, cuts)]
-    width = (LIST_CHARS - len(said[0])) // len(shown) - ROW_CHARS
+    contracts = clean.contracts_note(row["symbol"] for row, _ in shown if row["n"] in scores)
+    width = (LIST_CHARS - len(said[0]) - len(contracts)) // len(shown) - ROW_CHARS
     for row, state in shown:
         room = width - max(0, len(state) - STATE_CHARS)
         parts = [str(row["n"]), row["at"][:10], _cut(one_line(_words(row)), room), state]
@@ -166,4 +167,6 @@ def notes(symbol: str = "", open_only: bool = False) -> str:
     counted = {row["n"] for row, _ in shown if row["type"] in ("call", "skip", "took")}
     if counted - scores.keys():
         said.append(HOLIDAYS)
+    if contracts:
+        said.append(contracts)
     return "\n".join(said)

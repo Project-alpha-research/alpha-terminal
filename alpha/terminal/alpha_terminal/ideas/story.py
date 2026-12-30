@@ -13,23 +13,21 @@ from __future__ import annotations
 
 import ast
 import io
-import math
 import re
 import tokenize
 from collections.abc import Mapping, Sequence
 
 from lse_terminal.backtest.contract import _PIN_RE
 
-from alpha_terminal.engine.clean import row_source
+from alpha_terminal.engine.clean import contracts_note, figures_contracts, row_source
 from alpha_terminal.engine.ledger import LedgerError
 from alpha_terminal.engine.lookahead import figures_in
-from alpha_terminal.engine.recorded import SURVIVORS
+from alpha_terminal.engine.recorded import SURVIVORS, warnings_of
 from alpha_terminal.engine.trials import earlier_looks, is_at_market
-from alpha_terminal.follow.book import journal, paper_returns
-from alpha_terminal.follow.show import FEW_DAYS
 from alpha_terminal.ideas.card import LABELS
 from alpha_terminal.ideas.records import RecordsError, key_of
 from alpha_terminal.ideas.saved import PAGE_ERRORS, SavedIdeaError
+from alpha_terminal.ideas.story_paper import paper_of
 from alpha_terminal.ideas.story_print import story_blocks, way_of_the_data, write_print_page
 from alpha_terminal.ideas.story_records import (
     NAME_CHARS,
@@ -49,7 +47,6 @@ from alpha_terminal.ideas.story_records import (
     script_of,
     steps,
 )
-from alpha_terminal.journal import JournalError
 from alpha_terminal.reports.setup_page import results_lines
 from alpha_terminal.reports.words import (
     READING_LABELS,
@@ -132,6 +129,11 @@ def _rule(records: Records) -> list[Item]:
     return [*said, NO_WORDS]
 
 
+def _told_as_result(row: Mapping) -> bool:
+    """Whether "What is known" shows what a Setup Lab run printed, its notes among it."""
+    return bool((row.get("readings") or {}).get("horizons"))
+
+
 def _data(records: Records) -> list[Item]:
     """One market a paragraph, from its newest test."""
     newest = {
@@ -150,7 +152,8 @@ def _data(records: Records) -> list[Item]:
         named = {k: v for k, v in dropped.items() if v}
         if dropped and not named:
             lines.append("The cleaning dropped nothing.")
-        named |= {key: readings[key] for key in FLAGS if readings.get(key)}
+        if not (row is records.newest and _told_as_result(row)):  # its notes name them
+            named |= {key: readings[key] for key in FLAGS if readings.get(key)}
         lines += [f"{READING_LABELS.get(key, key)}: {value}." for key, value in named.items()]
         if source := row_source(row):
             lines.append(f"Source: {source.rstrip('.')}.")
@@ -248,33 +251,6 @@ def _table(text: str) -> Item:
     return Table(tuple(tuple(re.split(r"\s{2,}", line)) for line in text.split("\n")))
 
 
-def _paper(records: Records) -> list[Item]:
-    if records.idea is None:
-        return []
-    try:
-        rows, problems = journal().read()
-    except JournalError as error:
-        return [str(error)]
-    mine = [r for r in rows if r["type"] == "start" and r["idea"] == records.idea["id"]]
-    if not mine:
-        return []
-    plan = mine[-1]
-    returns = paper_returns(rows, plan["follow"])
-    count = len(returns)
-    stopped = any(r["type"] == "end" and r["follow"] == plan["follow"] for r in rows)
-    ended = " The follow has ended." if stopped else ""
-    if not count:
-        return [f"Followed on paper since {plan['start']}: no paper day yet.{ended}", *problems]
-    made = math.prod(1 + one for one in returns) - 1
-    after = "after costs" if plan["options"]["commission_pct"] > 0 else "not after costs"
-    few = " Too few days to tell." if count < FEW_DAYS else ""
-    return [
-        f"Followed on paper since {plan['start']}: {count} day{'' if count == 1 else 's'}, "
-        f"paper return {made:+.2%} {after}.{few}{ended}",
-        *problems,
-    ]
-
-
 def _elsewhere(records: Records) -> list[Item]:
     later = records.later_elsewhere()
     if later is None:
@@ -292,19 +268,27 @@ def _known(records: Records) -> list[Item]:
     readings = figures_in(newest.get("readings") or {})
     lead = headline_lines(newest, "Newest finished run with figures" if readings else "Newest run")
     if not readings:
-        return [*lead, "The ledger keeps no figures of a test of this kind.", *_paper(records)]
-    if readings.get("horizons"):
-        return [*lead, *(_table(line.text) for line in results_lines(newest)), *_paper(records)]
+        return [
+            *lead,
+            "The ledger keeps no figures of a test of this kind.",
+            *paper_of(records).lines,
+        ]
+    if _told_as_result(newest):
+        return [
+            *lead,
+            *(_table(line.text) for line in results_lines(newest)),
+            *paper_of(records).lines,
+        ]
     split = split_table(newest)
     said: list[Item] = [*lead, *plain_reading(newest)]
     if split is not None:
         said += [SPLIT_NOTE, _table(split)] if "\n" in split else [split]
-    return [*said, *_paper(records)]
+    return [*said, *paper_of(records).lines]
 
 
 def _limits(records: Records) -> list[Item]:
     said: list[Item] = [SURVIVORS]
-    newest = records.newest
+    newest, notes = records.newest, []
     if newest is not None:
         cost = paid(newest)
         said.append(f"Run {newest['run_index']}: {cost}.")
@@ -314,8 +298,13 @@ def _limits(records: Records) -> list[Item]:
             if line.startswith("Look-ahead") or "fills lie outside" in line
         ]
         readings = newest.get("readings") or {}
-        if notes := split_notes(readings.get("alphaNotes") or readings.get("notes")):
+        notes = split_notes(readings.get("alphaNotes") or readings.get("notes"))
+        if notes and not _told_as_result(newest):
             said += [f"Notes of run {newest['run_index']}:", *notes]
+    paper = contracts_note([paper_of(records).market])
+    contracts = figures_contracts(records.rows) or paper
+    if contracts and contracts not in notes:
+        said.append(contracts)
     said.append("This story is made from the records and measures nothing new.")
     if records.rows:
         latest = max(str(row.get("recorded_at"))[:10] for row in records.rows)
@@ -366,7 +355,8 @@ def _answer(records: Records, place: str) -> str:
     result = "No run of it has finished."
     if newest is not None:
         result = f"Newest result: run {newest['run_index']}, {market_name(newest)}. "
-        result += result_line(newest)
+        doubts = [*warnings_of(newest), figures_contracts([newest])]
+        result += " ".join(filter(None, [result_line(newest), *doubts]))
     return "\n".join(
         [
             f"The story of {cut(records.title, NAME_CHARS)}: "

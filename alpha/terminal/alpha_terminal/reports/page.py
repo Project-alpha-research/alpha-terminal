@@ -25,6 +25,7 @@ from alpha_terminal.engine.checks import (
     sharpe_kit,
     trade_streaks,
 )
+from alpha_terminal.engine.clean import figures_contracts
 from alpha_terminal.engine.held import held_trades
 from alpha_terminal.engine.ledger import main_sharpe
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
@@ -267,6 +268,13 @@ def _runs_table(shown: Sequence[Mapping], reasons: Mapping[int, str]) -> str:
     return text_table(table)
 
 
+def _contracts(shown: Sequence[Mapping], newest: Mapping | None) -> list[Line]:
+    """The sentence for a run on a future, unless the notes of the newest run have it already."""
+    said = figures_contracts([*shown, *([] if newest is None else [newest])])
+    notes = ((newest or {}).get("readings") or {}).get("alphaNotes")
+    return [Line(said)] if said and said not in split_notes(notes) else []
+
+
 def _deep(
     rows: Sequence[Mapping], newest: Mapping | None, reasons: Mapping[int, str]
 ) -> list[Line]:
@@ -275,6 +283,7 @@ def _deep(
         Line("Deep view", 22, bold=True),
         Line("Every run", 18, bold=True),
         Line(_runs_table(shown, reasons), mono=True),
+        *_contracts(shown, newest),
     ]
     if newest is not None:
         lines += _checks(newest)
