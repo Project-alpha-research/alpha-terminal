@@ -18,7 +18,7 @@ import pandas as pd
 import pytest
 from alpha_terminal import cli
 from alpha_terminal.cli import main
-from alpha_terminal.engine.ledger import append_row, ledger_path
+from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.runs_table import (
     MAX_RUNS,
@@ -502,3 +502,63 @@ def test_tested_ideas_tells_a_run_not_checked_for_look_ahead_from_a_checked_one(
         "Sharpe 1.48, 0.10% a side, not checked for look-ahead",
         "Sharpe 1.48, 0.10% a side, look-ahead suspected",
     ]
+
+
+# --- a mix has the doubt of its runs ---------------------------------------------------------
+
+NOT_CHECKED, SUSPECTED, CLEAN = (0, 0), (8, 5), (8, 0)  # the cuts that were checked and flagged
+
+
+def three_runs() -> None:
+    """Run 1 was not checked for look-ahead, run 2 was flagged, run 3 is clean."""
+    for checked, flags in (NOT_CHECKED, SUSPECTED, CLEAN):
+        counts = {"alphaLookaheadChecked": checked, "alphaLookaheadFlags": flags}
+        labels = ["lookahead-suspected"] if flags else []
+        append_row(literal(1, readings={"sharpeRatio": 1.0, **counts}, labels=labels))
+
+
+@pytest.mark.parametrize(
+    ("options", "ends", "value"),
+    [
+        ({"runs": [1, 3]}, ", one of its runs was not checked for look-ahead", -1),
+        ({"runs": [2, 3]}, ", look-ahead suspected in one of its runs", 1),
+        ({"runs": [1, 2]}, ", look-ahead suspected in one of its runs", 1),
+        ({"runs": [3, 3]}, "", None),
+        ({"added": 1, "to": [3]}, ", one of its runs was not checked for look-ahead", -1),
+        ({"added": 3, "to": [2]}, ", look-ahead suspected in one of its runs", 1),
+        ({"runs": [None, 3]}, "", None),  # an idea of the edge hunt has no run
+        ({"runs": [99, 3]}, "", None),
+    ],
+)
+def test_a_mix_has_the_doubt_of_its_runs(options: dict, ends: str, value: int | None) -> None:
+    three_runs()
+    readings = {"sharpeRatio": 5.76}
+    append_row(literal(4, kind="mix", market="MIX|1d", readings=readings, options=options))
+    line = runs_table.tested_ideas().splitlines()[1]
+    assert line.endswith(f"| Mix of ideas | Sharpe 5.76, not after costs{ends}")
+    assert column(runs_frame(read_rows()), "lookahead") == [-1, 5, 0, value]
+
+
+# --- the faults of the bars ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("jumps", "gaps", "ends"),
+    [
+        (1, 1, ", 1 price jump, 1 gap"),
+        (2, 0, ", 2 price jumps"),
+        (0, 0, ""),
+        (None, None, ""),
+    ],
+)
+@pytest.mark.parametrize("flags", [0, 3])
+def test_tested_ideas_names_the_faults_of_the_bars(
+    jumps: int | None, gaps: int | None, ends: str, flags: int
+) -> None:
+    counts = {} if jumps is None else {"alphaDataJumps": jumps, "alphaDataGaps": gaps}
+    seen = {"alphaLookaheadChecked": 8, "alphaLookaheadFlags": flags}
+    labels = ["lookahead-suspected"] if flags else []
+    append_row(literal(1, readings={"sharpeRatio": -0.3, **seen, **counts}, labels=labels))
+    doubt = ", look-ahead suspected" if flags else ""
+    text = runs_table.tested_ideas()
+    assert text.endswith(f"| Sharpe -0.30, not after costs{doubt}{ends}")

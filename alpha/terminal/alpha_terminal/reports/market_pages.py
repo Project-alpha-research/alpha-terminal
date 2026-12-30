@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 import httpx
 
+from alpha_terminal.engine.clean import figures_contracts
 from alpha_terminal.engine.ledger import main_sharpe
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.ideas.know_parts import (
@@ -102,6 +103,10 @@ def market_document(symbol: str, parts: Sequence[Part], rows: Sequence[Mapping])
         Line("Sharpe is a year's, after the commission a side in the next column."),
         Line(SURVIVORS),
     ]
+    # The parts can show a run that is too old for the table.
+    told = [figures_contracts(shown), *(said for part in parts for said in part.contracts)]
+    if contracts := next(filter(None, told), ""):
+        lines.append(Line(contracts))
     return layout(lines)[0]
 
 

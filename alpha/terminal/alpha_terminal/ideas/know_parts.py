@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
+from alpha_terminal.engine.clean import figures_contracts
 from alpha_terminal.engine.ledger import LedgerError, main_sharpe, market_key, read_rows
 from alpha_terminal.engine.recorded import warnings_of
 from alpha_terminal.engine.trials import MANY_RULES, earlier_looks, own_rows, searched_by
@@ -53,6 +54,8 @@ class Part:
     items: tuple[Item, ...]
     what: str  # what the items are, for the sentence on those that are not shown
     remarks: tuple[str, ...] = ()  # sentences on the part, shown also when it has no items
+    # For each item the sentence on joined contracts, when its figure is of a future; else empty.
+    contracts: tuple[str, ...] = ()
 
 
 def one_name(symbol: str) -> str:
@@ -217,7 +220,7 @@ def _last_run(rows: Sequence[Mapping], names: RunNames) -> Part:
     market = market_name(row)
     line = f"run {row['run_index']}, {_day(row)}, {kind_words(row.get('kind'))}, {market},"
     item = (line, f"{names.of(row)}:", f"{figure(row)}.", *warnings_of(row))
-    return Part("Last run", (item,), "runs")
+    return Part("Last run", (item,), "runs", contracts=(figures_contracts([row]),))
 
 
 def _idea_item(name: str, runs: Sequence[Mapping]) -> Item:
@@ -253,7 +256,10 @@ def _ideas(
         f"Tries on {market.replace('|', ' ')}: {tries_words(ledger, [market])}."
         for market in tried_markets(symbols, rows, ledger)
     ]
-    return Part("Ideas tried", tuple(items), "ideas", tuple(tries))
+    # An item shows the figure of its newest run with a result.
+    done = ([row for row in runs if not failed(row)][-1:] for runs in reversed(groups.values()))
+    contracts = tuple(figures_contracts(newest) for newest in done)
+    return Part("Ideas tried", tuple(items), "ideas", tuple(tries), contracts)
 
 
 def _studies(studies: Sequence[Study], topic: Topic) -> Part:
@@ -279,6 +285,12 @@ def lesson_doubts(lesson: Lesson, rows: Sequence[Mapping]) -> Item:
         for doubt in warnings_of(row) if row["run_index"] in runs else ():
             found.setdefault(doubt, []).append(row["run_index"])
     return tuple(piece for doubt, of in found.items() for piece in (f"Run {joined(of)}:", doubt))
+
+
+def _lesson_contracts(lesson: Lesson, rows: Sequence[Mapping]) -> str:
+    """For the figures of the runs a lesson rests on, which stand behind its text."""
+    runs = {run["run"] for run in lesson.runs}
+    return figures_contracts(row for row in rows if row["run_index"] in runs)
 
 
 def _lesson_item(lesson: Lesson, state: str, rows: Sequence[Mapping]) -> Item:
@@ -367,6 +379,7 @@ def market_parts_of(
         if set(one.markets) & set(topic.symbols) or topic.says(one.text, one.scope)
     ]
     noted = [_lesson_item(one, held.states.of(one), held.rows) for one in lessons]
+    joining = tuple(_lesson_contracts(one, held.rows) for one in lessons)
     entries = [
         entry
         for entry in held.queue
@@ -377,7 +390,7 @@ def market_parts_of(
         _last_run(rows, names),
         _ideas(topic.symbols, rows, held.rows, names),
         _studies(held.studies, topic),
-        Part("Lessons", tuple(noted), "lessons"),
+        Part("Lessons", tuple(noted), "lessons", contracts=joining),
         Part("Set aside or waiting for data", tuple(waiting), "notes"),
         next_step(held, topic, entries, rows),
     ]
