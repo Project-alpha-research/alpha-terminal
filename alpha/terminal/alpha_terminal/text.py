@@ -47,6 +47,13 @@ def table(rows: Sequence[Sequence[str]]) -> str:
     )
 
 
+def chance(share: float) -> str:
+    """In whole percents; never 0% or 100%, because no chance here is certain."""
+    if share < 0.01:
+        return "under 1%"
+    return "over 99%" if share > 0.99 else f"{share:.0%}"
+
+
 def cut(text: object, size: int) -> str:
     """The text on one line of at most `size` characters, with "..." where it was cut."""
     line = " ".join(str(text).split())

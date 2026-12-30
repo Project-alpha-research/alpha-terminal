@@ -141,7 +141,7 @@ def read_coins(
         readings |= {f"alphaPanel{name}{key}": found[of] for key, of in _FIGURES.items()}
         readings[f"alphaPanel{name}FirstDay"] = found["first"]
     lines = [
-        "The same days and costs, with and without the coins that left, then by traded value "
+        "With and without the coins that left, then by traded value "
         "(thirds before costs, a year after costs):",
         table(
             [

@@ -443,6 +443,7 @@ LABELLED = [
     "alphaDataJumps",
     "alphaDataSource",
     "alphaDatesReturnPerYearPct",
+    "alphaDeflatedLuckOnly",
     "alphaDeflatedSharpe",
     "alphaDetail",
     "alphaDividends",
@@ -1074,6 +1075,26 @@ def test_the_count_of_tries_says_which_way_it_errs() -> None:
     assert "ower bound" not in page
     other = headline_lines(r1({"alphaTrialCountNote": "Something else"}))
     assert next(t for t in other if t.startswith("Deflated")).endswith(" Something else.")
+
+
+def test_tries_that_differ_more_than_luck_are_not_called_no_skill() -> None:
+    note = (
+        "Your tries on this market differ more than luck alone makes them, so the deflated Sharpe "
+        "is too strict here. Against the best of 3 tries that differ by luck alone, the chance is "
+        "over 99%."
+    )
+    row = r1({"alphaDeflatedLuckOnly": 0.999, "alphaNotes": f"A first note.; {note}; A last one."})
+    (said,) = [line for line in headline_lines(row) if line.startswith("Deflated")]
+    assert said.startswith(
+        "Deflated Sharpe 41%: the chance this Sharpe beats the best of 3 tries that differ as "
+        f"much as yours. {note} "
+    )
+    page = "\n".join(drawn_texts(idea_document("idea", [row])))
+    assert said in page and "no-skill tries." not in page
+    label = "Chance the Sharpe beats the best of tries that differ by luck alone"
+    assert [label, "100%"] in reading_rows(row["readings"])
+    older = "\n".join(drawn_texts(idea_document("idea", [R1])))
+    assert "beats the best of 3 no-skill tries." in older and label not in older
 
 
 def test_the_streaks_line_follows_p() -> None:

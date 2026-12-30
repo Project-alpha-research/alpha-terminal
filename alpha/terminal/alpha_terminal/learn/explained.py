@@ -42,6 +42,7 @@ from alpha_terminal.reports.words import (
     format_value,
     kind_words,
     market_parts,
+    wider_note,
 )
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import Reading, cut, fit
@@ -230,9 +231,10 @@ def _best_of_many(card: Card, row: Mapping) -> list[str]:
     tries, best = readings.get("alphaTrialCount"), readings.get("alphaExpectedMaxSharpe")
     if card.id != "deflated-sharpe" or best is None or not tries or tries < 2:
         return []
+    which = "that differ as much as yours" if wider_note(readings) else "without any skill"
     return [
-        f"On this market {tries} tries are on record. The best of {tries} tries without any "
-        f"skill would show a Sharpe of about {best:.2g} a bar."
+        f"On this market {tries} tries are on record. The best of {tries} tries {which} "
+        f"would show a Sharpe of about {best:.2g} a bar."
     ]
 
 
