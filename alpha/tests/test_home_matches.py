@@ -18,7 +18,7 @@ from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.home import matches as module
 from alpha_terminal.home import notify
-from alpha_terminal.home.bars import clean_daily_bars
+from alpha_terminal.home.bars import Pacer, clean_daily_bars
 from alpha_terminal.home.matches import SetupToday, read_matches
 from alpha_terminal.home.matches_table import TABLE, matches_frame, write_matches_table
 from alpha_terminal.home.tomorrow import tomorrow_lines
@@ -26,9 +26,10 @@ from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import SavedIdeaError
 from alpha_terminal.launcher import build_app
 from alpha_terminal.notes import market
+from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import load
-from alpha_terminal.terminal_api import TerminalApi
+from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.usefixtures("state")
@@ -52,13 +53,15 @@ def bars_until(day: pd.Timestamp, count: int = 40, *, weekend: bool = False) -> 
 class Bars(TerminalApi):
     """The real app, with the bars and the class of a market answered here."""
 
-    def __init__(self, bars: dict[str, pd.DataFrame]) -> None:
+    def __init__(self, bars: dict[str, pd.DataFrame | Exception]) -> None:
         super().__init__(client=TestClient(build_app(), base_url="http://127.0.0.1"))
         self.bars = bars
 
     def get(self, path: str, params=None, *, window: str | None = None):
         if path == "/api/candles":
             frame = self.bars[params["symbol"]]
+            if isinstance(frame, Exception):
+                raise frame
             rows = zip(frame.index, frame.to_numpy().tolist(), strict=True)
             return {"candles": [[day.timestamp(), *values] for day, values in rows]}
         return super().get(path, params, window=window)
@@ -66,7 +69,8 @@ class Bars(TerminalApi):
 
 @pytest.fixture(autouse=True)
 def classes_by_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    known = {"BTC/USD": "crypto", "EUR/USD": "forex", "SPX": "index"}
+    known = {"BTC/USD": "crypto", "EUR/USD": "forex", "VIX": "volatility"}
+    known |= dict.fromkeys(("SPX", "NDX", "NDX.IDX", "UK100"), "index")
     classes = lambda _api, symbol: known.get(symbol, "etf")  # noqa: E731
     monkeypatch.setattr(market, "classify", classes)
     monkeypatch.setattr(load, "classify", classes)
@@ -107,6 +111,19 @@ def after(day: pd.Timestamp) -> datetime:
 
 def read(api: TerminalApi, day: pd.Timestamp = FRIDAY) -> list[SetupToday]:
     return read_matches(api, day, after(day))[0]
+
+
+def count_calls(api: TerminalApi) -> list[str]:
+    """The path of each call that is made from now on."""
+    asked: list[str] = []
+    real = api.get
+
+    def counting(path: str, params=None, **more):
+        asked.append(path)
+        return real(path, params, **more)
+
+    api.get = counting
+    return asked
 
 
 def test_a_match_no_match_and_an_error_are_plain_data(save) -> None:
@@ -237,6 +254,31 @@ def test_the_rule_enters_on_the_next_day_its_market_is_planned_to_trade(
     assert (one.bar_day, one.enter_day, one.error) == (newest, enter, "")
 
 
+@pytest.mark.parametrize(
+    ("symbol", "newest", "day", "stale", "enter"),
+    [
+        ("NDX", "2026-09-04", "2026-09-07", False, "2026-09-08"),  # Labor Day
+        ("NDX", "2026-09-04", "2026-09-08", True, None),
+        ("NDX.IDX", "2026-09-04", "2026-09-07", False, "2026-09-08"),
+        ("VIX", "2026-09-04", "2026-09-07", False, "2026-09-08"),
+        ("SPX", "2026-11-25", "2026-11-26", False, "2026-11-27"),  # Thanksgiving
+        ("SPX", "2026-11-25", "2026-11-27", True, None),
+        ("UK100", "2026-09-04", "2026-09-04", False, "2026-09-07"),  # London trades that day
+        ("UK100", "2026-09-07", "2026-09-07", False, "2026-09-08"),
+        ("EUR/USD", "2026-09-04", "2026-09-07", True, None),
+    ],
+)
+def test_an_index_rests_when_the_us_exchanges_are_closed(
+    save, symbol: str, newest: str, day: str, stale: bool, enter: str | None
+) -> None:
+    save(("Up", symbol, UP))
+    bars = bars_until(pd.Timestamp(newest), weekend=True)
+    (one,) = read(Bars({symbol: bars}), pd.Timestamp(day))
+    assert (one.match, one.stale, one.bar_day, one.error) == (True, stale, newest, "")
+    if enter is not None:
+        assert one.enter_day == enter
+
+
 def test_the_library_is_read_before_the_terminal_is_asked(
     save, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -250,6 +292,49 @@ def test_the_library_is_read_before_the_terminal_is_asked(
     monkeypatch.setattr(market, "classify", lambda *_a: pytest.fail("asked for a known class"))
     (one,) = read(Bars({}))
     assert (one.match, one.error) == (True, "")
+
+
+TUESDAY, WEDNESDAY = pd.Timestamp("2026-09-08"), pd.Timestamp("2026-09-09")
+
+
+@pytest.fixture()
+def one_behind(state: Path) -> Bars:
+    """A bars library whose stock AAA ends on Tuesday, because Wednesday's refresh was refused."""
+    api = Bars({"AAA": bars_until(TUESDAY)})
+    refresh(api, [Market("AAA", "stock")], Pacer(), today=WEDNESDAY.date())
+    return api
+
+
+def test_a_market_the_refresh_missed_is_asked_once_more(save, one_behind: Bars) -> None:
+    save(("Up", "AAA", UP), ("Also up", "AAA", UP), ("Down", "AAA", DOWN))
+    fall = bars_until(WEDNESDAY)
+    fall.loc[WEDNESDAY, "close"] = 1.0  # only the bar the library lacks makes `Down` true
+    one_behind.bars["AAA"] = fall
+    asked = count_calls(one_behind)
+    found = read(one_behind, WEDNESDAY)
+    assert [(one.name, one.match) for one in found] == [
+        ("Down", True),
+        ("Also up", False),
+        ("Up", False),
+    ]
+    assert {(one.bar_day, one.stale, one.error) for one in found} == {("2026-09-09", False, "")}
+    assert asked.count("/api/candles") == 1
+
+
+def test_a_market_that_is_refused_again_could_not_be_read(save, one_behind: Bars) -> None:
+    save(("Up", "AAA", UP), ("Down", "AAA", DOWN))
+    one_behind.bars["AAA"] = TerminalApiError("The source refused.", 502)
+    asked = count_calls(one_behind)
+    found = read(one_behind, WEDNESDAY)
+    assert ["The source refused" in one.error for one in found] == [True, True]
+    assert matches_frame(found)["matches"].tolist() == [-1.0, -1.0]
+    assert asked.count("/api/candles") == 1
+
+
+def test_a_market_that_has_no_newer_bar_is_old_and_no_error(save, one_behind: Bars) -> None:
+    save(("Up", "AAA", UP))
+    (one,) = read(one_behind, WEDNESDAY)
+    assert (one.match, one.stale, one.bar_day, one.error) == (True, True, "2026-09-08", "")
 
 
 def test_what_cannot_be_read_is_one_line_and_the_others_go_on(save) -> None:
@@ -285,14 +370,7 @@ def test_setups_on_one_market_cost_one_call_for_its_bars(save, held: bool) -> No
     save(*[(f"Idea {n}", "SPY", UP) for n in range(5)])
     frame = bars_until(FRIDAY)
     api = Bars({"SPY": frame if held else frame.iloc[:0]})
-    asked: list[str] = []
-    real = api.get
-
-    def counting(path: str, params=None, **more):
-        asked.append(path)
-        return real(path, params, **more)
-
-    api.get = counting
+    asked = count_calls(api)
     found = read(api)
     assert asked.count("/api/candles") == 1
     assert [(one.match, one.error == "") for one in found] == [(held, held)] * 5

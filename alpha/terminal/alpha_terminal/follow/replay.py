@@ -30,7 +30,8 @@ from alpha_terminal.engine.run_store import load_data
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.walkforward import returns_of
-from alpha_terminal.home.bars import Pacer, fetch_daily_bars, next_day_traded, without_closed_days
+from alpha_terminal.home.bars import Pacer, fetch_daily_bars, without_closed_days
+from alpha_terminal.home.trading_days import next_day_traded
 from alpha_terminal.setup_lab.controls import EVENTS, TRADES
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import day as day_of
@@ -154,10 +155,10 @@ def with_kept(bars: pd.DataFrame, kept: pd.DataFrame, advice: str) -> pd.DataFra
     return pd.concat([older, bars], ignore_index=True)
 
 
-def with_flat_bar(bars: pd.DataFrame, asset_class: str | None) -> pd.DataFrame:
+def with_flat_bar(bars: pd.DataFrame, asset_class: str | None, symbol: str) -> pd.DataFrame:
     """The bars with one more, at the last close, on the next day the market trades."""
     last = bars.iloc[-1]
-    after = next_day_traded(pd.Timestamp(int(last["ts"]), unit="s"), asset_class)
+    after = next_day_traded(pd.Timestamp(int(last["ts"]), unit="s"), asset_class, symbol)
     flat = {"ts": int(after.timestamp()), **dict.fromkeys(PRICES, last["close"]), "volume": 0.0}
     return pd.concat([bars, pd.DataFrame([flat])], ignore_index=True)
 
@@ -183,7 +184,7 @@ def replay(
             bars = with_kept(bars, kept, FOLLOW_AGAIN)
         if upto is not None:
             bars = bars[bars["ts"] <= pd.Timestamp(upto).timestamp()]
-        frame = with_flat_bar(bars, plan["asset_class"])
+        frame = with_flat_bar(bars, plan["asset_class"], plan["symbol"])
         got = AlphaEngine().run(
             plan["script"], frame, plan["symbol"], "1d", dict(plan["options"]), files
         )
