@@ -29,6 +29,6 @@ data_note = "About 47 trades a year: the commission decides. Sessions come from 
 markets = ["SPY"]
 code = '''
 from alpha_terminal.ideas.steps import in_out
-from alpha_terminal.markets.us_calendar import next_session
+from alpha_terminal.research.us_calendar import next_session
 trades = in_out(next_session(df).day_of_week == 0)
 '''

@@ -30,7 +30,7 @@ markets = ["SPY"]
 horizon = 4
 code = '''
 from alpha_terminal.ideas.steps import closes_of
-from alpha_terminal.markets.us_calendar import days_of, sessions_left
+from alpha_terminal.research.us_calendar import days_of, sessions_left
 
 def rule(df):
     months = days_of(df).to_period("M")

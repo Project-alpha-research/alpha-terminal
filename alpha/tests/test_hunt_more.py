@@ -226,3 +226,67 @@ def test_a_stored_idea_runs_with_the_old_and_the_new_place_of_the_calendar(folde
     # Good Friday, 2024-03-29, has no session, so three are left after the close of the 25th.
     assert table["TLT"].tolist() == [False, False, True, False, False]
     assert code_of(row) == code
+
+
+# As they were before the calendar moved to `markets/`: a store in use holds these ideas by them.
+KEYS_IN_USE = {
+    (
+        "stocks",
+        "bonds-behind-stocks-at-month-end",
+    ): "916d74cd67f7b0068c8b3834301247eb49165a338e182b5908d48329f5ba9044",
+    (
+        "stocks",
+        "fear-before-the-fed",
+    ): "332c8f4d34119c5480ceca1f6973e54cfe5415b0afb07e9e9ab9bfe0356a1f9c",
+    (
+        "stocks",
+        "month-end-bonds",
+    ): "c06e9a48dc4027149eb292ab3da17220d7142699f2a7e726d33609faf3f73032",
+    (
+        "stocks",
+        "turn-of-the-month",
+    ): "eb00d65692fb5a00052bb049218a5818791abe1ed24f927e19891e963dbee53b",
+    (
+        "funds",
+        "bonds-behind-stocks-at-month-end",
+    ): "7ae45e18810d4583e3340179a0db5f2d752afa065d8c3e5db0b9e583f0f68901",
+    (
+        "funds",
+        "month-end-bonds",
+    ): "38f0d1060fa1ece731d5f767b4b0440c946a5c3663f84e92b2cd68d7eb3ac6b6",
+    (
+        "coins",
+        "bonds-behind-stocks-at-month-end",
+    ): "6cec56c88f2190e3929b08ed9ef0e9fa7b4260312cc90078f52753557b40a589",
+    (
+        "coins",
+        "month-end-bonds",
+    ): "77a48e8a964707dd69640a57aa9d88731b0967c6fd6285ccc43336d914fb25cf",
+    (
+        "small",
+        "bonds-behind-stocks-at-month-end",
+    ): "76a0894c56ed6919cc7913e628b03af44ad906f0a3471d17a42771fe51b8e02c",
+    (
+        "small",
+        "fear-before-the-fed",
+    ): "8b82898754d96679fb621475b3f0119deb28196024efccda7e1844eb8602eedf",
+    (
+        "small",
+        "month-end-bonds",
+    ): "d609985e6bf81400c4085718be3350ced41840b6d69a2ec768090a04f406fb55",
+    (
+        "small",
+        "turn-of-the-month",
+    ): "323d031b0e4d87b013b6b917943ab97c7b5944cd3057c8a56d0c67096f29e793",
+}
+
+
+def test_the_ideas_on_the_calendar_keep_the_keys_a_store_holds_them_by() -> None:
+    """A new key would search the same idea again, count it again and read its later years again."""
+    found = {
+        (ground, idea.body.partition("|")[0]): idea.key
+        for ground in GROUNDS
+        for idea in published.library_ideas(GROUNDS[ground], NOTHING_LOOKED)
+        if "us_calendar" in idea.body
+    }
+    assert found == KEYS_IN_USE

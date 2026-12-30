@@ -31,7 +31,7 @@ warmup = 6
 horizon = 2
 code = '''
 from alpha_terminal.context import known_on
-from alpha_terminal.markets.us_calendar import fed_days, next_session
+from alpha_terminal.research.us_calendar import fed_days, next_session
 
 def rule(df):
     fear = known_on(df, ["VIXCLS"])["VIXCLS"]

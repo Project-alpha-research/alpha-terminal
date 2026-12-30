@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal import context
+from alpha_terminal.engine.moved_names import with_new_names
 from alpha_terminal.ideas import steps
 from alpha_terminal.ideas.library import PUBLISHED_DIR
 from alpha_terminal.markets.us_calendar import sessions
@@ -33,13 +34,13 @@ def day(df: pd.DataFrame, i: int) -> str:
 
 def marked(name: str, df: pd.DataFrame) -> list[str]:
     space = {"pd": pd, "np": np}
-    exec(compile(_code(name), name, "exec"), space)
+    exec(compile(with_new_names(_code(name)), name, "exec"), space)
     return [day(df, i) for i in np.flatnonzero(space["rule"](df))]
 
 
 def held(name: str, df: pd.DataFrame) -> list[tuple[str, str]]:
     space = {"df": df.copy(), "params": {}}
-    exec(compile(_code(name), name, "exec"), space)
+    exec(compile(with_new_names(_code(name)), name, "exec"), space)
     return [(day(df, t["entry_i"]), day(df, t["exit_i"])) for t in space["trades"]]
 
 

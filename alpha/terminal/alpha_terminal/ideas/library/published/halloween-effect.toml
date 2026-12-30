@@ -29,6 +29,6 @@ data_note = "One episode a year: about 33 on SPY in the long files, 10 in LSE's 
 markets = ["SPY", "EFA"]
 code = '''
 from alpha_terminal.ideas.steps import in_out
-from alpha_terminal.markets.us_calendar import next_session
+from alpha_terminal.research.us_calendar import next_session
 trades = in_out(next_session(df).month.isin([11, 12, 1, 2, 3, 4]))
 '''

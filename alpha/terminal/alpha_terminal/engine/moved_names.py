@@ -1,7 +1,8 @@
 """Runs scripts and idea code that were stored before a module of ours moved.
 
 The ledger, the saved ideas, the follows, the hunt and the owner's shelf hold code word for word,
-and most of it is known by its text or the hash of it. So a stored text is never rewritten and no
+and most of it is known by its text or the hash of it. That holds for the records of our library
+too: the hunt and the ledger know them by their code. So a stored text is never rewritten and no
 file stays at an old place: the old names are read as the new ones only while the code runs. A
 script runs through `ScriptRunner`; the hunt (`hunt/published.py`) and the ideas with code
 (`ideas/run.py`) call `with_new_names` themselves. Whoever moves a module that stored code may

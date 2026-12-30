@@ -15,6 +15,7 @@ import pytest
 from alpha_terminal import sweep as sweep_module
 from alpha_terminal.engine import clean
 from alpha_terminal.engine.ledger import read_rows
+from alpha_terminal.engine.moved_names import with_new_names
 from alpha_terminal.engine.run_store import load_result
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.ideas.find import run_idea
@@ -170,7 +171,7 @@ def rule_of(name: str) -> tuple[Callable[[pd.DataFrame], pd.Series], int]:
     """The rule of a setup of the library, and the bars it holds."""
     (run,) = [record.run for record in load_records() if record.id == name]
     space: dict = {"pd": pd, "np": np}
-    exec(compile(run.code, name, "exec"), space)
+    exec(compile(with_new_names(run.code), name, "exec"), space)
     return space["rule"], run.horizon
 
 
