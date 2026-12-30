@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from hashlib import sha256
 from pathlib import Path
 
+from alpha_terminal.engine.kinds import kind_words, market_parts
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.recorded import RecordedError, run_number
 from alpha_terminal.engine.run_store import RunStoreError, load_script
@@ -31,7 +32,7 @@ from alpha_terminal.reports.ideas import KINDS, idea_of
 from alpha_terminal.reports.page import MAX_TABLE_RUNS, saved_document
 from alpha_terminal.reports.plain_page import earlier_lines, market_of, plain_document
 from alpha_terminal.reports.setup_page import setup_document
-from alpha_terminal.reports.words import error_line, kind_words, market_parts
+from alpha_terminal.reports.words import error_line
 from alpha_terminal.reports.write import ReportError, write_named_page
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import cut, fit, table

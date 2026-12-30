@@ -27,11 +27,11 @@ import pandas as pd
 
 from alpha_terminal.engine.clean import rows_contracts
 from alpha_terminal.engine.data_flags import short_faults
+from alpha_terminal.engine.kinds import kind_words, market_parts
 from alpha_terminal.engine.ledger import LESS_ALL_MARKETS, LedgerError, main_sharpe, read_rows
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected, suspected_cuts
 from alpha_terminal.engine.trials import SUSPECT
-from alpha_terminal.home.tables import TableError, TableReceipt, column_name, write_table
-from alpha_terminal.reports.words import kind_words, market_parts
+from alpha_terminal.markets.tables import TableError, TableReceipt, column_name, write_table
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import cut, fit
 

@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.hunt.signals import SIGNALS
-from alpha_terminal.research.us_calendar import days_of, planned_sessions
+from alpha_terminal.markets.us_calendar import days_of, planned_sessions
 
 HOLDS = (1, 2, 3, 5, 10, 20)
 YEAR = 252

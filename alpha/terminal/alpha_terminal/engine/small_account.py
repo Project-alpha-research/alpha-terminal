@@ -28,9 +28,9 @@ import pandas as pd
 from lse_terminal.backtest.contract import Trade
 
 from alpha_terminal.engine.accounting import account as book
+from alpha_terminal.engine.fees import order_fee
 from alpha_terminal.engine.late import MOVES
 from alpha_terminal.engine.stats import annual_return, measured_bars_per_year
-from alpha_terminal.sizing.fees import order_fee
 from alpha_terminal.text import table as text_table
 
 ROUNDING = 1e-9  # 999.9999999999991 shares are 1,000; a share of the account this small is none

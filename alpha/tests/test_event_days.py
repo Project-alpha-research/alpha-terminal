@@ -13,8 +13,8 @@ import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.reports.words import FORBIDDEN_WORDS, headline_lines
-from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import SetupLabError, event_days
 from alpha_terminal.terminal_api import TerminalApi
 

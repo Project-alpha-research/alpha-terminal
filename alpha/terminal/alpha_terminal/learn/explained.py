@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 
 from alpha_terminal.checks import Check, shown
+from alpha_terminal.engine.kinds import kind_words, market_parts
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.recorded import RERUN_KINDS, RecordedError, find_row, said_of
 from alpha_terminal.ideas.records import RecordsError
@@ -40,8 +41,6 @@ from alpha_terminal.reports.words import (
     READING_LABELS,
     error_line,
     format_value,
-    kind_words,
-    market_parts,
     wider_note,
 )
 from alpha_terminal.terminal_api import TerminalApi

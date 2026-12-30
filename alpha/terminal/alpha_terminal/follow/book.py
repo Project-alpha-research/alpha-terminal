@@ -50,9 +50,9 @@ from alpha_terminal.follow.replay import (
     read_bars,
     replay,
 )
-from alpha_terminal.home.bars import Pacer
 from alpha_terminal.ideas.saved import SETUP_LAB
 from alpha_terminal.journal import Journal, JournalError
+from alpha_terminal.markets.bars import Pacer
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.paths import state_dir
 from alpha_terminal.terminal_api import TerminalApi

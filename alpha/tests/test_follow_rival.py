@@ -14,9 +14,9 @@ from alpha_terminal.follow import follow, followed, unfollow, update_follows
 from alpha_terminal.follow.book import active, challenger_of, journal
 from alpha_terminal.follow.table import follows_frame
 from alpha_terminal.follow_rival import _followed_line, pause_and_rival
-from alpha_terminal.home.bars import Pacer
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import Pacer
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.setup_lab import setup_lab
 from alpha_terminal.terminal_api import TerminalApi

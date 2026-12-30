@@ -1,6 +1,6 @@
 """The trades one script makes on each market, and the share of the account each one gets.
 
-The script runs once a market, by the same code as a single backtest (`PythonRunner._execute` and
+The script runs once a market, by the same code as a single backtest (`ScriptRunner._execute` and
 `_normalize`), so a script that works there works here and names the same bars. Its own sizes are
 left out: one market's script cannot know what the other markets hold.
 
@@ -19,11 +19,11 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 import pandas as pd
 from lse_terminal.backtest.contract import BacktestError, Trade
-from lse_terminal.backtest.runner import PythonRunner
 
 from alpha_terminal.engine import lookahead
 from alpha_terminal.engine.accounting import FILL_TOLERANCE, check_fills
 from alpha_terminal.engine.best_price import BestPrice, count
+from alpha_terminal.engine.moved_names import ScriptRunner
 from alpha_terminal.engine.script_errors import FAILURES
 from alpha_terminal.engine.state import call
 from alpha_terminal.research.bars_store import ResearchPanel
@@ -94,7 +94,7 @@ def _plain(error: BaseException) -> str:
 
 
 def _first_run(found: Found, script: str, params: Mapping, run: Run, seconds: float) -> Run:
-    runner = PythonRunner()
+    runner = ScriptRunner()
     start = time.monotonic()
     raw, _ = runner._execute(script, run.fed, dict(params), {}, seconds)
     run.took = time.monotonic() - start
@@ -118,7 +118,7 @@ def _check(found: Found, script: str, params: Mapping, runs: list[Run], until: f
             found.unchecked += 1
             continue
         looked = lookahead.check(
-            PythonRunner(), script, run.bars, dict(params), {}, each, run.made, cuts, run.fed
+            ScriptRunner(), script, run.bars, dict(params), {}, each, run.made, cuts, run.fed
         )
         found.checked += looked.checked
         found.check_errors += looked.errors

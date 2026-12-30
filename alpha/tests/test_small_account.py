@@ -9,12 +9,12 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.engine.fees import order_fee
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.small_account import Terms, section, tax_due
 from alpha_terminal.real_costs import real_costs
-from alpha_terminal.sizing.fees import order_fee
 
 pytestmark = pytest.mark.usefixtures("state")
 

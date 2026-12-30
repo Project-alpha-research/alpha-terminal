@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import read_rows
-from alpha_terminal.home.universe import Market
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.research import crypto_wide, panel_coins, panel_stats
 from alpha_terminal.research.crypto_wide import LEFT, MERGED_WORD, TRADING, Coin, WidePanel
 from alpha_terminal.research.panel_test import PanelTestError, panel_test

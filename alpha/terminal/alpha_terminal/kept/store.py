@@ -16,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from alpha_terminal.files import write_whole
-from alpha_terminal.home.universe import SMALL, Market
+from alpha_terminal.markets.universe import SMALL, Market
 from alpha_terminal.paths import state_dir
 from alpha_terminal.research.universe import _number
 

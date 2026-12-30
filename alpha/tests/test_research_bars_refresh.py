@@ -19,11 +19,11 @@ import pandas as pd
 import pytest
 from alpha_terminal import cli
 from alpha_terminal.daily_scan import ScanReport
-from alpha_terminal.home import bars as home_bars
-from alpha_terminal.home.bars import Pacer, clean_daily_bars
-from alpha_terminal.home.universe import Market
+from alpha_terminal.markets import bars as home_bars
+from alpha_terminal.markets.bars import Pacer, clean_daily_bars
+from alpha_terminal.markets.universe import Market
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.research.bars_store import RefreshSummary, index, refresh, stored_bars
-from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi
 
 MONDAY = date(2026, 12, 7)

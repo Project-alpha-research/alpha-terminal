@@ -11,8 +11,8 @@ from datetime import datetime, timedelta
 import numpy as np
 
 from alpha_terminal.engine import clean
-from alpha_terminal.home.bars import Pacer, bars_per_year, clean_daily_bars, fetch_daily_bars
-from alpha_terminal.home.universe import classify
+from alpha_terminal.markets.bars import Pacer, bars_per_year, clean_daily_bars, fetch_daily_bars
+from alpha_terminal.markets.universe import classify
 from alpha_terminal.research.bars_store import rows_or_copy
 from alpha_terminal.research.market_lists import in_group
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError

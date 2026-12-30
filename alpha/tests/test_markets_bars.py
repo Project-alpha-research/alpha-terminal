@@ -8,7 +8,7 @@ import httpx
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.home.bars import (
+from alpha_terminal.markets.bars import (
     BAD_CLOSE,
     DUPLICATE,
     GAP,
@@ -24,8 +24,8 @@ from alpha_terminal.home.bars import (
     fetch_daily_bars,
     footer_line,
 )
-from alpha_terminal.home.universe import Market
-from alpha_terminal.research.us_calendar import sessions
+from alpha_terminal.markets.universe import Market
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi
 
 FRI = 1796342400  # 2026-12-04 00:00 UTC

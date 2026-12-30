@@ -20,10 +20,10 @@ from alpha_terminal.engine.clean import contract_note, contracts_note
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.forecast import forecast
 from alpha_terminal.forecast import study as forecast_study
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.run import run_idea
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.paths import state_dir
 from alpha_terminal.portfolio_test import portfolio_test
 from alpha_terminal.portfolio_test import study as portfolio_study

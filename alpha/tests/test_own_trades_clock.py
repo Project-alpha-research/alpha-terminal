@@ -14,8 +14,8 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine import clean
-from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.universe import Market
+from alpha_terminal.markets.bars import Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.own_trades.exits import exit_habits
 from alpha_terminal.own_trades.plan import plan_kept, plan_trade
 from alpha_terminal.own_trades.review import review_trades

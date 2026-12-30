@@ -18,16 +18,16 @@ from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.home import matches as module
 from alpha_terminal.home import notify
-from alpha_terminal.home.bars import Pacer, clean_daily_bars
 from alpha_terminal.home.matches import SetupToday, read_matches
 from alpha_terminal.home.matches_table import TABLE, matches_frame, write_matches_table
 from alpha_terminal.home.tomorrow import tomorrow_lines
-from alpha_terminal.home.universe import Market
 from alpha_terminal.ideas.saved import SavedIdeaError
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import Pacer, clean_daily_bars
+from alpha_terminal.markets.universe import Market
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.notes import market
 from alpha_terminal.research.bars_store import refresh
-from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import load
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient

@@ -37,10 +37,10 @@ from alpha_terminal.engine.state import call
 from alpha_terminal.files import write_whole
 from alpha_terminal.follow.book import PROBLEMS, error_words
 from alpha_terminal.follow.replay import kept_bars, read_bars, with_kept
-from alpha_terminal.home.bars import Pacer, on_weekend
-from alpha_terminal.home.tables import TableError, write_table
+from alpha_terminal.markets.bars import Pacer, on_weekend
+from alpha_terminal.markets.tables import TableError, write_table
+from alpha_terminal.markets.us_calendar import closed_weekdays, days_of
 from alpha_terminal.paths import state_dir
-from alpha_terminal.research.us_calendar import closed_weekdays, days_of
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import cut
 

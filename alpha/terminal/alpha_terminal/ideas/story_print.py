@@ -23,6 +23,7 @@ from lse_terminal.backtest.contract import run_pin_hash
 from starlette.responses import HTMLResponse
 
 from alpha_terminal.engine.clean import row_source
+from alpha_terminal.engine.kinds import market_parts
 from alpha_terminal.engine.trials import earlier_looks
 from alpha_terminal.files import write_whole
 from alpha_terminal.ideas.records import key_of
@@ -38,7 +39,6 @@ from alpha_terminal.reports.svg import (
     svg_document,
     svg_text,
 )
-from alpha_terminal.reports.words import market_parts
 from alpha_terminal.terminal_api import default_url
 from alpha_terminal.text import table
 

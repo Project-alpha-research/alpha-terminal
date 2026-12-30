@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.intraday import hours
-from alpha_terminal.research import us_calendar as cal
+from alpha_terminal.markets import us_calendar as cal
 
 
 def frame(first: str, last: str) -> pd.DataFrame:
@@ -81,7 +81,7 @@ def test_no_closure_at_short_notice_is_known_before() -> None:
 
 def test_the_terminal_starts_without_the_package() -> None:
     code = "import sys, alpha_terminal.launcher, alpha_terminal.intraday.hours; "
-    code += "import alpha_terminal.home.bars; "
+    code += "import alpha_terminal.markets.bars; "
     code += "sys.exit('exchange_calendars' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], timeout=60).returncode == 0
 

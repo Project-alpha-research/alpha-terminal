@@ -28,7 +28,7 @@ from alpha_terminal.company.numbers import PARTS, history, on_days
 from alpha_terminal.company.numbers_report import screener_values
 from alpha_terminal.engine import trials
 from alpha_terminal.engine.marks import ranking_answers
-from alpha_terminal.home.bars import DAY_DEFINITION
+from alpha_terminal.markets.bars import DAY_DEFINITION
 from alpha_terminal.research.panel_report import class_sentences, counted_line
 from alpha_terminal.research.panel_rows import error_row, ledger_rows, record_result
 from alpha_terminal.research.panel_stats import forward_returns, rebalance_rows, split_tables

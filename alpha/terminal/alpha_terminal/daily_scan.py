@@ -24,7 +24,28 @@ from alpha_terminal.follow import update_follows
 from alpha_terminal.follow.book import PROBLEMS, error_words
 from alpha_terminal.follow.table import write_follows_table
 from alpha_terminal.home import momentum, small_charts, things, trend, volatility
-from alpha_terminal.home.bars import (
+from alpha_terminal.home.breadth import write_breadth
+from alpha_terminal.home.brief import brief_pairs, write_daily_brief
+from alpha_terminal.home.brief_page import write_page
+from alpha_terminal.home.matches import read_matches
+from alpha_terminal.home.matches_table import write_matches_table
+from alpha_terminal.home.momentum import momentum_tables
+from alpha_terminal.home.notify import tell
+from alpha_terminal.home.repeat import repeat_oldest
+from alpha_terminal.home.seed import SeedError, SeedResult, seed_home
+from alpha_terminal.home.small_charts import small_chart_tables
+from alpha_terminal.home.template import seed_layout
+from alpha_terminal.home.things import things_tables
+from alpha_terminal.home.tomorrow import Setups, tomorrow_lines
+from alpha_terminal.home.trend import trend_tables
+from alpha_terminal.home.volatility import volatility_tables
+from alpha_terminal.ideas.saved import SavedIdeaError
+from alpha_terminal.journal import JournalError
+from alpha_terminal.kept.headlines import keep_headlines
+from alpha_terminal.kept.store import keep_rows, rows_to_keep
+from alpha_terminal.lab import LabError
+from alpha_terminal.learn import write_cards, write_pages
+from alpha_terminal.markets.bars import (
     MIN_BARS,
     SHORT,
     CleanBars,
@@ -36,29 +57,8 @@ from alpha_terminal.home.bars import (
     fetch_daily_bars,
     last_completed_day,
 )
-from alpha_terminal.home.breadth import write_breadth
-from alpha_terminal.home.brief import brief_pairs, write_daily_brief
-from alpha_terminal.home.brief_page import write_page
-from alpha_terminal.home.matches import read_matches
-from alpha_terminal.home.matches_table import write_matches_table
-from alpha_terminal.home.momentum import momentum_tables
-from alpha_terminal.home.notify import tell
-from alpha_terminal.home.repeat import repeat_oldest
-from alpha_terminal.home.seed import SeedError, SeedResult, seed_home
-from alpha_terminal.home.small_charts import small_chart_tables
-from alpha_terminal.home.tables import TableError, TableReceipt, write_table
-from alpha_terminal.home.template import seed_layout
-from alpha_terminal.home.things import things_tables
-from alpha_terminal.home.tomorrow import Setups, tomorrow_lines
-from alpha_terminal.home.trend import trend_tables
-from alpha_terminal.home.universe import Market, build_universe, universe_table
-from alpha_terminal.home.volatility import volatility_tables
-from alpha_terminal.ideas.saved import SavedIdeaError
-from alpha_terminal.journal import JournalError
-from alpha_terminal.kept.headlines import keep_headlines
-from alpha_terminal.kept.store import keep_rows, rows_to_keep
-from alpha_terminal.lab import LabError
-from alpha_terminal.learn import write_cards, write_pages
+from alpha_terminal.markets.tables import TableError, TableReceipt, write_table
+from alpha_terminal.markets.universe import Market, build_universe, universe_table
 from alpha_terminal.notes.score import score_notes
 from alpha_terminal.reports.market_pages import write_market_pages
 from alpha_terminal.reports.write import ReportError, write_reports

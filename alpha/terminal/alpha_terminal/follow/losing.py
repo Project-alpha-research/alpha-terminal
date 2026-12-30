@@ -39,8 +39,8 @@ from alpha_terminal.follow.book import (
 )
 from alpha_terminal.follow.replay import Seen, data_files, read_bars, replay
 from alpha_terminal.follow.show import FEW_DAYS
-from alpha_terminal.home.bars import Pacer
 from alpha_terminal.journal import JournalError
+from alpha_terminal.markets.bars import Pacer
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import cut, day
 

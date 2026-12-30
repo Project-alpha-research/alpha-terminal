@@ -22,8 +22,8 @@ from pathlib import Path
 import pandas as pd
 
 from alpha_terminal.files import write_whole
-from alpha_terminal.home.bars import last_completed_day
 from alpha_terminal.home.brief import GROUPS
+from alpha_terminal.markets.bars import last_completed_day
 from alpha_terminal.paths import state_dir
 
 FOLDER = "briefs"

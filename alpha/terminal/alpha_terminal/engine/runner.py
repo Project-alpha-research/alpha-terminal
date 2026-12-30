@@ -39,6 +39,7 @@ from alpha_terminal.engine.clean import DROPS, prepare
 from alpha_terminal.engine.costs import cost_note, cost_pct, cost_readings, detail_line
 from alpha_terminal.engine.datastore import RecordedDatasets
 from alpha_terminal.engine.montecarlo import monte_carlo, permutations_asked
+from alpha_terminal.engine.moved_names import ScriptRunner
 from alpha_terminal.engine.recording import record
 from alpha_terminal.engine.run_lines import run_lines
 from alpha_terminal.engine.run_store import result_payload
@@ -91,7 +92,7 @@ def _readings(state: CallState) -> dict:
     return readings
 
 
-class AlphaEngine(PythonRunner):
+class AlphaEngine(ScriptRunner):
     name = "python"
     title = "Python (ALPHA honest)"
     language = "python"

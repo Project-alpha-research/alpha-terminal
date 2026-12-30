@@ -16,14 +16,15 @@ import httpx
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.engine.kinds import kind_words
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.engine.trials import earlier_looks
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
 from alpha_terminal.local_data import LocalDataError
-from alpha_terminal.reports.words import FORBIDDEN_WORDS, kind_words
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
+from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.research.bars_store import BarsStoreError, refresh
 from alpha_terminal.research.crypto_wide import LEFT, TRADING, Coin, WidePanel
 from alpha_terminal.research.reading import ResearchError

@@ -6,11 +6,12 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import read_rows
+from alpha_terminal.engine.moved_names import with_new_names
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.ideas import episodes
 from alpha_terminal.ideas.library import find_record
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.paths import state_dir
-from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import setup_lab
 
 pytestmark = pytest.mark.usefixtures("state")
@@ -50,7 +51,7 @@ def test_the_separate_matches_of_a_setup_are_its_episodes() -> None:
 
     def rule(df: pd.DataFrame) -> np.ndarray:
         space = {"pd": pd}
-        exec(SETUP.code, space)
+        exec(compile(with_new_names(SETUP.code), "<idea>", "exec"), space)
         return space["rule"](df)
 
     result = setup_lab(df, rule, symbol="SPY", horizons=(4,))

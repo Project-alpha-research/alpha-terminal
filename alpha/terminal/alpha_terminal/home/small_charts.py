@@ -16,8 +16,8 @@ from collections.abc import Mapping, Sequence
 
 import pandas as pd
 
-from alpha_terminal.home.bars import Panel
 from alpha_terminal.home.trend import HOLD_ROWS
+from alpha_terminal.markets.bars import Panel
 
 TABLE_NAME = "alpha_small_charts"
 # The table name as the owner reads it in My Data.

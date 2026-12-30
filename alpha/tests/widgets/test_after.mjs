@@ -372,7 +372,7 @@ test('without their list of closed folders one part stops and is named', () => {
 
 test('the folders have the names that our Python writes', () => {
   const python = '../../terminal/alpha_terminal/';
-  assert.match(read(`${python}home/tables.py`), /^TABLE_FOLDER = "ALPHA Home"$/m);
+  assert.match(read(`${python}markets/tables.py`), /^TABLE_FOLDER = "ALPHA Home"$/m);
   assert.match(read(`${python}ideas/workspace_pages.py`), /else "alpha-library"$/m);
 });
 

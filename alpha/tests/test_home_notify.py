@@ -20,15 +20,15 @@ from alpha_terminal.follow import unfollow
 from alpha_terminal.follow.book import journal
 from alpha_terminal.home import matches as matches_module
 from alpha_terminal.home import notify as module
-from alpha_terminal.home.bars import Pacer, clean_daily_bars
 from alpha_terminal.home.matches import SetupToday, read_matches
 from alpha_terminal.home.notify import MOST_CHARS, SCRIPT, tell
 from alpha_terminal.home.seed import SeedResult
-from alpha_terminal.home.universe import Market
 from alpha_terminal.journal import Journal, JournalError
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import Pacer, clean_daily_bars
+from alpha_terminal.markets.universe import Market
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.research.bars_store import refresh
-from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 

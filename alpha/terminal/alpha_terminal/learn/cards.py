@@ -20,7 +20,7 @@ from pathlib import Path
 
 from alpha_terminal.checks import Check, search
 from alpha_terminal.engine.clean import CONTRACTS_JOINED, DIVIDENDS_OUT, UNKNOWN_CLASS
-from alpha_terminal.home.bars import NO_EDGE_LINE
+from alpha_terminal.markets.bars import NO_EDGE_LINE
 from alpha_terminal.reports.page import RUN_HEADER
 from alpha_terminal.reports.words import (
     CONFIRMATION_LINE,

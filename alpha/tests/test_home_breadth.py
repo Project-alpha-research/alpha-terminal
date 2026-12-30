@@ -13,7 +13,6 @@ from alpha_terminal import daily_scan as scan_module
 from alpha_terminal.daily_scan import scan
 from alpha_terminal.engine.ledger import ledger_path
 from alpha_terminal.home import breadth as breadth_module
-from alpha_terminal.home.bars import MIN_BARS, Pacer, clean_daily_bars
 from alpha_terminal.home.breadth import (
     LOSERS_LINE,
     TABLE_NAME,
@@ -23,10 +22,11 @@ from alpha_terminal.home.breadth import (
     place,
     write_breadth,
 )
-from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import MIN_BARS, Pacer, clean_daily_bars
+from alpha_terminal.markets.universe import Market
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.research import bars_store
-from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient
 

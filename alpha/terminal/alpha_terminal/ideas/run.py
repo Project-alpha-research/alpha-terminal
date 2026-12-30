@@ -24,6 +24,7 @@ import pandas as pd
 from lse_terminal.backtest.contract import BacktestError
 
 from alpha_terminal.engine.clean import contracts_note, dividend_note
+from alpha_terminal.engine.moved_names import with_new_names
 from alpha_terminal.ideas import episodes, outside
 from alpha_terminal.ideas.library import DATA_NOTE, LibraryError, Record, Run, find_record
 from alpha_terminal.ideas.run_asked import Asked, no_market, not_possible
@@ -78,7 +79,7 @@ ERRORS = (
 
 def _function(run: Run, name: str):
     space: dict = {"pd": pd, "np": np}
-    exec(run.code, space)
+    exec(compile(with_new_names(run.code), "<idea>", "exec"), space)
     return space[name]
 
 

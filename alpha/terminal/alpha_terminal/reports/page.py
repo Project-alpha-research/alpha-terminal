@@ -27,6 +27,7 @@ from alpha_terminal.engine.checks import (
 )
 from alpha_terminal.engine.clean import figures_contracts
 from alpha_terminal.engine.held import held_trades
+from alpha_terminal.engine.kinds import kind_words, market_parts
 from alpha_terminal.engine.ledger import main_sharpe
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
 from alpha_terminal.engine.recorded import RERUN_KINDS
@@ -47,10 +48,8 @@ from alpha_terminal.reports.words import (
     footer_line,
     format_value,
     headline_lines,
-    kind_words,
     kit_lines,
     left_out_line,
-    market_parts,
     plain_reading,
     reading_rows,
     run_line,

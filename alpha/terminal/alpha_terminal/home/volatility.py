@@ -21,7 +21,7 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.home.bars import Panel, bars_per_year
+from alpha_terminal.markets.bars import Panel, bars_per_year
 
 # The table names as the owner reads them in My Data.
 TITLES = {

@@ -19,8 +19,8 @@ import math
 
 import pandas as pd
 
-from alpha_terminal.home.tables import TableError, write_table
 from alpha_terminal.home.trend import HOLD_ROWS
+from alpha_terminal.markets.tables import TableError, write_table
 from alpha_terminal.research.bars_store import BarsStoreError, load_panel, stored_bars
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from alpha_terminal.text import Reading, day

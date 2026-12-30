@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass
 from numbers import Integral, Real
 
 from alpha_terminal.engine.data_flags import panel_faults
-from alpha_terminal.home.universe import WEEKEND_DROPPED
+from alpha_terminal.markets.universe import WEEKEND_DROPPED
 from alpha_terminal.research import bars_store, panel_stats
 from alpha_terminal.research.panel_report import WIDE
 from alpha_terminal.research.panel_test import PanelTestError, part_of

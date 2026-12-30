@@ -16,11 +16,11 @@ from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.recorded import record_look
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.follow import follow, update_follows
-from alpha_terminal.home.bars import Pacer
 from alpha_terminal.ideas.card import add_run, idea_card
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.ideas.story import Code, Table, idea_story, story_parts
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import Pacer
 from alpha_terminal.notebook import safe_text
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.setup_lab import setup_lab

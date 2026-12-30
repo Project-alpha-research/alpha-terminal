@@ -12,9 +12,9 @@ from datetime import UTC, date
 from numbers import Real
 
 from alpha_terminal.engine import clean
-from alpha_terminal.home.bars import bars_per_month
-from alpha_terminal.home.universe import KINDS as MARKET_KINDS
 from alpha_terminal.journal import Journal, JournalError
+from alpha_terminal.markets.bars import bars_per_month
+from alpha_terminal.markets.universe import KINDS as MARKET_KINDS
 from alpha_terminal.notes.market import bars_a_week, class_of, first_and_last, last_bar
 from alpha_terminal.paths import state_dir
 from alpha_terminal.terminal_api import TerminalApi

@@ -203,7 +203,7 @@ def panel_of() -> Callable[..., object]:
 
     A fixture for the same reason as `f10`: three test files of Home use it.
     """
-    from alpha_terminal.home.bars import Panel
+    from alpha_terminal.markets.bars import Panel
 
     def build(markets: dict[str, tuple[str, pd.Series]]) -> Panel:
         index = pd.DatetimeIndex([])

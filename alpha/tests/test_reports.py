@@ -23,10 +23,10 @@ from alpha_terminal.daily_scan import scan
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.run_store import store_script
 from alpha_terminal.engine.runner import AlphaEngine
-from alpha_terminal.home import universe as universe_module
-from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets import universe as universe_module
+from alpha_terminal.markets.bars import Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.reports.beside import comparison_table, random_line
 from alpha_terminal.reports.ideas import group_ideas, idea_of, page_name
 from alpha_terminal.reports.labels import READING_LABELS

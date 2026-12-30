@@ -13,7 +13,7 @@ from collections.abc import Mapping, Sequence
 
 from alpha_terminal.engine.data_flags import fault_lines
 from alpha_terminal.engine.split import MIN_BARS
-from alpha_terminal.home.bars import DAY_DEFINITION
+from alpha_terminal.markets.bars import DAY_DEFINITION
 from alpha_terminal.reports.words import NOT_DEFINED
 from alpha_terminal.research.panel_report import CHOSEN, sentences_of, winners_sentence
 from alpha_terminal.research.rank_book import GONE_BARS

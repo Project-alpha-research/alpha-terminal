@@ -11,8 +11,8 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping, Sequence
 
+from alpha_terminal.engine.kinds import kind_words
 from alpha_terminal.reports.ideas import group_ideas, idea_of, said_name
-from alpha_terminal.reports.words import kind_words
 
 NO_SCRIPT = "script-unknown"
 

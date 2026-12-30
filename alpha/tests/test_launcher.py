@@ -15,8 +15,8 @@ import lse_terminal
 import pytest
 import uvicorn
 from alpha_terminal.cli import main
-from alpha_terminal.home.tables import TableError
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.tables import TableError
 from fastapi.testclient import TestClient
 
 ALPHA = Path(__file__).resolve().parents[1]

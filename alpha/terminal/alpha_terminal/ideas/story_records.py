@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from alpha_terminal.compare_runs import code_changes, setting_changes
+from alpha_terminal.engine.kinds import kind_words, market_parts
 from alpha_terminal.engine.ledger import main_sharpe, market_key, read_rows
 from alpha_terminal.engine.lookahead import figures_in
 from alpha_terminal.engine.run_store import RunStoreError, load_script
@@ -23,7 +24,6 @@ from alpha_terminal.ideas.card import card_names, page_card, runs_of
 from alpha_terminal.ideas.memory_records import is_market
 from alpha_terminal.ideas.records import key_of
 from alpha_terminal.ideas.saved import load_ideas, with_name
-from alpha_terminal.reports.words import kind_words, market_parts
 from alpha_terminal.setup_lab.controls import TRADES
 from alpha_terminal.setup_lab.report import percent, trades_words
 from alpha_terminal.text import cut

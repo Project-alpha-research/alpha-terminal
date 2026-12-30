@@ -15,9 +15,9 @@ import httpx
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.research.bars_store import index, load_panel, refresh
 from alpha_terminal.research.panel_test import panel_test
 from alpha_terminal.research.refresh_summary import RefreshSummary

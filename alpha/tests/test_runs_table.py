@@ -18,6 +18,7 @@ import pandas as pd
 import pytest
 from alpha_terminal import cli
 from alpha_terminal.cli import main
+from alpha_terminal.engine.kinds import kind_words
 from alpha_terminal.engine.ledger import append_row, ledger_path, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.runs_table import (
@@ -27,12 +28,12 @@ from alpha_terminal.engine.runs_table import (
     runs_frame,
     write_runs_table,
 )
-from alpha_terminal.home.bars import CleanBars, Pacer
-from alpha_terminal.home.tables import TableError, column_name, write_table
-from alpha_terminal.home.universe import Market
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import CleanBars, Pacer
+from alpha_terminal.markets.tables import TableError, column_name, write_table
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.rank_markets import rank_markets
-from alpha_terminal.reports.words import kind_words, run_line
+from alpha_terminal.reports.words import run_line
 from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.research.panel_test import panel_test
 from alpha_terminal.terminal_api import TerminalApi

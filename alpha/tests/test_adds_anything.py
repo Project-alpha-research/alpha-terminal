@@ -16,9 +16,10 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine import looks
+from alpha_terminal.engine.kinds import kind_words
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.runs_table import runs_frame
-from alpha_terminal.reports.words import FORBIDDEN_WORDS, kind_words
+from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.research.adds_anything import adds_anything
 from alpha_terminal.research.panel_test import PanelTestError, panel_test
 from scipy.stats import spearmanr

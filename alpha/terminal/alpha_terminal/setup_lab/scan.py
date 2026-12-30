@@ -27,7 +27,7 @@ import pandas as pd
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT
 from alpha_terminal.engine.data_flags import largest_faults
 from alpha_terminal.engine.marks import Part, rule_answers
-from alpha_terminal.home.universe import SMALL
+from alpha_terminal.markets.universe import SMALL
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research.bars_store import BarsStoreError, listed, stored_bars
 from alpha_terminal.setup_lab.ahead import check_lookahead, cut_counts

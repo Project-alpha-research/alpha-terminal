@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 from alpha_terminal.home import board as board_module
-from alpha_terminal.home.bars import FOOTER_LINE, NO_EDGE_LINE
 from alpha_terminal.home.board import BoardError, board_hash, build_board, tokens
+from alpha_terminal.markets.bars import FOOTER_LINE, NO_EDGE_LINE
 
 
 def widgets_copy(tmp_path: Path) -> Path:

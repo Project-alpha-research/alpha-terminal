@@ -13,18 +13,18 @@ from collections.abc import Mapping
 from hashlib import sha256
 from pathlib import Path
 
-from alpha_terminal.home.bars import (
+from alpha_terminal.home.breadth import LOSERS_LINE
+from alpha_terminal.home.things import THING_SENTENCES
+from alpha_terminal.home.volatility import STATE_WORDS
+from alpha_terminal.markets.bars import (
     FINDING_SENTENCES,
     FOOTER_LINE,
     NO_EDGE_LINE,
     SHORT,
     SHORT_SENTENCE,
 )
-from alpha_terminal.home.breadth import LOSERS_LINE
-from alpha_terminal.home.tables import CURRENCIES
-from alpha_terminal.home.things import THING_SENTENCES
-from alpha_terminal.home.universe import CLASS_WORDS
-from alpha_terminal.home.volatility import STATE_WORDS
+from alpha_terminal.markets.tables import CURRENCIES
+from alpha_terminal.markets.universe import CLASS_WORDS
 
 HOME_BOARD_ID = "alpha-home"
 # Works because uv installs our package editable, the only way we install it.

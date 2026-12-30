@@ -1,6 +1,6 @@
 group = "Test it"
 name = "US trading days"
 what = "Lists the days on which the US stock exchanges trade, from 1990 to 2035, by the exchange's own holiday rules."
-prompt = "How many days did the US stock exchanges trade in each month of 2025? Use sessions from alpha_terminal.research.us_calendar."
-call = "alpha_terminal.research.us_calendar:sessions"
+prompt = "How many days did the US stock exchanges trade in each month of 2025? Use sessions from alpha_terminal.markets.us_calendar."
+call = "alpha_terminal.markets.us_calendar:sessions"
 place = 338

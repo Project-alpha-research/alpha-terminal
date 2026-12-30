@@ -31,8 +31,8 @@ from alpha_terminal.engine.run_store import load_data
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.state import call
 from alpha_terminal.engine.walkforward import returns_of
-from alpha_terminal.home.bars import Pacer, fetch_daily_bars, without_closed_days
 from alpha_terminal.home.trading_days import next_day_traded
+from alpha_terminal.markets.bars import Pacer, fetch_daily_bars, without_closed_days
 from alpha_terminal.setup_lab.controls import EVENTS, TRADES
 from alpha_terminal.terminal_api import TerminalApi
 from alpha_terminal.text import day as day_of

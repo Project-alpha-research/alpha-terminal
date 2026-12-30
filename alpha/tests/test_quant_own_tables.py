@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
-from alpha_terminal.home.tables import TABLE_FOLDER
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.tables import TABLE_FOLDER
 from fastapi.testclient import TestClient
 from lse_terminal.engine import server
 from lse_terminal.providers import userdata

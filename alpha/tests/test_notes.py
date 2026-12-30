@@ -131,7 +131,7 @@ def test_what_cannot_be_read_gives_one_sentence_with_an_example(
         (MONDAY, "SPY", "2026-12-29"),
         (SATURDAY, "SPY", "2026-12-28"),
         (SATURDAY, "BTC/USD", "2026-12-27"),
-        # A Sunday bar of a currency is real trading (`home.universe.WEEKEND_DROPPED`).
+        # A Sunday bar of a currency is real trading (`markets.universe.WEEKEND_DROPPED`).
         (SATURDAY, "EUR/USD", "2026-12-27"),
         # A day that begins at the very second of the note does not begin after it.
         (datetime(2026, 12, 29, tzinfo=UTC), "SPY", "2026-12-30"),

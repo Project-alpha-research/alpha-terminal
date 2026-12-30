@@ -150,7 +150,7 @@ function alphaColumn(symbol) {
 // A stored column name as the owner knows the market. The library keeps a to z, 0 to 9 and _ of a name, so
 // only the last part can say what stood before it: a currency makes a pair, one letter a class of a share.
 // A name with `panel_` stands for a group of markets; one that is not in the list is a list of your own.
-// The daily brief has the same rule in Python (`market_name` in home/tables.py; a test compares the two), and
+// The daily brief has the same rule in Python (`market_name` in markets/tables.py; a test compares the two), and
 // the board builder fills the list of currencies from there.
 const ALPHA_CURRENCIES = __ALPHA_CURRENCIES__;
 const ALPHA_GROUPS = {

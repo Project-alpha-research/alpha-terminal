@@ -24,8 +24,8 @@ import numpy as np
 import pandas as pd
 
 from alpha_terminal.files import write_whole
-from alpha_terminal.home.universe import Market
 from alpha_terminal.local_data import LocalDataError, data_dir
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.paths import state_dir
 from alpha_terminal.research.bars_store import ResearchPanel
 

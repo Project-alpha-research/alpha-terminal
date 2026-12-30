@@ -16,15 +16,15 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import read_rows
-from alpha_terminal.home.bars import Pacer
-from alpha_terminal.home.universe import Market
 from alpha_terminal.kept.store import rows_to_keep
+from alpha_terminal.markets.bars import Pacer
+from alpha_terminal.markets.universe import Market
+from alpha_terminal.markets.us_calendar import sessions
 from alpha_terminal.notes.market import last_bar
 from alpha_terminal.research import panel_stats
 from alpha_terminal.research.bars_store import index, list_on, listed, load_panel, refresh
 from alpha_terminal.research.panel_test import panel_test
 from alpha_terminal.research.universe import research_markets
-from alpha_terminal.research.us_calendar import sessions
 from alpha_terminal.setup_lab import SetupLabError, scan_setup, setup_many
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 

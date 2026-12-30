@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.engine.kinds import kind_words
 from alpha_terminal.engine.ledger import append_row, read_rows
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.intraday.day_ideas import SCRIPTS, night_and_day
@@ -18,7 +19,7 @@ from alpha_terminal.intraday.ideas import day_idea, night_day
 from alpha_terminal.intraday.load import COLUMNS
 from alpha_terminal.intraday.sessions import day_table, sessions
 from alpha_terminal.launcher import build_app
-from alpha_terminal.reports.words import FORBIDDEN_WORDS, kind_words
+from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.terminal_api import TerminalApi, TerminalApiError
 from fastapi.testclient import TestClient
 from half_hours import AFTER, FAULTS, check_faults, step_bars

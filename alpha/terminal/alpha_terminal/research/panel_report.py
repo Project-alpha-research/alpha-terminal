@@ -14,8 +14,8 @@ import pandas as pd
 from alpha_terminal.engine.clean import CONTRACTS_JOINED
 from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT as COMMISSION_PCT
 from alpha_terminal.engine.split import MIN_BARS
-from alpha_terminal.home.bars import DAY_DEFINITION
-from alpha_terminal.home.universe import SMALL
+from alpha_terminal.markets.bars import DAY_DEFINITION
+from alpha_terminal.markets.universe import SMALL
 from alpha_terminal.reports.words import NOT_DEFINED, wider_note
 from alpha_terminal.research import panel_stats
 from alpha_terminal.research.small_stocks import group_sentence

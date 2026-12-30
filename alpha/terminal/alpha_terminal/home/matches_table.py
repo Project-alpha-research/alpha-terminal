@@ -20,7 +20,7 @@ import pandas as pd
 
 from alpha_terminal.engine.runs_table import RUN_EPOCH
 from alpha_terminal.home.matches import SetupToday
-from alpha_terminal.home.tables import TableReceipt, column_name, write_table
+from alpha_terminal.markets.tables import TableReceipt, column_name, write_table
 from alpha_terminal.terminal_api import TerminalApi
 
 TABLE = "alpha_matches"

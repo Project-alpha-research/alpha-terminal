@@ -4,7 +4,7 @@ Why it is built this way: research tools read many markets at once, and the term
 slow part, so it is made once a day and the answer is kept. A market whose newest bar had not come
 yet is asked again when the scan runs again on that day. Three rules hold:
 
-1. Bars are cleaned once, by the Home cleaner (`home.bars.clean_daily_bars`).
+1. Bars are cleaned once, by the one cleaner (`markets.bars.clean_daily_bars`).
 2. A market with no bar on a day keeps NaN; nothing is forward-filled.
 3. Every file is written atomically, so a reader never sees half a file.
 
@@ -39,7 +39,8 @@ import pandas as pd
 
 from alpha_terminal.engine.datastore import frame_bytes
 from alpha_terminal.files import write_whole
-from alpha_terminal.home.bars import (
+from alpha_terminal.home.trading_days import last_day_traded
+from alpha_terminal.markets.bars import (
     BAD_CLOSE,
     DUPLICATE,
     MISPLACED,
@@ -49,8 +50,7 @@ from alpha_terminal.home.bars import (
     count_slow,
     fetch_daily_bars,
 )
-from alpha_terminal.home.trading_days import last_day_traded
-from alpha_terminal.home.universe import DAILY, SMALL, Market
+from alpha_terminal.markets.universe import DAILY, SMALL, Market
 from alpha_terminal.paths import state_dir
 from alpha_terminal.research.market_lists import (
     due_today,

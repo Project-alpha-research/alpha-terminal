@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.engine.ledger import read_rows
+from alpha_terminal.engine.moved_names import with_new_names
 from alpha_terminal.ideas.find import find_ideas, run_idea
 from alpha_terminal.ideas.library import Record, library_page, load_records
 from alpha_terminal.setup_lab import setup_lab
@@ -49,7 +50,7 @@ def walk() -> pd.DataFrame:
 
 def rule_of(record: Record, version: object):
     space = {"pd": pd, "np": np}
-    exec(compile(record.run.code, record.id, "exec"), space)
+    exec(compile(with_new_names(record.run.code), record.id, "exec"), space)
     return space["rule"] if version is None else lambda df: space["rule"](df, version=version)
 
 

@@ -20,9 +20,9 @@ from collections.abc import Mapping, Sequence
 import pandas as pd
 
 from alpha_terminal.engine.clean import contracts_note
-from alpha_terminal.home.bars import Panel
-from alpha_terminal.home.universe import build_universe, default_markets
 from alpha_terminal.lab import run_lab
+from alpha_terminal.markets.bars import Panel
+from alpha_terminal.markets.universe import build_universe, default_markets
 from alpha_terminal.research.bars_store import load_panel
 from alpha_terminal.research.reading import ResearchError, look_key, record, whole
 from alpha_terminal.setup_lab.load import (

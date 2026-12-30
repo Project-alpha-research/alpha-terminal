@@ -1,7 +1,8 @@
 """Every library record that can run, on made-up bars: it answers, and later bars change nothing.
 
 One parametrised test over all files, so a new record is tested the day it is added. The records
-are read as plain TOML: what is tested is the code as it stands in the file.
+are read as plain TOML: what is tested is the code as it stands in the file, run as the product
+runs it, with the new names of modules that moved.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from types import SimpleNamespace
 import numpy as np
 import pandas as pd
 import pytest
+from alpha_terminal.engine.moved_names import with_new_names
 from alpha_terminal.ideas import steps
 from alpha_terminal.ideas.library import LIBRARY_DIR
 from alpha_terminal.research import bars_store
@@ -77,13 +79,13 @@ def _other_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _names(run: dict) -> dict:
     space = {"pd": pd, "np": np}
-    exec(compile(run["code"], "<record>", "exec"), space)
+    exec(compile(with_new_names(run["code"]), "<record>", "exec"), space)
     return space
 
 
 def _trades(code: str, df: pd.DataFrame) -> list[dict]:
     space = {"df": df.copy(), "params": {}}
-    exec(compile(code, "<record>", "exec"), space)
+    exec(compile(with_new_names(code), "<record>", "exec"), space)
     return space["trades"]
 
 

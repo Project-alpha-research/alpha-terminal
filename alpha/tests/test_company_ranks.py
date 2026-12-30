@@ -17,8 +17,8 @@ from alpha_terminal.company.numbers import PARTS, history
 from alpha_terminal.company.ranks import rank_companies, ranking
 from alpha_terminal.company.sec import SecClient
 from alpha_terminal.engine.ledger import read_rows
-from alpha_terminal.home.bars import DAY_DEFINITION, CleanBars, Pacer
-from alpha_terminal.home.universe import Market
+from alpha_terminal.markets.bars import DAY_DEFINITION, CleanBars, Pacer
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.paths import state_dir
 from alpha_terminal.research.bars_store import refresh
 from alpha_terminal.research.panel_test import panel_test, part_of

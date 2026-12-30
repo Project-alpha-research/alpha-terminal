@@ -95,7 +95,7 @@ def test_each_shape_is_found_on_its_line(line: str, kind: str) -> None:
 @pytest.mark.parametrize(
     "line",
     [
-        "alpha/terminal/alpha_terminal/home/bars.py",
+        "alpha/terminal/alpha_terminal/home/board.py",
         "/home/<name>/x",
         f'"sha256": "{"0a" * 32}"',
         'KEY = "short"',

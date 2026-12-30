@@ -13,6 +13,7 @@ from collections.abc import Iterator
 import numpy as np
 import pandas as pd
 
+from alpha_terminal.engine.moved_names import with_new_names
 from alpha_terminal.hunt.signals import NONE, code_of
 from alpha_terminal.hunt.store import Idea
 from alpha_terminal.ideas.library import Record, load_records
@@ -59,7 +60,7 @@ def library_ideas(ground: object, view: pd.DataFrame) -> Iterator[Idea]:
 def library_table(idea: object, panel: object) -> pd.DataFrame:
     """What the record's code says on this panel: a value, or True on the day of a match."""
     space: dict = {"pd": pd, "np": np}
-    exec(code_of(idea), space)
+    exec(compile(with_new_names(code_of(idea)), "<idea>", "exec"), space)
     if idea.kind == "rank":
         made = space["factor"](panel)
         if not isinstance(made, pd.DataFrame):

@@ -13,9 +13,9 @@ import pytest
 from alpha_terminal import hunt
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.trials import earlier_looks
-from alpha_terminal.home.universe import Market
 from alpha_terminal.hunt import ask, makers, work
 from alpha_terminal.hunt.store import Store, hunt_folder
+from alpha_terminal.markets.universe import Market
 from alpha_terminal.research import bars_store
 from hunt_world import no_skill, put_in_place
 

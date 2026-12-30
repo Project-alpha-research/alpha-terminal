@@ -21,7 +21,7 @@ import pytest
 from alpha_terminal.engine import looks
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
-from alpha_terminal.home.bars import DAY_DEFINITION
+from alpha_terminal.markets.bars import DAY_DEFINITION
 from alpha_terminal.reports.labels import READING_LABELS
 from alpha_terminal.research import panel_stats
 

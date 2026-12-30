@@ -16,9 +16,10 @@ import pytest
 from alpha_terminal import bot_test as study
 from alpha_terminal import lab
 from alpha_terminal.bot_test import FUNDS, bot_test
+from alpha_terminal.engine.kinds import kind_words
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.ideas.memory_records import is_market
-from alpha_terminal.reports.words import FORBIDDEN_WORDS, kind_words
+from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.text import MAX_TEXT
 
 DAYS = pd.bdate_range("2012-01-02", "2020-12-31")

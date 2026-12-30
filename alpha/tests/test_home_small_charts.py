@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 import pytest
 from alpha_terminal.daily_scan import READINGS
-from alpha_terminal.home.bars import Panel, build_panel, clean_daily_bars
 from alpha_terminal.home.small_charts import (
     DAYS_BACK,
     MARKETS,
@@ -16,7 +15,8 @@ from alpha_terminal.home.small_charts import (
     chosen_markets,
     small_chart_tables,
 )
-from alpha_terminal.home.universe import Market, default_markets
+from alpha_terminal.markets.bars import Panel, build_panel, clean_daily_bars
+from alpha_terminal.markets.universe import Market, default_markets
 
 
 def days(count: int, end: str = "2026-12-04") -> pd.DatetimeIndex:

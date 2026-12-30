@@ -23,7 +23,7 @@ from alpha_terminal.answers.owners import (
 )
 from alpha_terminal.answers.parties import clause_at
 from alpha_terminal.answers.tables import cell_at, table_rows
-from alpha_terminal.reports.words import market_parts
+from alpha_terminal.engine.kinds import market_parts
 
 _COMPARES = re.compile(
     rf"{COMPARED}|\bthan\b|\bcompared\b|\b(?:un)?like\b|\bsimilar\s+to\b", re.IGNORECASE

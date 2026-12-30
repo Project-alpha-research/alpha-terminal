@@ -29,9 +29,9 @@ from alpha_terminal.follow.book import journal
 from alpha_terminal.follow.losing import followed_run
 from alpha_terminal.follow.show import usual_range
 from alpha_terminal.follow_health import _block, _costs_by_bar, health
-from alpha_terminal.home.bars import JUMP_WORDS, Pacer
 from alpha_terminal.ideas.saved import save_idea
 from alpha_terminal.launcher import build_app
+from alpha_terminal.markets.bars import JUMP_WORDS, Pacer
 from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from alpha_terminal.terminal_api import TerminalApi
 from fastapi.testclient import TestClient

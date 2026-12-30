@@ -15,11 +15,12 @@ import pandas as pd
 import pytest
 from alpha_terminal.can_it_see import can_it_see
 from alpha_terminal.engine import checks
+from alpha_terminal.engine.kinds import KIND_WORDS
 from alpha_terminal.engine.ledger import ledger_path, read_rows
 from alpha_terminal.engine.recorded import SURVIVORS
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.runs_table import KIND_CODES, runs_frame
-from alpha_terminal.reports.words import FORBIDDEN_WORDS, KIND_WORDS
+from alpha_terminal.reports.words import FORBIDDEN_WORDS
 from lse_terminal.backtest.contract import BacktestError
 
 pytestmark = pytest.mark.usefixtures("state")

@@ -26,7 +26,7 @@ from alpha_terminal.engine.looks import write_look
 from alpha_terminal.engine.marks import ranking_answers
 from alpha_terminal.engine.stats import measured_bars_per_year
 from alpha_terminal.engine.trials import look_key, trial_readings
-from alpha_terminal.home.universe import DAILY, SMALL
+from alpha_terminal.markets.universe import DAILY, SMALL
 from alpha_terminal.owner_code import RULE_ERRORS
 from alpha_terminal.research import bars_store, panel_coins, panel_stats
 from alpha_terminal.research.market_lists import first_list_day

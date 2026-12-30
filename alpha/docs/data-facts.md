@@ -86,7 +86,7 @@ of the catalogue on 2026-12-27:
 
 ## Trading days
 
-Checked on 2026-12-27: the fixed calendar (`alpha_terminal.research.us_calendar`) equals the days in
+Checked on 2026-12-27: the fixed calendar (`alpha_terminal.markets.us_calendar`) equals the days in
 the long files exactly, for all 29 names, for example SPY since 1993 (8,511 days) and AAPL since
 1990. LSE's bars of SPY from 27 December 2016 to 24 December 2026 miss no session and hold 17 thin
 extra bars on weekdays when the exchange was closed, such as Thanksgiving. The long files have none.
@@ -98,7 +98,7 @@ not known they stay, and the result says so.
 
 The days on which the exchange closed at short notice are in the package `exchange_calendars`
 (calendar XNYS, `adhoc_holidays`). A rule reads `planned_sessions()` of
-`alpha/terminal/alpha_terminal/research/us_calendar.py`, which does not know them.
+`alpha/terminal/alpha_terminal/markets/us_calendar.py`, which does not know them.
 
 ## Bars inside a day
 
