@@ -6,9 +6,8 @@ these is built, its line goes.
 
 ## By the owner's decision
 
-- `textbook-labels`: labels by target, stop or time limit, their overlap weights, and which factors those labels lean on. They do not help a swing trader soon.
-- `fractional-differencing`: a steadier price series that keeps some memory. The same reason.
-- `macro-first-published`: a source that brings macro data as first published. The same reason. Outside values that are stored here with their day are read as they were known that day.
+- `fractional-differencing`: a steadier price series that keeps some memory. It does not help a swing trader soon.
+- `macro-first-published`: a source that brings macro data as first published. It does not help a swing trader soon. Outside values that are stored here with their day are read as they were known that day.
 - `alpha158-v2`: the second version of the Alpha158 price features. It only served old stored results.
 - `mac-app`: a Mac app of our own. The icon and the terminal that is always on do the same job.
 - `reserved-period`: years that are kept back for one last look. Tests use all the data; new days on paper are the clean test.
