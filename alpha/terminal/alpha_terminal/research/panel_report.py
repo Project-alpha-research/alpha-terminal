@@ -16,9 +16,10 @@ from alpha_terminal.engine.costs import DEFAULT_COMMISSION_PCT as COMMISSION_PCT
 from alpha_terminal.engine.split import MIN_BARS
 from alpha_terminal.home.bars import DAY_DEFINITION
 from alpha_terminal.home.universe import SMALL
-from alpha_terminal.reports.words import NOT_DEFINED
+from alpha_terminal.reports.words import NOT_DEFINED, wider_note
 from alpha_terminal.research import panel_stats
 from alpha_terminal.research.small_stocks import group_sentence
+from alpha_terminal.text import chance
 
 NO_FILLS = "A panel reading: no order fills were simulated."
 NO_READING = "No day had enough markets, so no reading was made."
@@ -219,22 +220,17 @@ def _side(readings: dict, side: str) -> str:
     )
 
 
-def _chance(share: float) -> str:
-    """In whole percents; never 0% or 100%, because no chance here is certain."""
-    if share < 0.01:
-        return "under 1%"
-    return "over 99%" if share > 0.99 else f"{share:.0%}"
-
-
 def _luck(readings: dict) -> str:
     above, best = readings["alphaProbSharpePositive"], readings["alphaDeflatedSharpe"]
     tries = readings["alphaTrialCount"]
     if above is None or best is None:
         return "Luck: not computed."
-    said = f"Luck: the chance that the top third less all markets is above 0 is {_chance(above)}"
+    said = f"Luck: the chance that the top third less all markets is above 0 is {chance(above)}"
+    wider = wider_note(readings)
     if tries > 1:
-        said += f"; that it beats the best of {tries} tries without skill, {_chance(best)}"
-    return f"{said}."
+        which = "that differ as much as yours" if wider else "without skill"
+        said += f"; that it beats the best of {tries} tries {which}, {chance(best)}"
+    return f"{said}. {wider}".rstrip()
 
 
 def _second_cost(readings: dict) -> list[str]:
@@ -282,7 +278,7 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         )
     else:
         parts = f"Earlier part only: from {entry}, {_side(readings, 'Earlier')}."
-    fixed = _fixed_notes(call)
+    said = [*_fixed_notes(call), wider_note(readings)]  # the line on luck holds the last one
     lines = [
         *head,
         f"Rank correlation of factor with the next return: mean {r['IcMean']:.3f}, "
@@ -300,7 +296,7 @@ def text_of(call: dict, readings: dict, notes: list[str], more: Sequence[str] = 
         *_second_cost(readings),
         parts,
         *more,
-        *(note for note in notes if note not in fixed),
+        *(note for note in notes if note not in said),
         end,
     ]
     return "\n".join(lines)

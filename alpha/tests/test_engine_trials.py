@@ -575,3 +575,85 @@ def test_more_tries_raise_the_sharpe_that_luck_alone_would_show() -> None:
     from alpha_validation.dsr import expected_max_sharpe
 
     assert expected_max_sharpe(0.01, 100) > expected_max_sharpe(0.01, 13) > 0
+
+
+# --- tries that differ more than luck makes them --------------------------------------------------
+
+WIDER = (
+    "Your tries on this market differ more than luck alone makes them, so the deflated Sharpe is "
+    "too strict here. Against the best of 4 tries that differ by luck alone, the chance is over "
+    "99%."
+)
+
+
+def returns_with(per_bar: float, count: int = 808) -> np.ndarray:
+    """Seeded returns whose Sharpe a bar is `per_bar`."""
+    drawn = np.random.default_rng(5).standard_normal(count)
+    return 0.01 * ((drawn - drawn.mean()) / drawn.std(ddof=1) + per_bar)
+
+
+def read_tries(returns: np.ndarray, clean: list[float]) -> tuple[dict, list[str]]:
+    with call("run") as shown:
+        found = trial_readings(returns, clean, len(clean), [], "AAPL|1d", "key")
+        return found, shown.notes
+
+
+def test_good_and_bad_tries_are_not_read_as_luck(state: Path) -> None:
+    found, notes = read_tries(returns_with(1.300), [1.682, -0.018, -1.923, 1.300])
+    assert found["alphaExpectedMaxSharpe"] == pytest.approx(1.712, abs=1e-3)
+    assert math.sqrt(1 / 807) * term(4) == pytest.approx(0.037, abs=1e-3)
+    want = psr(returns_with(1.300), math.sqrt(1 / 807) * term(4))
+    assert found["alphaDeflatedLuckOnly"] == pytest.approx(want, rel=1e-9)
+    assert found["alphaDeflatedSharpe"] < 0.01
+    assert found["alphaDeflatedLuckOnly"] > 0.99
+    assert notes == [WIDER]
+
+
+def test_the_bar_of_luck_alone_stands_at_its_height(state: Path) -> None:
+    """A Sharpe on the bar has an even chance: 0.0370 a bar for 4 tries over 808 returns."""
+    found, _ = read_tries(returns_with(0.0370), [1.682, -0.018, -1.923, 0.0370])
+    assert found["alphaDeflatedLuckOnly"] == pytest.approx(0.5, abs=0.01)
+
+
+def test_tries_that_differ_as_luck_makes_them_have_no_note(state: Path) -> None:
+    found, notes = read_tries(returns_with(-0.03), [0.02, -0.01, 0.03, -0.03])
+    assert notes == []
+    assert 0 < found["alphaDeflatedLuckOnly"] < found["alphaProbSharpePositive"]
+
+
+def test_the_best_of_twenty_tries_without_skill_seldom_beats_the_bar_of_luck(state: Path) -> None:
+    rng = np.random.default_rng(20)
+    over = 0
+    for _ in range(200):
+        tries = rng.standard_normal((20, 808)) * 0.01
+        clean = [sharpe(r) for r in tries]
+        found, _ = read_tries(tries[int(np.argmax(clean))], clean)
+        over += found["alphaDeflatedLuckOnly"] > 0.95
+    assert over <= 10
+
+
+def test_one_try_is_read_against_zero_by_both(state: Path) -> None:
+    found, notes = read_tries(returns_with(0.05), [0.05])
+    assert found["alphaDeflatedLuckOnly"] == found["alphaProbSharpePositive"]
+    assert notes == []
+
+
+def test_equal_sharpes_have_only_the_note_on_the_spread(state: Path) -> None:
+    found, notes = read_tries(returns_with(0.1), [0.1] * 3)
+    assert len(notes) == 1 and NO_SPREAD in notes[0]
+    assert found["alphaDeflatedLuckOnly"] < found["alphaDeflatedSharpe"]
+
+
+def test_returns_without_a_sharpe_have_no_chance_against_luck_alone(state: Path) -> None:
+    found, notes = read_tries(np.zeros(50), [1.682, -1.923])
+    assert found["alphaDeflatedSharpe"] is None and found["alphaDeflatedLuckOnly"] is None
+    assert not [note for note in notes if note.startswith("Your tries on this market differ")]
+
+
+def test_the_note_stands_once_beside_the_tries_of_the_hunt(state: Path) -> None:
+    hunted = {"kind": "hunt", "market": "AAPL|1d", "variants": 2, "look_key": "a hunt"}
+    rows = [{**hunted, "variant_sharpes": [1.682, -1.923]}]
+    with call("run") as shown:
+        trial_readings(returns_with(1.3), [-0.018, 1.3], 2, rows, "AAPL|1d", "key")
+        assert shown.notes.count(WIDER) == 1
+        assert sum(note.startswith("Your tries on this") for note in shown.notes) == 1

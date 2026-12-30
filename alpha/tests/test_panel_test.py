@@ -48,6 +48,7 @@ DEFLATED = (
     "alphaProbSharpePositive",
     "alphaExpectedMaxSharpe",
     "alphaOwnDeflatedSharpe",
+    "alphaDeflatedLuckOnly",
 )
 VERDICTS = ("passed", "failed", "supported", "rejected", "significant", "proven", "validated")
 
@@ -466,9 +467,9 @@ def test_23_no_day_with_enough_markets() -> None:
     assert r["alphaPanelSplitDate"] == ""
     assert r["alphaPanelFirstEntry"] == ""
     assert "No day had enough markets, so no reading was made." in r["alphaNotes"]
-    assert [r[key] for key in DEFLATED] == [None] * 4
+    assert [r[key] for key in DEFLATED] == [None] * len(DEFLATED)
     (row,) = read_rows()
-    assert [row["readings"][key] for key in DEFLATED] == [None] * 4
+    assert [row["readings"][key] for key in DEFLATED] == [None] * len(DEFLATED)
     assert (row["variants"], row["variant_sharpes"]) == (1, [])
 
 
@@ -562,6 +563,30 @@ def test_random_rankings_of_rising_stocks_say_their_luck() -> None:
             said += f"; that it beats the best of 2 tries without skill, {best}"
         assert result["text"].split("\n").count(f"{said}.") == 1
         assert result["text"].count("Luck") == 1
+
+
+def test_a_true_ranking_after_good_and_bad_ones_is_not_said_to_be_luck() -> None:
+    rng = np.random.default_rng(3)
+    z = rng.standard_normal((600, 41))
+    panel = walk(z)
+    signal = sum(np.roll(z, -k, axis=0) for k in range(1, 6))
+    noise = rng.standard_normal((2, *z.shape))
+    for number, scores in enumerate((signal, noise[0], -signal, signal + noise[1])):
+        table = pd.DataFrame(scores, index=panel.close.index, columns=panel.close.columns)
+        result = entry.panel_test(table, name=f"ranking {number}", panel=panel)
+    readings = check(result)
+    assert readings["alphaDeflatedSharpe"] < 0.95 < readings["alphaDeflatedLuckOnly"]
+    (line,) = [line for line in result["text"].split("\n") if line.startswith("Luck")]
+    note = (
+        "Your tries on this market differ more than luck alone makes them, so the deflated Sharpe "
+        "is too strict here. Against the best of 4 tries that differ by luck alone, the chance is "
+        "over 99%."
+    )
+    assert line.startswith(f"{ABOVE}over 99%; that it beats the best of 4 tries that differ as ")
+    assert " as much as yours, " in line and line.endswith(f"%. {note}")
+    assert "without skill" not in result["text"]
+    assert result["text"].count(note) == readings["alphaNotes"].count(note) == 1
+    assert read_rows()[-1]["readings"]["alphaDeflatedLuckOnly"] > 0.99
 
 
 @pytest.mark.parametrize(
