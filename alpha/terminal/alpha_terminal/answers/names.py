@@ -3,7 +3,8 @@
 Why it is built this way: a right figure under a wrong name is a wrong answer, so each number gets
 the topic its words give it. A unit right after the number speaks first, then the nearest name
 before it. The names of the trade figures are read more narrowly than the older ones: such a name
-belongs to the first number after it only, because a name read too widely makes a false note.
+belongs to the first number after it only, because a name read too widely makes a false note. The
+commission is read like them. A number in words is found here too: it cannot be compared.
 """
 
 from __future__ import annotations
@@ -16,14 +17,27 @@ from alpha_terminal.answers.trades import TRADE_TOPICS
 # What an amount of money can never be.
 _NO_MONEY = (
     *("sharpe", "deflated", "fall", "factor", "return", "winrate"),
-    *("trades", "tries", "bars"),
+    *("trades", "peryear", "tries", "bars"),
+)
+NUMBER_WORD = (
+    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
+    r"sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
+    r"hundred|thousand|million)"
+)
+# "One trade at a time", "two trades a year" and "two trades in ten" are ordinary language.
+SPELLED = re.compile(
+    rf"\b(?!one\s+trade\b){NUMBER_WORD}(?:[\s-]+(?:and[\s-]+)?{NUMBER_WORD})*"
+    r"(?=\s+(?:trades?|tries|percent)\b)"
+    rf"(?!\s+trades\s+(?:a\s+(?:year|month)|(?:in|out\s+of)\s+(?:\d{{1,3}}|{NUMBER_WORD}))\b)",
+    re.IGNORECASE,
 )
 EXPOSURE = "exposure"  # a name without a fact: the ledger does not keep the time in the market
 _AFTER = (
+    (r"\s*trades?\s+(?:a|per|each|every)\s+year\b", "peryear"),
     (r"\s*trades?\b", "trades"),
     (r"\s*(?:tries|trials)\b", "tries"),
     (r"\s*bars\b", "bars"),
-    (r"\s*(?:a side|commission)\b", "commission"),
+    (r"\s*(?:a side|(?:in )?commission)\b", "commission"),
     (r"\s*a year\b(?!,? after)", "return"),
 )
 _BIGGEST = r"(?:largest|biggest|greatest|worst|best)\s+(?:single\s+)?"
@@ -44,8 +58,8 @@ _BEFORE = (
     (rf"\baverage {_ONE_LOSS}", "avgloss"),
     (rf"\b{_BIGGEST}{_ONE_WIN}", "maxwin"),
     (rf"\b{_BIGGEST}{_ONE_LOSS}", "maxloss"),
-    (r"\b(?:wins|winning trades) in a row\b|\bwinning streak\b", "winstreak"),
-    (r"\b(?:losses|losing trades) in a row\b|\blosing streak\b", "losestreak"),
+    (r"\b(?:wins|winning trades) in a row\b|\bwinning streak\b|\brun of wins\b", "winstreak"),
+    (r"\b(?:losses|losing trades) in a row\b|\blosing streak\b|\brun of losses\b", "losestreak"),
     # "Profit factor (gross profit divided by gross loss)" explains the factor.
     (r"\bgross profit\b(?! (?:divided by|over)\b)", "grossprofit"),
     (r"(?<!divided by )(?<!over )\bgross loss\b", "grossloss"),
@@ -54,7 +68,12 @@ _BEFORE = (
     (rf"\blosing trades{_COUNT}", "losers"),
     (r"\btrades\s*[|:]", "trades"),
     (r"\btries\s*[|:]", "tries"),
+    # "The profit of $6,148" ends an earlier name and gives none. It stands last: "net profit" and
+    # "gross profit" win.
+    (r"\bprofit(?=\s+of(?:\s+(?:about|around|nearly|almost|only|some))?\s*$)", ""),
 )
+# "$3,120 in commission": the word belongs to the amount before it.
+_PAID_IN = re.compile(r"\d\s+in\s+$", re.IGNORECASE)
 _JOINED = re.compile(r"[\s,/&]*(?:and|or)?\s*(?:the\s+)?", re.IGNORECASE)
 # Read on the words before and after a number with "#" in its place.
 _WON = r"\b(?:won|made money|made a profit)"
@@ -80,6 +99,14 @@ _TRADE_COUNTS = tuple(
         (rf"{_NOT_OF}#\s*(?:trades? )?{did}{_CLAUSE_END}", count),
     )
 )
+# "The longest losing streak was 3 trades": the name wins over the word after the number.
+_STREAK_IS = re.compile(
+    rf"(?:\b(?:was|is|of|lasted|came\s+to){_ABOUT}|[|:]|\bstreak)\s*$", re.IGNORECASE
+)
+_STREAK_OF = re.compile(r"\s*(?:trades?|loss(?:es)?|wins?)\b", re.IGNORECASE)
+# "The highest Sharpe of the 20." But "it won 3 out of 7" counts trades.
+_OF_THE_TRIES = re.compile(rf"\b(?:of the|out of)\s+#{_CLAUSE_END}", re.IGNORECASE)
+_TELLS_TRADES = re.compile(r"\b(?:trades?|won|lost|wins|losses|winners|losers)\b", re.IGNORECASE)
 _IN_MARKET = re.compile(
     r"\bin the market\b[^\d.]{0,20}#\s*of the time\b"
     r"|\b(?:time in the market|exposure)\b[^\d.]{0,20}#"
@@ -96,6 +123,14 @@ _OTHER_UNIT = re.compile(
 def has_other_unit(text: str, end: int) -> bool:
     """The number has another unit of time, as in "2.6% a month", so it is no return a year."""
     return bool(_OTHER_UNIT.match(text, end))
+
+
+def counts_tries(text: str, start: int, end: int) -> bool:
+    """The number ends a clause after "of the" or "out of", as in "the best of the 20"."""
+    before, after = sentence_before(text, start), text[end:].partition("\n")[0]
+    if not text[start:end].isdigit() or _TELLS_TRADES.search(before):
+        return False
+    return bool(_OF_THE_TRIES.search(f"{before}#{after}"))
 
 
 def _trade_count(around: str, percent: bool) -> str:
@@ -120,9 +155,12 @@ def _name_before(before: str, percent: bool) -> str:
     between = before[end:]
     if len(re.findall(r"[a-z]{4,}", between, re.IGNORECASE)) > 4:
         return ""
+    used = re.search(r"\d", between) and "|" not in between
+    if topic == "commission" and (used or _PAID_IN.search(before[:start])):
+        return ""
     if topic in TRADE_TOPICS:
         # The stored trade figures are money, so "the largest loss was 18%" is no such figure.
-        if percent and topic != "winrate" or re.search(r"\d", between) and "|" not in between:
+        if percent and topic != "winrate" or used:
             return ""
         # "The average win and the average loss were 53 and 30": the first is not the nearest.
         if any(_JOINED.fullmatch(before[other[0] : start]) for other in found if other[0] <= start):
@@ -144,8 +182,14 @@ def _topic_in_words(text: str, start: int, end: int, written: str) -> str:
     # Without a percent sign it may be a setting of the script.
     if percent and _IN_MARKET.search(around):
         return EXPOSURE
+    if _STREAK_IS.search(before) and _STREAK_OF.match(after):
+        name = _name_before(before, percent)
+        if name in ("winstreak", "losestreak"):
+            return name
     if count := _trade_count(around, percent):
         return count
+    if counts_tries(text, start, end):
+        return "tries"
     for pattern, topic in _AFTER:
         # "Sharpe 0.84 a year" is a Sharpe: only a percentage is a return a year.
         if topic == "return" and not percent:
