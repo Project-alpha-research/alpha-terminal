@@ -13,7 +13,6 @@ card.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Iterable, Mapping, Sequence
 from itertools import groupby
 
@@ -26,6 +25,7 @@ from alpha_terminal.engine.checks import (
     sharpe_kit,
     trade_streaks,
 )
+from alpha_terminal.engine.held import held_trades
 from alpha_terminal.engine.ledger import main_sharpe
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
 from alpha_terminal.engine.recorded import RERUN_KINDS
@@ -48,10 +48,12 @@ from alpha_terminal.reports.words import (
     headline_lines,
     kind_words,
     kit_lines,
+    left_out_line,
     market_parts,
     plain_reading,
     reading_rows,
     run_line,
+    split_notes,
     split_table,
     streaks_line,
     text_table,
@@ -137,15 +139,6 @@ def _run_cells(row: Mapping) -> list[str]:
     ]
 
 
-def _notes(readings: Mapping) -> str:
-    """One line for each note. The ledger joins them with "; ", and a note can hold a "; " itself;
-    each note ends with a full stop."""
-    notes = readings.get("alphaNotes")
-    if not isinstance(notes, list):
-        notes = re.split(r"(?<=\.); ", str(notes or ""))
-    return "\n".join(map(str, notes))
-
-
 def _whose(row: Mapping) -> str:
     """Which series the stored result of a row holds, when it is not the row's own Sharpe's."""
     return HINDSIGHT if row.get("kind") == "walkforward" else ""
@@ -214,7 +207,11 @@ def _checks(newest: Mapping) -> list[Line]:
     except RunStoreError:
         return [*lines, Line(CHECKS_MISSING)]
     returns = np.asarray(result.get("returns") or [], dtype=float)
-    pnls = [t["pnl"] for t in result.get("trades") or [] if t.get("pnl") is not None]
+    closed = [t for t in result.get("trades") or [] if t.get("pnl") is not None]
+    side_rate = ((newest.get("costs") or {}).get("pct") or 0.0) / 100
+    # A result can hold returns alone, without trades and a capital.
+    held, empty = held_trades({**result, "trades": closed}, side_rate) if closed else ([], 0)
+    pnls = [trade["pnl"] for trade in held]
     per_year = result.get("bars_per_year") or newest.get("bars_per_year") or 0.0
     try:
         kit = sharpe_kit(returns, per_year)
@@ -228,6 +225,7 @@ def _checks(newest: Mapping) -> list[Line]:
         *kit_lines(kit, newest.get("bar_count") or len(returns) + 1),
         streaks_line(streaks),
         concentration_line(concentration(pnls), newest.get("readings") or {}),
+        *([left_out_line(empty)] if empty else []),
         break_even_line(_break_even(newest)),
     ]
     return lines + _together(sentences)
@@ -291,7 +289,7 @@ def _all_readings(newest: Mapping) -> list[Line]:
     if rows := reading_rows(readings):
         # A size smaller than the page: it is the longest block, and a long page cannot be read.
         lines.append(Line(text_table(rows), 15, mono=True))
-    if notes := _notes(readings):
+    if notes := "\n".join(split_notes(readings.get("alphaNotes"))):
         lines.append(Line(f"Notes: {notes}"))
     return lines
 

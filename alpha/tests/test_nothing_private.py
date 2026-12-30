@@ -14,14 +14,15 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-# Names of the RD-Agent gateway and worker that stand beside the word "key" and are no key. Each is
-# a whole value, letter for letter: a looser shape, such as "words with _" or "after ==", could
-# hide a key.
+# Names of the RD-Agent gateway and worker, and of one reading of a run, that stand beside the word
+# "key" and are no key. Each is a whole value, letter for letter: a looser shape, such as "words
+# with _" or "after ==", could hide a key.
 PLAIN_NAMES = (
     "report_embedding_stats",
     "reasoning_effort",
     "ALPHA_GATEWAY_API_BASE",
     "LM_STUDIO_API_BASE",
+    "alphaTrialCountNote",
 )
 KINDS = {
     "a home folder": r"(?<![\w.-])/(?:Users|home)/[A-Za-z0-9_][\w.-]*",
@@ -102,6 +103,7 @@ def test_each_shape_is_found_on_its_line(line: str, kind: str) -> None:
         "API_KEY = read_the_key_of_the_owner()",
         'if key == "report_embedding_stats" and type(value) is not bool:',
         'elif key == "reasoning_effort":',
+        'if key == "alphaTrialCountNote":',
         'NAMES = ("ALPHA_GATEWAY_API_KEY", "ALPHA_GATEWAY_API_BASE")',
         'NAMES = {"LM_STUDIO_API_KEY", "LM_STUDIO_API_BASE"}',
     ],

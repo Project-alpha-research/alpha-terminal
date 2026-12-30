@@ -49,7 +49,8 @@ HEADER = (
     "earlier return/yr % | earlier Sharpe | recent return/yr % | recent Sharpe | flags"
 )
 RANDOM_LINE = (
-    f"Random dates: the same trades placed on random dates, the middle of {DRAWS:,} draws."
+    "Random dates: the same trades in a random order on random dates, "
+    f"the middle of {DRAWS:,} draws."
 )
 SURVIVORS_LINE = (
     "Stock lists hold survivors only. Each market counts as one try; "

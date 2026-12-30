@@ -53,7 +53,7 @@ test('10: it draws the latest runs newest first, with the readings and no verdic
   assert.ok(columns.filter((c) => c.key !== 'lookahead').every((c) => !c.tone));
   const last = texts({ draws }).at(-1);
   assert.ok(last.includes('Readings, not verdicts'));
-  assert.ok(last.includes('lower bound'));
+  assert.ok(last.includes('with more tries'));
 });
 
 test('10a: a run not checked for look-ahead does not look like a clean one', async () => {

@@ -79,7 +79,10 @@ def test_the_printed_range_is_that_of_the_joined_test_returns(seed: int) -> None
     low, high = checks.sharpe_interval(joined, PER_YEAR)  # type: ignore[misc]
     assert (got["alphaSharpeLow"], got["alphaSharpeHigh"]) == pytest.approx((low, high), rel=1e-9)
     shown = texts(row)
-    line = f"Sharpe range (95% block-bootstrap interval): {low:.2f} to {high:.2f} a year."
+    line = (
+        f"Sharpe range: {low:.2f} to {high:.2f} a year. This is a 95% range, made by drawing "
+        "the days of this test again many times, in blocks."
+    )
     assert shown[shown.index(line) - 1].startswith(
         f"Out-of-sample Sharpe {got['alphaOosSharpe']:.2f} a year"
     )

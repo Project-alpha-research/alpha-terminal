@@ -24,6 +24,7 @@ _GOVERNS = re.compile(
     r"(?:\s+(?:about|around|roughly|nearly|only|almost|some|over|an?|is|was|money))*\s*$",
     re.IGNORECASE,
 )
+_AFTER = re.compile(r"\s*was\s+(?:lost|the\s+(?:whole\s+|total\s+)?loss)\b", re.IGNORECASE)
 _DENIED = re.compile(r"\b(?:(?:can)?not|never|no|without|would|if)\b|n['’]t\b", re.IGNORECASE)
 
 
@@ -32,9 +33,11 @@ def _under_loss(text: str, start: int) -> bool:
     return bool(cell and (_HEAD.match(cell.row_head) or _HEAD.match(cell.column_head)))
 
 
-def may_be_loss(text: str, start: int) -> bool:
-    """A word of loss stands before the number, so a stored loss may be written without its sign."""
-    return bool(_ANYWHERE.search(sentence_before(text, start))) or _under_loss(text, start)
+def may_be_loss(text: str, start: int, end: int) -> bool:
+    """A word of loss stands before the number, or "was lost" right after it, so a stored loss may
+    be written without its sign."""
+    said = _ANYWHERE.search(sentence_before(text, start)) or _AFTER.match(text, end)
+    return bool(said) or _under_loss(text, start)
 
 
 def _is_loss(text: str, start: int) -> bool:

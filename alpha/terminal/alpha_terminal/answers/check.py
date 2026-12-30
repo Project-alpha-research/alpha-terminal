@@ -7,11 +7,11 @@ numbers, names, days and markets; it does not judge the reasoning. It blocks not
 returns is a note for the writer. With two runs, a figure belongs to the run its sentence names,
 because the right number beside the wrong run is as wrong as an invented one. So is the figure of
 holding the market under the name of the rule. In a table the names stand in the row and in the head
-of the column (`tables`). Whose figure a number is stands in `owners`, what the words call it in
-`names`, the figures of the stored trades in `trades`, the direction of a difference in `direction`,
-a gain that is called a loss in `losses`, the days and years in `days`, and `values` compares two
-numbers. The number and word patterns are ported from Project-ALPHA's `alpha results check`; its
-citation tags and its old labels are not carried.
+of the column (`tables`). Whose figure a number is stands in `owners`, the party that its own clause
+names in `parties`, what the words call it in `names`, the figures of the stored trades in `trades`,
+the direction of a difference in `direction`, a gain that is called a loss in `losses`, the days and
+years in `days`, and `values` compares two numbers. The number and word patterns are ported from
+Project-ALPHA's `alpha results check`; its citation tags and its old labels are not carried.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from alpha_terminal.answers.facts import (
     run_facts,
 )
 from alpha_terminal.answers.losses import gain_told_as_loss, may_be_loss
-from alpha_terminal.answers.names import EXPOSURE, has_other_unit, topic_of
+from alpha_terminal.answers.names import EXPOSURE, SPELLED, counts_tries, has_other_unit, topic_of
 from alpha_terminal.answers.owners import (
     NUMBER,
     RUN,
@@ -43,6 +43,7 @@ from alpha_terminal.answers.owners import (
     sentence_before,
     sides_around,
 )
+from alpha_terminal.answers.parties import Party, party_at
 from alpha_terminal.answers.tables import cell_at
 from alpha_terminal.answers.trades import TRADE_TOPICS, stored_profits, trade_facts
 from alpha_terminal.answers.values import equals, is_apart
@@ -65,16 +66,6 @@ _SKIPPED = re.compile(
 _DIFFERENCE = re.compile(
     r"\s*(?:(?:percentage\s+)?(points?)\b(?:\s+(?:higher|lower|more|less))?"
     r"|(?:higher|lower|more|less|fewer)\b)",
-    re.IGNORECASE,
-)
-_WORD = (
-    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|"
-    r"sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
-    r"hundred|thousand|million)"
-)
-# "One trade in four" and "one trade at a time" are ordinary language.
-_SPELLED = re.compile(
-    rf"\b(?!one\s+trade\b){_WORD}(?:[\s-]+(?:and[\s-]+)?{_WORD})*(?=\s+(?:trades?|tries|percent)\b)",
     re.IGNORECASE,
 )
 _TRIES = r"\b(?:tries|trials|try count)\b"
@@ -117,19 +108,25 @@ def _not_kept(written: str, runs: set[int]) -> str:
 
 
 def _note_on(
-    written: str, topic: str, fits: Sequence[Fact], named: set[int], sides: set[str], place: str
+    written: str,
+    topic: str,
+    fits: Sequence[Fact],
+    named: set[int],
+    sides: set[str],
+    party: Party,
+    place: str,
 ) -> str | None:
     """What to look at in a number, given the facts of the same value; None when it is on record.
     `place` is where its names were read: "sentence" or "table"."""
     right = [f for f in fits if _answers_to(f, topic)]
     here = [f for f in right if not named or not f.run or f.run in named]
-    if any(not f.side or f.side in sides for f in here):
+    if any((not f.side or f.side in sides) and party.takes(f) for f in here):
         return None
     if here:
         fact, parts = here[0], {"earlier", "recent"}
         # A figure of one part under the name of the other was not meant for the whole run.
         other = fact.side in parts and "".join(sides & parts)
-        owner = f"the {other} part's" if other else "the run's own"
+        owner = party.owner or (f"the {other} part's" if other else "the run's own")
         what = TOPIC_WORDS.get(fact.topic, "a figure").partition(" ")[2]
         return f"{written} is written as {owner} {what}. In run {fact.run} it is: {fact.label}."
     if right:
@@ -155,11 +152,13 @@ def _fits(
         # A difference has no name of its own to correct: under another name it is no fit.
         fits = [f for f in fits if _answers_to(f, topic)]
     else:
-        loss = may_be_loss(scanned, match.start())
+        loss = may_be_loss(scanned, *match.span())
         fits = [f for f in facts.known if equals(written, f, loss, topic)]
     # Every stored return is a return a year.
     yearly = not has_other_unit(scanned, match.end())
-    return [f for f in fits if yearly or f.topic != "return"]
+    fits = [f for f in fits if yearly or f.topic != "return"]
+    # The trades a year are worked out, so only a number that is called so is compared with them.
+    return [f for f in fits if topic == "peryear" or f.topic != "peryear"]
 
 
 def _check_numbers(scanned: str, visible: str, facts: _Facts, out: Findings) -> None:
@@ -192,7 +191,8 @@ def _check_numbers(scanned: str, visible: str, facts: _Facts, out: Findings) -> 
         named = owners & sent
         sides = sides_around(visible, start, end)
         place = "table" if cell_at(visible, start) else "sentence"
-        note = _note_on(written, topic, fits, named, sides, place)
+        party = party_at(visible, scanned, start, end, facts.known)
+        note = _note_on(written, topic, fits, named, sides, party, place)
         unread = named & facts.unread if named else facts.unread
         sentence = sentence_before(scanned, start) + sentence_after(scanned, end)
         of_trades = topic in TRADE_TOPICS or not topic and not fits and _OF_TRADES.search(sentence)
@@ -216,13 +216,15 @@ def _check_markets(text: str, rows: Sequence[Mapping], markets: set[str], out: F
 
 
 def _says_tries(text: str, run: int, tries: int) -> bool:
-    """The answer gives this run's tries: "14 tries", "one of 14 earlier tries", "Tries | 14", or a
-    cell in the row or the column of the tries that does not stand under another run."""
+    """The answer gives this run's tries: "14 tries", "one of 14 earlier tries", "Tries | 14",
+    "the best of the 14", or a cell in the row or the column of the tries that does not stand under
+    another run."""
     for found in re.finditer(rf"(?<![\d.,]){tries}(?![\d.,]*\d)", text):
         start, end = found.span()
         cell = cell_at(text, start)
         near = (
             re.match(rf"[^\d\n]{{0,20}}{_TRIES}", text[end:], re.IGNORECASE)
+            or counts_tries(text, start, end)
             or re.search(rf"{_TRIES}[^\d\n]{{0,10}}$", text[:start], re.IGNORECASE)
             or (cell and re.search(_TRIES, f"{cell.row_head}\n{cell.column_head}", re.IGNORECASE))
         )
@@ -313,7 +315,7 @@ def compare_text(
     kept = _pick_rows(visible, runs, rows, out)
     scanned = DAY.sub(_blank, _SKIPPED.sub(_blank, visible)).replace("$", " ")
     _check_numbers(scanned, visible, _facts_of(runs, kept, rows, script_of, profits_of), out)
-    for spelled in _SPELLED.finditer(scanned):
+    for spelled in SPELLED.finditer(scanned):
         out.notes.append(
             f'"{spelled.group()}" is written in words: write it in digits to check it.'
         )

@@ -466,7 +466,8 @@ def test_the_text_holds_the_random_dates_of_the_run(
     beat = found.data["stats"]["alphaRandomBeatPct"]
     assert least <= beat <= most
     (line,) = [line for line in found.text.splitlines() if "random dates" in line]
-    assert line.startswith("Random dates: the same trades placed on random dates made -1.3% a year")
+    said = "Random dates: the same trades in a random order on random dates made -1.3% a year"
+    assert line.startswith(said)
     assert line.endswith(f"the strategy beat {beat:.0f}% of them.")
     assert found.text.count("random dates") == 1
 
@@ -479,7 +480,7 @@ def test_the_random_dates_say_that_they_leave_the_income_out(store) -> None:
 
 def test_random_dates_that_cannot_be_drawn_have_their_reason(store) -> None:
     store(prices=STEP)
-    fill = 'trades = [{"entry_i": 0, "exit_i": 20}, {"entry_i": 20, "exit_i": 40}]'
+    fill = 'trades = [{"entry_i": 0, "exit_i": 40}]'
     lines = long_test(fill, "AAA").text.splitlines()
     assert lines.count("Random dates: not computed, because the trades fill all the bars.") == 1
     assert "\n".join(lines).count("Random dates") == 1
@@ -521,7 +522,7 @@ def test_the_text_states_the_sharpe_range_after_the_split_table(
     store(prices=moving())
     text = long_test(HOLD_ON, "AAA").text
     assert text.count(NO_EDGE_FACT) == no_edge
-    assert text.count("Sharpe range (95%") == bool(said)
+    assert text.count("Sharpe range: ") == bool(said)
     if said:
         lines = text.splitlines()
         (at,) = [i for i, line in enumerate(lines) if said in line]

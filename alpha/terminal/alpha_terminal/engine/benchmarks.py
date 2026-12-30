@@ -2,10 +2,12 @@
 
 Why it is built this way: a result alone cannot say whether the dates of the trades added
 anything. So the random side keeps everything else of the strategy (number of trades, directions,
-holding lengths in bars, size as a share of the account, order, commission) and moves only the
-start bars. Both sides use the same bars and the accounting convention of `engine.accounting`: the
-size is taken at the price and each side's fee is charged on top. It is a reading: no figure here
-decides anything.
+holding lengths in bars, size as a share of the account, commission) and moves only the start bars
+and the order. The order must be random too: a rule that is nearly always in the market leaves few
+free bars, so trades in their own order would stay near their own dates, mostly earlier, and catch
+the move that later gave their signal. Both sides use the same bars and the accounting convention of
+`engine.accounting`: the size is taken at the price and each side's fee is charged on top. It is a
+reading: no figure here decides anything.
 
 A random trade enters at a bar's open and leaves at the open `holding` bars later. A same-bar trade
 leaves at its bar's close, or at the open when it was booked there. The strategy's own return is
@@ -43,6 +45,8 @@ INCOME_COLUMNS = ("dividend", "cash_rate")
 PRICES_ONLY = "Both sides of this comparison leave dividends and interest out."
 RANDOM_DATES = "Random dates: "
 HOLDING = " Holding the market made "
+# Relative: the same trades in another order differ by rounding alone, and that beats nothing.
+SAME_GROWTH = 1e-10
 PUTS_BACK = "Holding puts each dividend back into the fund at the open of its ex-date."
 
 
@@ -118,25 +122,34 @@ def shares(trades: Sequence[Trade], capital: float) -> np.ndarray:
 
 
 def placements(holding: np.ndarray, n_bars: int, draws: int, rng: np.random.Generator):
-    """Start bars, one row per draw, uniformly over all placements in order without overlap.
+    """Start bars, one row per draw and one column per chain, uniformly over all orders and all
+    placements without overlap.
 
     `holding` has one length for each chain. A chain takes `holding` bars (a same-bar trade takes
     its one bar) and the next may start where it ends. The spare bars are shared between the gaps
     by choosing where the chains stand among `spare + chains` positions, which gives every placement
-    the same chance.
+    the same chance. The order is random because the own order with few spare bars would keep each
+    chain near its own dates, which came after what the rule saw: no random dates at all.
     """
     count = len(holding)
     width = np.maximum(holding, 1)
+    free = n_bars - int(width.sum())
     # A last trade held over bars also needs the bar whose open it leaves at.
-    spare = n_bars - int(width.sum()) - int(holding[-1] > 0)
-    if spare < 0:
+    if free < int(holding[-1] > 0):
         raise NoPlacement("the trades do not fit into the bars one after another")
-    if spare == 0:
+    # Any chain can come to stand last, so one held over bars keeps that bar free in every draw.
+    spare = free - int((holding > 0).any())
+    if spare < 0 or (spare == 0 and count == 1):
         raise NoPlacement("the trades fill all the bars")
     picks = np.stack(
         [np.sort(rng.choice(spare + count, count, replace=False)) for _ in range(draws)]
     )
-    return picks - np.arange(count) + np.r_[0, np.cumsum(width)[:-1]]
+    order = rng.permuted(np.tile(np.arange(count), (draws, 1)), axis=1)
+    taken = width[order]
+    starts = np.empty_like(picks)
+    in_place = picks - np.arange(count) + np.cumsum(taken, axis=1) - taken
+    np.put_along_axis(starts, order, in_place, axis=1)
+    return starts
 
 
 def _random_entries(trades: Sequence[Trade], n_bars: int, seed_text: str) -> np.ndarray:
@@ -185,7 +198,7 @@ def _random_dates(
         "alphaRandomReturnPerYearPct": float(middle),
         "alphaRandomLowPct": float(low),
         "alphaRandomHighPct": float(high),
-        "alphaRandomBeatPct": float((own > drawn).mean() * 100.0),
+        "alphaRandomBeatPct": float((own > drawn * (1.0 + SAME_GROWTH)).mean() * 100.0),
         **({} if dates is None else {"alphaDatesReturnPerYearPct": dates}),
     }
 
@@ -233,8 +246,8 @@ def _words(found: dict, extra: str) -> list[str]:
             f"{found['alphaHoldRecentReturnPerYearPct']:.1f}% in the recent part"
         )
     return [
-        f"{RANDOM_DATES}the same trades placed on random dates made {middle:.1f}% a year "
-        f"(middle), from {low:.1f}% to {high:.1f}%{compared}{extra}{HOLDING}"
+        f"{RANDOM_DATES}the same trades in a random order on random dates made {middle:.1f}% "
+        f"a year (middle), from {low:.1f}% to {high:.1f}%{compared}{extra}{HOLDING}"
         f"{found['alphaHoldReturnPerYearPct']:.1f}% a year{parts}."
     ]
 

@@ -11,8 +11,13 @@ the last week are looked at, not the newest two alone, because several days can 
 days without a scan. A day whose bar came after that of a later day is left out: put in front of a
 change that was told, it would make the same change new.
 
+A saved setup that could not be read is counted in the text, because it may have matched. It is told
+once: its key has no day, and goes only when a scan has read the setup. So a market that is refused
+for weeks gives one notification, and a new refusal after that gives another.
+
 The newest `KEPT_KEYS` keys are kept, and beside them each key that can still be news: one of this
-scan, and one of a day of the last week, because its market may only not have answered in this scan.
+scan, one of a day of the last week, because its market may only not have answered in this scan, and
+one of a setup that has not been read since.
 
 The text is handed to the system as an argument after `--` and is never a part of the script: a name
 with quotes runs nothing, and one that begins with a minus is not read as an option. The words say
@@ -43,6 +48,7 @@ KEPT_KEYS = 500
 DAYS_BACK = 7
 MOST_ITEMS = 3
 MOST_CHARS = 180
+UNREAD = "unread|"
 NAME_CHARS = 60
 SCRIPT = """on run argv
 display notification (item 1 of argv) with title "ALPHA"
@@ -94,17 +100,24 @@ def follow_news(rows: Sequence[Mapping], day: pd.Timestamp) -> list[News]:
     return news
 
 
-def words(news: Sequence[News], left_out: int = 0) -> str:
+def words(news: Sequence[News], left_out: int = 0, unread: int = 0) -> str:
     """At most three items and a count of the others; long names are cut until the text fits.
 
-    `left_out` is how many saved setups the scan did not reach.
+    `left_out` is how many saved setups the scan did not reach, `unread` how many it could not read.
     """
-    setups = "setup was" if left_out == 1 else "setups were"
-    end = f" {left_out} saved {setups} not looked at." if left_out else ""
+    end = []
+    if unread:
+        end.append(f"{unread} saved setup{'' if unread == 1 else 's'} could not be read.")
+    if left_out:
+        setups = "setup was" if left_out == 1 else "setups were"
+        end.append(f"{left_out} saved {setups} not looked at.")
+    if not news:
+        return " ".join(end)
     more = len(news) - MOST_ITEMS
     for most in range(NAME_CHARS, 3, -1):
         items = [cut(one.name, most) + one.said for one in news[:MOST_ITEMS]]
-        text = ". ".join(items) + (f", and {more} more." if more > 0 else ".") + end
+        told = ". ".join(items) + (f", and {more} more." if more > 0 else ".")
+        text = " ".join([told, *end])
         if len(text) <= MOST_CHARS:
             return text
     return cut(text, MOST_CHARS)
@@ -134,8 +147,8 @@ def _kept(told: Sequence[str], news: Iterable[News], day: pd.Timestamp) -> list[
     old = len(told) - KEPT_KEYS
 
     def in_question(key: str) -> bool:
-        dated = key.split("|")[2:3]  # the day stands third in both kinds of key
-        return key in now or (bool(dated) and dated[0] >= first)
+        dated = key.split("|")[2:3]  # the day stands third in the key of a match and of a follow
+        return key in now or key.startswith(UNREAD) or (bool(dated) and dated[0] >= first)
 
     return [key for place, key in enumerate(told) if place >= old or in_question(key)]
 
@@ -169,12 +182,15 @@ def tell(found: Sequence[SetupToday], day: pd.Timestamp, left_out: int = 0) -> l
     path = state_dir() / TOLD
     try:
         told, damaged = _told(path)
-        fresh = [one for one in news if one.key not in told]
-        if fresh or damaged:
-            keys = _kept([*told, *(one.key for one in fresh)], news, day)
+        read = {UNREAD + one.id for one in found if not one.error}
+        still = [key for key in told if key not in read]
+        fresh = [one for one in news if one.key not in still]
+        unread = [UNREAD + one.id for one in found if one.error and UNREAD + one.id not in still]
+        if fresh or unread or damaged or still != told:
+            keys = _kept([*still, *(one.key for one in fresh), *unread], news, day)
             write_whole(path, json.dumps(keys, indent=1).encode())
     except OSError as error:
         # Not sent: without the record the same news would come every hour.
         return [*notes, f"Notification: not sent. {path} cannot be used: {error}"]
-    problem = damaged or (_send(words(fresh, left_out)) if fresh else "")
+    problem = damaged or (_send(words(fresh, left_out, len(unread))) if fresh or unread else "")
     return [*notes, problem] if problem else notes

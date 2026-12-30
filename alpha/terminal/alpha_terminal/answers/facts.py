@@ -3,8 +3,9 @@
 Why it is built this way: a ledger row holds figures in three units (a percent, a share from 0 to 1,
 a plain number) under names no answer uses. Here each becomes one `Fact` with its unit, its plain
 label and the word an answer would use for it, so the checker compares like with like. The labels
-are those of the report page. One thing is worked out: the difference between two figures, because
-people write "0.21 higher" and the ledger keeps the two figures only.
+are those of the report page. Two things are worked out, because people write them and the ledger
+keeps only what they are made of: the difference between two figures ("0.21 higher"), and the number
+of trades a year.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ TOPICS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("sharpe", ("Sharpe", "sharpeRatio")),
     ("fall", ("rawdownPct",)),
     ("factor", ("profitFactor",)),
-    ("profit", ("netProfit",)),
+    ("profit", ("netProfit", "alphaHoldNetProfit", "alphaHoldOosNetProfit")),
     ("return", ("ReturnPerYearPct", "alphaRandomLowPct", "alphaRandomHighPct")),
     ("trades", ("totalTrades", "EarlierTrades", "RecentTrades", "SameBarTrades")),
     ("tries", ("TrialCount", "alphaEarlierLooks")),
@@ -39,6 +40,7 @@ TOPIC_WORDS = {
     "profit": "a net profit",
     "return": "a return",
     "trades": "a number of trades",
+    "peryear": "a number of trades a year",
     "tries": "a number of tries",
     "commission": "a commission",
     "bars": "a number of bars",
@@ -80,6 +82,7 @@ _HOLDING = {
         for part in ("Earlier", "Recent")
     },
 }
+_YEAR = 365.25 * 24 * 3600  # in seconds, as the times of the bars
 _NUMBER = re.compile(r"(?<![\w.])\d+(?:\.\d+)?(?![\w.])")
 
 
@@ -141,6 +144,13 @@ def has_readings(row: Mapping) -> bool:
     return any(True for _ in _flat(figures_in(row.get("readings") or {})))
 
 
+def _trades_a_year(row: Mapping) -> float | None:
+    """The trades divided by the years from the first to the last bar."""
+    trades = (row.get("readings") or {}).get("totalTrades")
+    years = ((row.get("bars_to") or 0) - (row.get("bars_from") or 0)) / _YEAR
+    return trades / years if trades is not None and years > 0 else None
+
+
 def run_facts(row: Mapping, script: str = "") -> list[Fact]:
     """The facts of one ledger row, and the numbers written in its script."""
     run = int(row["run_index"])
@@ -161,6 +171,9 @@ def run_facts(row: Mapping, script: str = "") -> list[Fact]:
             topic = "bars" if name == "bar_count" else "tries"
             label = name.replace("_", " ")
             found.append(Fact(float(row[name]), "number", topic, label, run, name))
+    a_year = _trades_a_year(row)
+    if a_year is not None:
+        found.append(Fact(a_year, "number", "peryear", "Trades a year", run, "tradesPerYear"))
     options, net = row.get("options") or {}, (row.get("readings") or {}).get("netProfit")
     if net is not None:
         # An answer may name the money at the start and at the end. A row without the option ran on

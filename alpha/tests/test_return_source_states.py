@@ -174,7 +174,7 @@ def test_a_dated_change_says_how_far_off_the_day_can_be() -> None:
     planted = steady + np.where(np.arange(800) < 500, 0.002, -0.002)
     ts = 1262304000 + np.arange(1, 801) * DAY
     (line,) = return_source._change_lines(planted, ts, 365.25)
-    dates, said = line.split("%. ")
+    dates, said = line.split(" (a year: not compounded). ")
     assert len(re.findall(r"\d{4}-\d\d-\d\d", dates)) == 1
     assert said == (
         "The dates were found with hindsight and are a best guess: unless the change is very "
@@ -192,5 +192,24 @@ def test_lines_kept_before_the_words_changed_are_made_again(
     fresh = return_source.page_parts(row)
     (kept,) = (tmp_path / "state" / return_source.FOLDER).iterdir()
     old = {name: ["an old line"] for name, _ in return_source.TITLES}
-    kept.write_text(json.dumps({"schema": "AlphaReturnSourceV2", "parts": old}))
+    kept.write_text(json.dumps({"schema": "AlphaReturnSourceV3", "parts": old}))
     assert return_source.page_parts(row) == fresh
+
+
+def test_a_stretch_shorter_than_a_year_shows_what_it_made_in_all() -> None:
+    long = np.tile([0.003, -0.002], 150)
+    ts = 1262304000 + np.arange(1, 621) * DAY
+    (line,) = return_source._change_lines(np.r_[long, np.full(20, -0.02), long], ts, 252.0)
+    # 0.05% x 252 = 12.6% a year; 0.98 to the power 20, less 1 = -33.2%.
+    assert line.startswith(
+        "The average return changed on 2010-10-29: 12.6% a year to -33.2% in 20 bars; "
+        "2010-11-18: -33.2% in 20 bars to 12.6% a year (a year: not compounded). The dates were "
+    )
+    assert "-504" not in line
+
+
+def test_without_a_stretch_of_a_year_nothing_is_said_of_a_year() -> None:
+    short = np.r_[np.tile([0.012, 0.008], 50), np.tile([-0.012, -0.008], 50)]
+    ts = 1262304000 + np.arange(1, 201) * DAY
+    (line,) = return_source._change_lines(short, ts, 252.0)
+    assert " in 100 bars. The dates were " in line and "a year:" not in line
