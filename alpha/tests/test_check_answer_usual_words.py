@@ -68,6 +68,11 @@ def untold(run: int) -> str:
         "Run 5 failed to load the column.",
         "Run 5 failed.",
         "Run 5 stopped during the test.",
+        "The test did not run (a column is missing).",
+        "The script could not run (no such column).",
+        # The test failed, not the rule.
+        "The test of the rule failed.",
+        "The script for my new idea in run 5 failed.",
     ],
 )
 def test_usual_words_for_a_failed_run_get_no_note(text: str) -> None:
@@ -86,6 +91,7 @@ def test_a_sentence_that_names_no_run_may_speak_of_the_failed_one() -> None:
         "The idea failed on QQQ: it lost money.",
         "The rule failed.",
         "The strategy in run 5 completely failed.",
+        "The test of run 5 shows that the rule failed.",
         "Run 5 stopped making money in 2020.",
         "Run 5 had no result better than holding.",
         "The rule did not work on QQQ.",
@@ -187,6 +193,15 @@ def test_a_number_that_no_run_on_the_market_has_does_not_fit() -> None:
         # A single figure in no pair may belong to each of the two.
         "Run 1 did better than run 2: 4.6% a year against -1.4% a year, with a Sharpe of 1.24.",
         "Run 2 did worse than run 1 on SPY, with 41 trades and 2 tries.",
+        # Each run beside its own first figure, and then a pair.
+        "Run 1 made 4.6% a year and run 2 lost 1.4% a year, with a Sharpe of 1.24 against 0.31.",
+        "Run 1 made 4.6% a year and run 2 -1.4%, with worst falls of 34.3% and 27.9%.",
+        "Run 1 made 4.6% a year and run 2 made -1.4% a year, with 57 trades against 41.",
+        "Run 1 made 4.6% a year and beat run 2 with a Sharpe of 1.24 against 0.31.",
+        "Compared with run 1 at 4.6% a year, run 2 lost 1.4% a year, with 41 trades against 57.",
+        # The pair that a run begins itself starts with its own figure, or is all its own.
+        "Run 1 made 4.6% a year, and run 2 had 41 trades against 57.",
+        "Run 1 made 4.6% a year with a fall of 34.3%, and run 2 made -1.4% and 27.9%.",
     ],
 )
 def test_two_runs_compared_on_more_than_one_figure_get_no_note(text: str) -> None:
@@ -209,6 +224,22 @@ def test_two_runs_compared_on_more_than_one_figure_get_no_note(text: str) -> Non
             "Compared with run 1, run 2 had a worst fall of 34.3% against 27.9%.",
             "27.9% is from run 2 (",
         ),
+        (
+            "Run 1 made 4.6% a year and run 2 lost 1.4% a year, "
+            "with a Sharpe of 0.31 against 1.24.",
+            "1.24 is from run 1 (",
+        ),
+        (
+            "Run 1 made 4.6% a year and run 2 -1.4%, with worst falls of 27.9% and 34.3%.",
+            "34.3% is from run 1 (",
+        ),
+        (
+            "Run 1 made 4.6% a year and run 2 made -1.4% a year, with 41 trades against 57.",
+            "57 is from run 1 (",
+        ),
+        # A single figure right after a run is its own.
+        ("Run 1 made 4.6% a year and run 2 had a Sharpe of 1.24.", "1.24 is from run 1 ("),
+        ("Run 1 made 4.6% a year and run 2 made -1.4% and 34.3%.", "34.3% is from run 1 ("),
     ],
 )
 def test_a_swapped_pair_is_named(text: str, swapped: str) -> None:

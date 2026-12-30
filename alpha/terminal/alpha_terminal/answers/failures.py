@@ -19,7 +19,7 @@ from alpha_terminal.reports.words import market_parts
 # The clause ends here or goes on with a reason: "did not finish above its start" tells a result.
 _ENDS = (
     r"(?:\s+on\s+(?:line\s+\d+|(?-i:[A-Z][A-Z0-9/.^-]*[A-Z0-9])))?(?:\s+at\s+all)?"
-    r"\s*(?:$|[.,;:!?)|\u2013\u2014]|\b(?:because|since|due\s+to|and|but)\b)"
+    r"\s*(?:$|[.,;:!?()|\u2013\u2014]|\b(?:because|since|due\s+to|and|but)\b)"
 )
 _NOT = r"(?:(?:did|could)(?:\s+not|n['\u2019]t)|never)"
 _NO_RESULT = r"\bno\s+(?:results?|figures|numbers)\b(?!\s+(?:better|above|worth)\b)"
@@ -42,13 +42,25 @@ _IDEA_BEFORE = re.compile(
     r"(?:\s+(?:has|have|had|also|again|\w+ly))*\s+$",
     re.IGNORECASE,
 )
+# In "the test of the rule failed" it is the test that failed.
+_TEST_OF = re.compile(
+    r"\b(?:tests?|scripts?|backtests?|runs?)\s+(?:of|for|with)\s+"
+    r"(?:(?:the|this|that|an?|my|your|our)\s+)?(?:\w+\s+)?$",
+    re.IGNORECASE,
+)
+
+
+def _an_idea_failed(before: str) -> bool:
+    """The word "failed" after these words tells a poor result of an idea."""
+    idea = _IDEA_BEFORE.search(before)
+    return bool(idea) and not _TEST_OF.search(before[: idea.start()])
 
 
 def _tells_failure(sentence: str) -> bool:
     return any(
         not (
             found.group().lower().startswith("failed")
-            and _IDEA_BEFORE.search(sentence[: found.start()])
+            and _an_idea_failed(sentence[: found.start()])
         )
         for found in _FAILED.finditer(sentence)
     )

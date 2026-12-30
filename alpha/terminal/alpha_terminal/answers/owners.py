@@ -45,6 +45,8 @@ _TWO_SIDES = re.compile(
 )
 # "Compared with run 1, run 2 had ...": the figures begin with run 2.
 _TURNED = re.compile(r"\b(?:compared\s+(?:with|to)|against|beside|unlike)\s+$", re.IGNORECASE)
+# "..., and run 2 had 41 trades against 57": run 2 begins a clause of its own.
+_NEW_CLAUSE = re.compile(r"(?:\b(?:and|but|while|whereas)|[,;])\s+$", re.IGNORECASE)
 
 
 def sentence_before(text: str, at: int) -> str:
@@ -107,27 +109,44 @@ def _place_in_pair(scanned: str, begin: int, start: int) -> int | None:
     return None
 
 
+def _in_own_pair(scanned: str, last: re.Match[str], start: int, place: int) -> bool:
+    """The pair of this figure is the first thing that the run named last tells of itself, as in
+    "Run 1 made 4.6% a year, and run 2 had 41 trades against 57"."""
+    between = scanned[last.end() : start]
+    starts_it = len(NUMBER.findall(between)) == place and not re.search(r"[,;:]", between)
+    return starts_it and bool(_NEW_CLAUSE.search(scanned[: last.start()]))
+
+
 def _in_turn(visible: str, scanned: str, start: int) -> set[int]:
-    """The runs whose turn it is, as in "Run 2 did worse than run 1: -3.3% against 1.5%", from the
-    runs named with no number between them. With two runs each pair of figures starts the turn
-    again: its second figure belongs to the second run, and any other figure may belong to both.
-    With more runs the first owns the first number after them, and so on; empty beyond the last."""
+    """The runs whose turn it is, as in "Run 2 did worse than run 1: -3.3% against 1.5%". With two
+    runs each pair of figures starts the turn again, also after figures between the two names: its
+    second figure belongs to the second run, its first may belong to both. A figure in no pair
+    belongs to the runs named with no number between them. With more runs the first owns the first
+    number after them, and so on; empty beyond the last."""
     first = start - len(sentence_before(visible, start))
+    names = list(RUN.finditer(visible, first, start))
     group: list[int] = []
-    begin = end = first
-    for found in RUN.finditer(visible, first, start):
+    order: list[int] = []  # every run of the sentence so far
+    end = first
+    for found in names:
         if NUMBER.search(scanned[end : found.start()]):
             group = []
-        if not group:
-            begin = found.start()
-        group += [int(n) for n in re.findall(r"\d+", found.group())]
+        numbers = [int(n) for n in re.findall(r"\d+", found.group())]
+        group += numbers
+        order += [n for n in numbers if n not in order]
         end = found.end()
-    if len(group) == 2:
-        if _TURNED.search(visible[first:begin]):
-            group.reverse()
+    named = _numbers(names[-1].group())
+    if len(order) == 2:
+        place = _place_in_pair(scanned, end, start)
+        if place is None:
+            return set(group)
+        if len(group) == 1 and _in_own_pair(scanned, names[-1], start, place):
+            compared = place == 1 and not re.search(r"\band\b[^\d]*$", scanned[:start])
+            return set(order) - named if compared else named
+        if _TURNED.search(visible[first : names[0].start()]):
+            order.reverse()
         # The first figure of a swapped pair is not named beside the second: one note says it.
-        return {group[1]} if _place_in_pair(scanned, end, start) == 1 else set(group)
-    named = _numbers(RUN.findall(visible[first:start])[-1])
+        return {order[1]} if place == 1 else set(order)
     turn = len(NUMBER.findall(scanned[end:start]))
     return named | ({group[turn]} if len(group) > 1 and turn < len(group) else set())
 
