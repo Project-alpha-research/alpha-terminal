@@ -170,6 +170,30 @@ def test_a_short_trade_is_a_short_position(
     assert row["return"] < 0
 
 
+def test_a_follow_that_holds_the_old_name_of_a_moved_module_goes_on(
+    save: Save, bars: Bars, api: TerminalApi, state: Path
+) -> None:
+    text = """from alpha_terminal.ideas.steps import in_out
+from alpha_terminal.{place}.us_calendar import next_session
+trades = in_out(next_session(df).day_of_week == 0)"""
+    for name, place in (("old", "research"), ("new", "markets")):
+        save(text.format(place=place), name)
+        assert "2020-01-05" in follow(name, api=api)
+    grow(bars, api, 4)
+    old, new = lines(state, "start")
+    assert (old["script"], new["script"]) == (
+        text.format(place="research"),
+        text.format(place="markets"),
+    )
+    days = [
+        [(row["day"], row["position"], row["return"]) for row in lines(state, "day")
+         if row["follow"] == start["follow"]]
+        for start in (old, new)
+    ]  # fmt: skip
+    assert days[0] == days[1]
+    assert [position for _, position, _ in days[0]] == ["long", "none", "none", "none"]
+
+
 def test_missed_days_are_filled_in_order_and_each_sees_no_later_bar(
     save: Save, bars: Bars, api: TerminalApi, state: Path
 ) -> None:

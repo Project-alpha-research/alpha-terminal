@@ -91,6 +91,17 @@ trades = [{"entry_i": i, "exit_i": i + 1} for i in range(1, len(df) - 2) if up[i
     assert found.flagged == ["A"] and found.trades
 
 
+def test_a_stored_script_with_the_old_name_of_a_moved_module_makes_the_same_trades() -> None:
+    fill_library({"A": 0})
+    panel = load_panel(None, ["A"], min_days=2)
+    script = """from alpha_terminal.ideas.steps import in_out
+from alpha_terminal.{}.us_calendar import next_session
+trades = in_out(next_session(df).day_of_week == 0)"""
+    (old, _), (new, _) = (find_trades(script.format(p), panel, {}) for p in ("research", "markets"))
+    assert not old.errors and old.checked and not old.check_errors
+    assert len(old.trades) > 50 and old.trades == new.trades
+
+
 def twelve_walks() -> list[str]:
     """A library of 12 random walks of 700 days; the names of its markets."""
     names = [f"M{n:02}" for n in range(12)]
