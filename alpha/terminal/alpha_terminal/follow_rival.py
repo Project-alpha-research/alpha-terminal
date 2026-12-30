@@ -6,10 +6,11 @@ the idea on the days both have.
 
 Why it is built this way: both answers come from days that did not exist when the idea was tested,
 and nothing acts on them. A follow is short, so the same pause is also drawn over the test's own
-days before the start. The two versions share most of their good and bad days, so their Sharpe
-ratios are compared on the same days drawn again together (`engine/paired.py`), with a range. No
-order is sent, nothing here imports the code that talks to a broker, and no ledger row is written:
-idea and challenger were chosen before these days came.
+days before the start. Each return stands beside the faults of its bars: those of the paper days as
+the scan noted them, those of the test from its ledger row. The two versions share most of their
+good and bad days, so their Sharpe ratios are compared on the same days drawn again together
+(`engine/paired.py`), with a range. No order is sent, nothing here imports the code that talks to a
+broker, and no ledger row is written: idea and challenger were chosen before these days came.
 
 Prompts that use it: "Would a pause after a 10% fall have helped?" and "Follow run 18 beside my idea
 and tell me which one does better."
@@ -24,11 +25,18 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from alpha_terminal.engine.clean import dividend_note
+from alpha_terminal.engine.clean import contracts_note, dividend_note
 from alpha_terminal.engine.loss_parts import midnight
 from alpha_terminal.engine.paired import MIN_DAYS, sharpe_difference
 from alpha_terminal.engine.pause import pause_line
-from alpha_terminal.engine.recorded import SURVIVORS, Recorded, RecordedError, load_run
+from alpha_terminal.engine.recorded import (
+    SURVIVORS,
+    Recorded,
+    RecordedError,
+    find_row,
+    load_run,
+    warnings_of,
+)
 from alpha_terminal.engine.run_series import returns_by_bar, side_by_bar
 from alpha_terminal.engine.run_store import RunStoreError, load_result
 from alpha_terminal.engine.stats import measured_bars_per_year, sharpe_per_bar
@@ -37,6 +45,7 @@ from alpha_terminal.follow.book import (
     GONE,
     HUNT,
     active,
+    bar_faults,
     challenger_of,
     cost_words,
     journal,
@@ -49,7 +58,6 @@ from alpha_terminal.journal import JournalError
 from alpha_terminal.text import Reading, cut, day, fit, table
 
 NAME_CHARS = 60
-MAX_TEXT = 2500
 
 
 @dataclass(frozen=True)
@@ -150,7 +158,24 @@ def _changed_words(rows: Sequence[Mapping], follow_id: str) -> str:
     return f"{days} differently later. {how}"
 
 
-def _pause_text(rows: Sequence[Mapping], plan: Mapping, fall: float, back: float) -> str:
+def _faults(rows: Sequence[Mapping], plan: Mapping, who: str) -> list[str]:
+    """The faults of the bars since the start of one follow, with the name of whose they are."""
+    found = bar_faults(rows, plan["follow"])
+    return [f"{who}, since its start: {' '.join(found)}"] if found else []
+
+
+def _test_doubts(plan: Mapping) -> list[str]:
+    """What was wrong with the run the follow began with, as its ledger row holds it."""
+    try:
+        return warnings_of(find_row(plan["run"]))
+    except RecordedError:
+        return []
+
+
+def _pause_text(
+    rows: Sequence[Mapping], plan: Mapping, fall: float, back: float
+) -> tuple[str, bool]:
+    """The part on the pause, and whether it shows a return."""
     rate = float(plan["options"]["commission_pct"]) / 100
     seen = _followed_line(rows, plan["follow"])
     shown = [["", "Return", "Deepest fall", "Pauses", "Days left out"]]
@@ -165,6 +190,7 @@ def _pause_text(rows: Sequence[Mapping], plan: Mapping, fall: float, back: float
         said.append(f"Follow: {_span(seen)}.")
         if plan.get("hides_open"):
             said.append(FINISHED_ONLY)
+        said += _faults(rows, plan, "The idea")
         now = f"The line with the pause is {'paused' if paused else 'not paused'} now."
     else:
         said.append("Follow: no paper day yet.")
@@ -177,13 +203,15 @@ def _pause_text(rows: Sequence[Mapping], plan: Mapping, fall: float, back: float
         said.append("Test before the start: its stored days are missing.")
     else:
         shown += _pause_rows("Test", tested, fall, back, rate)[0]
-        said.append(f"Test before the start: {_span(tested)}.")
+        said += [f"Test before the start: {_span(tested)}.", *_test_doubts(plan)]
     warning = (
         f"A pause also misses the recovery. {fall:g}% and {back:g}% are settings you can change; "
         "trying several and keeping the best one fits the past."
     )
-    drawn = [table(shown)] if len(shown) > 1 else []
-    return "\n".join([" ".join(said), *drawn, " ".join(filter(None, [now, warning]))])
+    has_returns = len(shown) > 1
+    drawn = [table(shown)] if has_returns else []
+    text = "\n".join([" ".join(said), *drawn, " ".join(filter(None, [now, warning]))])
+    return text, has_returns
 
 
 # --- the challenger ------------------------------------------------------------------------------
@@ -260,6 +288,8 @@ def _rival_text(rows: Sequence[Mapping], plan: Mapping, rival: Mapping | None) -
         lines.append(f"Challenger: {FINISHED_ONLY}")
     compared, data = _side_by_side(rows, plan, rival)
     lines += compared
+    if data["common_days"]:
+        lines += _faults(rows, rival, "Challenger")
     last = [row for row in rows if row["follow"] == rival["follow"]][-1]
     if last["type"] == "error":
         lines.append(f"Its last error, on {last['at'][:10]}: {cut(last['error'], 150)}")
@@ -309,12 +339,14 @@ def pause_and_rival(name: str, *, fall: float = 10, back: float = 5) -> Reading:
     beside, data = _rival_text(rows, plan, rival)
     markets = [one["symbol"] for one in (plan, rival) if one is not None]
     dividends = next(filter(None, (dividend_note(market, None) for market in markets)), "")
-    foot = f"{SURVIVORS} {dividends}".strip()
+    pause, has_returns = _pause_text(rows, plan, fall, back)
+    figures = [plan["symbol"]] if has_returns else []
+    figures += [rival["symbol"]] if data.get("common_days") else []
+    foot = " ".join(filter(None, [SURVIVORS, dividends, contracts_note(figures)]))
     text = fit(
         [head],
         problems,
-        ["", _pause_text(rows, plan, fall, back), "", beside, "", foot],
+        ["", pause, "", beside, "", foot],
         left_out=lambda n: f"Lines of the journal with a problem, not shown: {n}." if n else "",
-        limit=MAX_TEXT,
     )
     return Reading(text, data)

@@ -8,14 +8,14 @@ from datetime import date
 import numpy as np
 import pandas as pd
 import pytest
-from alpha_terminal.engine import looks
+from alpha_terminal.engine import looks, runs_table
 from alpha_terminal.engine.ledger import LedgerError, append_row, read_rows
 from alpha_terminal.engine.run_store import store_result
 from alpha_terminal.engine.runs_table import runs_frame
 from alpha_terminal.follow.book import journal
 from alpha_terminal.home.bars import CleanBars, Pacer
 from alpha_terminal.home.universe import Market
-from alpha_terminal.ideas.mix import mix_ideas
+from alpha_terminal.ideas.mix import add_to_mix, mix_ideas
 from alpha_terminal.ideas.saved import _store
 from alpha_terminal.ideas.together import ideas_together
 from alpha_terminal.reports.words import FORBIDDEN_WORDS, KIND_WORDS
@@ -371,3 +371,14 @@ def test_only_a_look_that_stores_a_result_names_it_in_its_row() -> None:
     without, stored = read_rows()
     assert without["variant_sharpes"] == [] and "result_sha256" not in without
     assert (stored["variant_sharpes"], stored["result_sha256"]) == ([0.5], "c" * 64)
+
+
+@pytest.mark.parametrize("added", [False, True])
+def test_a_mix_with_a_run_that_was_not_checked_keeps_that_in_the_list(added: bool) -> None:
+    seen = ({"alphaLookaheadChecked": n, "alphaLookaheadFlags": 0} for n in (0, 8))
+    one, two = (recorded(noise(n), readings=counts) for n, counts in enumerate(seen))
+    text = str(add_to_mix(one, to=two) if added else mix_ideas(runs=[one, two]))
+    assert "not checked for look-ahead" in text
+    line = runs_table.tested_ideas().splitlines()[1]
+    assert line.endswith(", one of its runs was not checked for look-ahead")
+    assert runs_frame(read_rows())["lookahead"].tolist() == [-1, 0, -1]

@@ -26,6 +26,7 @@ import pandas as pd
 from lse_terminal.providers import userdata
 
 from alpha_terminal.engine.clean import prepare
+from alpha_terminal.engine.data_flags import data_flags
 from alpha_terminal.engine.run_store import load_data
 from alpha_terminal.engine.runner import AlphaEngine
 from alpha_terminal.engine.state import call
@@ -198,6 +199,16 @@ def replay(
         raise FollowError("The script took bars out of its data, so its days cannot be read.")
     by_name = {day_of(ts): Seen(_position(got.trades, ts), by_day[ts]) for ts in days}
     return Replay(by_name, result, seen.reset_index(drop=True), got.net_profit)
+
+
+def faults_since(start: str, again: Replay) -> list[str]:
+    """The price jumps and the gaps in the bars of a rerun from the day `start` on, in sentences.
+
+    A move into a day before the start is not in the paper return, so it is not named.
+    """
+    bars = again.bars.iloc[:-1]  # the last one was added
+    trades = [(t["entry_ts"], t["exit_ts"]) for t in again.result.get("trades", ())]
+    return data_flags(bars[bars["ts"] >= pd.Timestamp(start).timestamp()], trades)[1]
 
 
 def hides_open_trades(plan: Mapping, raw: pd.DataFrame, files: dict[str, str]) -> bool | None:

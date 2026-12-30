@@ -15,6 +15,7 @@ from collections.abc import Sequence
 import numpy as np
 from scipy.stats import binomtest
 
+from alpha_terminal.engine.clean import contracts_note
 from alpha_terminal.engine.split import last_third
 from alpha_terminal.setup_lab.eye import all_tests, answered, changing, tests_named
 from alpha_terminal.setup_lab.eye_check import lookahead_line
@@ -158,6 +159,8 @@ def _text(key: dict, data: dict, notes: list[str]) -> str:
     own_coin, chance = _coin_lines(data)
     costs = "after costs" if pct > 0 else "not after costs"
     rules = [[RULE_WORDS[rule], str(count)] for rule, count in data["rules"].items()]
+    pairs = [pair for pair in key["pairs"] if pair["answer"] is not None]
+    contracts = contracts_note(pair[side]["symbol"] for pair in pairs for side in ("left", "right"))
     lines = [
         f'Eye test "{cut(key["name"], 80)}" ({key["group"]}): {n} of {data["pairs"]} pairs '
         f"answered; returns over {key['horizon']} bars after the match.",
@@ -176,6 +179,7 @@ def _text(key: dict, data: dict, notes: list[str]) -> str:
         _split_line(data["split"]),
         "Matches on the same days move together, so the true range is somewhat wider.",
         "Survivors only; daily bars are UTC days with extended hours.",
+        *([contracts] if contracts else []),
         f"Earlier tests with this name that were scored: {data['earlier_scored']}.",
     ]
     if key["run"]:

@@ -16,8 +16,9 @@ bar; the other steps are rules about days.
 `dividend_note` is here because it too says what the bars of a stock test hold. It goes by the name
 alone and asks the terminal nothing, so it is also there on hourly bars and with no connection.
 `contract_note` does the same for the contracts of a future, `contracts_note` for several markets,
-`group_contracts` for a group of the library and `row_contracts` for a ledger row, and `row_source`
-says of a row where its bars came from.
+`group_contracts` for a group of the library, `row_contracts` for a ledger row, `rows_contracts` for
+several and `figures_contracts` for those of them that show a figure. `row_source` says of a row
+where its bars came from.
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ import pandas as pd
 from lse_terminal.backtest.contract import BacktestError, parse_run_pin
 
 from alpha_terminal.bar_ends import bar_ends
+from alpha_terminal.engine.ledger import main_sharpe
 from alpha_terminal.engine.state import current, note
 from alpha_terminal.home.bars import clean_daily_bars, on_weekend
 from alpha_terminal.home.universe import classify
@@ -156,6 +158,24 @@ def row_contracts(row: Mapping) -> str:
     group = name.removeprefix("PANEL:")
     listed = (row.get("options") or {}).get("symbols")  # a list of many has no names in its market
     return group_contracts(group if group != name else "", listed or group.split("+"))
+
+
+def rows_contracts(rows: Iterable[Mapping]) -> str:
+    """`row_contracts` once for several ledger rows."""
+    return next(filter(None, map(row_contracts, rows)), "")
+
+
+def _has_figure(row: Mapping) -> bool:
+    """Whether the row holds a Sharpe or the mean of a horizon; a run with an error has neither."""
+    if row.get("error") or "error" in (row.get("labels") or []):
+        return False
+    horizons = ((row.get("readings") or {}).get("horizons") or {}).values()
+    return main_sharpe(row)[0] is not None or any(one.get("mean") is not None for one in horizons)
+
+
+def figures_contracts(rows: Iterable[Mapping]) -> str:
+    """`rows_contracts` for an answer that shows kept figures: a row without one says nothing."""
+    return rows_contracts(filter(_has_figure, rows))
 
 
 def _without_unfinished(candles: pd.DataFrame | None) -> pd.DataFrame | None:

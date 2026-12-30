@@ -25,7 +25,7 @@ from lse_terminal.backtest.contract import Trade
 from lse_terminal.backtest.runner import _DEFAULT_TIMEOUT, PythonRunner
 
 from alpha_terminal.engine.accounting import account
-from alpha_terminal.engine.clean import row_contracts
+from alpha_terminal.engine.clean import row_contracts, rows_contracts
 from alpha_terminal.engine.data_flags import kept_faults
 from alpha_terminal.engine.ledger import LedgerError, read_rows
 from alpha_terminal.engine.lookahead import UNCHECKED, suspected_cuts
@@ -136,7 +136,7 @@ def said_of(row: Mapping) -> list[str]:
 
 def headlines(*recs: Recorded) -> list[str]:
     """The headline of each run, and the sentence on contracts once for all of them."""
-    contracts = next(filter(None, (row_contracts(rec.row) for rec in recs)), "")
+    contracts = rows_contracts(rec.row for rec in recs)
     lines = [" ".join([rec.first_line(), *warnings_of(rec.row)]) for rec in recs]
     return [*lines, contracts] if contracts else lines
 
