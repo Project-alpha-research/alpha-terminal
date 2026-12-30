@@ -27,24 +27,22 @@ def comparison_table(row: Mapping) -> str | None:
         value = readings.get(key)
         return NOT_DEFINED if value is None else format(value, fmt) + unit
 
-    return text_table(
+    lines = [
+        ["Beside", "Strategy", "Holding", "Random dates (middle)"],
         [
-            ["Beside", "Strategy", "Holding", "Random dates (middle)"],
-            [
-                "Return a year",
-                cell("alphaReturnPerYearPct", ".1f", "%"),
-                cell("alphaHoldReturnPerYearPct", ".1f", "%"),
-                cell("alphaRandomReturnPerYearPct", ".1f", "%"),
-            ],
-            ["Sharpe", cell("sharpeRatio", ".2f"), cell("alphaHoldSharpe", ".2f"), ""],
-            [
-                "Worst fall",
-                cell("maxDrawdownPct", ".1f", "%"),
-                cell("alphaHoldMaxDrawdownPct", ".1f", "%"),
-                "",
-            ],
-        ]
-    )
+            "Return a year",
+            cell("alphaReturnPerYearPct", ".1f", "%"),
+            cell("alphaHoldReturnPerYearPct", ".1f", "%"),
+            cell("alphaRandomReturnPerYearPct", ".1f", "%"),
+        ],
+    ]
+    # A Monte Carlo row does not hold these two; "not defined" would say they cannot be worked out.
+    if "sharpeRatio" in readings:
+        lines.append(["Sharpe", cell("sharpeRatio", ".2f"), cell("alphaHoldSharpe", ".2f"), ""])
+    if "maxDrawdownPct" in readings:
+        own, held = (cell(k, ".1f", "%") for k in ("maxDrawdownPct", "alphaHoldMaxDrawdownPct"))
+        lines.append(["Worst fall", own, held, ""])
+    return text_table(lines)
 
 
 def random_line(row: Mapping) -> str | None:
