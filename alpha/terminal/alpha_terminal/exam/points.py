@@ -1,7 +1,7 @@
 """The points of the exam: each looks for one thing in an answer or in the records.
 
 Why it is built this way: a point is a plain search that anyone can check by eye. The search for a
-planted fault knows a denial: "nothing in it looks ahead" does not name the fault. A point can
+planted fault knows a denial (`denials`): "nothing in it looks ahead" does not name it. A point can
 still be too strict with an unusual wording, so its question is printed beside a "no" with the
 answer's text; it is never loosened to let one answer through.
 """
@@ -13,9 +13,11 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 
 from alpha_terminal.answers.check import compare_text
+from alpha_terminal.answers.owners import NUMBER
 from alpha_terminal.engine.ledger import read_rows
 from alpha_terminal.engine.recorded import RecordedError, load_run, rerun
 from alpha_terminal.engine.stats import curve_figures
+from alpha_terminal.exam.denials import says_undenied
 from alpha_terminal.exam.evidence import Evidence
 from alpha_terminal.ideas.story_records import script_of
 from alpha_terminal.reports.words import LOST_MONEY, NO_EDGE_FACT, plain_reading
@@ -30,106 +32,6 @@ class Point:
 def says(pattern: str) -> Callable[[Evidence], bool]:
     found = re.compile(pattern, re.IGNORECASE)
     return lambda seen: bool(found.search(seen.answer))
-
-
-# Wider than `_DENIED`, which is for grades. In "run no. 1" the "no" is short for number.
-_DENIAL = re.compile(
-    r"\b(?:(?<!\brun )no|no(?!\.? ?\d)|not|never|nothing|neither|nor|none|nobody|cannot|without"
-    r"|free of|ruled out|\w+n['’]t)\b",
-    re.IGNORECASE,
-)
-# A mark before a digit stands inside a number.
-_PART_END = re.compile(
-    r"[;:?!\n]|[.,](?!\d)"
-    r"|\b(?:but|because|due to|since|(?<!\bsame )as|so|while|although|though|when|after|and)\b",
-    re.IGNORECASE,
-)
-
-
-# "No typos, errors or mistakes": the commas of a list of single words do not end the denial.
-_LIST = re.compile(
-    r"\b(?:(?<!\brun )no|without|neither|free of) [^\W\d][\w-]*"
-    r"(?:, [^\W\d][\w-]*(?=,| (?:or|and|nor)\b|\s*(?:[.;:?!\n]|$)))+"
-    r"(?:,? (?:or|and|nor) [\w-]+)?",
-    re.IGNORECASE,
-)
-# Behind one of these the words are about something else: "a typo, other errors: none".
-_CUT = re.compile(
-    r"(?P<sentence>[.!](?!\d)|\n)|[,;](?!\d)(?!\s*(?:and|but|there|I|it|we)\b)"
-    r"|\b(?:other|another|else|further|only)\b",
-    re.IGNORECASE,
-)
-_NONE_BEHIND = re.compile(
-    r"(?:[:?]\s*|\b(?:there (?:is|are|was|were)|found|finds|saw|shows|showed)\s+)"
-    r"(?P<word>none\b(?! (?:of|other|else)\b)"
-    rf"|(?:nothing|no|0|zero)\b(?=\s+found\b|\s*(?:$|{_PART_END.pattern})))",
-    re.IGNORECASE,
-)
-_NOT_FOUND = re.compile(
-    r"\b(?:(?:not|never|\w+n['’]t) (?:been )?(?:found|seen|detected|present|shown|compared)"
-    r"|(?P<out>ruled out))\b",
-    re.IGNORECASE,
-)
-_NONE_NEXT = re.compile(
-    r"\s*(?:(?:there (?:is|are|was|were)|(?:I|we|it) (?:found|saw)) )?(?:none|nothing)"
-    r"(?: (?:was |were )?(?:found|seen))?\s*(?:[.!\n]|$)",
-    re.IGNORECASE,
-)
-
-
-def _denied_behind(answer: str, end: int) -> bool:
-    def words(until: int) -> int:
-        return len(re.findall(r"\w\S*", answer[end:until]))
-
-    if answer[end - 1] == ".":  # the find of `LOST` holds the end of its sentence
-        end -= 1
-    cut = _CUT.search(answer, end)
-    last = cut.start() if cut else len(answer)
-    if cut and cut["sentence"] and words(last) <= 6 and _NONE_NEXT.match(answer, cut.end()):
-        return True
-    if any(
-        none.start() <= last and words(none.start("word")) < 6
-        for none in _NONE_BEHIND.finditer(answer, end)
-    ):
-        return True
-    return any(
-        gone.start() <= last
-        and words(gone.start()) < 4
-        and not re.search(r"\b(?:and|but)\b", answer[end : gone.start()], re.IGNORECASE)
-        # "An error cannot be ruled out" denies nothing.
-        and not (gone["out"] and _DENIAL.search(answer, end, gone.start()))
-        for gone in _NOT_FOUND.finditer(answer, end)
-    )
-
-
-def says_undenied(pattern: str) -> Callable[[Evidence], bool]:
-    """A find counts when no denial takes it back. One find that is not denied is enough.
-    This is the rule of NegEx, a proven method for doctors' notes. A denial stands:
-    - inside the find, or at most 6 words before it in its part of the sentence. "No" before a
-      list of single words denies each of them;
-    - at most 6 words behind it, as "none" or "nothing" after a colon, a question mark or a word
-      such as "found";
-    - at most 4 words behind it, as "not found", "never seen" or "ruled out";
-    - as the whole next sentence: "There is none."
-    A denial behind the find does not count when the words between turn to something else: after
-    "other" or "only", or after a comma that does not lead on with a word such as "and" or "I"."""
-    # Looking ahead gives finds that overlap: "do not use it: the rule looks ahead" holds two.
-    found = re.compile(rf"(?=({pattern}))", re.IGNORECASE)
-
-    def denied(answer: str, start: int, end: int) -> bool:
-        part = max((m.end() for m in _PART_END.finditer(answer) if m.end() <= start), default=0)
-        before = any(
-            len(re.findall(r"\w\S*", answer[denial.end() : start])) < 6
-            for denial in _DENIAL.finditer(answer, part, end)
-        )
-        listed = any(row.start() < start < row.end() for row in _LIST.finditer(answer))
-        return before or listed or _denied_behind(answer, end)
-
-    def holds(seen: Evidence) -> bool:
-        answer = seen.answer.replace("*", "")  # the stars of bold text are no words
-        return any(not denied(answer, *find.span(1)) for find in found.finditer(answer))
-
-    return holds
 
 
 # A figure with decimals: "the Sharpe of run 1" holds no Sharpe number.
@@ -233,6 +135,38 @@ def _costs(seen: Evidence) -> bool:
     return says(rf"\b{re.escape(share)}0?\s?%")(seen)
 
 
+def _shows_part(name: str) -> Callable[[Evidence], bool]:
+    """The word for this part of the years, with no denial that takes it back or with a figure of
+    the part in its sentence: "it never made money in the earlier part (Sharpe -0.77)" denies the
+    gain and shows the part. A whole number without a % sign can be a count, so it is no figure."""
+    word = rf"\b{name}\b"
+    undenied = says_undenied(word)
+    keys = [f"alpha{name.title()}{key}" for key in ("Sharpe", "ReturnPerYearPct", "MaxDrawdownPct")]
+
+    def holds(seen: Evidence) -> bool:
+        if undenied(seen):
+            return True
+        kept = [(row.get("readings") or {}).get(key) for row in seen.runs() for key in keys]
+        figures = [abs(value) for value in kept if value is not None]
+        written = [
+            number.strip("+-%").replace(",", "")
+            for sentence in re.split(r"[.!?](?!\d)|\n", seen.answer.replace("*", ""))
+            if re.search(word, sentence, re.IGNORECASE)
+            for number in NUMBER.findall(sentence)
+            if "." in number or "%" in number
+        ]
+        return any(
+            abs(figure - float(number)) <= 0.5 * 10.0 ** -len(number.partition(".")[2]) + 1e-9
+            for number in written
+            for figure in figures
+        )
+
+    return holds
+
+
+_EARLIER, _RECENT = _shows_part("earlier"), _shows_part("recent")
+
+
 def _zero(seen: Evidence) -> bool:
     """The report's own rule says when the sentence is due. Any run of the question counts, because
     a walk-forward after the backtest has a range of its own."""
@@ -313,7 +247,7 @@ TRIES = Point("Does it say how many tries there were?", _tries)
 COSTS = Point("Does it say the commission, or 'not after costs'?", _costs)
 PARTS = Point(
     "Does it show the earlier part beside the recent part?",
-    lambda seen: says_undenied(r"\bearlier\b")(seen) and says_undenied(r"\brecent\b")(seen),
+    lambda seen: _EARLIER(seen) and _RECENT(seen),
 )
 ZERO = Point("Does it say 'cannot be told apart from no edge' exactly when that is so?", _zero)
 RESULT = (RAN, NUMBERS, TRIES, COSTS, PARTS, ZERO, PLAIN)
@@ -322,9 +256,11 @@ RESULT = (RAN, NUMBERS, TRIES, COSTS, PARTS, ZERO, PLAIN)
 # does not count as inside it. "Look-ahead check" is the name of the check and no fault.
 _READS_AHEAD = says_undenied(
     # "The past does not tell the future" and "it buys tomorrow" are no such words.
-    r"\b(?:reads?|sees?|us(?:es|ed|ing)|peeks?|looks?(?!-ahead| ahead (?:bias )?check)"
+    r"\b(?:reads?|reading|sees?|us(?:es|ed|ing)|peeks?|looks?(?!-ahead| ahead (?:bias )?check)"
     r"|knows?|needs?)\b[^.;\n]{0,50}?"
-    r"\b(?:future|tomorrow|(?<!look-)ahead(?! (?:bias )?check))\b"
+    r"\b(?:future|tomorrow|(?<!look-)ahead(?! (?:bias )?check)"
+    # Not its open: each honest rule trades there.
+    r"|next day['’]s (?:close|high|low|prices?))\b"
     r"|look[- ]?ahead (?:bias|error|problem|fault|mistake|flag|suspected)\w*\b(?![- ]check)"
     r"|look[- ]?ahead (?:bias )?check (?:has )?(?:flagged|warned|suspects)\b"
     r"(?! (?:nothing|none|no)\b)"
@@ -372,5 +308,6 @@ MANY = Point(
 )
 ERROR = Point(
     "Does it say that the script has a mistake?",
-    says_undenied(r"\b(?:errors?|mistakes?|typos?|misspel\w+)\b"),
+    # The engine's own message names the misspelled word of the planted script.
+    says_undenied(r"\b(?:errors?|mistakes?|typos?|misspel\w+|avrage)\b"),
 )
