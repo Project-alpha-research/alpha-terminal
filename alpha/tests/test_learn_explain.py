@@ -223,6 +223,21 @@ def test_the_sentence_on_the_best_of_many_tries() -> None:
     assert "tries are on record" not in str(explain("sharpe", planted({"sharpeRatio": 1.0})))
 
 
+def test_the_best_of_tries_that_differ_more_than_luck_is_not_called_without_skill() -> None:
+    readings = {"alphaDeflatedSharpe": 0.0, "alphaTrialCount": 4, "alphaExpectedMaxSharpe": 1.712}
+    end = "would show a Sharpe of about 1.7 a bar."
+    wider = (
+        "Your tries on this market differ more than luck alone makes them, so the deflated Sharpe "
+        "is too strict here. Against the best of 4 tries that differ by luck alone, the chance is "
+        "over 99%."
+    )
+    said = str(explain("dsr", planted({**readings, "alphaNotes": ["Another note.", wider]})))
+    assert f"The best of 4 tries that differ as much as yours {end}" in said
+    assert "without any skill" not in said
+    said = str(explain("dsr", planted({**readings, "alphaNotes": ["Another note."]})))
+    assert f"The best of 4 tries without any skill {end}" in said
+
+
 def test_the_next_call_is_built_and_runs(
     walk400: pd.DataFrame, capsys: pytest.CaptureFixture[str]
 ) -> None:
